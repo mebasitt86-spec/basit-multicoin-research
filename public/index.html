@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Basit Multi-Coin Strategy Lab</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-icon">B<span class="brand-orbit">◌</span></span><div><strong>BASIT<span class="muted-brand">/LAB</span></strong><small>STRATEGY RESEARCH OS</small></div></div>
+      <div class="side-label">ASSET UNIVERSE <span class="count">30</span></div>
+      <input id="coinSearch" class="coin-search" placeholder="Search assets..." aria-label="Search coins">
+      <div id="coinList" class="coin-list"><div class="empty">Loading profiles...</div></div>
+      <div class="sidebar-foot"><span class="live-dot"></span> <span>Research server</span><strong id="serverState">OFFLINE</strong></div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">Research workspace <span class="sep">/</span> <span id="crumbCoin">Overview</span></div>
+        <div class="top-actions"><span class="readonly-pill">● PAPER ONLY · NO LIVE ORDERS</span>
+          <input id="token" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" spellcheck="false">
+          <button id="connect" class="btn subtle">Connect</button></div>
+      </header>
+      <div class="content">
+        <section class="headline">
+          <div><div class="eyebrow">ALGORITHMIC RESEARCH <span class="slash">/</span> SEPARATE COIN PROFILES</div>
+            <h1><span id="mainCoin">BTC</span> <span class="headline-low">Strategy Control</span></h1>
+            <p>Explore timeframe performance, inspect every rejection, and simulate execution without risking funds.</p></div>
+          <div class="large-status"><span class="live-dot"></span> <span>NO BROKER CONNECTION</span></div>
+        </section>
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <section class="stat-grid" id="stats">
+          <div class="stat"><label>Coin profiles</label><strong>30</strong><small>Independent configurations</small></div>
+          <div class="stat"><label>Timeframes</label><strong>04</strong><small>15m / 30m / 1h / 4h</small></div>
+          <div class="stat"><label>Strategy variations</label><strong>06</strong><small>3 engines × 2 directions</small></div>
+          <div class="stat"><label>Trading mode</label><strong class="amber">PAPER</strong><small>Exchange order routes: 0</small></div>
+        </section>
+        <div class="tabs" role="tablist" aria-label="Workspace">
+          <button class="tab active" data-tab="research" role="tab" aria-selected="true">01 / Research & Timeframes</button>
+          <button class="tab" data-tab="profile" role="tab" aria-selected="false">02 / Coin Configuration</button>
+          <button class="tab" data-tab="paper" role="tab" aria-selected="false">03 / Paper Journal</button>
+        </div>
+        <section class="panel tab-panel" id="researchPanel">
+          <div class="panel-top"><div><span class="section-index">01 — EVIDENCE FIRST</span><h2>Choose the right timeframe for <span class="accent" id="researchCoin">BTC</span></h2>
+            <p>Tests 15m, 30m, 1h and 4h independently. Each gets three strategies × normal/reverse signals. Candidate selection uses training data only.</p></div>
+            <div class="field compact"><label for="bars">Candles per timeframe</label><select id="bars"><option value="1200">1,200 · faster</option><option value="1600" selected>1,600 · standard</option><option value="2500">2,500 · deeper</option><option value="4000">4,000 · extensive</option><option value="6000">6,000 · maximum</option></select></div>
+          </div>
+          <div class="research-banner"><div class="research-icon">↗</div><div><strong>Historical selection ≠ profitable proof</strong><p>50% train / 25% review / 25% holdout. Costs: 0.10% fee each side and 0.05% adverse slippage each side. Forward paper results are still necessary.</p></div>
+            <button id="runCompare" class="btn primary">Run 24 Tests <span>→</span></button></div>
+          <div id="jobStatus" class="job-status hidden"><span class="spinner"></span><div><strong id="jobTitle">Research running</strong><small id="jobDetail">Starting...</small></div></div>
+          <div id="researchResult" class="research-result"><div class="placeholder"><div class="placeholder-symbol">⌁</div><strong>No research for this coin yet</strong><p>Start a historical comparison to see its most promising timeframe and the full trade-count diagnostics.</p></div></div>
+        </section>
+        <section class="panel tab-panel hidden" id="profilePanel">
+          <div class="panel-top"><div><span class="section-index">02 — INDEPENDENT PARAMETERS</span><h2>Configure <span id="profileCoin">BTC</span></h2><p>Edits affect only this coin. Previous paper ledgers are protected from timeframe changes.</p></div><span class="outline-badge">PER-COIN ISOLATION</span></div>
+          <form id="profileForm" class="profile-grid">
+            <label class="toggle-row"><input type="checkbox" id="enabled"><span>Enable coin for manual paper scans</span></label>
+            <div class="field"><label for="timeframe">Primary timeframe</label><select id="timeframe"><option>15m</option><option>30m</option><option>1h</option><option>4h</option></select></div>
+            <div class="field"><label for="strategy">Strategy family</label><select id="strategy"><option value="trend_pullback">Trend pullback</option><option value="channel_breakout">20-bar channel breakout</option><option value="rsi_reversion">RSI reversion</option></select></div>
+            <div class="field"><label for="direction">Signal direction</label><select id="direction"><option value="normal">Normal</option><option value="reverse">Reverse (research only)</option></select></div>
+            <div class="field"><label for="riskPct">Risk target / trade (%)</label><input id="riskPct" type="number" min="0.1" max="2" step="0.05"></div>
+            <div class="field"><label for="maxExposurePct">Max coin notional (% wallet)</label><input id="maxExposurePct" type="number" min="1" max="25" step="1"></div>
+            <div class="field"><label for="stopAtr">Stop distance (ATR)</label><input id="stopAtr" type="number" min="0.5" max="5" step="0.1"></div>
+            <div class="field"><label for="targetAtr">Target distance (ATR)</label><input id="targetAtr" type="number" min="0.5" max="10" step="0.1"></div>
+            <div class="field"><label for="maxHoldingBars">Maximum holding candles</label><input id="maxHoldingBars" type="number" min="2" max="300" step="1"></div>
+            <div class="field span-2"><label for="comment">Research notes</label><textarea id="comment" rows="3" maxlength="250"></textarea></div>
+            <div class="form-actions"><button type="submit" class="btn primary">Save coin settings →</button><button type="button" id="exportPine" class="btn">Download TradingView research draft</button><span id="feedNote" class="small-note"></span></div>
+          </form>
+        </section>
+        <section class="panel tab-panel hidden" id="paperPanel">
+          <div class="panel-top"><div><span class="section-index">03 — SIMULATED ONLY</span><h2>Paper journal / <span id="paperCoin">BTC</span></h2><p>Manual scan of the newest closed candle. Signals wait for the next bar's open; repeated scans cannot duplicate orders.</p></div><button id="scanPaper" class="btn primary">Scan Closed Candles →</button></div>
+          <div id="paperResult"><div class="placeholder"><div class="placeholder-symbol">◎</div><strong>No paper trades recorded</strong><p>The first scan starts tracking from now. It does not invent past paper trades.</p></div></div>
+        </section>
+        <footer class="footer"><span>BASELINE: V13 TradingView research is separate from this new engine; its Pine results are not claimed as exact parity.</span><span>v0.1 · Independent research system</span></footer>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

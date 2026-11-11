@@ -22,13 +22,13 @@ export function parseOptions(args){
 
 const fmt=v=>typeof v==="number"&&Number.isFinite(v)?v.toFixed(4):"";
 const esc=v=>'"'+String(v??"").replaceAll('"','""')+'"';
-const summaryHeaders=["Coin","Timeframe","Strategy","Direction","Train Trades","Train Win %","Train Net USD",
+const summaryHeaders=["Coin","Timeframe","Strategy","Direction","Exit Mode","Train Trades","Train Win %","Train Net USD",
   "Review Trades","Review Win %","Review Net USD","Review Profit Factor","Holdout Trades","Holdout Win %",
   "Holdout Net USD","Holdout Profit Factor","Holdout Drawdown %","Qualification","Reason"];
 function csvRow(result){
   const w=result?.winner;
   if(!w)return null;
-  const fields=[result.coin,result.timeframe,w.strategy,w.direction,w.train.trades,fmt(w.train.winRatePct),
+  const fields=[result.coin,result.timeframe,w.strategy,w.direction,w.exitMode,w.train.trades,fmt(w.train.winRatePct),
     fmt(w.train.netPnl),w.review.trades,fmt(w.review.winRatePct),fmt(w.review.netPnl),fmt(w.review.profitFactor),
     w.holdout.trades,fmt(w.holdout.winRatePct),fmt(w.holdout.netPnl),fmt(w.holdout.profitFactor),
     fmt(w.holdout.maxClosedDrawdownPct),w.qualification,w.reasons.join("; ")];
@@ -51,11 +51,11 @@ export async function auditCoin(coin,range,days,fetcher=fetchCandles){
     .sort((a,b)=>b.winner.trainScore-a.winner.trainScore||TIMEFRAMES.indexOf(a.timeframe)-TIMEFRAMES.indexOf(b.timeframe));
   const choice=ranked[0]??null;
   return {coin,range:{start:new Date(range.startInclusive).toISOString(),endExclusive:new Date(range.endExclusive).toISOString()},
-    selected:choice?{timeframe:choice.timeframe,strategy:choice.winner.strategy,direction:choice.winner.direction,
+    selected:choice?{timeframe:choice.timeframe,strategy:choice.winner.strategy,direction:choice.winner.direction,exitMode:choice.winner.exitMode,
       qualification:choice.winner.qualification,trainingScore:choice.winner.trainScore,
       holdout:choice.winner.holdout,reasons:choice.winner.reasons}:null,
     timeframes:results,errors,selectedFrom:"TRAIN ONLY",assumptions:DEFAULT_COSTS,
-    notice:"Research only. No real fills, futures funding, borrow costs or forward proof. 24 variants per asset increase selection risk."};
+    notice:"Research only. No real fills, futures funding, borrow costs or forward proof. 48 variants per asset increase selection risk."};
 }
 export async function runAudit(options,fetcher=fetchCandles){
   const range=alignedRange(Date.now(),options.days),data=new Array(options.symbols.length);

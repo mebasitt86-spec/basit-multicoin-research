@@ -4,7 +4,7 @@
 import {readFile,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 
-const HEADERS=["Coin","Training-Selected TF","Selected Strategy","Signal Direction",
+const HEADERS=["Coin","Training-Selected TF","Selected Strategy","Signal Direction","Exit Mode",
   "Training Trades","Training Net USD","Review Trades","Review Net USD","Holdout Trades",
   "Holdout Net USD","Holdout Win %","Holdout Expectancy USD","Holdout Avg Win USD",
   "Holdout Avg Loss USD","Holdout Profit Factor","Holdout Drawdown %","Historical Status",
@@ -16,7 +16,7 @@ export function summarize(report){
   if(!report||!Array.isArray(report.coins))throw Error("Expected a completed research audit JSON");
   const rows=report.coins.map(c=>{
     const pick=c.selected,win=pick?c.timeframes?.[pick.timeframe]?.winner:null;
-    return [c.coin,pick?.timeframe??"NONE",pick?.strategy??"NONE",pick?.direction??"NONE",
+    return [c.coin,pick?.timeframe??"NONE",pick?.strategy??"NONE",pick?.direction??"NONE",pick?.exitMode??"NONE",
       win?.train.trades??0,amount(win?.train.netPnl),win?.review.trades??0,amount(win?.review.netPnl),
       win?.holdout.trades??0,amount(win?.holdout.netPnl),amount(win?.holdout.winRatePct),
       amount(win?.holdout.expectancy),amount(win?.holdout.avgWin),amount(win?.holdout.avgLoss),

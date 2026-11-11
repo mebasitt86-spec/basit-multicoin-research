@@ -35,7 +35,7 @@
         <section class="stat-grid" id="stats">
           <div class="stat"><label>Coin profiles</label><strong>30</strong><small>Independent configurations</small></div>
           <div class="stat"><label>Timeframes</label><strong>04</strong><small>15m / 30m / 1h / 4h</small></div>
-          <div class="stat"><label>Strategy variations</label><strong>06</strong><small>3 engines × 2 directions</small></div>
+          <div class="stat"><label>Research candidates</label><strong>48</strong><small>3 strategies × 2 sides × 2 exits × 4 TF</small></div>
           <div class="stat"><label>Trading mode</label><strong class="amber">PAPER</strong><small>Exchange order routes: 0</small></div>
         </section>
         <div class="tabs" role="tablist" aria-label="Workspace">
@@ -45,11 +45,13 @@
         </div>
         <section class="panel tab-panel" id="researchPanel">
           <div class="panel-top"><div><span class="section-index">01 — EVIDENCE FIRST</span><h2>Choose the right timeframe for <span class="accent" id="researchCoin">BTC</span></h2>
-            <p>Tests 15m, 30m, 1h and 4h independently over the same dates. Each gets three strategies × normal/reverse signals. Selection uses training data only.</p></div>
+            <p>Tests 15m, 30m, 1h and 4h independently over the same dates. Each uses three strategies × two directions × fixed or ATR trailing exits. Selection uses training data only.</p></div>
             <div class="field compact"><label for="days">Common history window</label><select id="days"><option value="52">52 days</option><option value="56">56 days</option><option value="60" selected>60 days · maximum</option></select></div>
           </div>
           <div class="research-banner"><div class="research-icon">↗</div><div><strong>Historical selection ≠ profitable proof</strong><p>50% train / 25% review / 25% holdout. Costs: 0.10% fee each side and 0.05% adverse slippage each side. Forward paper results are still necessary.</p></div>
-            <button id="runCompare" class="btn primary">Run 24 Tests <span>→</span></button></div>
+            <button id="runCompare" class="btn primary">Run 48 Tests <span>→</span></button></div>
+          <div class="research-actions"><button id="runAllResearch" class="btn">Audit All 28 Coins (60d) →</button><span class="small-note">Full paper-only audit; all coins are independent. May take several minutes.</span></div>
+          <div id="allCoinOverview" class="research-result"></div>
           <div id="jobStatus" class="job-status hidden"><span class="spinner"></span><div><strong id="jobTitle">Research running</strong><small id="jobDetail">Starting...</small></div></div>
           <div id="researchResult" class="research-result"><div class="placeholder"><div class="placeholder-symbol">⌁</div><strong>No research for this coin yet</strong><p>Start a historical comparison to see its most promising timeframe and the full trade-count diagnostics.</p></div></div>
         </section>
@@ -64,6 +66,9 @@
             <div class="field"><label for="maxExposurePct">Max coin notional (% wallet)</label><input id="maxExposurePct" type="number" min="1" max="25" step="1"></div>
             <div class="field"><label for="stopAtr">Stop distance (ATR)</label><input id="stopAtr" type="number" min="0.5" max="5" step="0.1"></div>
             <div class="field"><label for="targetAtr">Target distance (ATR)</label><input id="targetAtr" type="number" min="0.5" max="10" step="0.1"></div>
+            <div class="field"><label for="exitMode">Exit management</label><select id="exitMode"><option value="fixed">Fixed ATR stop / target</option><option value="atr_trail">ATR trailing after profit threshold</option></select></div>
+            <div class="field"><label for="trailAtr">Trailing distance (ATR)</label><input id="trailAtr" type="number" min="0.5" max="5" step="0.1"></div>
+            <div class="field"><label for="trailActivateR">Trail activation (R multiple)</label><input id="trailActivateR" type="number" min="0.5" max="4" step="0.1"></div>
             <div class="field"><label for="maxHoldingBars">Maximum holding candles</label><input id="maxHoldingBars" type="number" min="2" max="300" step="1"></div>
             <div class="field span-2"><label for="comment">Research notes</label><textarea id="comment" rows="3" maxlength="250"></textarea></div>
             <div class="form-actions"><button type="submit" class="btn primary">Save coin settings →</button><button type="button" id="exportPine" class="btn">Download TradingView research draft</button><span id="feedNote" class="small-note"></span></div>
@@ -71,9 +76,11 @@
         </section>
         <section class="panel tab-panel hidden" id="paperPanel">
           <div class="panel-top"><div><span class="section-index">03 — SIMULATED ONLY</span><h2>Paper journal / <span id="paperCoin">BTC</span></h2><p>Manual scan of the newest closed candle. Signals wait for the next bar's open; repeated scans cannot duplicate orders.</p></div><button id="scanPaper" class="btn primary">Scan Closed Candles →</button></div>
+          <div class="research-actions"><button id="scanAllPaper" class="btn">Scan All Enabled Coins →</button><span class="small-note">Each coin has its own ledger. A first scan never invents historical fills.</span></div>
+          <div id="allPaperOverview" class="research-result"></div>
           <div id="paperResult"><div class="placeholder"><div class="placeholder-symbol">◎</div><strong>No paper trades recorded</strong><p>The first scan starts tracking from now. It does not invent past paper trades.</p></div></div>
         </section>
-        <footer class="footer"><span>BASELINE: V13 TradingView research is separate from this new engine; its Pine results are not claimed as exact parity.</span><span>v0.1 · Independent research system</span></footer>
+        <footer class="footer"><span>V13 TradingView results are separate; Pine drafts have no verified fill parity. Forward paper evidence is required.</span><span>v0.2 · Independent research system</span></footer>
       </div>
     </main>
   </div>

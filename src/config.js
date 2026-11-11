@@ -1,0 +1,53 @@
+export const COINS = ["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
+export const TIMEFRAMES = ["15m", "30m", "1h", "4h"];
+export const INTERVAL_MS = {"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000};
+export const STRATEGIES = ["trend_pullback","channel_breakout","rsi_reversion"];
+export const DIRECTIONS = ["normal","reverse"];
+export const NON_BINANCE = new Set(["XAU","XAG"]);
+const DEFAULT_BY_GROUP = {
+  trend: ["BTC","ETH","BNB","SOL","LINK","AVAX","SUI","NEAR","LTC","BCH","DOT","ICP","TON"],
+  volatile: ["DOGE","PEPE","SHIB","ARB","OP","FIL","ADA","XRP","AAVE","UNI","ATOM","ETC","HBAR","TRX","XLM"]
+};
+
+export function defaultCoinConfig(coin) {
+  if (!COINS.includes(coin)) throw new Error("Unsupported coin");
+  return {
+    coin, enabled: !NON_BINANCE.has(coin), symbol: NON_BINANCE.has(coin) ? null : `${coin}USDT`,
+    timeframe: "30m", strategy: DEFAULT_BY_GROUP.trend.includes(coin) ? "trend_pullback" : "channel_breakout",
+    direction: "normal", riskPct: 0.75, maxExposurePct: 15,
+    stopAtr: 1.8, targetAtr: 2.8, maxHoldingBars: 32,
+    comment: NON_BINANCE.has(coin) ? "No verified Binance spot feed; add a licensed metal data adapter before testing." : "Research default, not verified profitable."
+  };
+}
+
+export function defaultState() {
+  return {
+    version: 1,
+    coins: Object.fromEntries(COINS.map(c=>[c,defaultCoinConfig(c)])),
+    paper: {},
+    journal: [],
+    research: {},
+    createdAt: new Date().toISOString()
+  };
+}
+
+export function validateCoinConfig(coin, body) {
+  if (!COINS.includes(coin) || !body || typeof body!=="object" || Array.isArray(body)) throw new Error("Invalid coin/profile");
+  const cfg={...defaultCoinConfig(coin)};
+  const allowed = new Set(["enabled","timeframe","strategy","direction","riskPct","maxExposurePct","stopAtr","targetAtr","maxHoldingBars","comment"]);
+  for (const key of Object.keys(body)) if (!allowed.has(key)) throw new Error(`Unknown setting: ${key}`);
+  Object.assign(cfg, body);
+  if (typeof cfg.enabled!=="boolean") throw new Error("enabled must be boolean");
+  if (!TIMEFRAMES.includes(cfg.timeframe)) throw new Error("Unsupported timeframe");
+  if (!STRATEGIES.includes(cfg.strategy)) throw new Error("Unsupported strategy");
+  if (!DIRECTIONS.includes(cfg.direction)) throw new Error("Unsupported direction");
+  for(const [key,lo,hi] of [["riskPct",0.1,2],["maxExposurePct",1,25],["stopAtr",0.5,5],["targetAtr",0.5,10],["maxHoldingBars",2,300]]) {
+    if(typeof cfg[key]!=="number"||!Number.isFinite(cfg[key])||cfg[key]<lo||cfg[key]>hi)throw new Error(`${key} must be between ${lo} and ${hi}`);
+  }
+  if (!Number.isInteger(cfg.maxHoldingBars)) throw new Error("maxHoldingBars must be an integer");
+  if (typeof cfg.comment!=="string"||cfg.comment.length>250)throw new Error("Invalid comment");
+  if (NON_BINANCE.has(coin) && cfg.enabled)throw new Error(`${coin} has no verified Binance spot feed; cannot enable`);
+  return cfg;
+}
+
+export function timeframeToMinutes(tf) { return INTERVAL_MS[tf] / 60000; }

@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+
+test("local HTTP app exposes 30 profiles but no live-trading order route",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"basit-lab-api-"));
+  process.env.DATA_DIR=dir;process.env.NODE_ENV="development";process.env.PORT="31847";
+  const {server}=await import("../src/server.js");
+  try{
+    if(!server.listening)await new Promise(resolve=>server.once("listening",resolve));
+    const origin="http://127.0.0.1:31847";
+    const health=await (await fetch(origin+"/health")).json();
+    assert.equal(health.paperOnly,true);
+    const root=await fetch(origin+"/");assert.equal(root.status,200);assert.match(await root.text(),/Strategy Control/);
+    const css=await fetch(origin+"/style.css");assert.equal(css.status,200);
+    const script=await fetch(origin+"/app.js");assert.equal(script.status,200);
+    const status=await (await fetch(origin+"/api/status")).json();
+    assert.equal(status.coins.length,30);assert.equal(status.liveOrderIntegration,false);
+    const patch=await fetch(origin+"/api/coins/BTC",{method:"PATCH",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({timeframe:"1h",strategy:"rsi_reversion",direction:"reverse",enabled:true})});
+    assert.equal(patch.status,200);
+    assert.equal((await patch.json()).profile.timeframe,"1h");
+    const changed=await (await fetch(origin+"/api/status")).json();
+    assert.equal(changed.profiles.BTC.timeframe,"1h");
+    assert.equal(changed.profiles.ETH.timeframe,"30m");
+    const blocked=await fetch(origin+"/api/coins/XAU",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:true})});
+    assert.equal(blocked.status,400);
+    const missing=await fetch(origin+"/api/orders/live",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    assert.equal(missing.status,404);
+  }finally{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
+});

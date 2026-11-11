@@ -34,25 +34,25 @@ ADMIN_TOKEN='some-strong-local-dev-token' npm start
 
 Enter that token in the dashboard's **Admin token** box and click **Connect**. Token is held in the browser *session* for API requests; it isn't committed to code.
 
-## New GitHub repository (do not use existing `trading-bot`)
+## Private GitHub repository (do not use existing `trading-bot`)
 
-1. Create a **new private repository**, suggested name `basit-multicoin-research`.
-2. From this project's directory, initialize git and push the new project only:
+1. The separate **private repository** is now `mebasitt86-spec/basit-multicoin-research`.
+2. To work on the GitHub version locally, clone it:
 
 ```bash
-git init
-git add .
-git commit -m "Initial paper-only multi-coin research platform"
-git branch -M main
-git remote add origin https://github.com/Basit94/basit-multicoin-research.git
-git push -u origin main
+git clone https://github.com/mebasitt86-spec/basit-multicoin-research.git
+cd basit-multicoin-research
+npm test
+git status
+# After making and committing changes:
+git push
 ```
 
-GitHub requires authenticating on the device performing the push. Do not publish `.env`, `data/state.json`, exchange credentials, or user trade exports. The git remote URL is a suggested repository path **until the new repository has actually been created**.
+GitHub requires authenticating on the device performing the push. Do not publish `.env`, `data/state.json`, exchange credentials, or user trade exports. The previous `Basit94/trading-bot` repository is unrelated and must not be modified.
 
 ## Deploy a new Railway project
 
-1. Create a **new Railway project** (not an existing trading bot service); choose **Deploy from GitHub repo** and select the **new private** repository.
+1. A **new private Railway project** named `basit-multicoin-research` has been created. It has no running service yet. When ready to deploy, connect it to this private GitHub repository.
 2. Add a **persistent volume** mounted at `/data` to the web service. Without it, a redeploy could erase paper journal and profiles.
 3. Set environment variables:
 

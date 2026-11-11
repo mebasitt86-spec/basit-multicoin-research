@@ -63,6 +63,13 @@ test("coin/timeframe validation uses 50/25/25 segments and discloses evidence",(
   assert.ok(r.period.reviewStart>r.period.start);
   assert.ok(r.period.holdoutStart>r.period.reviewStart);
   assert.ok(["RESEARCH_ONLY","HISTORICAL_PAPER_CANDIDATE"].includes(r.winner.qualification));
+  for(const candidate of r.candidates){
+    const blockers=candidate.diagnostics.train;
+    assert.equal(typeof blockers.signals,"number");
+    assert.equal(typeof blockers.lowVolatility,"number");
+    assert.equal(typeof blockers.setupAbsent,"number");
+    assert.ok(blockers.signals+blockers.setupAbsent+blockers.lowVolatility+blockers.warmup>0);
+  }
   assert.ok(r.notices.some(x=>x.includes("selection bias")));
 });
 test("manual paper simulation starts on last closed candle and rescans idempotently",()=>{

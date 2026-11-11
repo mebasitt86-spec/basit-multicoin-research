@@ -60,7 +60,7 @@ function renderResearch(){
     <details class="details"><summary>View all 12 candidates and diagnostics per timeframe</summary><div id="allCandidates"></div></details>
     <div class="caveats" id="researchCaveats"></div>`;
   if(model._fullResearch?.coin===coin){renderFullResearch(model._fullResearch);} else {
-    el("timeframeTable").innerHTML='<p class="small-note">Detailed test metrics load when you open this asset's completed research.</p>';
+    el("timeframeTable").innerHTML='<p class="small-note">Detailed test metrics load when you open the completed research for this coin.</p>';
     request(`/api/research?coin=${coin}`).then(data=>{if(coin===data.research?.coin && data.research){model._fullResearch=data.research;renderFullResearch(data.research);}}).catch(e=>notify(e.message,true));
   }
   el("applyCandidate")?.addEventListener("click",applyCandidate);

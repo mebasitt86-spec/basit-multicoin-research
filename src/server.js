@@ -14,6 +14,11 @@ import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-wi
 const ROOT=join(dirname(fileURLToPath(import.meta.url)),"..");
 const PROD=process.env.NODE_ENV==="production";
 const TOKEN=process.env.ADMIN_TOKEN??"";
+const AUTO_PAPER_SCAN=PROD&&process.env.AUTO_PAPER_SCAN==="true";
+const AUTO_RESEARCH_ONCE=PROD&&process.env.AUTO_RESEARCH_ONCE==="true";
+const SCAN_INTERVAL_MINUTES=Number(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
+if(!Number.isInteger(SCAN_INTERVAL_MINUTES)||SCAN_INTERVAL_MINUTES<15||SCAN_INTERVAL_MINUTES>1440)
+  throw new Error("AUTO_SCAN_INTERVAL_MINUTES must be an integer from 15 to 1440");
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
@@ -73,10 +78,59 @@ async function researchCoin(coin,days,update){
   return summary;
 }
 
+async function scanAllEnabled(update){
+  const summary={total:0,updated:0,errors:[]};
+  for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
+    const p=store.snapshot().coins[coin];if(!p.enabled)continue;
+    update(`Scanning ${coin} (${summary.total+1}/28) on closed ${p.timeframe} candles`);
+    summary.total++;
+    try{
+      const previous=store.snapshot().paper[coin]??null;
+      const interval={"15m":15,"30m":30,"1h":60,"4h":240}[p.timeframe];
+      const missed=previous?.lastProcessedTime===undefined||previous?.lastProcessedTime===null?0:
+        Math.ceil((Date.now()-previous.lastProcessedTime)/(interval*60000));
+      if(missed>5900)throw Error("More than 5900 missed candles; ledger preserved");
+      const bars=await fetchCandles(coin,p.timeframe,Math.max(500,Math.min(6000,missed+110)));
+      const result=advancePaper(previous,bars,p,DEFAULT_COSTS);
+      await store.update(s=>{s.paper[coin]=result.book;});summary.updated++;
+    }catch(err){summary.errors.push({coin,reason:err.message});}
+  }
+  console.log(`Paper scan complete: ${summary.updated}/${summary.total} ledgers; ${summary.errors.length} errors`);
+  return {summary,warning:"Paper-only scan. No broker orders. No fabricated historical entries."};
+}
+
+function scheduleAutoScan(){
+  if([...jobs.values()].some(x=>x.status==="RUNNING")){
+    console.log("Automatic paper scan deferred: another job is still running");return;
+  }
+  try{spawnJob("SCHEDULED_PAPER_SCAN",scanAllEnabled);}catch(e){console.error("Automatic scan not started:",e.message);}
+}
+
+function scheduleInitialBootstrap(){
+  if(!AUTO_RESEARCH_ONCE&&!AUTO_PAPER_SCAN)return;
+  try{
+    spawnJob("INITIAL_RESEARCH_AND_PAPER",async update=>{
+      const summary={researched:0,failed:[],paper:null};
+      if(AUTO_RESEARCH_ONCE){
+        const missing=COINS.filter(c=>!NON_BINANCE.has(c)&&!store.snapshot().research[c]);
+        for(const coin of missing){
+          update(`Initial historical audit: ${coin} (${summary.researched+1}/${missing.length})`);
+          try{await researchCoin(coin,60,update);summary.researched++;}
+          catch(err){summary.failed.push({coin,error:err.message});}
+        }
+      }
+      if(AUTO_PAPER_SCAN)summary.paper=(await scanAllEnabled(update)).summary;
+      console.log(`Initial bootstrap finished: ${summary.researched} researched; paper=${summary.paper?.updated??0}`);
+      return {summary,warning:"Historical candidates are not auto-applied. All execution remains simulated."};
+    });
+  }catch(e){console.error("Bootstrap not started:",e.message);}
+}
+
 const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,"http://localhost");
-    if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.2.0",paperOnly:true});
+    if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.3.0",paperOnly:true,
+      autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
@@ -91,7 +145,9 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="GET"&&url.pathname==="/api/status"){
       const st=store.snapshot();
       return json(res,200,{name:"Basit Multi-Coin Lab",mode:"PAPER_ONLY",liveOrderIntegration:false,
-        coins:COINS,allowedTimeframes:TIMEFRAMES,exitModes:EXIT_MODES,provider:"Binance SPOT PUBLIC OHLC (research)",
+        coins:COINS,allowedTimeframes:TIMEFRAMES,exitModes:EXIT_MODES,
+        scheduler:{autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,intervalMinutes:SCAN_INTERVAL_MINUTES},
+        provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
           lastScanAt:st.paper[c].lastScanAt,tradeCount:st.paper[c].trades.length,
@@ -167,25 +223,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="POST"&&url.pathname==="/api/paper/scan-all"){
       const input=await bodyJson(req);
       if(input.acknowledgePaperOnly!==true)throw new Error("Confirm paper-only all-coin scan");
-      const id=spawnJob("PAPER_SCAN_ALL",async update=>{
-        const summary={total:0,updated:0,errors:[]};
-        for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
-          const p=store.snapshot().coins[coin];if(!p.enabled)continue;
-          update(`Scanning ${coin} (${summary.total+1}/28) on closed ${p.timeframe} candles`);
-          summary.total++;
-          try{
-            const previous=store.snapshot().paper[coin]??null;
-            const interval={"15m":15,"30m":30,"1h":60,"4h":240}[p.timeframe];
-            const missed=previous?.lastProcessedTime===undefined||previous?.lastProcessedTime===null?0:
-              Math.ceil((Date.now()-previous.lastProcessedTime)/(interval*60000));
-            if(missed>5900)throw Error("More than 5900 missed candles; ledger preserved");
-            const bars=await fetchCandles(coin,p.timeframe,Math.max(500,Math.min(6000,missed+110)));
-            const result=advancePaper(previous,bars,p,DEFAULT_COSTS);
-            await store.update(s=>{s.paper[coin]=result.book;});summary.updated++;
-          }catch(err){summary.errors.push({coin,reason:err.message});}
-        }
-        return {summary,warning:"Manual, paper-only scan. No broker orders. Running again on unchanged candles is idempotent."};
-      });return json(res,202,{jobId:id});
+      const id=spawnJob("PAPER_SCAN_ALL",scanAllEnabled);return json(res,202,{jobId:id});
     }
     const paperMatch=/^\/api\/paper\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="GET"&&paperMatch){const coin=paperMatch[1];if(!COINS.includes(coin))throw new Error("Invalid coin");
@@ -206,5 +244,10 @@ const server=http.createServer(async(req,res)=>{
 const PORT=Number(process.env.PORT??3000);
 if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error("Invalid PORT");
 const HOST=PROD?"0.0.0.0":"127.0.0.1";
-server.listen(PORT,HOST,()=>console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`));
+server.listen(PORT,HOST,()=>{
+  console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
+  if(AUTO_PAPER_SCAN){console.log(`Automatic closed-candle paper scans every ${SCAN_INTERVAL_MINUTES} minutes`);
+    setInterval(scheduleAutoScan,SCAN_INTERVAL_MINUTES*60000).unref();}
+  if(AUTO_RESEARCH_ONCE||AUTO_PAPER_SCAN)setTimeout(scheduleInitialBootstrap,1500).unref();
+});
 export {server};

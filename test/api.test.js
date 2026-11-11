@@ -19,12 +19,14 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     const status=await (await fetch(origin+"/api/status")).json();
     assert.equal(status.coins.length,30);assert.equal(status.liveOrderIntegration,false);
     const patch=await fetch(origin+"/api/coins/BTC",{method:"PATCH",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({timeframe:"1h",strategy:"rsi_reversion",direction:"reverse",enabled:true})});
+      body:JSON.stringify({timeframe:"1h",strategy:"rsi_reversion",direction:"reverse",exitMode:"atr_trail",trailAtr:2.4,trailActivateR:1.5,enabled:true})});
     assert.equal(patch.status,200);
     assert.equal((await patch.json()).profile.timeframe,"1h");
     const changed=await (await fetch(origin+"/api/status")).json();
     assert.equal(changed.profiles.BTC.timeframe,"1h");
+    assert.equal(changed.profiles.BTC.exitMode,"atr_trail");
     assert.equal(changed.profiles.ETH.timeframe,"30m");
+    assert.equal(changed.profiles.ETH.exitMode,"fixed");
     const blocked=await fetch(origin+"/api/coins/XAU",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:true})});
     assert.equal(blocked.status,400);
     const missing=await fetch(origin+"/api/orders/live",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
@@ -32,5 +34,9 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     const invalidResearch=await fetch(origin+"/api/research/compare",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({coin:"BTC",days:2})});
     assert.equal(invalidResearch.status,400);
+    const invalidBatch=await fetch(origin+"/api/research/all",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({days:2,acknowledgePaperOnly:true})});
+    assert.equal(invalidBatch.status,400);
+    const blockedBatch=await fetch(origin+"/api/paper/scan-all",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    assert.equal(blockedBatch.status,400);
   }finally{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
 });

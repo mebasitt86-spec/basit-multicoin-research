@@ -6,6 +6,7 @@ import {signalSeries} from "../src/strategy.js";
 import {backtest,compareOnBars,metrics} from "../src/backtest.js";
 import {advancePaper} from "../src/paper.js";
 import {pineResearchDraft} from "../src/pine.js";
+import {exitDecision,updateTrailAfterClose} from "../src/exits.js";
 
 const STEP=30*60000,BASE=Date.UTC(2025,0,1);
 function candles(n=1200){
@@ -25,6 +26,8 @@ test("30 coin profiles, four independent timeframes and unsupported metals prote
   assert.throws(()=>validateCoinConfig("XAG",{enabled:true}),/no verified/);
   assert.throws(()=>validateCoinConfig("BTC",{riskPct:50}),/riskPct/);
   assert.throws(()=>validateCoinConfig("BTC",{surpriseSetting:"bad"}),/Unknown/);
+  assert.equal(validateCoinConfig("BTC",{exitMode:"atr_trail",trailAtr:2.7}).trailAtr,2.7);
+  assert.throws(()=>validateCoinConfig("BTC",{exitMode:"future_magic"}),/exitMode/);
 });
 test("candle integrity detects future-looking disorder, gaps and invalid OHLC",()=>{
   const b=candles(100);assert.equal(validateCandles(b,"30m").length,100);
@@ -59,7 +62,8 @@ test("backtests include costs; prevent signal-bar entries; no trades is not prof
 });
 test("coin/timeframe validation uses 50/25/25 segments and discloses evidence",()=>{
   const p=defaultCoinConfig("BTC"),r=compareOnBars("BTC","30m",candles(1200),p);
-  assert.equal(r.candidates.length,6);
+  assert.equal(r.candidates.length,12);
+  assert.equal(r.candidates.filter(c=>c.exitMode==="atr_trail").length,6);
   assert.ok(r.period.reviewStart>r.period.start);
   assert.ok(r.period.holdoutStart>r.period.reviewStart);
   assert.ok(["RESEARCH_ONLY","HISTORICAL_PAPER_CANDIDATE"].includes(r.winner.qualification));
@@ -72,6 +76,23 @@ test("coin/timeframe validation uses 50/25/25 segments and discloses evidence",(
   }
   assert.ok(r.notices.some(x=>x.includes("selection bias")));
 });
+test("ATR trailing arms at a closed bar, never fills on that same bar",()=>{
+  const profile={trailAtr:2.2,trailActivateR:1.5};
+  const position={side:1,entry:100,stop:98,target:104,exitMode:"atr_trail",riskDistance:2,trailActive:false};
+  const bar={open:100,high:105,low:99,close:104};
+  assert.equal(exitDecision(position,bar),null,"initial stop is not touched");
+  assert.equal(updateTrailAfterClose(position,bar,1,profile),true);
+  assert.ok(position.trailActive);
+  assert.ok(position.stop>102&&position.stop<104);
+  const next={open:104,high:104.5,low:102,close:102.5};
+  assert.equal(exitDecision(position,next).reason,"TRAIL_STOP");
+  const short={side:-1,entry:100,stop:102,target:96,exitMode:"atr_trail",riskDistance:2,trailActive:false};
+  const shortBar={open:100,high:101,low:95,close:96};
+  assert.equal(exitDecision(short,shortBar),null);
+  updateTrailAfterClose(short,shortBar,1,profile);
+  assert.ok(short.stop<98&&short.stop>96);
+  assert.equal(exitDecision(short,{open:96,high:98,low:95,close:97}).reason,"TRAIL_STOP");
+});
 test("manual paper simulation starts on last closed candle and rescans idempotently",()=>{
   const bars=candles(260),p=defaultCoinConfig("BTC");
   const first=advancePaper(null,bars,p);
@@ -83,6 +104,19 @@ test("manual paper simulation starts on last closed candle and rescans idempoten
   assert.deepEqual(repeat.book.events,first.book.events);
   assert.deepEqual(repeat.book.trades,first.book.trades);
   assert.throws(()=>advancePaper(first.book,candles(262).slice(261),p),/Not enough|enough/);
+});
+test("paper time exit uses original entry time even when candle window indexes shift",()=>{
+  const bars=candles(270),p=defaultCoinConfig("BTC");
+  const previous=advancePaper(null,bars.slice(0,260),p).book;
+  previous.lastProcessedTime=bars[259].time;
+  previous.position={side:1,qty:1,entry:100,entryFee:.1,entryTime:bars[258].time,
+    entryBarTime:bars[258].time,entryIndex:99999,stop:1,target:100000,
+    exitMode:"fixed",maxHoldingBars:2};
+  const result=advancePaper(previous,bars,p);
+  assert.equal(result.book.position,null);
+  assert.equal(result.book.trades.length,1);
+  assert.equal(result.book.trades[0].reason,"TIME_EXIT");
+  assert.equal(result.book.trades[0].exitTime,new Date(bars[260].time).toISOString());
 });
 test("Binance data is retrieved in backward pages and current open candle excluded",async()=>{
   const all=candles(2250),now=all.at(-1).time+STEP;

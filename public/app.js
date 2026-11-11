@@ -104,6 +104,9 @@ async function selectCoin(next){
 }
 async function load(){
   try{model=await request("/api/status");el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
+    el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
+      `Automatic paper scan every ${model.scheduler.intervalMinutes} minutes, plus manual scan when requested. No live orders.`:
+      "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
     renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();el("connect").textContent="Connected";
   }catch(e){el("serverState").textContent="AUTH NEEDED";notify(e.message,true);}
 }

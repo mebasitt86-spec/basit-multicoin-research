@@ -58,7 +58,7 @@
         <section class="panel tab-panel hidden" id="profilePanel">
           <div class="panel-top"><div><span class="section-index">02 — INDEPENDENT PARAMETERS</span><h2>Configure <span id="profileCoin">BTC</span></h2><p>Edits affect only this coin. Previous paper ledgers are protected from timeframe changes.</p></div><span class="outline-badge">PER-COIN ISOLATION</span></div>
           <form id="profileForm" class="profile-grid">
-            <label class="toggle-row"><input type="checkbox" id="enabled"><span>Enable coin for manual paper scans</span></label>
+            <label class="toggle-row"><input type="checkbox" id="enabled"><span>Enable coin for paper scans</span></label>
             <div class="field"><label for="timeframe">Primary timeframe</label><select id="timeframe"><option>15m</option><option>30m</option><option>1h</option><option>4h</option></select></div>
             <div class="field"><label for="strategy">Strategy family</label><select id="strategy"><option value="trend_pullback">Trend pullback</option><option value="channel_breakout">20-bar channel breakout</option><option value="rsi_reversion">RSI reversion</option></select></div>
             <div class="field"><label for="direction">Signal direction</label><select id="direction"><option value="normal">Normal</option><option value="reverse">Reverse (research only)</option></select></div>
@@ -75,12 +75,12 @@
           </form>
         </section>
         <section class="panel tab-panel hidden" id="paperPanel">
-          <div class="panel-top"><div><span class="section-index">03 — SIMULATED ONLY</span><h2>Paper journal / <span id="paperCoin">BTC</span></h2><p>Manual scan of the newest closed candle. Signals wait for the next bar's open; repeated scans cannot duplicate orders.</p></div><button id="scanPaper" class="btn primary">Scan Closed Candles →</button></div>
+          <div class="panel-top"><div><span class="section-index">03 — SIMULATED ONLY</span><h2>Paper journal / <span id="paperCoin">BTC</span></h2><p>Scans use only closed candles. Signals wait for the next bar's open; repeated scans cannot duplicate orders.</p><p id="scanSchedule" class="small-note">Connect to view automatic scan status.</p></div><button id="scanPaper" class="btn primary">Scan Closed Candles →</button></div>
           <div class="research-actions"><button id="scanAllPaper" class="btn">Scan All Enabled Coins →</button><span class="small-note">Each coin has its own ledger. A first scan never invents historical fills.</span></div>
           <div id="allPaperOverview" class="research-result"></div>
           <div id="paperResult"><div class="placeholder"><div class="placeholder-symbol">◎</div><strong>No paper trades recorded</strong><p>The first scan starts tracking from now. It does not invent past paper trades.</p></div></div>
         </section>
-        <footer class="footer"><span>V13 TradingView results are separate; Pine drafts have no verified fill parity. Forward paper evidence is required.</span><span>v0.2 · Independent research system</span></footer>
+        <footer class="footer"><span>V13 TradingView results are separate; Pine drafts have no verified fill parity. Forward paper evidence is required.</span><span>v0.3 · Independent research system</span></footer>
       </div>
     </main>
   </div>

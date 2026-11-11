@@ -60,7 +60,9 @@ git status
 git push
 ```
 
-GitHub requires authenticating on the device performing the push. Do not publish `.env`, `data/state.json`, exchange credentials, or user trade exports. The previous `Ba## Live Railway deployment — 11 November 2026
+GitHub requires authenticating on the device performing the push. Do not publish `.env`, `data/state.json`, exchange credentials, or user trade exports. The previous `Basit94/trading-bot` repository is unrelated and must not be modified.
+
+## Live Railway deployment — 11 November 2026
 
 - **Open dashboard:** https://paper-dashboard-production-9fa7ccda.up.railway.app/
 - **Health endpoint:** https://paper-dashboard-production-9fa7ccda.up.railway.app/health (verified HTTP 200, `paperOnly: true`).

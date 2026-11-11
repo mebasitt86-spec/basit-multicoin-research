@@ -119,7 +119,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   document.querySelectorAll(".tab").forEach(x=>x.addEventListener("click",()=>setTab(x.dataset.tab)));
   el("runCompare").addEventListener("click",async()=>{
     el("runCompare").disabled=true;
-    try{const response=await request("/api/research/compare","POST",{coin,bars:Number(el("bars").value)});await watchJob(response.jobId);}
+    try{const response=await request("/api/research/compare","POST",{coin,days:Number(el("days").value)});await watchJob(response.jobId);}
     catch(e){notify(e.message,true);}finally{el("runCompare").disabled=false;}
   });
   el("profileForm").addEventListener("submit",async ev=>{

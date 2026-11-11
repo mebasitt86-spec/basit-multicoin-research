@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {join,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {randomUUID,timingSafeEqual} from "node:crypto";
-import {COINS,TIMEFRAMES,NON_BINANCE,defaultCoinConfig,validateCoinConfig} from "./config.js";
+import {COINS,TIMEFRAMES,EXIT_MODES,NON_BINANCE,validateCoinConfig} from "./config.js";
 import {Store} from "./storage.js";
 import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
@@ -45,11 +45,38 @@ function researchSummary(state){
     out[coin]={date:r.date,suggested:r.suggested,qualified:r.qualified,validTimeframes:r.validTimeframes,errors:r.errors};
   }return out;
 }
+async function researchCoin(coin,days,update){
+  const base=store.snapshot().coins[coin],results={},errors={},range=alignedRange(Date.now(),days);
+  for(const timeframe of TIMEFRAMES){
+    update(`Fetching ${coin} ${timeframe}; 12 strategy/direction/exit candidates`);
+    try{
+      const candles=await fetchCandles(coin,timeframe,requestedBars(timeframe,days));
+      const common=cropToRange(candles,timeframe,range);
+      if(common.length<300)throw Error(`Only ${common.length} complete candles inside common window`);
+      results[timeframe]=compareOnBars(coin,timeframe,common,base,DEFAULT_COSTS);
+      results[timeframe].candles=common.length;
+    }catch(e){errors[timeframe]=e.message;}
+  }
+  const eligible=Object.values(results).filter(x=>Number.isFinite(x.winner.trainScore));
+  eligible.sort((a,b)=>b.winner.trainScore-a.winner.trainScore||TIMEFRAMES.indexOf(a.timeframe)-TIMEFRAMES.indexOf(b.timeframe));
+  const recommended=eligible[0]??null;
+  const summary={coin,date:new Date().toISOString(),days,calendarWindow:{start:new Date(range.startInclusive).toISOString(),
+    endExclusive:new Date(range.endExclusive).toISOString()},validTimeframes:Object.keys(results).length,
+    errors,suggested:recommended?{timeframe:recommended.timeframe,strategy:recommended.winner.strategy,
+      direction:recommended.winner.direction,exitMode:recommended.winner.exitMode,status:recommended.winner.qualification}:null,
+    qualified:!!recommended&&recommended.winner.qualification==="HISTORICAL_PAPER_CANDIDATE",
+    timeframes:results,notices:["All timeframes use the same calendar dates.",
+      "Strategy, direction, exit mode, and timeframe are selected using TRAIN only; later segments are held out.",
+      "48 variants per coin raise multiple-testing and overfitting risk; forward paper results are still mandatory.",
+      "Spot OHLC cannot prove futures funding, spreads, or trade execution."]};
+  await store.update(s=>{s.research[coin]=summary;});
+  return summary;
+}
 
 const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,"http://localhost");
-    if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.1.0",paperOnly:true});
+    if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.2.0",paperOnly:true});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
@@ -64,7 +91,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="GET"&&url.pathname==="/api/status"){
       const st=store.snapshot();
       return json(res,200,{name:"Basit Multi-Coin Lab",mode:"PAPER_ONLY",liveOrderIntegration:false,
-        coins:COINS,allowedTimeframes:TIMEFRAMES,provider:"Binance SPOT PUBLIC OHLC (research)",
+        coins:COINS,allowedTimeframes:TIMEFRAMES,exitModes:EXIT_MODES,provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
           lastScanAt:st.paper[c].lastScanAt,tradeCount:st.paper[c].trades.length,
@@ -76,38 +103,31 @@ const server=http.createServer(async(req,res)=>{
       const input=await bodyJson(req);const validated=validateCoinConfig(coin,input);
       const current=store.snapshot().paper[coin];
       if(current && current.timeframe!==validated.timeframe)return json(res,409,{error:"This coin already has an active paper ledger on a different timeframe. Existing ledger is protected."});
+      if(current?.position && ["strategy","direction","exitMode","trailAtr","trailActivateR","stopAtr","targetAtr","maxHoldingBars"].some(k=>
+        (store.snapshot().coins[coin][k]??null)!==(validated[k]??null)))
+        return json(res,409,{error:"Close this coin's existing paper position before changing its execution rules. No state was changed."});
       await store.update(s=>{s.coins[coin]=validated;});return json(res,200,{profile:validated});
     }
     if(req.method==="POST"&&url.pathname==="/api/research/compare"){
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))return json(res,400,{error:"Coin has no supported Binance spot research feed"});
       const days=validateDays(input.days??60);
-      const base=store.snapshot().coins[coin];
-      const id=spawnJob("COMPARE",async update=>{
-        const results={},errors={},range=alignedRange(Date.now(),days);
-        for(const timeframe of TIMEFRAMES){
-          update(`Fetching ${coin} ${timeframe} for same ${days}-day window and testing six candidates`);
-          try{const candles=await fetchCandles(coin,timeframe,requestedBars(timeframe,days));
-            const common=cropToRange(candles,timeframe,range);
-            if(common.length<300)throw Error(`Only ${common.length} complete candles inside common window`);
-            results[timeframe]=compareOnBars(coin,timeframe,common,base,DEFAULT_COSTS);
-            results[timeframe].candles=common.length;
-          }catch(e){errors[timeframe]=e.message;}
+      const id=spawnJob("COMPARE",update=>researchCoin(coin,days,update));
+      return json(res,202,{jobId:id});
+    }
+    if(req.method==="POST"&&url.pathname==="/api/research/all"){
+      const input=await bodyJson(req),days=validateDays(input.days??60);
+      if(input.acknowledgePaperOnly!==true)throw new Error("Confirm paper-only multi-coin audit");
+      const id=spawnJob("COMPARE_ALL",async update=>{
+        const report={total:0,eligible:0,qualified:0,errors:[]};
+        for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
+          update(`Coin ${report.total+1}/28: ${coin}; 48 model variations`);
+          try{const r=await researchCoin(coin,days,update);if(r.suggested)report.eligible++;if(r.qualified)report.qualified++;
+            if(!r.validTimeframes)report.errors.push({coin,reason:"No complete timeframe returned"});}
+          catch(e){report.errors.push({coin,reason:e.message});}
+          report.total++;
         }
-        const eligible=Object.values(results).filter(x=>Number.isFinite(x.winner.trainScore));
-        // Timeframe choice is also made from TRAIN only (not holdout P&L).
-        eligible.sort((a,b)=>b.winner.trainScore-a.winner.trainScore||TIMEFRAMES.indexOf(a.timeframe)-TIMEFRAMES.indexOf(b.timeframe));
-        const recommended=eligible[0]??null;
-        const summary={coin,date:new Date().toISOString(),days,calendarWindow:{start:new Date(range.startInclusive).toISOString(),
-          endExclusive:new Date(range.endExclusive).toISOString()},validTimeframes:Object.keys(results).length,
-          errors,suggested:recommended?{timeframe:recommended.timeframe,strategy:recommended.winner.strategy,
-            direction:recommended.winner.direction,status:recommended.winner.qualification}:null,
-          qualified:!!recommended&&recommended.winner.qualification==="HISTORICAL_PAPER_CANDIDATE",
-          timeframes:results,notices:["All four timeframes were compared over the same calendar dates; candle counts differ by timeframe.",
-            "Both the engine and timeframe were chosen using TRAIN; later intervals were only used for evaluation.",
-            "An historical pass is NOT a verified profitable system. Forward paper trading is required.",
-            "Every strategy includes spread/slippage assumptions but not exchange-executable bid/ask or funding."]};
-        await store.update(s=>{s.research[coin]=summary;});return summary;
+        return {summary:report,warning:"NO strategy is automatically applied. Historical qualifications require forward paper results."};
       });return json(res,202,{jobId:id});
     }
     if(req.method==="GET"&&url.pathname==="/api/research"){
@@ -121,8 +141,9 @@ const server=http.createServer(async(req,res)=>{
       if(!r?.suggested)throw new Error("Run independent research for this coin first");
       if(!input.acknowledgePaperOnly)throw new Error("Confirm paper-only research and lack of forward verification");
       const p=validateCoinConfig(coin,{...state.coins[coin],timeframe:r.suggested.timeframe,
-        strategy:r.suggested.strategy,direction:r.suggested.direction});
+        strategy:r.suggested.strategy,direction:r.suggested.direction,exitMode:r.suggested.exitMode??"fixed"});
       const active=state.paper[coin];if(active && active.timeframe!==p.timeframe)return json(res,409,{error:"Different timeframe from existing paper ledger; preserved to avoid mixed histories"});
+      if(active?.position)return json(res,409,{error:"Existing paper trade is open. Wait for closure before applying a new strategy."});
       await store.update(s=>{s.coins[coin]=p;});return json(res,200,{profile:p,warning:"Paper only. This does not certify profit."});
     }
     if(req.method==="POST"&&url.pathname==="/api/paper/scan"){
@@ -141,6 +162,29 @@ const server=http.createServer(async(req,res)=>{
         const {book,newCandles}=advancePaper(previous,bars,p,DEFAULT_COSTS);
         await store.update(s=>{s.paper[coin]=book;});
         return {coin,timeframe:p.timeframe,newCandles,ledger:book};
+      });return json(res,202,{jobId:id});
+    }
+    if(req.method==="POST"&&url.pathname==="/api/paper/scan-all"){
+      const input=await bodyJson(req);
+      if(input.acknowledgePaperOnly!==true)throw new Error("Confirm paper-only all-coin scan");
+      const id=spawnJob("PAPER_SCAN_ALL",async update=>{
+        const summary={total:0,updated:0,errors:[]};
+        for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
+          const p=store.snapshot().coins[coin];if(!p.enabled)continue;
+          update(`Scanning ${coin} (${summary.total+1}/28) on closed ${p.timeframe} candles`);
+          summary.total++;
+          try{
+            const previous=store.snapshot().paper[coin]??null;
+            const interval={"15m":15,"30m":30,"1h":60,"4h":240}[p.timeframe];
+            const missed=previous?.lastProcessedTime===undefined||previous?.lastProcessedTime===null?0:
+              Math.ceil((Date.now()-previous.lastProcessedTime)/(interval*60000));
+            if(missed>5900)throw Error("More than 5900 missed candles; ledger preserved");
+            const bars=await fetchCandles(coin,p.timeframe,Math.max(500,Math.min(6000,missed+110)));
+            const result=advancePaper(previous,bars,p,DEFAULT_COSTS);
+            await store.update(s=>{s.paper[coin]=result.book;});summary.updated++;
+          }catch(err){summary.errors.push({coin,reason:err.message});}
+        }
+        return {summary,warning:"Manual, paper-only scan. No broker orders. Running again on unchanged candles is idempotent."};
       });return json(res,202,{jobId:id});
     }
     const paperMatch=/^\/api\/paper\/([A-Z0-9]+)$/.exec(url.pathname);

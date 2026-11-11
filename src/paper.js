@@ -1,6 +1,8 @@
 import {signalSeries} from "./strategy.js";
 import {validateCandles} from "./market.js";
 import {validCosts} from "./backtest.js";
+import {exitDecision,updateTrailAfterClose} from "./exits.js";
+import {INTERVAL_MS} from "./config.js";
 
 const PAPER_SEED=1000; // Independent simulated allocation for each coin.
 
@@ -23,7 +25,7 @@ export function advancePaper(current, bars, profile, assumptions={}) {
     book.realizedEquity+=pnl;
     const trade={coin:profile.coin,timeframe:profile.timeframe,side:p.side===1?"LONG":"SHORT",
       entryTime:new Date(p.entryTime).toISOString(),exitTime:new Date(b.time).toISOString(),
-      entryPrice:p.entry,exitPrice:fill,qty:p.qty,netPnl:pnl,reason};
+      entryPrice:p.entry,exitPrice:fill,qty:p.qty,netPnl:pnl,reason,exitMode:p.exitMode??"fixed"};
     book.trades.push(trade);event(b,"PAPER_EXIT",{side:trade.side,netPnl:pnl,reason});book.position=null;
   };
   for(const b of newer) {
@@ -37,17 +39,24 @@ export function advancePaper(current, bars, profile, assumptions={}) {
           book.realizedEquity*profile.riskPct/100/(stopDistance/entry));
         if(stopDistance<entry && notional>=0.01){
           book.position={side,qty:notional/entry,entry,entryFee:notional*fee,entryTime:b.time,
-            entryBarTime:b.time,entryIndex:i,stop:entry-side*stopDistance,target:entry+side*profile.targetAtr*atr[i-1]};
+            entryBarTime:b.time,entryIndex:i,stop:entry-side*stopDistance,target:entry+side*profile.targetAtr*atr[i-1],
+            riskDistance:stopDistance,exitMode:profile.exitMode??"fixed",trailActive:false,
+            trailAtr:profile.trailAtr??2.2,trailActivateR:profile.trailActivateR??1.5,
+            maxHoldingBars:profile.maxHoldingBars};
           event(b,"PAPER_ENTRY",{side:side===1?"LONG":"SHORT",entryPrice:entry,notional});
         }
       }
     }
     if(book.position){
-      const p=book.position,stop=p.side===1?b.low<=p.stop:b.high>=p.stop;
-      const target=p.side===1?b.high>=p.target:b.low<=p.target;
-      if(stop)exit(p.side===1?Math.min(b.open,p.stop):Math.max(b.open,p.stop),b,"STOP");
-      else if(target)exit(p.side===1?Math.max(b.open,p.target):Math.min(b.open,p.target),b,"TARGET");
-      else if(i-p.entryIndex>=profile.maxHoldingBars)exit(b.close,b,"TIME_EXIT");
+      const p=book.position,decision=exitDecision(p,b);
+      if(decision)exit(decision.rawPrice,b,decision.reason);
+      else if(Math.round((b.time-p.entryBarTime)/INTERVAL_MS[profile.timeframe])>=
+        (p.maxHoldingBars??profile.maxHoldingBars))exit(b.close,b,"TIME_EXIT");
+      else {
+        const armed=p.trailActive;
+        updateTrailAfterClose(p,b,atr[i],profile);
+        if(!armed&&p.trailActive)event(b,"TRAIL_ARMED",{side:p.side===1?"LONG":"SHORT",stop:p.stop,note:"Trailing stop applies from NEXT candle."});
+      }
     }
     book.pendingSignal=signals[i];
     if(signals[i])event(b,"CLOSED_BAR_SIGNAL",{side:signals[i]===1?"LONG":"SHORT",note:"Eligible for simulated NEXT bar, not filled yet."});

@@ -10,9 +10,10 @@ export function pineResearchDraft(coin, profile) {
   // This Pine draft intentionally makes no claim of fill-by-fill parity with server OHLC execution.
   return `//@version=6
 // RESEARCH COMPANION ONLY; NOT validated against the Node.js engine or live execution.
-// Asset: ${coin}; timeframe: ${p.timeframe}; strategy: ${p.strategy}; direction: ${p.direction}.
+// Asset: ${coin}; timeframe: ${p.timeframe}; strategy: ${p.strategy}; direction: ${p.direction}; exit: ${p.exitMode}.
 // Binance SPOT source in Node.js differs from many TradingView futures feeds.
 // Compare exact List of Trades exports before using any signal outside research.
+// ATR trailing is recalculated only at closed bars; Pine bar emulator still differs.
 strategy("Basit ${coin} ${p.timeframe} PAPER RESEARCH", overlay=true, initial_capital=10000, pyramiding=0, default_qty_type=strategy.fixed, commission_type=strategy.commission.percent, commission_value=0.10, slippage=1, process_orders_on_close=false, calc_on_every_tick=false)
 
 float fast = ta.ema(close, 21)
@@ -36,31 +37,57 @@ float riskPct = ${p.riskPct}
 float exposurePct = ${p.maxExposurePct}
 float stopAtr = ${p.stopAtr}
 float targetAtr = ${p.targetAtr}
+bool enableTrail = ${p.exitMode==="atr_trail"?"true":"false"}
+float trailAtr = ${p.trailAtr}
+float trailR = ${p.trailActivateR}
 int holdBars = ${p.maxHoldingBars}
 float stopDistance = stopAtr * vol
 float notional = math.min(strategy.equity * exposurePct / 100.0, strategy.equity * riskPct / 100.0 / math.max(stopDistance / close, 0.000001))
 float orderQty = notional / close
 var float lockedAtr = na
 var int positionStart = na
+var float trailingStop = na
+var float favorableExtreme = na
+var bool trailArmed = false
 
 // Pine orders normally fill on the NEXT bar. No trade on incorrect chart/timeframe.
 if (longSignal or shortSignal) and orderQty > 0
-    lockedAtr := vol
     if longSignal and strategy.position_size <= 0
+        lockedAtr := vol
         strategy.entry("L", strategy.long, qty=orderQty)
     if shortSignal and strategy.position_size >= 0
+        lockedAtr := vol
         strategy.entry("S", strategy.short, qty=orderQty)
 
-if strategy.position_size != 0 and strategy.position_size[1] == 0
+if strategy.position_size != 0 and (strategy.position_size[1] == 0 or strategy.position_size * strategy.position_size[1] < 0)
     positionStart := bar_index
+    float distanceAtEntry = stopAtr * nz(lockedAtr, vol)
+    trailingStop := strategy.position_avg_price - math.sign(strategy.position_size) * distanceAtEntry
+    favorableExtreme := na
+    trailArmed := false
 if strategy.position_size == 0
     positionStart := na
+    trailingStop := na
+    favorableExtreme := na
+    trailArmed := false
 
 float a = nz(lockedAtr,vol)
 if strategy.position_size > 0
-    strategy.exit("XL", from_entry="L", stop=strategy.position_avg_price - stopAtr * a, limit=strategy.position_avg_price + targetAtr * a)
+    if enableTrail and barstate.isconfirmed
+        if close - strategy.position_avg_price >= trailR * stopAtr * a
+            trailArmed := true
+        if trailArmed
+            favorableExtreme := na(favorableExtreme) ? high : math.max(favorableExtreme, high)
+            trailingStop := math.max(trailingStop, math.min(favorableExtreme - trailAtr * vol, close * 0.9999))
+    strategy.exit("XL", from_entry="L", stop=enableTrail ? trailingStop : strategy.position_avg_price - stopAtr * a, limit=enableTrail ? na : strategy.position_avg_price + targetAtr * a)
 if strategy.position_size < 0
-    strategy.exit("XS", from_entry="S", stop=strategy.position_avg_price + stopAtr * a, limit=strategy.position_avg_price - targetAtr * a)
+    if enableTrail and barstate.isconfirmed
+        if strategy.position_avg_price - close >= trailR * stopAtr * a
+            trailArmed := true
+        if trailArmed
+            favorableExtreme := na(favorableExtreme) ? low : math.min(favorableExtreme, low)
+            trailingStop := math.min(trailingStop, math.max(favorableExtreme + trailAtr * vol, close * 1.0001))
+    strategy.exit("XS", from_entry="S", stop=enableTrail ? trailingStop : strategy.position_avg_price + stopAtr * a, limit=enableTrail ? na : strategy.position_avg_price - targetAtr * a)
 if not na(positionStart) and bar_index - positionStart >= holdBars
     strategy.close_all(comment="TIME_EXIT")
 

@@ -1,6 +1,7 @@
 import {signalSeries} from "./strategy.js";
-import {TIMEFRAMES} from "./config.js";
+import {TIMEFRAMES,EXIT_MODES} from "./config.js";
 import {validateCandles} from "./market.js";
+import {exitDecision,updateTrailAfterClose} from "./exits.js";
 
 export const DEFAULT_COSTS=Object.freeze({feeBps:10,slippageBps:5,startingCapital:10000});
 
@@ -33,7 +34,7 @@ export function backtest(bars, timeframe, profile, costs={}, options={}) {
   let cash=c.startingCapital,position=null,pending=0;
   const trades=[],balanceCurve=[];let peak=cash,maxMtMDD=0;
   const fee=c.feeBps/10000,slip=c.slippageBps/10000;
-  let riskRejects=0,ignoredSameSide=0,stops=0,targets=0;
+  let riskRejects=0,ignoredSameSide=0,stops=0,targets=0,trailingStops=0,trailActivations=0;
   const closePosition=(rawPrice,exitTime,reason)=>{
     const exit=rawPrice*(1-position.side*slip),exitFee=Math.abs(position.qty*exit)*fee;
     const pnl=position.side*position.qty*(exit-position.entry)-position.entryFee-exitFee;
@@ -41,7 +42,7 @@ export function backtest(bars, timeframe, profile, costs={}, options={}) {
     trades.push({side:position.side===1?"LONG":"SHORT",entryTime:position.entryTime,exitTime,
       entryPrice:position.entry,exitPrice:exit,qty:position.qty,entryFee:position.entryFee,exitFee,
       grossPnl:position.side*position.qty*(exit-position.entry),pnl,reason,
-      notional:position.qty*position.entry});
+      notional:position.qty*position.entry,exitMode:position.exitMode});
     position=null;
   };
   for(let i=0;i<bars.length;i++){
@@ -56,23 +57,24 @@ export function backtest(bars, timeframe, profile, costs={}, options={}) {
           const qty=cap/entry;
           if(qty>0 && cap>0.01 && stopDistance<entry){
             position={side,entry,entryTime:b.time,entryFee:cap*fee,qty,
-              stop:entry-side*stopDistance,target:entry+side*profile.targetAtr*prevAtr,entryIndex:i};
+              stop:entry-side*stopDistance,target:entry+side*profile.targetAtr*prevAtr,entryIndex:i,
+              riskDistance:stopDistance,exitMode:profile.exitMode??"fixed",trailActive:false,
+              trailAtr:profile.trailAtr??2.2,trailActivateR:profile.trailActivateR??1.5};
           }else riskRejects++;
         }else riskRejects++;
       }else ignoredSameSide++;
     }
     if(position){
-      const p=position;
-      const stopHit=p.side===1?b.low<=p.stop:b.high>=p.stop;
-      const targetHit=p.side===1?b.high>=p.target:b.low<=p.target;
-      if(stopHit){
-        // If stop/target both touched within one bar, pessimistically assume stop first.
-        const rawExit=p.side===1?Math.min(b.open,p.stop):Math.max(b.open,p.stop);
-        closePosition(rawExit,b.time,"STOP");stops++;
-      }else if(targetHit){
-        const rawExit=p.side===1?Math.max(b.open,p.target):Math.min(b.open,p.target);
-        closePosition(rawExit,b.time,"TARGET");targets++;
+      const p=position,decision=exitDecision(p,b);
+      if(decision){
+        closePosition(decision.rawPrice,b.time,decision.reason);
+        if(decision.reason==="TARGET")targets++;else if(decision.reason==="TRAIL_STOP")trailingStops++;else stops++;
       }else if(i-p.entryIndex>=profile.maxHoldingBars){closePosition(b.close,b.time,"TIME_EXIT");}
+      else {
+        const before=p.trailActive;
+        updateTrailAfterClose(p,b,atr[i],profile);
+        if(!before&&p.trailActive)trailActivations++;
+      }
     }
     const unrealized=position?position.side*position.qty*(b.close-position.entry)-position.entryFee-Math.abs(position.qty*b.close)*fee:0;
     const mtm=cash+unrealized;peak=Math.max(peak,mtm);maxMtMDD=Math.max(maxMtMDD,(peak-mtm)/c.startingCapital*100);
@@ -82,9 +84,9 @@ export function backtest(bars, timeframe, profile, costs={}, options={}) {
   // Do not look ahead or fabricate an exit. Mark open positions explicitly.
   const result={metrics:metrics(trades,c.startingCapital),trades,openPosition:position?
     {side:position.side===1?"LONG":"SHORT",entryTime:position.entryTime,entryPrice:position.entry,stop:position.stop,target:position.target}:null,
-    blockers:{...blockers,riskRejects,ignoredSameSide,stops,targets},maxMarkToMarketDrawdownPct:maxMtMDD,
-    model:"Next-bar open; OHLC stop-first; 1x notional; no funding/borrow/spread feed; commission/slippage assumptions only",
-    candleCount:bars.length,timeframe,profile:{coin:profile.coin,strategy:profile.strategy,direction:profile.direction}};
+    blockers:{...blockers,riskRejects,ignoredSameSide,stops,targets,trailingStops,trailActivations},maxMarkToMarketDrawdownPct:maxMtMDD,
+    model:"Next-bar open; stop before target; ATR trailing updates only after closed bar; no funding/borrow/spread feed; commission/slippage assumptions only",
+    candleCount:bars.length,timeframe,profile:{coin:profile.coin,strategy:profile.strategy,direction:profile.direction,exitMode:profile.exitMode??"fixed"}};
   if(options.includeCurve)result.balanceCurve=balanceCurve;
   return result;
 }
@@ -106,20 +108,20 @@ export function compareOnBars(coin,timeframe,bars,baseProfile,costs={}){
   if(!TIMEFRAMES.includes(timeframe))throw new Error("Invalid timeframe");
   const split=segments(bars),candidates=[];
   for(const strategy of ["trend_pullback","channel_breakout","rsi_reversion"]){
-    for(const direction of ["normal","reverse"]){
-      const cfg={...baseProfile,coin,timeframe,strategy,direction};
+    for(const direction of ["normal","reverse"])for(const exitMode of EXIT_MODES){
+      const cfg={...baseProfile,coin,timeframe,strategy,direction,exitMode};
       const train=backtest(split.train,timeframe,cfg,costs);
       const review=backtest(split.review,timeframe,cfg,costs);
       const hold=backtest(split.holdout,timeframe,cfg,costs);
       // Exclude warm-up trades overlapping a segment boundary.
       const mReview=metrics(review.trades.filter(t=>t.entryTime>=split.reviewStart),validCosts(costs).startingCapital);
       const mHold=metrics(hold.trades.filter(t=>t.entryTime>=split.holdoutStart),validCosts(costs).startingCapital);
-      candidates.push({strategy,direction,train:train.metrics,review:mReview,holdout:mHold,
+      candidates.push({strategy,direction,exitMode,train:train.metrics,review:mReview,holdout:mHold,
         trainScore:scoreCandidate(train.metrics),signals:train.blockers.signals+review.blockers.signals+hold.blockers.signals,
         diagnostics:{train:train.blockers,review:review.blockers,holdout:hold.blockers}});
     }
   }
-  candidates.sort((a,b)=>b.trainScore-a.trainScore||a.strategy.localeCompare(b.strategy)||a.direction.localeCompare(b.direction));
+  candidates.sort((a,b)=>b.trainScore-a.trainScore||a.strategy.localeCompare(b.strategy)||a.direction.localeCompare(b.direction)||a.exitMode.localeCompare(b.exitMode));
   const best=candidates[0];
   const reasons=[];
   if(!Number.isFinite(best.trainScore))reasons.push("No strategy has at least 8 training trades and a measurable profit factor.");
@@ -134,6 +136,6 @@ export function compareOnBars(coin,timeframe,bars,baseProfile,costs={}){
     reviewStart:new Date(split.reviewStart).toISOString(),holdoutStart:new Date(split.holdoutStart).toISOString()},
     winner:{...best,qualification:reasons.length?"RESEARCH_ONLY":"HISTORICAL_PAPER_CANDIDATE",reasons},
     candidates,notices:["Strategy selection used TRAIN only; review/holdout dates remained later.",
-      "Trying many coins/timeframes creates selection bias; future paper results are still required.",
+      "Trying 12 strategy/direction/exit candidates on every timeframe creates selection bias; future paper results are still required.",
       "Shorts are derivatives research only. Binance spot market data cannot establish futures execution costs."]};
 }

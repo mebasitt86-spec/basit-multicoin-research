@@ -115,7 +115,8 @@ export function compareOnBars(coin,timeframe,bars,baseProfile,costs={}){
       const mReview=metrics(review.trades.filter(t=>t.entryTime>=split.reviewStart),validCosts(costs).startingCapital);
       const mHold=metrics(hold.trades.filter(t=>t.entryTime>=split.holdoutStart),validCosts(costs).startingCapital);
       candidates.push({strategy,direction,train:train.metrics,review:mReview,holdout:mHold,
-        trainScore:scoreCandidate(train.metrics),signals:train.blockers.signals+review.blockers.signals+hold.blockers.signals});
+        trainScore:scoreCandidate(train.metrics),signals:train.blockers.signals+review.blockers.signals+hold.blockers.signals,
+        diagnostics:{train:train.blockers,review:review.blockers,holdout:hold.blockers}});
     }
   }
   candidates.sort((a,b)=>b.trainScore-a.trainScore||a.strategy.localeCompare(b.strategy)||a.direction.localeCompare(b.direction));

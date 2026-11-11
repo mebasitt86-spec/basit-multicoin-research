@@ -156,7 +156,7 @@ const server=http.createServer(async(req,res)=>{
     const jobMatch=/^\/api\/jobs\/([a-f0-9-]+)$/.exec(url.pathname);
     if(req.method==="GET"&&jobMatch){const job=jobs.get(jobMatch[1]);return job?json(res,200,job):json(res,404,{error:"Job not found or expired"});}
     return json(res,404,{error:"Unknown API route"});
-  }catch(err){console.error("Request failed:",err.message);return json(res,/unsupported|unknown|invalid|require|bars must|missing|not enough|no supported|gap|coin|no verified|feed/i.test(err.message)?400:500,{error:err.message});}
+  }catch(err){console.error("Request failed:",err.message);return json(res,/unsupported|unknown|invalid|require|bars must|days must|missing|not enough|no supported|gap|coin|no verified|feed/i.test(err.message)?400:500,{error:err.message});}
 });
 
 const PORT=Number(process.env.PORT??3000);

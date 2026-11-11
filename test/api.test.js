@@ -29,5 +29,8 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     assert.equal(blocked.status,400);
     const missing=await fetch(origin+"/api/orders/live",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
     assert.equal(missing.status,404);
+    const invalidResearch=await fetch(origin+"/api/research/compare",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({coin:"BTC",days:2})});
+    assert.equal(invalidResearch.status,400);
   }finally{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
 });

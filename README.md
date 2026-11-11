@@ -1,6 +1,6 @@
 # Basit Multi-Coin Strategy Lab — private, paper-only platform
 
-**Status:** Runnable research MVP. **Not profitable, verified, TradingView-parity-tested, deployed, or exchange-connected.** This server has **no real-order route, API-key field, broker access, or live-execution code**.
+**Status (11 Nov 2026):** Deployed to Railway and reachable online. This is a research and paper-only MVP: **not proven profitable, not TradingView-parity-verified, and not exchange-connected.** This server has **no real-order route, API-key field, broker access, or live-execution code**.
 
 ## What exists
 
@@ -60,26 +60,17 @@ git status
 git push
 ```
 
-GitHub requires authenticating on the device performing the push. Do not publish `.env`, `data/state.json`, exchange credentials, or user trade exports. The previous `Basit94/trading-bot` repository is unrelated and must not be modified.
+GitHub requires authenticating on the device performing the push. Do not publish `.env`, `data/state.json`, exchange credentials, or user trade exports. The previous `Ba## Live Railway deployment — 11 November 2026
 
-## Deploy a new Railway project
-
-1. A **new private Railway project** named `basit-multicoin-research` exists, with an undeployed `paper-dashboard` service. Its attempt to attach the private GitHub repository was rejected by Railway (`User does not have access to the repo`); the repository owner must grant Railway's GitHub integration access in Railway/GitHub before the first deploy. Do not imply the app is online until a deployment shows `SUCCESS`.
-2. A **persistent volume** named `paper-state` is mounted at `/data` on the service. Without it, a redeploy could erase paper journal and profiles.
-3. The service has the following variables configured; confirm values in Railway before deployment:
-
-   | Key | Value |
-   | --- | --- |
-   | `NODE_ENV` | `production` |
-   | `ADMIN_TOKEN` | **New random secret, at least 32 characters** |
-   | `DATA_DIR` | `/data` |
-
-   Railway supplies `PORT`; avoid hardcoding it.
-
-4. Let Railway build the included `Dockerfile`. Health check is `/health`. Add a domain only after checking the deployment is healthy and that bearer authentication blocks unauthenticated API requests.
-5. Verify profiles persist across a **non-destructive** restart. Verify the dashboard loads. Perform one BTC research test, then an isolated paper scan; real exchange orders are impossible with this code.
-
-**Do not enable public deployment with a short/default admin token.** Running a research job fetches public spot candles; it may fail on delisted symbols, insufficient history, IP restrictions or missing candles. Errors are recorded by timeframe rather than silently replaced.
+- **Open dashboard:** https://paper-dashboard-production-9fa7ccda.up.railway.app/
+- **Health endpoint:** https://paper-dashboard-production-9fa7ccda.up.railway.app/health (verified HTTP 200, `paperOnly: true`).
+- **Railway project:** `basit-multicoin-research`; production service: `paper-dashboard`. The private GitHub repository `mebasitt86-spec/basit-multicoin-research` is connected to `main`; commits deploy automatically.
+- **Latest verified deployment:** GitHub commit `132f918bd618e599fd9f6b1b2445abda7928e901`; Railway status `SUCCESS`.
+- **Volume:** `paper-state` mounted at `/data` for persistent paper journal and profiles. The startup entrypoint fixes mounted-volume ownership and drops to the non-root `node` user.
+- **Environment:** Railway variables `NODE_ENV=production`, `DATA_DIR=/data`, and a private random `ADMIN_TOKEN` are configured. Railway supplies the app `PORT` (`8080` at verification); domain routing targets port `8080`. Never commit or share the admin token.
+- **How to log in:** Open Railway → this project → `paper-dashboard` → Variables. Privately reveal/copy `ADMIN_TOKEN`; enter it in the dashboard’s **Admin token** field and click **Connect**. Without a token the private `/api/status` endpoint correctly responds HTTP 401, and the dashboard shows OFFLINE.
+- **Verification:** Public HTML, JS and CSS served HTTP 200; health HTTP 200; unauthenticated API HTTP 401; all 14 local software tests passed. These are operational tests, **not proof that a strategy is profitable** or that outbound Binance market-data requests work in every Railway region.
+- **Research:** Once logged in, choose a supported coin and press **Run 24 Tests**. Compare real data quality and train/review/holdout metrics before any manual paper scan; no automatic scheduler or exchange order execution exists.
 
 ## How to judge whether any coin is actually good
 
@@ -96,6 +87,6 @@ GitHub requires authenticating on the device performing the push. Do not publish
 - Walk-forward rolling validation with multiple unseen windows; cross-coin portfolio-level exposure and correlation controls.
 - Better portfolio-level risk circuits, live operations monitoring, structured logs and job queues.
 - Managed database migrations, user roles, automated scheduled paper scans and alerts after adequate operational testing.
-- Security review before granting internet-wide access or connecting any private financial accounts.
+- Security hardening and rate limits for the already-public, token-protected dashboard; separate security review before connecting private financial accounts.
 
 **Safety statement:** This is research software. The developer of this system does not promise profitability or offer personalized financial advice. Keep any real brokerage/exchange credentials outside this project until a separate, carefully reviewed deployment is explicitly authorized.

@@ -1,0 +1,13 @@
+{
+  "name": "basit-multicoin-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Per-coin strategy research, out-of-sample validation, and isolated paper simulation. Never places live orders.",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=22" }
+}

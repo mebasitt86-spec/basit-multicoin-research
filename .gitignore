@@ -1,0 +1,18 @@
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local state and research output
+data/
+*.log
+coverage/
+reports/
+
+# Dependencies and editor files
+node_modules/
+.DS_Store
+.vscode/
+.idea/

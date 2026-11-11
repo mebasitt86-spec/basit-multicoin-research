@@ -9,6 +9,7 @@ import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {advancePaper} from "./paper.js";
 import {pineResearchDraft} from "./pine.js";
+import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
 
 const ROOT=join(dirname(fileURLToPath(import.meta.url)),"..");
 const PROD=process.env.NODE_ENV==="production";
@@ -80,26 +81,30 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="POST"&&url.pathname==="/api/research/compare"){
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))return json(res,400,{error:"Coin has no supported Binance spot research feed"});
-      const bars=input.bars??1600;
-      if(!Number.isInteger(bars)||bars<500||bars>6000)throw new Error("bars must be 500–6000");
+      const days=validateDays(input.days??60);
       const base=store.snapshot().coins[coin];
       const id=spawnJob("COMPARE",async update=>{
-        const results={},errors={};
+        const results={},errors={},range=alignedRange(Date.now(),days);
         for(const timeframe of TIMEFRAMES){
-          update(`Fetching ${coin} ${timeframe} (${bars} candles) and testing six candidates`);
-          try{const candles=await fetchCandles(coin,timeframe,bars);
-            results[timeframe]=compareOnBars(coin,timeframe,candles,base,DEFAULT_COSTS);
+          update(`Fetching ${coin} ${timeframe} for same ${days}-day window and testing six candidates`);
+          try{const candles=await fetchCandles(coin,timeframe,requestedBars(timeframe,days));
+            const common=cropToRange(candles,timeframe,range);
+            if(common.length<300)throw Error(`Only ${common.length} complete candles inside common window`);
+            results[timeframe]=compareOnBars(coin,timeframe,common,base,DEFAULT_COSTS);
+            results[timeframe].candles=common.length;
           }catch(e){errors[timeframe]=e.message;}
         }
         const eligible=Object.values(results).filter(x=>Number.isFinite(x.winner.trainScore));
         // Timeframe choice is also made from TRAIN only (not holdout P&L).
-        eligible.sort((a,b)=>b.winner.trainScore-a.winner.trainScore);
+        eligible.sort((a,b)=>b.winner.trainScore-a.winner.trainScore||TIMEFRAMES.indexOf(a.timeframe)-TIMEFRAMES.indexOf(b.timeframe));
         const recommended=eligible[0]??null;
-        const summary={coin,date:new Date().toISOString(),bars,validTimeframes:Object.keys(results).length,
+        const summary={coin,date:new Date().toISOString(),days,calendarWindow:{start:new Date(range.startInclusive).toISOString(),
+          endExclusive:new Date(range.endExclusive).toISOString()},validTimeframes:Object.keys(results).length,
           errors,suggested:recommended?{timeframe:recommended.timeframe,strategy:recommended.winner.strategy,
             direction:recommended.winner.direction,status:recommended.winner.qualification}:null,
           qualified:!!recommended&&recommended.winner.qualification==="HISTORICAL_PAPER_CANDIDATE",
-          timeframes:results,notices:["Both the engine and timeframe were chosen using TRAIN; later intervals were only used for evaluation.",
+          timeframes:results,notices:["All four timeframes were compared over the same calendar dates; candle counts differ by timeframe.",
+            "Both the engine and timeframe were chosen using TRAIN; later intervals were only used for evaluation.",
             "An historical pass is NOT a verified profitable system. Forward paper trading is required.",
             "Every strategy includes spread/slippage assumptions but not exchange-executable bid/ask or funding."]};
         await store.update(s=>{s.research[coin]=summary;});return summary;

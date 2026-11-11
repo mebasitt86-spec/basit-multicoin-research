@@ -8,6 +8,7 @@
 - **Per-coin settings:** enable, 15m/30m/1h/4h, strategy, normal/reverse signals, risk percentage, exposure, ATR stop/target, maximum holding bars, and notes.
 - **Three research engines:** EMA trend pullback; 20-candle breakout; RSI mean reversion. All tested in both directions (six candidates on four timeframes, 24 tests per coin).
 - **Selection discipline:** 50% training / 25% review / 25% later holdout. Pick strategy *and* timeframe using training performance only; report later results separately. Qualifying historical candidates need adequate later trade counts, positive net P&L, profit factor >= 1.2 and drawdown <= 5% in both later segments. Historical passing is still not forward validation.
+- **Fair timeframe windows:** All 15m/30m/1h/4h choices now use the **same UTC calendar dates** (52–60 days, 60 default), rather than misleadingly comparing equal candle counts spanning different calendar periods. The 4h training sample remains small; do not treat its underpowered estimates as robust.
 - **Execution model:** signals on finished bars; next-bar-open fills; fee assumption 10 basis points each side; adverse slippage 5 basis points each side; notional capped; risk-sized positions; pessimistic stops when both stop and target are hit in one candle. Signals, rejects, trades, drawdown and expectancy are visible.
 - **Manual paper scanning:** starts on the *latest completed candle* (no retroactive fake fills); future scans advance the isolated per-coin simulated ledger. Scanning the same candle repeatedly does not duplicate trades.
 - **Per-coin Pine v6 export:** downloadable *research companion draft*, explicitly **not verified** against the Node.js fill engine. Use TradingView's actual List of Trades to compare; Pine and the server are different execution engines.
@@ -25,6 +26,17 @@ npm start
 ```
 
 Open **http://127.0.0.1:3000**. Choose a coin and press **Run 24 Tests**. Binance public historical candle fetching requires outbound HTTPS to `data-api.binance.vision`; your hosting provider's outbound connectivity/region must allow it. No test claims this external endpoint is reachable in every network.
+
+### Reproduce the real-market audit
+
+All 28 supported crypto profiles can be tested from real public Binance **spot OHLC candles** without any account credentials:
+
+```bash
+npm run audit -- --days=60 --concurrency=2 --out=reports/full-60d
+npm run audit:summary -- reports/full-60d.json reports/coin-selection-summary.csv
+```
+
+The first command saves a full diagnostic JSON and a 112-row per-coin/timeframe CSV. The second saves one summary row per coin with train/review/holdout metrics and explicit disqualification reasons. All `reports/` data stays outside version control. The results use a one-time historical snapshot, are not TradingView backtest parity evidence, and do not establish future profitability. If a provider lacks the common date range (e.g., a newly listed or suspended symbol), that timeframe is rejected rather than substituted.
 
 For a local admin token (optional in development):
 
@@ -52,9 +64,9 @@ GitHub requires authenticating on the device performing the push. Do not publish
 
 ## Deploy a new Railway project
 
-1. A **new private Railway project** named `basit-multicoin-research` has been created. It has no running service yet. When ready to deploy, connect it to this private GitHub repository.
-2. Add a **persistent volume** mounted at `/data` to the web service. Without it, a redeploy could erase paper journal and profiles.
-3. Set environment variables:
+1. A **new private Railway project** named `basit-multicoin-research` exists, with an undeployed `paper-dashboard` service. Its attempt to attach the private GitHub repository was rejected by Railway (`User does not have access to the repo`); the repository owner must grant Railway's GitHub integration access in Railway/GitHub before the first deploy. Do not imply the app is online until a deployment shows `SUCCESS`.
+2. A **persistent volume** named `paper-state` is mounted at `/data` on the service. Without it, a redeploy could erase paper journal and profiles.
+3. The service has the following variables configured; confirm values in Railway before deployment:
 
    | Key | Value |
    | --- | --- |

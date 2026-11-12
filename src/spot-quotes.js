@@ -4,7 +4,7 @@ export function parseBookTicker(payload,receivedAt=Date.now()){
   const d=payload?.data??payload;
   if(!d||typeof d!=="object")return null;
   const symbol=String(d.s??"");
-  if(!/^[A-Z0-9]{4,24}USDT$/.test(symbol))return null;
+  if(!/^[A-Z0-9]{2,20}USDT$/.test(symbol))return null;
   const bid=Number(d.b),ask=Number(d.a),bidQty=Number(d.B),askQty=Number(d.A),id=Number(d.u);
   if(![bid,ask,bidQty,askQty,id].every(Number.isFinite)||
      !(bid>0&&ask>=bid&&bidQty>=0&&askQty>=0&&Number.isSafeInteger(id)&&id>=0))return null;

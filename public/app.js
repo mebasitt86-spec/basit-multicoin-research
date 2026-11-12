@@ -83,6 +83,22 @@ async function applyCandidate(){
   if(!confirm(`Apply ${coin}'s TRAIN-selected candidate to its independent paper profile?\n\nNo live trading. Historical results are not profit guarantees.`))return;
   try{const d=await request("/api/research/apply","POST",{coin,acknowledgePaperOnly:true});model.profiles[coin]=d.profile;notify(`Applied ${coin} research candidate to PAPER profile.`);renderCoins();renderProfile();}catch(e){notify(e.message,true);}
 }
+function renderPerformanceDetail(asset){
+  const m=model?.performance?.[asset];
+  if(!m)return "";
+  const pf=m.profitFactor===null?"N/A — no recorded losses":num(m.profitFactor);
+  const exits=m.exits??{};
+  return `<h3 class="subheading">Saved PAPER strategy performance — ${html(asset)}</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Trades</th><th>Win rate</th><th>Net USDT</th><th>Avg win</th><th>Avg loss</th><th>Expectancy</th><th>Profit factor</th><th>Closed DD</th><th>Stop / Trail / TP</th></tr></thead><tbody><tr><td>${m.trades}</td><td>${m.winRatePct==null?"—":num(m.winRatePct,1)+"%"}</td><td class="${m.netPnl>=0?"win":"lose"}">${num(m.netPnl)}</td><td>${num(m.avgWin)}</td><td>${num(m.avgLoss)}</td><td>${m.expectancy==null?"—":num(m.expectancy)}</td><td>${pf}</td><td>${num(m.maxClosedDrawdownPct)}%</td><td>${exits.stops??0} / ${exits.trailStops??0} / ${exits.targets??0}</td></tr></tbody></table></div><p class="small-note">Evidence: ${html(String(m.status??"INSUFFICIENT").replaceAll("_"," "))}. ${exits.fallback??0} exits used candle-based fallback assumptions. Do not interpret simulated results as live broker results.</p>`;
+}
+function renderPerformanceOverview(){
+  const metrics=model?.performance??{};
+  const available=COINS.filter(c=>metrics[c]).sort((a,b)=>(metrics[b].netPnl??0)-(metrics[a].netPnl??0));
+  const rows=available.map(c=>{
+    const m=metrics[c];
+    return `<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${html(m.strategy??"—")}</td><td>${html(m.timeframe??"—")}</td><td>${m.trades}</td><td>${m.winRatePct==null?"—":num(m.winRatePct,1)+"%"}</td><td class="${m.netPnl>=0?"win":"lose"}">${num(m.netPnl)}</td><td>${m.profitFactor==null?"N/A":num(m.profitFactor)}</td><td>${m.expectancy==null?"—":num(m.expectancy)}</td><td>${num(m.maxClosedDrawdownPct)}%</td><td>${m.exits?.trailStops??0}</td><td>${html(String(m.status??"").replaceAll("_"," "))}</td></tr>`;
+  }).join("");
+  return `<h3 class="subheading">Per-coin performance — completed paper trades</h3><p class="small-note">Sorted by recorded net simulated P&L. Sample sizes are small; funding, borrow and actual exchange execution are not verified. No strategies are changed automatically.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Strategy</th><th>TF</th><th>Trades</th><th>Win rate</th><th>Net USDT</th><th>Profit factor</th><th>Expectancy USDT</th><th>Closed DD</th><th>Trailing exits</th><th>Evidence</th></tr></thead><tbody>${rows||'<tr><td colspan="11">No saved completed trades yet.</td></tr>'}</tbody></table></div>`;
+}
 function renderPaper(){
   const selected=coin,p=model?.paper?.[selected],wrap=el("paperResult"),requestId=++paperRequestVersion;
   el("paperCoin").textContent=selected;
@@ -91,7 +107,7 @@ function renderPaper(){
   const positionDetails=pos?`<h3 class="subheading">Open PAPER position — ${html(pos.side)}</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Quantity</th><th>Exit mode</th><th>Trail armed</th><th>Entry time UTC</th></tr></thead><tbody><tr><td>${px(pos.entryPrice)}</td><td>${px(pos.stopPrice)}</td><td>${px(pos.targetPrice)}</td><td>${px(pos.qty)}</td><td>${html(pos.exitMode??"—")}</td><td>${pos.trailActive?"YES":"NO"}</td><td>${html(new Date(pos.entryTime).toISOString())}</td></tr></tbody></table></div>`:
     '<p class="small-note">No open paper position. No trade will be forced to create activity.</p>';
   const pending=p.pendingSignal?`<p class="small-note">Last saved closed-bar signal: ${p.pendingSignal===1?"LONG":"SHORT"} at ${html(p.pendingSignalTime?new Date(p.pendingSignalTime).toISOString():"unknown time")}. A quote entry is allowed only within its configured forward window.</p>`:"";
-  wrap.innerHTML=`<div class="paper-stats"><div class="paper-stat"><small>Realized simulated equity</small><strong>${num(p.realizedEquity)} USDT</strong></div><div class="paper-stat"><small>Closed paper trades</small><strong>${p.tradeCount}</strong></div><div class="paper-stat"><small>Open simulated position</small><strong>${p.open?"1":"0"}</strong></div></div><p class="small-note">Last candle scan: ${html(p.lastScanAt??"—")} · Paper-only simulated execution</p>${positionDetails}${pending}<div id="paperDetail"></div>`;
+  wrap.innerHTML=`<div class="paper-stats"><div class="paper-stat"><small>Realized simulated equity</small><strong>${num(p.realizedEquity)} USDT</strong></div><div class="paper-stat"><small>Closed paper trades</small><strong>${p.tradeCount}</strong></div><div class="paper-stat"><small>Open simulated position</small><strong>${p.open?"1":"0"}</strong></div></div><p class="small-note">Last candle scan: ${html(p.lastScanAt??"—")} · Paper-only simulated execution</p>${positionDetails}${renderPerformanceDetail(selected)}${pending}<div id="paperDetail"></div>`;
   request(`/api/paper/${selected}`).then(d=>{
     if(requestId!==paperRequestVersion||coin!==selected||d.ledger?.coin!==selected||!el("paperDetail"))return;
     const b=d.ledger,trades=(b.trades??[]).slice(-12).reverse(),events=(b.events??[]).slice(-25).reverse();
@@ -110,7 +126,7 @@ function renderAllPaperOverview(){
   const setupTable=`<h3 class="subheading">Saved paper setups — entry gates</h3><p class="small-note">An entry is not guaranteed. Stale, expired, insufficient-depth and unverified signals are never filled retroactively. Gate status is a read-only snapshot.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Signal</th><th>TF</th><th>Eligible UTC</th><th>Expires UTC</th><th>Entry gate</th><th>Quote age</th></tr></thead><tbody>${gateRows||'<tr><td colspan="7">No saved pending entry signals right now.</td></tr>'}</tbody></table></div>`;
   const rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("");
   const summary=`<h3 class="subheading">All coin ledgers</h3>${rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan UTC</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No paper ledgers found.</p>"}`;
-  el("allPaperOverview").innerHTML=header+openTable+setupTable+summary;
+  el("allPaperOverview").innerHTML=header+openTable+setupTable+renderPerformanceOverview()+summary;
   el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
 }
 async function selectCoin(next){
@@ -131,7 +147,7 @@ async function refreshPaper(){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();
   }catch(e){el("serverState").textContent="REFRESH ERROR";}

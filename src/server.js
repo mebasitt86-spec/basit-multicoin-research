@@ -9,6 +9,7 @@ import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {advancePaper} from "./paper.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
+import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -19,6 +20,8 @@ const TOKEN=process.env.ADMIN_TOKEN??"";
 const AUTO_PAPER_SCAN=PROD&&process.env.AUTO_PAPER_SCAN==="true";
 const AUTO_RESEARCH_ONCE=PROD&&process.env.AUTO_RESEARCH_ONCE==="true";
 const PAPER_SPOT_QUOTE_OBSERVER=PROD&&process.env.PAPER_SPOT_QUOTE_OBSERVER==="true";
+const PAPER_SPOT_INTRABAR_EXIT=PROD&&process.env.PAPER_SPOT_INTRABAR_EXIT==="true";
+if(PAPER_SPOT_INTRABAR_EXIT&&!PAPER_SPOT_QUOTE_OBSERVER)throw Error("Spot paper exit requires Spot quote observer");
 const SCAN_INTERVAL_MINUTES=validateScanMinutes(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
@@ -29,6 +32,8 @@ const quoteObserver=new SpotQuoteObserver({
 });
 const jobs=new Map();
 const JOB_LIMIT=8;
+const spotExitStats={checks:0,executed:0,errors:0,lastExitAt:null,lastError:null};
+let spotExitSweepBusy=false;
 
 function json(res,code,value){const body=JSON.stringify(value);res.writeHead(code,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(body);}
 function safeEq(a,b){const x=Buffer.from(a??""),y=Buffer.from(b??"");return x.length===y.length&&timingSafeEqual(x,y);}
@@ -83,6 +88,35 @@ async function researchCoin(coin,days,update){
   return summary;
 }
 
+async function sweepSpotPaperExits(){
+  if(!PAPER_SPOT_INTRABAR_EXIT||spotExitSweepBusy||!quoteObserver.connected)return;
+  spotExitSweepBusy=true;
+  try{
+    spotExitStats.checks++;
+    for(const coin of quoteObserver.coins){
+      const q=quoteObserver.quotes.get(coin),current=store.state?.paper?.[coin];
+      if(!current?.position||!q)continue;
+      const pre=applySpotPaperExit(current,q,DEFAULT_COSTS,Date.now());
+      if(!pre.changed)continue;
+      const trade=await store.update(state=>{
+        if(state.coins[coin]?.enabled!==true)return null;
+        const currentBook=state.paper[coin],result=applySpotPaperExit(currentBook,q,DEFAULT_COSTS,Date.now());
+        if(!result.changed)return null;
+        state.paper[coin]=result.book;
+        return result.trade;
+      });
+      if(trade){
+        spotExitStats.executed++;spotExitStats.lastExitAt=trade.exitTime;
+        console.log("SPOT_FORWARD_PAPER_EXIT "+JSON.stringify({coin,side:trade.side,
+          reason:trade.reason,exitTime:trade.exitTime,exitPrice:trade.exitPrice,
+          netPnl:trade.netPnl,source:trade.executionSource,simulated:true}));
+      }
+    }
+  }catch(e){spotExitStats.errors++;spotExitStats.lastError=String(e?.message||e).slice(0,170);
+    console.log("SPOT_FORWARD_PAPER_EXIT_ERROR "+spotExitStats.lastError);
+  }finally{spotExitSweepBusy=false;}
+}
+
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
@@ -99,9 +133,17 @@ async function scanAllEnabled(update){
         Math.ceil((Date.now()-previous.lastProcessedTime)/(interval*60000));
       if(missed>5900)throw Error("More than 5900 missed candles; ledger preserved");
       const bars=await fetchCandles(coin,p.timeframe,Math.max(500,Math.min(6000,missed+110)),{noCache:true});
-      const result=advancePaper(previous,bars,p,DEFAULT_COSTS);
-      summary.fetched++;
-      await store.update(s=>{s.paper[coin]=result.book;});summary.updated++;
+      const result=await store.update(s=>{
+        const liveProfile=s.coins[coin],liveBook=s.paper[coin]??null;
+        if(liveProfile?.timeframe!==p.timeframe)throw Error("Profile changed during scan; original ledger retained");
+        if(liveBook && !hasUnprocessedClosedBar(liveBook.lastProcessedTime,p.timeframe))
+          return {book:liveBook,newCandles:0,skipped:true};
+        const next=advancePaper(liveBook,bars,liveProfile,DEFAULT_COSTS);
+        s.paper[coin]=next.book;return {...next,skipped:false};
+      });
+      if(result.skipped)summary.upToDate++;
+      else summary.fetched++;
+      summary.updated++;
     }catch(err){summary.errors.push({coin,reason:err.message});}
   }
   console.log(`Paper scan complete: ${summary.updated}/${summary.total} ledgers; ${summary.errors.length} errors; fetched=${summary.fetched}; upToDate=${summary.upToDate}`);
@@ -141,7 +183,8 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.3.0",paperOnly:true,
       autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,
       scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_ONLY_NOT_INTRABAR",
-      spotQuoteObserverEnabled:PAPER_SPOT_QUOTE_OBSERVER});
+      spotQuoteObserverEnabled:PAPER_SPOT_QUOTE_OBSERVER,
+      spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
@@ -153,12 +196,15 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
-    if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,quoteObserver.report());
+    if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
+      paperIntrabarExit:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
+      note:"Only actual SPOT quote touches trigger synthetic exits; no market order is sent."});
     if(req.method==="GET"&&url.pathname==="/api/status"){
       const st=store.snapshot();
       return json(res,200,{name:"Basit Multi-Coin Lab",mode:"PAPER_ONLY",liveOrderIntegration:false,
         coins:COINS,allowedTimeframes:TIMEFRAMES,exitModes:EXIT_MODES,
         scheduler:{autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,intervalMinutes:SCAN_INTERVAL_MINUTES},
+        forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
@@ -227,9 +273,13 @@ const server=http.createServer(async(req,res)=>{
           Math.ceil((Date.now()-previous.lastProcessedTime)/(minuteLength*60000));
         if(missed>5900)throw new Error("Paper ledger has been inactive too long for this adapter's 6,000-bar limit. It was preserved without recording any trades.");
         const bars=await fetchCandles(coin,p.timeframe,Math.max(500,Math.min(6000,missed+110)));
-        const {book,newCandles}=advancePaper(previous,bars,p,DEFAULT_COSTS);
-        await store.update(s=>{s.paper[coin]=book;});
-        return {coin,timeframe:p.timeframe,newCandles,ledger:book};
+        const result=await store.update(s=>{
+          const live=s.coins[coin];
+          if(!live||!live.enabled||live.timeframe!==p.timeframe)throw Error("Profile changed during manual scan");
+          const next=advancePaper(s.paper[coin]??null,bars,live,DEFAULT_COSTS);
+          s.paper[coin]=next.book;return next;
+        });
+        return {coin,timeframe:p.timeframe,newCandles:result.newCandles,ledger:result.book};
       });return json(res,202,{jobId:id});
     }
     if(req.method==="POST"&&url.pathname==="/api/paper/scan-all"){
@@ -259,7 +309,11 @@ const HOST=PROD?"0.0.0.0":"127.0.0.1";
 server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
   if(PAPER_SPOT_QUOTE_OBSERVER){
-    quoteObserver.start();console.log("Read-only Binance SPOT executable-quote observer enabled; NO fills generated");
+    quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
+    if(PAPER_SPOT_INTRABAR_EXIT){
+      console.log("Forward SPOT PAPER exits enabled: bid/ask, top-of-book depth, costs and stop/target gates; NEVER live orders");
+      setInterval(sweepSpotPaperExits,250).unref();
+    }
     const printQuoteHealth=()=>{
       const q=quoteObserver.report(),sample=q.touches.slice(-3).map(t=>({coin:t.coin,reason:t.reason}));
       console.log("SPOT_QUOTE_HEALTH "+JSON.stringify({

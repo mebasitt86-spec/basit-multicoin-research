@@ -4,7 +4,8 @@ const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NEA
 const el=id=>document.getElementById(id);
 const num=(v,d=2)=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const html=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]);
-let model=null,coin="BTC",jobTimer=null,activeTab="research";
+let model=null,coin="BTC",jobTimer=null,activeTab="research",paperRefreshBusy=false,paperRequestVersion=0;
+const px=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:v<0.01?8:v<1?5:2,maximumFractionDigits:v<0.01?10:v<1?7:4}):"—";
 
 function notify(message,error=false){const t=el("toast");t.textContent=message;t.className="toast show"+(error?" error":"");setTimeout(()=>t.classList.remove("show"),9000);}
 async function request(url,method="GET",body){
@@ -83,19 +84,31 @@ async function applyCandidate(){
   try{const d=await request("/api/research/apply","POST",{coin,acknowledgePaperOnly:true});model.profiles[coin]=d.profile;notify(`Applied ${coin} research candidate to PAPER profile.`);renderCoins();renderProfile();}catch(e){notify(e.message,true);}
 }
 function renderPaper(){
-  el("paperCoin").textContent=coin;const p=model?.paper?.[coin],wrap=el("paperResult");
-  if(!p){wrap.innerHTML='<div class="placeholder"><div class="placeholder-symbol">◎</div><strong>No simulated history for this coin</strong><p>Start a scan to watch closed bars from this point forward. Nothing is sent to an exchange.</p></div>';return;}
-  wrap.innerHTML=`<div class="paper-stats"><div class="paper-stat"><small>Realized simulated equity</small><strong>${num(p.realizedEquity)} USDT</strong></div><div class="paper-stat"><small>Closed paper trades</small><strong>${p.tradeCount}</strong></div><div class="paper-stat"><small>Open simulated position</small><strong>${p.open?"1":"0"}</strong></div></div><p class="small-note">Last manual scan: ${html(p.lastScanAt)}</p><div id="paperDetail"></div>`;
-  request(`/api/paper/${coin}`).then(d=>{if(coin===d.ledger?.coin&&el("paperDetail")){
-    const b=d.ledger;
-    const events=b.events.slice(-30).reverse().map(x=>`<tr><td>${html(x.time)}</td><td>${html(x.type)}</td><td>${html(x.side??"")}</td><td>${num(x.netPnl)}</td><td>${html(x.reason??x.note??"")}</td></tr>`).join("");
-    el("paperDetail").innerHTML=`<h3 class="subheading">Recent simulation events</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Closed bar time UTC</th><th>Event</th><th>Side</th><th>Net P&L</th><th>Detail</th></tr></thead><tbody>${events||'<tr><td colspan="5">No entry signals yet. This is valid; do not force trades.</td></tr>'}</tbody></table></div><div class="caveats">${html(b.warnings.join(" · "))}</div>`;
-  }}).catch(e=>notify(e.message,true));
+  const selected=coin,p=model?.paper?.[selected],wrap=el("paperResult"),requestId=++paperRequestVersion;
+  el("paperCoin").textContent=selected;
+  if(!p){wrap.innerHTML='<div class="placeholder"><strong>No simulated ledger available</strong><p>No paper trades were generated. Check feed support and enabled status.</p></div>';return;}
+  const pos=p.position;
+  const positionDetails=pos?`<h3 class="subheading">Open PAPER position — ${html(pos.side)}</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Quantity</th><th>Exit mode</th><th>Trail armed</th><th>Entry time UTC</th></tr></thead><tbody><tr><td>${px(pos.entryPrice)}</td><td>${px(pos.stopPrice)}</td><td>${px(pos.targetPrice)}</td><td>${px(pos.qty)}</td><td>${html(pos.exitMode??"—")}</td><td>${pos.trailActive?"YES":"NO"}</td><td>${html(new Date(pos.entryTime).toISOString())}</td></tr></tbody></table></div>`:
+    '<p class="small-note">No open paper position. No trade will be forced to create activity.</p>';
+  const pending=p.pendingSignal?`<p class="small-note">Last saved closed-bar signal: ${p.pendingSignal===1?"LONG":"SHORT"} at ${html(p.pendingSignalTime?new Date(p.pendingSignalTime).toISOString():"unknown time")}. A quote entry is allowed only within its configured forward window.</p>`:"";
+  wrap.innerHTML=`<div class="paper-stats"><div class="paper-stat"><small>Realized simulated equity</small><strong>${num(p.realizedEquity)} USDT</strong></div><div class="paper-stat"><small>Closed paper trades</small><strong>${p.tradeCount}</strong></div><div class="paper-stat"><small>Open simulated position</small><strong>${p.open?"1":"0"}</strong></div></div><p class="small-note">Last candle scan: ${html(p.lastScanAt??"—")} · Paper-only simulated execution</p>${positionDetails}${pending}<div id="paperDetail"></div>`;
+  request(`/api/paper/${selected}`).then(d=>{
+    if(requestId!==paperRequestVersion||coin!==selected||d.ledger?.coin!==selected||!el("paperDetail"))return;
+    const b=d.ledger,trades=(b.trades??[]).slice(-12).reverse(),events=(b.events??[]).slice(-25).reverse();
+    const tradeRows=trades.map(x=>`<tr><td>${html(x.exitTime)}</td><td>${html(x.side)}</td><td>${px(x.entryPrice)}</td><td>${px(x.exitPrice)}</td><td class="${x.netPnl>=0?"win":"lose"}">${num(x.netPnl)}</td><td>${html(x.reason)}</td></tr>`).join("");
+    const eventRows=events.map(x=>`<tr><td>${html(x.time)}</td><td>${html(x.type)}</td><td>${html(x.side??"")}</td><td>${num(x.netPnl)}</td><td>${html(x.reason??x.note??"")}</td></tr>`).join("");
+    el("paperDetail").innerHTML=`<h3 class="subheading">Latest closed paper trades</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Exit UTC</th><th>Side</th><th>Entry</th><th>Exit</th><th>Net P&L USDT</th><th>Reason</th></tr></thead><tbody>${tradeRows||'<tr><td colspan="6">No closed trades yet.</td></tr>'}</tbody></table></div><h3 class="subheading">Latest signals and execution events</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Time UTC</th><th>Event</th><th>Side</th><th>P&L</th><th>Detail</th></tr></thead><tbody>${eventRows||'<tr><td colspan="5">No signals yet.</td></tr>'}</tbody></table></div><div class="caveats">${html((b.warnings??[]).join(" · "))}</div>`;
+  }).catch(e=>{if(requestId===paperRequestVersion)notify(e.message,true);});
 }
 function renderAllPaperOverview(){
-  const books=model?.paper??{},list=COINS.filter(c=>books[c]);
-  el("allPaperOverview").innerHTML=`<h3 class="subheading">Paper ledger overview: ${list.length}/28 supported assets started</h3><p class="small-note">Each ledger starts at 1,000 simulated USDT. Scans do not place exchange orders or fabricate historical trades.</p>`+
-    (list.length?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan</th></tr></thead><tbody>${list.map(c=>`<tr><td>${html(c)}</td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("")}</tbody></table></div>`:"<p class='small-note'>Run an all-coin paper scan to create independent ledgers.</p>");
+  const books=model?.paper??{},list=COINS.filter(c=>books[c]),open=list.filter(c=>books[c].position);
+  const header=`<h3 class="subheading">Paper positions: ${open.length} open · ${list.length}/28 supported ledgers started</h3><p class="small-note">Automatic display refresh while the Paper Journal tab is open. Each ledger starts at 1,000 simulated USDT; no live broker orders.</p>`;
+  const openRows=open.map(c=>{const p=books[c].position;return `<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${html(p.side)}</td><td>${px(p.entryPrice)}</td><td>${px(p.stopPrice)}</td><td>${px(p.targetPrice)}</td><td>${px(p.qty)}</td><td>${html(p.exitMode??"—")}</td><td>${p.trailActive?"YES":"NO"}</td></tr>`;}).join("");
+  const openTable=`<h3 class="subheading">Ongoing positions — entry / TP / SL</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Asset</th><th>Side</th><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Quantity</th><th>Exit</th><th>Trail armed</th></tr></thead><tbody>${openRows||'<tr><td colspan="8">No active paper trades at this moment. Waiting for valid strategy signals.</td></tr>'}</tbody></table></div>`;
+  const rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("");
+  const summary=`<h3 class="subheading">All coin ledgers</h3>${rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan UTC</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No paper ledgers found.</p>"}`;
+  el("allPaperOverview").innerHTML=header+openTable+summary;
+  el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
 }
 async function selectCoin(next){
   coin=next;model._fullResearch=null;
@@ -105,10 +118,21 @@ async function selectCoin(next){
 async function load(){
   try{model=await request("/api/status");el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
-      `Automatic paper scan every ${model.scheduler.intervalMinutes} minutes, plus manual scan when requested. No live orders.`:
+      `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
     renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();el("connect").textContent="Connected";
   }catch(e){el("serverState").textContent="AUTH NEEDED";notify(e.message,true);}
+}
+async function refreshPaper(){
+  if(paperRefreshBusy||activeTab!=="paper"||document.hidden||!model)return;
+  paperRefreshBusy=true;
+  try{
+    const latest=await request("/api/status");
+    model.paper=latest.paper;model.scheduler=latest.scheduler;
+    el("serverState").textContent="CONNECTED";
+    renderAllPaperOverview();renderPaper();
+  }catch(e){el("serverState").textContent="REFRESH ERROR";}
+  finally{paperRefreshBusy=false;}
 }
 
 async function watchJob(id){
@@ -174,4 +198,5 @@ document.addEventListener("DOMContentLoaded",()=>{
     catch(e){notify(e.message,true);}finally{el("scanAllPaper").disabled=false;}
   });
   load();
+  setInterval(refreshPaper,15000);
 });

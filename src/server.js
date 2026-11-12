@@ -15,6 +15,7 @@ import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {SpotLeadLagResearch} from "./leadlag-shadow.js";
 import {paperPortfolioSnapshot} from "./portfolio-observability.js";
+import {ForwardChallengerStore} from "./challenger-engine.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -31,9 +32,12 @@ if(PAPER_SPOT_INTRABAR_EXIT&&!PAPER_SPOT_QUOTE_OBSERVER)throw Error("Spot paper 
 if(PAPER_SPOT_QUOTE_ENTRIES&&(!PAPER_SPOT_INTRABAR_EXIT||!PAPER_SPOT_QUOTE_OBSERVER))
   throw Error("Forward paper entries require quote observer and forward paper exits");
 const SCAN_INTERVAL_MINUTES=validateScanMinutes(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
+const FORWARD_CHALLENGERS=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
+  process.env.CHALLENGER_FORWARD_PAPER!=="false";
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
+const challengers=await new ForwardChallengerStore(process.env.DATA_DIR??join(ROOT,"data")).init();
 const quoteObserver=new SpotQuoteObserver({
   coins:COINS.filter(c=>!NON_BINANCE.has(c)&&store.state?.coins?.[c]?.enabled),
   getPosition:coin=>store.state?.paper?.[coin]?.position??null
@@ -190,9 +194,47 @@ async function sweepSpotPaperExits(){
           netPnl:trade.netPnl,source:trade.executionSource,simulated:true}));
       }
     }
+    if(FORWARD_CHALLENGERS){
+      for(const coin of quoteObserver.coins){
+        if(store.state.coins[coin]?.enabled!==true)continue;
+        const q=quoteObserver.quotes.get(coin);
+        if(!q)continue;
+        try{
+          const observed=await challengers.observedQuote(coin,q,DEFAULT_COSTS,Date.now());
+          if(observed.changed)console.log("CHALLENGER_FORWARD_PAPER_"+observed.kind+" "+JSON.stringify({
+            ...observed,simulated:true,liveOrders:false,
+            independentLedger:true,source:"FRESH_SPOT_BID_ASK"}));
+        }catch(e){console.warn("CHALLENGER_QUOTE_WARNING "+coin+" "+String(e?.message||e).slice(0,145));}
+      }
+    }
   }catch(e){spotExitStats.errors++;spotExitStats.lastError=String(e?.message||e).slice(0,170);
     console.log("SPOT_FORWARD_PAPER_EXIT_ERROR "+spotExitStats.lastError);
   }finally{spotExitSweepBusy=false;}
+}
+
+async function scanAllChallengers(update){
+ const summary={total:0,initialized:0,fetched:0,upToDate:0,errors:[]};
+ for(const coin of Object.keys(challengers.state.coins)){
+  if(store.state.coins[coin]?.enabled!==true)continue;
+  summary.total++;
+  const item=challengers.state.coins[coin],tf=item.profile.timeframe;
+  if(!challengers.needsScan(coin)){summary.upToDate++;continue;}
+  update(`Independent challenger ${coin} (${summary.total}/27): closed ${tf} candle`);
+  try{
+   const previous=item.book;
+   const interval={ "15m":15,"30m":30,"1h":60,"4h":240}[tf];
+   const missed=previous?.lastProcessedTime==null?0:
+     Math.ceil((Date.now()-previous.lastProcessedTime)/(interval*60000));
+   if(missed>5900)throw Error("More than 5900 missed candles; challenger ledger preserved");
+   const bars=await fetchCandles(coin,tf,Math.max(500,Math.min(6000,missed+110)),{noCache:true});
+   const result=await challengers.scan(coin,bars,DEFAULT_COSTS);
+   if(result.changed)summary.fetched++;
+   else summary.upToDate++;
+  }catch(e){summary.errors.push({coin,reason:String(e?.message||e).slice(0,170)});}
+ }
+ summary.initialized=challengers.snapshot().initialized;
+ console.log("CHALLENGER_PAPER_SCAN "+JSON.stringify(summary));
+ return summary;
 }
 
 async function scanAllEnabled(update){
@@ -227,7 +269,8 @@ async function scanAllEnabled(update){
   console.log(`Paper scan complete: ${summary.updated}/${summary.total} ledgers; ${summary.errors.length} errors; fetched=${summary.fetched}; upToDate=${summary.upToDate}`);
   const gates=pendingEntryGates(store.state);
   if(gates.length)console.log("PAPER_ENTRY_GATES "+JSON.stringify({count:gates.length,signals:gates}));
-  return {summary,warning:"Paper-only scan. No broker orders. No fabricated historical entries."};
+  const challenger=FORWARD_CHALLENGERS?await scanAllChallengers(update):null;
+  return {summary,challenger,warning:"Paper-only scan. Independent challenger research cannot modify incumbent ledgers or place orders."};
 }
 
 function scheduleAutoScan(){
@@ -265,7 +308,8 @@ const server=http.createServer(async(req,res)=>{
       scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_SIGNALS_PLUS_OBSERVED_SPOT_QUOTES",
       spotQuoteObserverEnabled:PAPER_SPOT_QUOTE_OBSERVER,
       spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT,
-      spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES});
+      spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES,
+      independentForwardChallengersEnabled:FORWARD_CHALLENGERS});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
@@ -279,6 +323,8 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
+    if(req.method==="GET"&&url.pathname==="/api/paper/challengers")
+      return json(res,200,{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()});
     if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
       return json(res,200,paperPortfolioSnapshot(store.snapshot()));
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
@@ -295,6 +341,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
+        forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
@@ -444,6 +491,18 @@ server.listen(PORT,HOST,()=>{
   };
   setTimeout(printPortfolio,10000).unref();
   setInterval(printPortfolio,300000).unref();
+  if(FORWARD_CHALLENGERS){
+    const printChallengers=()=>{try{
+      const snap=challengers.snapshot(),open=Object.values(snap.coins).filter(x=>x.open);
+      console.log("CHALLENGER_PAPER_HEALTH "+JSON.stringify({
+        initialized:snap.initialized,markets:snap.markets,openCount:snap.openCount,
+        trailArmed:snap.trailArmed,closedTrades:snap.closedTrades,
+        open:open.map(x=>({coin:x.coin,side:x.open.side,entry:x.open.entry,
+          stop:x.open.stop,target:x.open.target,trailArmed:x.open.trailArmed}))}));
+    }catch(e){console.warn("CHALLENGER_HEALTH_WARNING "+String(e?.message||e).slice(0,110));}};
+    console.log("CHALLENGER_FORWARD_READY 27 per-coin isolated paper ledgers; no auto promotion; NO BROKER ORDERS");
+    setTimeout(printChallengers,12000).unref();setInterval(printChallengers,300000).unref();
+  }
   if(AUTO_PAPER_SCAN){console.log(`Automatic closed-candle paper scans every ${SCAN_INTERVAL_MINUTES} minutes`);
     setInterval(scheduleAutoScan,SCAN_INTERVAL_MINUTES*60000).unref();}
   if(AUTO_RESEARCH_ONCE||AUTO_PAPER_SCAN)setTimeout(scheduleInitialBootstrap,1500).unref();

@@ -12,8 +12,9 @@ test("scheduler permits one minute but rejects impossible or too frequent settin
 test("15-minute bars are not rescanned before their next close",()=>{
   const step=15*60000,previous=Date.UTC(2026,10,12,12,0,0);
   assert.equal(hasUnprocessedClosedBar(previous,"15m",previous+step-1),false);
-  assert.equal(hasUnprocessedClosedBar(previous,"15m",previous+step),true);
-  assert.equal(hasUnprocessedClosedBar(previous+step,"15m",previous+step+2*60000),false);
+  assert.equal(hasUnprocessedClosedBar(previous,"15m",previous+step),false,"the next candle has only opened");
+  assert.equal(hasUnprocessedClosedBar(previous,"15m",previous+2*step),true,"the next candle has completed");
+  assert.equal(hasUnprocessedClosedBar(previous+step,"15m",previous+2*step+2*60000),false);
 });
 
 test("timeframes preserve their own close boundaries and historical gaps remain detectable",()=>{

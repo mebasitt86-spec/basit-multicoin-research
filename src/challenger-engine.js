@@ -1,0 +1,130 @@
+import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
+import {join,resolve} from "node:path";
+import {randomUUID} from "node:crypto";
+import {INTERVAL_MS,validateCoinConfig} from "./config.js";
+import {makeForwardChallenger,TRAIN_SELECTED,AUDIT_DATE} from "./coin-challengers.js";
+import {advancePaper} from "./paper.js";
+import {applySpotPaperEntry} from "./spot-paper-entry.js";
+import {applySpotPaperExit} from "./spot-paper-exit.js";
+import {summarizePaperBook} from "./paper-performance.js";
+import {hasUnprocessedClosedBar} from "./scan-schedule.js";
+
+const initial=()=>({version:1,createdAt:new Date().toISOString(),auditDate:AUDIT_DATE,coins:{}});
+function limitsForEntry(book,quote,profile){
+ const mid=quote&&(Number(quote.ask)+Number(quote.bid))/2;
+ const atr=Number(book?.pendingSignalAtr),stop=Number(profile?.stopAtr);
+ // Cap spread relative to anticipated stop size, not a constant per coin.
+ const spreadBudget=(atr>0&&mid>0&&stop>0)?(atr*stop/mid)*800:6;
+ return {maxAgeMs:1500,maxSpreadBps:Math.min(25,Math.max(4,spreadBudget))};
+}
+export class ForwardChallengerStore{
+ constructor(dir){this.dir=resolve(dir);this.file=join(this.dir,"coin-challengers.json");
+  this.state=null;this.chain=Promise.resolve();this.lastGates=new Map();}
+ async init(){
+  await mkdir(this.dir,{recursive:true});
+  let s=initial();
+  try{
+   const raw=JSON.parse(await readFile(this.file,"utf8"));
+   if(raw.version!==1||typeof raw.coins!=="object")throw Error("Incompatible challenger state; originals untouched");
+   s={...s,createdAt:raw.createdAt??s.createdAt};
+   for(const coin of Object.keys(TRAIN_SELECTED)){
+    const saved=raw.coins[coin];if(!saved)continue;
+    const valid=validateCoinConfig(coin,{...saved.profile});
+    if(saved.book?.coin&&saved.book.coin!==coin)throw Error("Challenger book coin mismatch: "+coin);
+    if(saved.book?.timeframe&&saved.book.timeframe!==valid.timeframe)throw Error("Challenger timeframe mismatch: "+coin);
+    s.coins[coin]={...makeForwardChallenger(coin),...saved,profile:valid};
+   }
+  }catch(err){if(err.code!=="ENOENT")throw err;}
+  for(const coin of Object.keys(TRAIN_SELECTED)){
+   if(!s.coins[coin])s.coins[coin]={...makeForwardChallenger(coin),book:null};
+  }
+  this.state=s;
+  // Avoid mutating legacy/incumbent store; independently persists all challenger metadata.
+  await this.#save();
+  return this;
+ }
+ async #save(){
+  const file=join(this.dir,".challenger-"+randomUUID()+".tmp");
+  await writeFile(file,JSON.stringify(this.state),{mode:0o600});
+  await rename(file,this.file);
+ }
+ async updateCoin(coin,mutator){
+  if(!this.state?.coins?.[coin])throw Error("Unsupported challenger coin");
+  const job=this.chain.then(async()=>{
+   const next=structuredClone(this.state),res=await mutator(next.coins[coin]);
+   if(res?.changed!==true)return res;
+   const prior=this.state;this.state=next;
+   try{await this.#save();}catch(e){this.state=prior;throw e;}
+   return res;
+  });
+  this.chain=job.catch(()=>{});
+  return job;
+ }
+ needsScan(coin,now=Date.now()){
+  const v=this.state?.coins?.[coin];
+  return !!v&&hasUnprocessedClosedBar(v.book?.lastProcessedTime??null,v.profile.timeframe,now);
+ }
+ async scan(coin,bars,costs,now=Date.now()){
+  return this.updateCoin(coin,item=>{
+   if(!hasUnprocessedClosedBar(item.book?.lastProcessedTime??null,item.profile.timeframe,now))
+    return {changed:false,reason:"ALREADY_PROCESSED"};
+   const result=advancePaper(item.book,bars,item.profile,costs,{quoteDrivenEntries:true});
+   item.book=result.book;
+   return {changed:true,coin,newCandles:result.newCandles,
+    pending:!!result.book.pendingSignal,open:!!result.book.position};
+  });
+ }
+ async observedQuote(coin,quote,costs,now=Date.now()){
+  const item=this.state?.coins?.[coin],book=item?.book;
+  if(!book||!quote)return {changed:false,reason:"WAITING_FOR_CLOSED_CANDLE_OR_QUOTE"};
+  const limits=limitsForEntry(book,quote,item.profile);
+  const preview=book.position?
+    applySpotPaperExit(book,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
+    applySpotPaperEntry(book,quote,item.profile,costs,now,limits);
+  if(!preview.changed){
+   this.lastGates.set(coin,{at:now,reason:preview.reason,spreadBps:quote.spreadBps});
+   return {changed:false,reason:preview.reason};
+  }
+  return this.updateCoin(coin,live=>{
+   const before=live.book;if(!before)return {changed:false,reason:"NO_SAVED_BOOK"};
+   const change=before.position?
+     applySpotPaperExit(before,quote,costs,Date.now(),{maxAgeMs:1500,maxSpreadBps:25}):
+     applySpotPaperEntry(before,quote,live.profile,costs,Date.now(),limitsForEntry(before,quote,live.profile));
+   if(!change.changed)return {changed:false,reason:change.reason};
+   live.book=change.book;
+   this.lastGates.set(coin,{at:now,reason:change.reason,spreadBps:quote.spreadBps});
+   return {changed:true,coin,kind:change.position?"ENTRY":"EXIT",
+    side:change.position?.side??null,entry:change.position?.entry??null,
+    exit:change.trade?.exitPrice??null,netPnl:change.trade?.netPnl??null,reason:change.reason};
+  });
+ }
+ snapshot(now=Date.now()){
+  const coins={};let openCount=0,trailArmed=0,closed=0,ready=0;
+  for(const [coin,item] of Object.entries(this.state?.coins??{})){
+   const book=item.book,profile=item.profile,p=book?.position,stats=summarizePaperBook(book,profile);
+   if(p){openCount++;if(p.trailActive)trailArmed++;}
+   if(book)ready++;
+   closed+=stats?.trades??0;
+   coins[coin]={coin,timeframe:profile.timeframe,strategy:profile.strategy,
+    direction:profile.direction,exitMode:profile.exitMode,
+    riskPct:profile.riskPct,maxExposurePct:profile.maxExposurePct,
+    evidence:item.status,train:item.train,review:item.review,holdout:item.holdout,
+    initialized:!!book,lastScanAt:book?.lastScanAt??null,
+    currentGate:this.lastGates.get(coin)??null,
+    pendingSignal:book?.pendingSignal===1?"LONG":book?.pendingSignal===-1?"SHORT":null,
+    open:p?{side:p.side===1?"LONG":"SHORT",entry:p.entry,stop:p.stop,
+      target:p.target,targetActive:p.exitMode!=="atr_trail",trailArmed:!!p.trailActive,
+      entryTime:p.entryTime??null}:null,
+    performance:stats};
+  }
+  return {mode:"INDEPENDENT_FORWARD_CHALLENGER_PAPER_ONLY",paperOnly:true,
+   sourceAuditAt:AUDIT_DATE,at:new Date(now).toISOString(),
+   markets:Object.keys(coins).length,initialized:ready,openCount,trailArmed,closedTrades:closed,
+   originalPaperPositionsModified:false,autoPromotion:false,
+   testStatus:"NONE_OF_THE_HISTORICAL_CANDIDATES_WERE_QUALIFIED",
+   coins,warnings:["Each coin starts in its OWN 1,000 USDT simulated ledger; balances are NOT one funded portfolio.",
+    "Only fresh observed Binance Spot quotes create new entries/exits, never historical fill times.",
+    "Shorts are hypothetical derivatives; no actual funding, borrow, broker execution, liquidation or leverage.",
+    "Forward challenger trades are NOT an authorization to change existing paper settings or place real orders."]};
+ }
+}

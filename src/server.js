@@ -40,6 +40,27 @@ const spotExitStats={checks:0,executed:0,errors:0,lastExitAt:null,lastError:null
 const spotEntryStats={executed:0,errors:0,lastEntryAt:null,lastError:null};
 let spotExitSweepBusy=false;
 
+function pendingEntryGates(state, now=Date.now()){
+  const pending=[];
+  for(const coin of COINS){
+    const book=state.paper[coin], profile=state.coins[coin];
+    if(!profile?.enabled||!book||book.position||![-1,1].includes(Number(book.pendingSignal)))continue;
+    const side=Number(book.pendingSignal), signalAt=Number(book.pendingSignalTime);
+    const interval={"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000}[profile.timeframe];
+    const eligibleAt=Number.isSafeInteger(signalAt)&&signalAt>0&&interval?signalAt+interval:null;
+    const expiresAt=eligibleAt==null?null:eligibleAt+interval;
+    const quote=quoteObserver.quotes.get(coin);
+    const decision=PAPER_SPOT_QUOTE_ENTRIES?
+      applySpotPaperEntry(book,quote,profile,DEFAULT_COSTS,now):
+      {changed:false,reason:"QUOTE_ENTRIES_DISABLED"};
+    pending.push({coin,side:side===1?"LONG":"SHORT",timeframe:profile.timeframe,
+      signalAt:eligibleAt==null?null:signalAt,eligibleAt,expiresAt,
+      gate:decision.changed?"READY_ON_OBSERVED_QUOTE":decision.reason,
+      quoteAgeMs:quote?now-quote.receivedAt:null,hasObservedQuote:!!quote});
+  }
+  return pending;
+}
+
 function json(res,code,value){const body=JSON.stringify(value);res.writeHead(code,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(body);}
 function safeEq(a,b){const x=Buffer.from(a??""),y=Buffer.from(b??"");return x.length===y.length&&timingSafeEqual(x,y);}
 function authorized(req){return !PROD&&!TOKEN || safeEq(req.headers.authorization,`Bearer ${TOKEN}`);}
@@ -179,6 +200,8 @@ async function scanAllEnabled(update){
     }catch(err){summary.errors.push({coin,reason:err.message});}
   }
   console.log(`Paper scan complete: ${summary.updated}/${summary.total} ledgers; ${summary.errors.length} errors; fetched=${summary.fetched}; upToDate=${summary.upToDate}`);
+  const gates=pendingEntryGates(store.state);
+  if(gates.length)console.log("PAPER_ENTRY_GATES "+JSON.stringify({count:gates.length,signals:gates}));
   return {summary,warning:"Paper-only scan. No broker orders. No fabricated historical entries."};
 }
 
@@ -240,6 +263,7 @@ const server=http.createServer(async(req,res)=>{
         scheduler:{autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,intervalMinutes:SCAN_INTERVAL_MINUTES},
         forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
+        pendingEntryGates:pendingEntryGates(st),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{

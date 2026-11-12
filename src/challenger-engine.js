@@ -29,7 +29,8 @@ export class ForwardChallengerStore{
    s={...s,createdAt:raw.createdAt??s.createdAt};
    for(const coin of Object.keys(TRAIN_SELECTED)){
     const saved=raw.coins[coin];if(!saved)continue;
-    const valid=validateCoinConfig(coin,{...saved.profile});
+    const {coin:_coin,symbol:_symbol,...editable}=saved.profile??{};
+    const valid=validateCoinConfig(coin,editable);
     if(saved.book?.coin&&saved.book.coin!==coin)throw Error("Challenger book coin mismatch: "+coin);
     if(saved.book?.timeframe&&saved.book.timeframe!==valid.timeframe)throw Error("Challenger timeframe mismatch: "+coin);
     s.coins[coin]={...makeForwardChallenger(coin),...saved,profile:valid};

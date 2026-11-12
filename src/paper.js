@@ -3,6 +3,7 @@ import {validateCandles} from "./market.js";
 import {validCosts} from "./backtest.js";
 import {exitDecision,updateTrailAfterClose} from "./exits.js";
 import {INTERVAL_MS} from "./config.js";
+import {trailingUpdateEvent} from "./trailing-audit.js";
 
 const PAPER_SEED=1000; // Independent simulated allocation for each coin.
 
@@ -63,9 +64,11 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       else if(Math.round((b.time-p.entryBarTime)/INTERVAL_MS[profile.timeframe])>=
         (p.maxHoldingBars??profile.maxHoldingBars))exit(b.close,b,"TIME_EXIT");
       else {
-        const armed=p.trailActive;
+        const armed=p.trailActive,oldStop=p.stop;
         updateTrailAfterClose(p,b,atr[i],profile);
         if(!armed&&p.trailActive)event(b,"TRAIL_ARMED",{side:p.side===1?"LONG":"SHORT",stop:p.stop,note:"Trailing stop applies from NEXT candle."});
+        const moved=trailingUpdateEvent(p,oldStop,b.time,intervalMs);
+        if(moved)event(b,"TRAIL_STOP_UPDATED",moved);
       }
       }
     }

@@ -116,6 +116,16 @@ function renderPaper(){
     el("paperDetail").innerHTML=`<h3 class="subheading">Latest closed paper trades</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Exit UTC</th><th>Side</th><th>Entry</th><th>Exit</th><th>Net P&L USDT</th><th>Reason</th></tr></thead><tbody>${tradeRows||'<tr><td colspan="6">No closed trades yet.</td></tr>'}</tbody></table></div><h3 class="subheading">Latest signals and execution events</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Time UTC</th><th>Event</th><th>Side</th><th>P&L</th><th>Detail</th></tr></thead><tbody>${eventRows||'<tr><td colspan="5">No signals yet.</td></tr>'}</tbody></table></div><div class="caveats">${html((b.warnings??[]).join(" · "))}</div>`;
   }).catch(e=>{if(requestId===paperRequestVersion)notify(e.message,true);});
 }
+function renderLeadLagOverview(){
+ const study=model?.realtimeLeadLag;
+ if(!study)return "";
+ const row=study.results?.map(r=>{
+  const c=r.windows||[];
+  const metric=i=>{const w=c[i];return w&&w.samples?`${num(w.meanHypotheticalNetBps,2)} bps (${w.samples} samples)`:"—";};
+  return `<tr><td>${html(r.coin)}</td><td>${metric(0)}</td><td>${metric(1)}</td><td>${metric(2)}</td></tr>`;
+ }).join("")||"";
+ return `<h3 class="subheading">Fast reaction SHADOW study — BTC to crypto</h3><p class="small-note">BTC moved at least ${num(study.leaderMoveThresholdBps,0)} basis points over 5 seconds. We measure subsequent 5/10/30-second signed moves using observed Binance Spot bid/ask. These are NOT executed trades. US10Y real-time data is NOT connected. Timings use server receipt clocks, not synchronized exchange timestamps.</p><div class="paper-stats"><div class="paper-stat"><small>Independent BTC events</small><strong>${study.signals}</strong></div><div class="paper-stat"><small>Matched comparisons</small><strong>${study.resolved}</strong></div><div class="paper-stat"><small>Unusable stale/missing samples</small><strong>${study.unavailable}</strong></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Next 5s hypothetical net</th><th>Next 10s hypothetical net</th><th>Next 30s hypothetical net</th></tr></thead><tbody>${row||'<tr><td colspan="4">Collecting forward samples. Do not assume a lead/lag edge yet.</td></tr>'}</tbody></table></div><p class="small-note">Net proxy includes observed bid/ask and assumed 10 bps fee + 5 bps slippage per side. Negative values mean hypothetical losses. Shorts are derivative research, not executable Spot shorts. Minimum 100 independent events per coin/horizon before serious statistical review; even then no automatic trading.</p>`;
+}
 function renderAllPaperOverview(){
   const books=model?.paper??{},list=COINS.filter(c=>books[c]),open=list.filter(c=>books[c].position);
   const header=`<h3 class="subheading">Paper positions: ${open.length} open · ${list.length}/28 supported ledgers started</h3><p class="small-note">Automatic display refresh while the Paper Journal tab is open. Each ledger starts at 1,000 simulated USDT; no live broker orders.</p>`;
@@ -126,7 +136,7 @@ function renderAllPaperOverview(){
   const setupTable=`<h3 class="subheading">Saved paper setups — entry gates</h3><p class="small-note">An entry is not guaranteed. Stale, expired, insufficient-depth and unverified signals are never filled retroactively. Gate status is a read-only snapshot.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Signal</th><th>TF</th><th>Eligible UTC</th><th>Expires UTC</th><th>Entry gate</th><th>Quote age</th></tr></thead><tbody>${gateRows||'<tr><td colspan="7">No saved pending entry signals right now.</td></tr>'}</tbody></table></div>`;
   const rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("");
   const summary=`<h3 class="subheading">All coin ledgers</h3>${rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan UTC</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No paper ledgers found.</p>"}`;
-  el("allPaperOverview").innerHTML=header+openTable+setupTable+renderPerformanceOverview()+summary;
+  el("allPaperOverview").innerHTML=header+openTable+setupTable+renderPerformanceOverview()+renderLeadLagOverview()+summary;
   el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
 }
 async function selectCoin(next){
@@ -147,7 +157,7 @@ async function refreshPaper(){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();
   }catch(e){el("serverState").textContent="REFRESH ERROR";}

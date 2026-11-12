@@ -10,6 +10,7 @@ import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {advancePaper} from "./paper.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
+import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -21,7 +22,10 @@ const AUTO_PAPER_SCAN=PROD&&process.env.AUTO_PAPER_SCAN==="true";
 const AUTO_RESEARCH_ONCE=PROD&&process.env.AUTO_RESEARCH_ONCE==="true";
 const PAPER_SPOT_QUOTE_OBSERVER=PROD&&process.env.PAPER_SPOT_QUOTE_OBSERVER==="true";
 const PAPER_SPOT_INTRABAR_EXIT=PROD&&process.env.PAPER_SPOT_INTRABAR_EXIT==="true";
+const PAPER_SPOT_QUOTE_ENTRIES=PROD&&process.env.PAPER_SPOT_QUOTE_ENTRIES==="true";
 if(PAPER_SPOT_INTRABAR_EXIT&&!PAPER_SPOT_QUOTE_OBSERVER)throw Error("Spot paper exit requires Spot quote observer");
+if(PAPER_SPOT_QUOTE_ENTRIES&&(!PAPER_SPOT_INTRABAR_EXIT||!PAPER_SPOT_QUOTE_OBSERVER))
+  throw Error("Forward paper entries require quote observer and forward paper exits");
 const SCAN_INTERVAL_MINUTES=validateScanMinutes(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
@@ -33,6 +37,7 @@ const quoteObserver=new SpotQuoteObserver({
 const jobs=new Map();
 const JOB_LIMIT=8;
 const spotExitStats={checks:0,executed:0,errors:0,lastExitAt:null,lastError:null};
+const spotEntryStats={executed:0,errors:0,lastEntryAt:null,lastError:null};
 let spotExitSweepBusy=false;
 
 function json(res,code,value){const body=JSON.stringify(value);res.writeHead(code,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(body);}
@@ -95,7 +100,34 @@ async function sweepSpotPaperExits(){
     spotExitStats.checks++;
     for(const coin of quoteObserver.coins){
       const q=quoteObserver.quotes.get(coin),current=store.state?.paper?.[coin];
-      if(!current?.position||!q)continue;
+      if(!current||!q)continue;
+      if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position){
+        const profile=store.state.coins[coin];
+        const preEntry=applySpotPaperEntry(current,q,profile,DEFAULT_COSTS,Date.now());
+        if(preEntry.changed){
+          try{
+            const opened=await store.update(state=>{
+              const liveProfile=state.coins[coin],liveBook=state.paper[coin];
+              if(liveProfile?.enabled!==true||!liveBook)return null;
+              const r=applySpotPaperEntry(liveBook,q,liveProfile,DEFAULT_COSTS,Date.now());
+              if(!r.changed)return null;
+              state.paper[coin]=r.book;
+              return {entryTime:r.position.entryTime,side:r.position.side,entryPrice:r.position.entry,
+                signalCandle:r.position.signalCandleStart,notional:r.notional};
+            });
+            if(opened){
+              spotEntryStats.executed++;spotEntryStats.lastEntryAt=new Date(opened.entryTime).toISOString();
+              console.log("SPOT_FORWARD_PAPER_ENTRY "+JSON.stringify({
+                coin,side:opened.side===1?"LONG":"SHORT",entryAt:spotEntryStats.lastEntryAt,
+                price:opened.entryPrice,notional:opened.notional,signalCandle:opened.signalCandle,
+                simulated:true,noOrders:true}));
+            }
+          }catch(e){spotEntryStats.errors++;spotEntryStats.lastError=String(e?.message||e).slice(0,180);
+            console.log("SPOT_FORWARD_PAPER_ENTRY_ERROR "+spotEntryStats.lastError);}
+        }
+        continue;
+      }
+      if(!current.position)continue;
       const pre=applySpotPaperExit(current,q,DEFAULT_COSTS,Date.now());
       if(!pre.changed)continue;
       const trade=await store.update(state=>{
@@ -138,7 +170,7 @@ async function scanAllEnabled(update){
         if(liveProfile?.timeframe!==p.timeframe)throw Error("Profile changed during scan; original ledger retained");
         if(liveBook && !hasUnprocessedClosedBar(liveBook.lastProcessedTime,p.timeframe))
           return {book:liveBook,newCandles:0,skipped:true};
-        const next=advancePaper(liveBook,bars,liveProfile,DEFAULT_COSTS);
+        const next=advancePaper(liveBook,bars,liveProfile,DEFAULT_COSTS,{quoteDrivenEntries:PAPER_SPOT_QUOTE_ENTRIES});
         s.paper[coin]=next.book;return {...next,skipped:false};
       });
       if(result.skipped)summary.upToDate++;
@@ -184,7 +216,8 @@ const server=http.createServer(async(req,res)=>{
       autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,
       scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_ONLY_NOT_INTRABAR",
       spotQuoteObserverEnabled:PAPER_SPOT_QUOTE_OBSERVER,
-      spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT});
+      spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT,
+      spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
@@ -198,6 +231,7 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
       paperIntrabarExit:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
+      paperObservedEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
       note:"Only actual SPOT quote touches trigger synthetic exits; no market order is sent."});
     if(req.method==="GET"&&url.pathname==="/api/status"){
       const st=store.snapshot();
@@ -205,6 +239,7 @@ const server=http.createServer(async(req,res)=>{
         coins:COINS,allowedTimeframes:TIMEFRAMES,exitModes:EXIT_MODES,
         scheduler:{autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,intervalMinutes:SCAN_INTERVAL_MINUTES},
         forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
+        forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
@@ -276,7 +311,7 @@ const server=http.createServer(async(req,res)=>{
         const result=await store.update(s=>{
           const live=s.coins[coin];
           if(!live||!live.enabled||live.timeframe!==p.timeframe)throw Error("Profile changed during manual scan");
-          const next=advancePaper(s.paper[coin]??null,bars,live,DEFAULT_COSTS);
+          const next=advancePaper(s.paper[coin]??null,bars,live,DEFAULT_COSTS,{quoteDrivenEntries:PAPER_SPOT_QUOTE_ENTRIES});
           s.paper[coin]=next.book;return next;
         });
         return {coin,timeframe:p.timeframe,newCandles:result.newCandles,ledger:result.book};
@@ -312,6 +347,7 @@ server.listen(PORT,HOST,()=>{
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
     if(PAPER_SPOT_INTRABAR_EXIT){
       console.log("Forward SPOT PAPER exits enabled: bid/ask, top-of-book depth, costs and stop/target gates; NEVER live orders");
+      if(PAPER_SPOT_QUOTE_ENTRIES)console.log("Forward SPOT PAPER ENTRIES enabled: closed signal, fresh observed quote and no historical next-open fills");
       setInterval(sweepSpotPaperExits,250).unref();
     }
     const printQuoteHealth=()=>{

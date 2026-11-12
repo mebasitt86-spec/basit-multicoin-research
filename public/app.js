@@ -105,9 +105,12 @@ function renderAllPaperOverview(){
   const header=`<h3 class="subheading">Paper positions: ${open.length} open · ${list.length}/28 supported ledgers started</h3><p class="small-note">Automatic display refresh while the Paper Journal tab is open. Each ledger starts at 1,000 simulated USDT; no live broker orders.</p>`;
   const openRows=open.map(c=>{const p=books[c].position;return `<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${html(p.side)}</td><td>${px(p.entryPrice)}</td><td>${px(p.stopPrice)}</td><td>${px(p.targetPrice)}</td><td>${px(p.qty)}</td><td>${html(p.exitMode??"—")}</td><td>${p.trailActive?"YES":"NO"}</td></tr>`;}).join("");
   const openTable=`<h3 class="subheading">Ongoing positions — entry / TP / SL</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Asset</th><th>Side</th><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Quantity</th><th>Exit</th><th>Trail armed</th></tr></thead><tbody>${openRows||'<tr><td colspan="8">No active paper trades at this moment. Waiting for valid strategy signals.</td></tr>'}</tbody></table></div>`;
+  const gates=model?.pendingEntryGates??[];
+  const gateRows=gates.map(g=>`<tr><td><button class="btn subtle" data-paper-coin="${html(g.coin)}">${html(g.coin)}</button></td><td>${html(g.side)}</td><td>${html(g.timeframe)}</td><td>${html(g.eligibleAt?new Date(g.eligibleAt).toISOString():"Unverified")}</td><td>${html(g.expiresAt?new Date(g.expiresAt).toISOString():"Unverified")}</td><td>${html((g.gate??"UNKNOWN").replaceAll("_"," "))}</td><td>${g.quoteAgeMs==null?"No quote":num(g.quoteAgeMs,0)+" ms"}</td></tr>`).join("");
+  const setupTable=`<h3 class="subheading">Saved paper setups — entry gates</h3><p class="small-note">An entry is not guaranteed. Stale, expired, insufficient-depth and unverified signals are never filled retroactively. Gate status is a read-only snapshot.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Signal</th><th>TF</th><th>Eligible UTC</th><th>Expires UTC</th><th>Entry gate</th><th>Quote age</th></tr></thead><tbody>${gateRows||'<tr><td colspan="7">No saved pending entry signals right now.</td></tr>'}</tbody></table></div>`;
   const rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("");
   const summary=`<h3 class="subheading">All coin ledgers</h3>${rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan UTC</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No paper ledgers found.</p>"}`;
-  el("allPaperOverview").innerHTML=header+openTable+summary;
+  el("allPaperOverview").innerHTML=header+openTable+setupTable+summary;
   el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
 }
 async function selectCoin(next){
@@ -128,7 +131,7 @@ async function refreshPaper(){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.scheduler=latest.scheduler;
+    model.paper=latest.paper;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();
   }catch(e){el("serverState").textContent="REFRESH ERROR";}

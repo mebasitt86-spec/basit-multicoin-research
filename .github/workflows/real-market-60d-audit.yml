@@ -1,0 +1,39 @@
+name: 28-Coin Historical Audit (Read Only)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/real-market-60d-audit.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "25 3 * * 1"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Use Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Verify safety tests
+        run: npm test
+      - name: Research all supported crypto on 60-day common history
+        run: npm run audit -- --days=60 --concurrency=2 --out=reports/full-60d
+      - name: Generate manager-readable coin summary
+        if: success()
+        run: npm run audit:summary -- reports/full-60d.json reports/coin-selection-summary.csv
+      - name: Store complete results for inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-28-coin-60d-research
+          path: |
+            reports/full-60d.json
+            reports/full-60d.csv
+            reports/coin-selection-summary.csv
+          if-no-files-found: warn
+          retention-days: 14

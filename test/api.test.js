@@ -15,9 +15,14 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     assert.equal(health.paperOnly,true);
     assert.equal(health.scanIntervalMinutes,1);
     assert.equal(health.executionModel,"CLOSED_CANDLE_ONLY_NOT_INTRABAR");
+    assert.equal(health.spotQuoteObserverEnabled,false);
     const root=await fetch(origin+"/");assert.equal(root.status,200);assert.match(await root.text(),/Strategy Control/);
     const css=await fetch(origin+"/style.css");assert.equal(css.status,200);
     const script=await fetch(origin+"/app.js");assert.equal(script.status,200);
+    const spotQuotes=await (await fetch(origin+"/api/spot-quotes")).json();
+    assert.equal(spotQuotes.canModifyLedgers,false);
+    assert.equal(spotQuotes.canCreateTrades,false);
+    assert.equal(spotQuotes.enabled,false);
     const status=await (await fetch(origin+"/api/status")).json();
     assert.equal(status.coins.length,30);assert.equal(status.liveOrderIntegration,false);
     const patch=await fetch(origin+"/api/coins/BTC",{method:"PATCH",headers:{"Content-Type":"application/json"},

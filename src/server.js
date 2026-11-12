@@ -12,6 +12,7 @@ import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {buildNotifierSnapshot} from "./notifier-snapshot.js";
+import {summarizePaperBook} from "./paper-performance.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -269,7 +270,9 @@ const server=http.createServer(async(req,res)=>{
         pendingEntryGates:pendingEntryGates(st),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
-        profiles:st.coins,research:researchSummary(st),paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
+        profiles:st.coins,research:researchSummary(st),
+        performance:Object.fromEntries(COINS.map(c=>[c,summarizePaperBook(st.paper[c],st.coins[c])])),
+        paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
           lastScanAt:st.paper[c].lastScanAt,tradeCount:st.paper[c].trades.length,
           realizedEquity:st.paper[c].realizedEquity,open:!!st.paper[c].position,
           position:st.paper[c].position?{

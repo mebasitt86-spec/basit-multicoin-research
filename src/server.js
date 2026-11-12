@@ -14,6 +14,7 @@ import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {SpotLeadLagResearch} from "./leadlag-shadow.js";
+import {paperPortfolioSnapshot} from "./portfolio-observability.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -278,6 +279,8 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
+    if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
+      return json(res,200,paperPortfolioSnapshot(store.snapshot()));
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
       return json(res,200,leadLagResearch.snapshot());
     if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
@@ -433,6 +436,14 @@ server.listen(PORT,HOST,()=>{
     setTimeout(printQuoteHealth,12000).unref();
     setInterval(printQuoteHealth,300000).unref();
   }
+  const printPortfolio=()=>{
+    try{
+      const report=paperPortfolioSnapshot(store.state);
+      console.log("PAPER_PORTFOLIO_SNAPSHOT "+JSON.stringify(report).slice(0,7500));
+    }catch(e){console.warn("PAPER_PORTFOLIO_SNAPSHOT_ERROR "+String(e?.message||e).slice(0,140));}
+  };
+  setTimeout(printPortfolio,10000).unref();
+  setInterval(printPortfolio,300000).unref();
   if(AUTO_PAPER_SCAN){console.log(`Automatic closed-candle paper scans every ${SCAN_INTERVAL_MINUTES} minutes`);
     setInterval(scheduleAutoScan,SCAN_INTERVAL_MINUTES*60000).unref();}
   if(AUTO_RESEARCH_ONCE||AUTO_PAPER_SCAN)setTimeout(scheduleInitialBootstrap,1500).unref();

@@ -6,7 +6,9 @@ import {INTERVAL_MS} from "./config.js";
 
 const PAPER_SEED=1000; // Independent simulated allocation for each coin.
 
-export function advancePaper(current, bars, profile, assumptions={}) {
+export function advancePaper(current, bars, profile, assumptions={}, options={}) {
+  const quoteDriven=options.quoteDrivenEntries===true;
+  const intervalMs=INTERVAL_MS[profile.timeframe];
   validateCandles(bars,profile.timeframe);
   const costs=validCosts(assumptions),fee=costs.feeBps/10000,slip=costs.slippageBps/10000;
   const {signals,atr}=signalSeries(bars,profile);
@@ -18,19 +20,22 @@ export function advancePaper(current, bars, profile, assumptions={}) {
   if(last!==null && newer.length && newer[0].time-last!==(bars[1].time-bars[0].time))
     throw new Error("Paper history gap: resume with enough candles to cover every missed bar. No simulation was recorded.");
   const index=new Map(bars.map((b,i)=>[b.time,i]));
-  const event=(b,type,details={})=>{book.events.push({time:new Date(b.time).toISOString(),type,...details});};
+  const event=(b,type,details={})=>{book.events.push({time:new Date(quoteDriven?b.time+intervalMs:b.time).toISOString(),type,...details});};
   const exit=(price,b,reason)=>{
     const p=book.position,fill=price*(1-p.side*slip),exitFee=Math.abs(p.qty*fill)*fee;
     const pnl=p.side*p.qty*(fill-p.entry)-p.entryFee-exitFee;
     book.realizedEquity+=pnl;
     const trade={coin:profile.coin,timeframe:profile.timeframe,side:p.side===1?"LONG":"SHORT",
-      entryTime:new Date(p.entryTime).toISOString(),exitTime:new Date(b.time).toISOString(),
-      entryPrice:p.entry,exitPrice:fill,qty:p.qty,netPnl:pnl,reason,exitMode:p.exitMode??"fixed"};
+      entryTime:new Date(p.entryTime).toISOString(),
+      exitTime:new Date(quoteDriven?b.time+intervalMs:b.time).toISOString(),
+      entryPrice:p.entry,exitPrice:fill,qty:p.qty,netPnl:pnl,
+      reason:quoteDriven?reason+"_BAR_CLOSE_FALLBACK":reason,exitMode:p.exitMode??"fixed",
+      ...(quoteDriven?{executionSource:"CLOSED_SPOT_OHLC_FALLBACK",simulated:true}:{} )};
     book.trades.push(trade);event(b,"PAPER_EXIT",{side:trade.side,netPnl:pnl,reason});book.position=null;
   };
   for(const b of newer) {
     const i=index.get(b.time);
-    if(book.pendingSignal!==0){
+    if(!quoteDriven&&book.pendingSignal!==0){
       const side=book.pendingSignal;
       if(book.position && book.position.side!==side)exit(b.open,b,"OPPOSITE_SIGNAL");
       if(!book.position && atr[i-1]>0 && book.realizedEquity>0){
@@ -48,7 +53,12 @@ export function advancePaper(current, bars, profile, assumptions={}) {
       }
     }
     if(book.position){
-      const p=book.position,decision=exitDecision(p,b);
+      const p=book.position;
+      const enteredInsideBar=quoteDriven&&p.entryQuoteSource==="OBSERVED_SPOT_BOOK"&&p.entryTime>b.time;
+      if(enteredInsideBar){
+        event(b,"ENTRY_BAR_OHLC_NOT_REPLAYED",{note:"Earlier high/low may precede observed quote entry; no historical exit replay."});
+      }else{
+      const decision=exitDecision(p,b);
       if(decision)exit(decision.rawPrice,b,decision.reason);
       else if(Math.round((b.time-p.entryBarTime)/INTERVAL_MS[profile.timeframe])>=
         (p.maxHoldingBars??profile.maxHoldingBars))exit(b.close,b,"TIME_EXIT");
@@ -57,15 +67,22 @@ export function advancePaper(current, bars, profile, assumptions={}) {
         updateTrailAfterClose(p,b,atr[i],profile);
         if(!armed&&p.trailActive)event(b,"TRAIL_ARMED",{side:p.side===1?"LONG":"SHORT",stop:p.stop,note:"Trailing stop applies from NEXT candle."});
       }
+      }
     }
     book.pendingSignal=signals[i];
-    if(signals[i])event(b,"CLOSED_BAR_SIGNAL",{side:signals[i]===1?"LONG":"SHORT",note:"Eligible for simulated NEXT bar, not filled yet."});
+    if(quoteDriven){
+      book.pendingSignalTime=signals[i]?b.time:null;
+      book.pendingSignalAtr=signals[i]&&atr[i]>0?atr[i]:null;
+    }
+    if(signals[i])event(b,"CLOSED_BAR_SIGNAL",{side:signals[i]===1?"LONG":"SHORT",note:quoteDriven?"Waiting for fresh observed bid/ask after candle close; never a backdated fill.":"Eligible for simulated NEXT bar, not filled yet."});
     book.lastProcessedTime=b.time;
   }
   book.trades=book.trades.slice(-300);book.events=book.events.slice(-800);
   book.lastScanAt=new Date().toISOString();
   book.valuationCurrency="USDT (simulated)";
-  book.warnings=["Paper ledger only; never routed to any broker.","Binance SPOT OHLC is used even for synthetic short directions; no funding/borrow costs.",
-    "No spread/order-book modelling; both-target-and-stop same bar assumes stop first."];
+  book.warnings=["Paper ledger only; never routed to any broker.","Binance SPOT prices for hypothetical long/short; no funding/borrow costs.",
+    ...(quoteDriven?["Entries require observed Spot bid/ask after a closed bar, no historical next-open fills.",
+      "Intrabar exits use observed Spot bid/ask when available; closed-bar fallback remains hypothetical."]:
+      ["No spread/order-book modelling; both-target-and-stop same bar assumes stop first."])];
   return {book,newCandles:newer.length};
 }

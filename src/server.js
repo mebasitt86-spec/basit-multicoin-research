@@ -260,6 +260,16 @@ server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Read-only Binance SPOT executable-quote observer enabled; NO fills generated");
+    const printQuoteHealth=()=>{
+      const q=quoteObserver.report(),sample=q.touches.slice(-3).map(t=>({coin:t.coin,reason:t.reason}));
+      console.log("SPOT_QUOTE_HEALTH "+JSON.stringify({
+        enabled:q.enabled,connected:q.connected,markets:q.markets,marketsFresh:q.marketsFresh,
+        events:q.messageCount,valid:q.validCount,error:q.error,reconnects:q.reconnectCount,
+        observedTouches:q.touches.length,sample
+      }));
+    };
+    setTimeout(printQuoteHealth,12000).unref();
+    setInterval(printQuoteHealth,300000).unref();
   }
   if(AUTO_PAPER_SCAN){console.log(`Automatic closed-candle paper scans every ${SCAN_INTERVAL_MINUTES} minutes`);
     setInterval(scheduleAutoScan,SCAN_INTERVAL_MINUTES*60000).unref();}

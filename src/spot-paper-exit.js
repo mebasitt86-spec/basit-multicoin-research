@@ -12,7 +12,9 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
   const p=book.position,side=Number(p.side),quantity=Number(p.qty);
   if(![-1,1].includes(side)||!(quantity>0)||!(Number(p.entry)>0))
     return {changed:false,book,reason:"INVALID_POSITION"};
-  if(p.entryTime!=null && now<Number(p.entryTime))
+  if(quote.coin!==book.coin||quote.symbol!==book.coin+"USDT")
+    return {changed:false,book,reason:"QUOTE_SYMBOL_MISMATCH"};
+  if(p.entryTime!=null && quote.receivedAt<Number(p.entryTime))
     return {changed:false,book,reason:"ENTRY_AFTER_QUOTE"};
   const decision=detectSpotQuoteTouch(p,quote,now);
   if(!decision)return {changed:false,book,reason:"LEVEL_NOT_TOUCHED"};

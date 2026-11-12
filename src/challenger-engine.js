@@ -89,8 +89,8 @@ export class ForwardChallengerStore{
   return this.updateCoin(coin,live=>{
    const before=live.book;if(!before)return {changed:false,reason:"NO_SAVED_BOOK"};
    const change=before.position?
-     applySpotPaperExit(before,quote,costs,Date.now(),{maxAgeMs:1500,maxSpreadBps:25}):
-     applySpotPaperEntry(before,quote,live.profile,costs,Date.now(),limitsForEntry(before,quote,live.profile));
+     applySpotPaperExit(before,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
+     applySpotPaperEntry(before,quote,live.profile,costs,now,limitsForEntry(before,quote,live.profile));
    if(!change.changed)return {changed:false,reason:change.reason};
    live.book=change.book;
    this.lastGates.set(coin,{at:now,reason:change.reason,spreadBps:quote.spreadBps});

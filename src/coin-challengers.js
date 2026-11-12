@@ -1,4 +1,4 @@
-import {defaultCoinConfig,validateCoinConfig} from "./config.js";
+import {validateCoinConfig} from "./config.js";
 
 // 60 calendar-day Binance Spot audit generated on 2026-11-12 UTC.
 // The HISTORICAL model was selected using TRAIN ONLY; review and holdout did NOT select it.
@@ -46,7 +46,7 @@ export function makeForwardChallenger(coin){
  // Review and holdout cannot be used to optimize parameters or claim suitability.
  const riskPct=trainNet<=0?0.15:trainTrades<12?0.20:trainTrades<20?0.25:0.30;
  const maxExposurePct=8;
- const profile=validateCoinConfig(coin,{...defaultCoinConfig(coin),timeframe,strategy,direction,
+ const profile=validateCoinConfig(coin,{timeframe,strategy,direction,
    exitMode,riskPct,maxExposurePct,enabled:true,
    comment:"UNQUALIFIED 60-day training-selected challenger. Forward PAPER only; independent capital and trade history."});
  return {coin,profile,sourceAuditAt:AUDIT_DATE,source:AUDIT_SOURCE,

@@ -280,6 +280,7 @@ const server=http.createServer(async(req,res)=>{
             entryPrice:st.paper[c].position.entry,
             stopPrice:st.paper[c].position.stop,
             targetPrice:st.paper[c].position.target,
+            targetActive:st.paper[c].position.exitMode!=="atr_trail",
             qty:st.paper[c].position.qty,
             entryTime:st.paper[c].position.entryTime,
             exitMode:st.paper[c].position.exitMode,

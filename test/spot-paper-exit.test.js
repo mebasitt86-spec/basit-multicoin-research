@@ -37,6 +37,9 @@ test("stale quotes, missing depth and wide spreads never create a fill",()=>{
  assert.equal(applySpotPaperExit(p,q,{},when+5000).changed,false);
  assert.equal(applySpotPaperExit(p,quote(98.9,99,0.1),{},when).reason,"INSUFFICIENT_TOP_OF_BOOK_DEPTH");
  assert.equal(applySpotPaperExit(p,quote(97,99),{},when).reason,"SPREAD_TOO_WIDE");
+ assert.equal(applySpotPaperExit(p,{...q,coin:"ETH",symbol:"ETHUSDT"},{},when).reason,"QUOTE_SYMBOL_MISMATCH");
+ const future=make();future.position.entryTime=when+100;
+ assert.equal(applySpotPaperExit(future,q,{},when).reason,"ENTRY_AFTER_QUOTE");
  assert.equal(p.trades.length,0);
 });
 test("quote exit is timestamped when observed, not at the earlier candle open",()=>{

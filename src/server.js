@@ -244,7 +244,19 @@ const server=http.createServer(async(req,res)=>{
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
           lastScanAt:st.paper[c].lastScanAt,tradeCount:st.paper[c].trades.length,
-          realizedEquity:st.paper[c].realizedEquity,open:!!st.paper[c].position}:null]))});
+          realizedEquity:st.paper[c].realizedEquity,open:!!st.paper[c].position,
+          position:st.paper[c].position?{
+            side:st.paper[c].position.side===1?"LONG":"SHORT",
+            entryPrice:st.paper[c].position.entry,
+            stopPrice:st.paper[c].position.stop,
+            targetPrice:st.paper[c].position.target,
+            qty:st.paper[c].position.qty,
+            entryTime:st.paper[c].position.entryTime,
+            exitMode:st.paper[c].position.exitMode,
+            trailActive:!!st.paper[c].position.trailActive
+          }:null,
+          pendingSignal:st.paper[c].pendingSignal??0,
+          pendingSignalTime:st.paper[c].pendingSignalTime??null}:null]))});
     }
     const profileMatch=/^\/api\/coins\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="PATCH"&&profileMatch){

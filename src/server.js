@@ -49,10 +49,13 @@ async function persistLeadLag(){
   leadLagSaveBusy=true;
   try{
     const name=leadLagPath+"."+randomUUID()+".tmp";
-    await writeFile(name,JSON.stringify(leadLagResearch.serialize()),{mode:0o600});
-    await rename(name,leadLagPath);
+    const snapshot=JSON.stringify(leadLagResearch.serialize());
+    // Clear the saved snapshot's dirty flag BEFORE async I/O. New events during I/O stay dirty.
     leadLagResearch.dirty=false;
-  }catch(e){console.warn("LEAD_LAG_PERSIST_WARNING: "+String(e?.message||e).slice(0,130));}
+    await writeFile(name,snapshot,{mode:0o600});
+    await rename(name,leadLagPath);
+  }catch(e){leadLagResearch.dirty=true;
+    console.warn("LEAD_LAG_PERSIST_WARNING: "+String(e?.message||e).slice(0,130));}
   finally{leadLagSaveBusy=false;}
 }
 const jobs=new Map();

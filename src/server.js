@@ -8,6 +8,7 @@ import {Store} from "./storage.js";
 import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {advancePaper} from "./paper.js";
+import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
 
@@ -16,9 +17,7 @@ const PROD=process.env.NODE_ENV==="production";
 const TOKEN=process.env.ADMIN_TOKEN??"";
 const AUTO_PAPER_SCAN=PROD&&process.env.AUTO_PAPER_SCAN==="true";
 const AUTO_RESEARCH_ONCE=PROD&&process.env.AUTO_RESEARCH_ONCE==="true";
-const SCAN_INTERVAL_MINUTES=Number(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
-if(!Number.isInteger(SCAN_INTERVAL_MINUTES)||SCAN_INTERVAL_MINUTES<15||SCAN_INTERVAL_MINUTES>1440)
-  throw new Error("AUTO_SCAN_INTERVAL_MINUTES must be an integer from 15 to 1440");
+const SCAN_INTERVAL_MINUTES=validateScanMinutes(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
@@ -79,23 +78,27 @@ async function researchCoin(coin,days,update){
 }
 
 async function scanAllEnabled(update){
-  const summary={total:0,updated:0,errors:[]};
+  const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
     const p=store.snapshot().coins[coin];if(!p.enabled)continue;
     update(`Scanning ${coin} (${summary.total+1}/28) on closed ${p.timeframe} candles`);
     summary.total++;
     try{
       const previous=store.snapshot().paper[coin]??null;
+      if(previous && !hasUnprocessedClosedBar(previous.lastProcessedTime,p.timeframe)){
+        summary.upToDate++;summary.updated++;continue;
+      }
       const interval={"15m":15,"30m":30,"1h":60,"4h":240}[p.timeframe];
       const missed=previous?.lastProcessedTime===undefined||previous?.lastProcessedTime===null?0:
         Math.ceil((Date.now()-previous.lastProcessedTime)/(interval*60000));
       if(missed>5900)throw Error("More than 5900 missed candles; ledger preserved");
-      const bars=await fetchCandles(coin,p.timeframe,Math.max(500,Math.min(6000,missed+110)));
+      const bars=await fetchCandles(coin,p.timeframe,Math.max(500,Math.min(6000,missed+110)),{noCache:true});
       const result=advancePaper(previous,bars,p,DEFAULT_COSTS);
+      summary.fetched++;
       await store.update(s=>{s.paper[coin]=result.book;});summary.updated++;
     }catch(err){summary.errors.push({coin,reason:err.message});}
   }
-  console.log(`Paper scan complete: ${summary.updated}/${summary.total} ledgers; ${summary.errors.length} errors`);
+  console.log(`Paper scan complete: ${summary.updated}/${summary.total} ledgers; ${summary.errors.length} errors; fetched=${summary.fetched}; upToDate=${summary.upToDate}`);
   return {summary,warning:"Paper-only scan. No broker orders. No fabricated historical entries."};
 }
 
@@ -130,7 +133,8 @@ const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,"http://localhost");
     if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.3.0",paperOnly:true,
-      autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE});
+      autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,
+      scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_ONLY_NOT_INTRABAR"});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});

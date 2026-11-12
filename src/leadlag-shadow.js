@@ -1,0 +1,140 @@
+// Forward-only research on Binance Spot best bid/ask observations, using LOCAL receipt timestamps.
+// Absolutely no exchange orders, paper orders, market claims, or synthetic historical fills.
+export const LEAD_LAG_HORIZONS_MS=Object.freeze([5000,10000,30000]);
+const LOOKBACK_MS=5000,MIN_LEADER_MOVE_BPS=8,COOLDOWN_MS=60000,MAX_AGE_MS=1800;
+const FEE_BPS_PER_SIDE=10,SLIPPAGE_BPS_PER_SIDE=5;
+const valid=(q,now)=>q&&Number.isSafeInteger(q.receivedAt)&&q.receivedAt<=now&&
+ now-q.receivedAt<=MAX_AGE_MS&&Number.isFinite(q.bid)&&Number.isFinite(q.ask)&&
+ q.bid>0&&q.ask>=q.bid&&Number.isFinite((q.bid+q.ask)/2);
+const middle=q=>(q.bid+q.ask)/2;
+const round=(v,p=3)=>Math.round(v*10**p)/10**p;
+const utcDay=t=>new Date(t).toISOString().slice(0,10);
+function completeTrade(side,opening,closing){
+ const b0=middle(opening),b1=middle(closing);
+ const signedGross=side*(b1/b0-1)*10000;
+ // Executable Spot bid/ask proxy: shorting Spot is hypothetical; borrow/funding unavailable.
+ const buySlip=1+SLIPPAGE_BPS_PER_SIDE/10000,sellSlip=1-SLIPPAGE_BPS_PER_SIDE/10000;
+ const entry=side===1?opening.ask*buySlip:opening.bid*sellSlip;
+ const exit=side===1?closing.bid*sellSlip:closing.ask*buySlip;
+ const executableNet=side*(exit-entry)/entry*10000-2*FEE_BPS_PER_SIDE;
+ return {gross:round(signedGross,6),net:round(executableNet,6)};
+}
+export class SpotLeadLagResearch{
+ constructor({coins=[],leader="BTC"}={}){
+  this.leader=leader;
+  this.coins=[...new Set(coins.filter(c=>typeof c==="string"&&/^[A-Z0-9]{2,16}$/.test(c)))];
+  this.samples=[];this.pending=[];this.aggregates={};this.recent=[];this.lastSignalAt=null;
+  this.signals=0;this.resolved=0;this.unavailable=0;this.ticks=0;this.lastTickAt=null;this.dirty=false;
+ }
+ restore(raw){
+  if(!raw||raw.version!==1||!raw.aggregates||typeof raw.aggregates!=="object")return false;
+  const safe={};
+  for(const [key,a] of Object.entries(raw.aggregates)){
+   if(!/^\d{4}-\d{2}-\d{2}\|[A-Z0-9]{2,16}\|(5000|10000|30000)$/.test(key))continue;
+   if(!a||!Number.isSafeInteger(a.n)||a.n<0||a.n>2000000)continue;
+   if(![a.gross,a.net,a.netSq,a.wins].every(Number.isFinite))continue;
+   safe[key]={n:a.n,gross:a.gross,net:a.net,netSq:a.netSq,wins:a.wins};
+  }
+  this.aggregates=safe;
+  this.recent=Array.isArray(raw.recent)?raw.recent.slice(-80):[];
+  this.signals=Number.isSafeInteger(raw.signals)&&raw.signals>=0?raw.signals:0;
+  this.resolved=Number.isSafeInteger(raw.resolved)&&raw.resolved>=0?raw.resolved:0;
+  this.unavailable=Number.isSafeInteger(raw.unavailable)&&raw.unavailable>=0?raw.unavailable:0;
+  this.lastSignalAt=null;this.samples=[];this.pending=[];this.dirty=false;
+  return true;
+ }
+ serialize(){
+  return {version:1,source:"BINANCE_SPOT_BOOK_TICKER_LOCAL_RECEIPT_TIME",
+    signals:this.signals,resolved:this.resolved,unavailable:this.unavailable,
+    aggregates:this.aggregates,recent:this.recent.slice(-80)};
+ }
+ #record(event,coin,horizon,opening,closing){
+  const outcome=completeTrade(event.side,opening,closing);
+  const key=utcDay(event.at)+"|"+coin+"|"+horizon;
+  const a=this.aggregates[key]??{n:0,gross:0,net:0,netSq:0,wins:0};
+  a.n++;a.gross+=outcome.gross;a.net+=outcome.net;a.netSq+=outcome.net*outcome.net;
+  if(outcome.net>0)a.wins++;
+  this.aggregates[key]=a;this.resolved++;this.dirty=true;
+  event.comparisons++;
+  if(event.example.length<5)event.example.push({coin,horizonMs:horizon,...outcome});
+ }
+ tick(quotes,now=Date.now()){
+  if(!Number.isSafeInteger(now)||now<=0||!quotes||typeof quotes.get!=="function")return;
+  this.ticks++;this.lastTickAt=now;
+  const keep=[];
+  for(const ev of this.pending){
+   for(const h of LEAD_LAG_HORIZONS_MS){
+    if(ev.done.has(h)||now<ev.at+h)continue;
+    if(now>ev.at+h+1800){this.unavailable+=ev.open.size;ev.done.add(h);continue;}
+    for(const [coin,opening] of ev.open){
+     const q=quotes.get(coin);
+     // A future observation must actually exist at/after the target time.
+     if(valid(q,now)&&q.receivedAt>=ev.at+h-900&&q.receivedAt<=ev.at+h+1800)
+      this.#record(ev,coin,h,opening,q);
+     else this.unavailable++;
+    }
+    ev.done.add(h);
+   }
+   if(ev.done.size!==LEAD_LAG_HORIZONS_MS.length)keep.push(ev);
+   else{
+    this.recent.push({at:new Date(ev.at).toISOString(),leader:this.leader,side:ev.side===1?"UP":"DOWN",
+      leaderPrevious5sMoveBps:round(ev.movement),comparisons:ev.comparisons,examples:ev.example});
+    this.recent=this.recent.slice(-80);this.dirty=true;
+   }
+  }
+  this.pending=keep;
+  const leader=quotes.get(this.leader);
+  if(!valid(leader,now)){this.samples=[];return;}
+  this.samples.push({at:now,receivedAt:leader.receivedAt,mid:middle(leader)});
+  this.samples=this.samples.filter(s=>now-s.at<=LOOKBACK_MS+1600);
+  const prev=this.samples.find(s=>Math.abs(now-LOOKBACK_MS-s.at)<=850);
+  if(!prev||now-prev.receivedAt>LOOKBACK_MS+1800)return;
+  const movement=(middle(leader)/prev.mid-1)*10000;
+  if(Math.abs(movement)<MIN_LEADER_MOVE_BPS||
+    this.lastSignalAt!==null&&now-this.lastSignalAt<COOLDOWN_MS)return;
+  const open=new Map();
+  for(const coin of this.coins){
+   const q=quotes.get(coin);
+   if(valid(q,now))open.set(coin,{bid:q.bid,ask:q.ask,receivedAt:q.receivedAt});
+  }
+  if(open.size<2)return;
+  const ev={at:now,side:Math.sign(movement),movement,open,done:new Set(),comparisons:0,example:[]};
+  this.pending.push(ev);this.lastSignalAt=now;this.signals++;this.dirty=true;
+ }
+ snapshot(now=Date.now()){
+  const earliest=utcDay(now-30*86400000),table={};
+  for(const [key,a] of Object.entries(this.aggregates)){
+   const [day,coin,h]=key.split("|");
+   if(day<earliest||day>utcDay(now))continue;
+   const k=coin+"|"+h,t=table[k]??{n:0,gross:0,net:0,netSq:0,wins:0};
+   t.n+=a.n;t.gross+=a.gross;t.net+=a.net;t.netSq+=a.netSq;t.wins+=a.wins;table[k]=t;
+  }
+  const results=this.coins.map(coin=>({
+   coin,windows:LEAD_LAG_HORIZONS_MS.map(h=>{
+    const a=table[coin+"|"+h]??{n:0,gross:0,net:0,netSq:0,wins:0};
+    const mean=a.n?a.net/a.n:null;
+    const variance=a.n>1?Math.max(0,(a.netSq-a.net*a.net/a.n)/(a.n-1)):null;
+    return {horizonSeconds:h/1000,samples:a.n,
+      meanFollowerSignedGrossBps:a.n?round(a.gross/a.n):null,
+      meanHypotheticalNetBps:mean===null?null:round(mean),
+      estimated95PctIntervalBps:variance!==null?round(1.96*Math.sqrt(variance/a.n)):null,
+      hypotheticalNetPositivePct:a.n?round(100*a.wins/a.n,1):null,
+      qualifiedForTrading:false};
+   })
+  }));
+  return {mode:"READ_ONLY_FORWARD_SPOT_LEAD_LAG_RESEARCH",
+   liveOrders:false,paperLedgerWrites:false,leveragedTrading:false,source:"Binance Spot best bid/ask; LOCAL receipt time, not exchange timestamp",
+   leader:this.leader,leaderMoveThresholdBps:MIN_LEADER_MOVE_BPS,leaderLookbackSeconds:5,
+   cooldownSeconds:60,quoteMaxAgeMs:MAX_AGE_MS,
+   windowsSeconds:LEAD_LAG_HORIZONS_MS.map(x=>x/1000),
+   hypotheticalFeeBpsPerSide:FEE_BPS_PER_SIDE,hypotheticalSlippageBpsPerSide:SLIPPAGE_BPS_PER_SIDE,
+   samplesPersistedSeparately:true,signals:this.signals,resolved:this.resolved,unavailable:this.unavailable,
+   active:this.pending.length,lastTickAt:this.lastTickAt,results,recent:this.recent.slice(-20).reverse(),
+   warnings:["There is NO real-time US10Y yield or CME ZN feed in this research engine.",
+    "BTC/altcoin timing uses local server receipt timestamps. Exchange timestamps and network latency are unverified.",
+    "BTC leader movement can be simultaneous with follower movement; these comparisons do not prove causality.",
+    "Hypothetical shorts use Spot prices; borrow, funding, maker/taker market depth, taxes and liquidation are not modeled.",
+    "Costs are approximated; no automatic signal-based entries or strategy promotion.",
+    "Intervals describe approximate quote observations, not guaranteed 5-second execution."]};
+ }
+}

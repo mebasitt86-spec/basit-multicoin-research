@@ -1,5 +1,5 @@
 import http from "node:http";
-import {readFile} from "node:fs/promises";
+import {readFile,writeFile,rename} from "node:fs/promises";
 import {join,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {randomUUID,timingSafeEqual} from "node:crypto";
@@ -13,6 +13,7 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {summarizePaperBook} from "./paper-performance.js";
+import {SpotLeadLagResearch} from "./leadlag-shadow.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -36,6 +37,24 @@ const quoteObserver=new SpotQuoteObserver({
   coins:COINS.filter(c=>!NON_BINANCE.has(c)&&store.state?.coins?.[c]?.enabled),
   getPosition:coin=>store.state?.paper?.[coin]?.position??null
 });
+const leadLagResearch=new SpotLeadLagResearch({coins:quoteObserver.coins,leader:"BTC"});
+const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
+try{
+  const saved=JSON.parse(await readFile(leadLagPath,"utf8"));
+  if(!leadLagResearch.restore(saved))console.warn("LEAD_LAG_RESTORE_WARNING: unsupported or invalid saved research data");
+}catch(e){if(e.code!=="ENOENT")console.warn("LEAD_LAG_RESTORE_WARNING: "+String(e?.message||e).slice(0,100));}
+let leadLagSaveBusy=false;
+async function persistLeadLag(){
+  if(!leadLagResearch.dirty||leadLagSaveBusy)return;
+  leadLagSaveBusy=true;
+  try{
+    const name=leadLagPath+"."+randomUUID()+".tmp";
+    await writeFile(name,JSON.stringify(leadLagResearch.serialize()),{mode:0o600});
+    await rename(name,leadLagPath);
+    leadLagResearch.dirty=false;
+  }catch(e){console.warn("LEAD_LAG_PERSIST_WARNING: "+String(e?.message||e).slice(0,130));}
+  finally{leadLagSaveBusy=false;}
+}
 const jobs=new Map();
 const JOB_LIMIT=8;
 const spotExitStats={checks:0,executed:0,errors:0,lastExitAt:null,lastError:null};
@@ -239,7 +258,7 @@ const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,"http://localhost");
     if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.3.0",paperOnly:true,
       autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,
-      scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_ONLY_NOT_INTRABAR",
+      scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_SIGNALS_PLUS_OBSERVED_SPOT_QUOTES",
       spotQuoteObserverEnabled:PAPER_SPOT_QUOTE_OBSERVER,
       spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT,
       spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES});
@@ -256,6 +275,8 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
+    if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
+      return json(res,200,leadLagResearch.snapshot());
     if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
       paperIntrabarExit:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
       paperObservedEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
@@ -268,6 +289,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
+        realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),
@@ -388,6 +410,10 @@ server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
+    setInterval(()=>{try{leadLagResearch.tick(quoteObserver.quotes,Date.now());}
+      catch(e){console.warn("LEAD_LAG_OBSERVER_WARNING: "+String(e?.message||e).slice(0,130));}},1000).unref();
+    setInterval(persistLeadLag,60000).unref();
+    console.log("LEAD_LAG_SHADOW_READY BTC 5s move -> altcoin 5/10/30s observed response; NO TRADE ACTIONS");
     if(PAPER_SPOT_INTRABAR_EXIT){
       console.log("Forward SPOT PAPER exits enabled: bid/ask, top-of-book depth, costs and stop/target gates; NEVER live orders");
       if(PAPER_SPOT_QUOTE_ENTRIES)console.log("Forward SPOT PAPER ENTRIES enabled: closed signal, fresh observed quote and no historical next-open fills");

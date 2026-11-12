@@ -8,6 +8,7 @@ import {Store} from "./storage.js";
 import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {advancePaper} from "./paper.js";
+import {SpotQuoteObserver} from "./spot-quotes.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -17,10 +18,15 @@ const PROD=process.env.NODE_ENV==="production";
 const TOKEN=process.env.ADMIN_TOKEN??"";
 const AUTO_PAPER_SCAN=PROD&&process.env.AUTO_PAPER_SCAN==="true";
 const AUTO_RESEARCH_ONCE=PROD&&process.env.AUTO_RESEARCH_ONCE==="true";
+const PAPER_SPOT_QUOTE_OBSERVER=PROD&&process.env.PAPER_SPOT_QUOTE_OBSERVER==="true";
 const SCAN_INTERVAL_MINUTES=validateScanMinutes(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
+const quoteObserver=new SpotQuoteObserver({
+  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&store.state?.coins?.[c]?.enabled),
+  getPosition:coin=>store.state?.paper?.[coin]?.position??null
+});
 const jobs=new Map();
 const JOB_LIMIT=8;
 
@@ -134,7 +140,8 @@ const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,"http://localhost");
     if(url.pathname==="/health"&&req.method==="GET")return json(res,200,{ok:true,version:"0.3.0",paperOnly:true,
       autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,
-      scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_ONLY_NOT_INTRABAR"});
+      scanIntervalMinutes:SCAN_INTERVAL_MINUTES,executionModel:"CLOSED_CANDLE_ONLY_NOT_INTRABAR",
+      spotQuoteObserverEnabled:PAPER_SPOT_QUOTE_OBSERVER});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
@@ -146,6 +153,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
+    if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,quoteObserver.report());
     if(req.method==="GET"&&url.pathname==="/api/status"){
       const st=store.snapshot();
       return json(res,200,{name:"Basit Multi-Coin Lab",mode:"PAPER_ONLY",liveOrderIntegration:false,
@@ -250,6 +258,9 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error("Invalid PORT");
 const HOST=PROD?"0.0.0.0":"127.0.0.1";
 server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
+  if(PAPER_SPOT_QUOTE_OBSERVER){
+    quoteObserver.start();console.log("Read-only Binance SPOT executable-quote observer enabled; NO fills generated");
+  }
   if(AUTO_PAPER_SCAN){console.log(`Automatic closed-candle paper scans every ${SCAN_INTERVAL_MINUTES} minutes`);
     setInterval(scheduleAutoScan,SCAN_INTERVAL_MINUTES*60000).unref();}
   if(AUTO_RESEARCH_ONCE||AUTO_PAPER_SCAN)setTimeout(scheduleInitialBootstrap,1500).unref();

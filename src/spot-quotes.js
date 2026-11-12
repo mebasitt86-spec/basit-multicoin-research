@@ -1,0 +1,94 @@
+// Read-only Binance SPOT best-bid/ask observer. Never creates or closes a paper trade.
+// Spot bookTicker supplies no exchange-event timestamp: receivedAt is the local receipt time.
+export function parseBookTicker(payload,receivedAt=Date.now()){
+  const d=payload?.data??payload;
+  if(!d||typeof d!=="object")return null;
+  const symbol=String(d.s??"");
+  if(!/^[A-Z0-9]{2,20}USDT$/.test(symbol))return null;
+  const bid=Number(d.b),ask=Number(d.a),bidQty=Number(d.B),askQty=Number(d.A),id=Number(d.u);
+  if(![bid,ask,bidQty,askQty,id].every(Number.isFinite)||
+     !(bid>0&&ask>=bid&&bidQty>=0&&askQty>=0&&Number.isSafeInteger(id)&&id>=0))return null;
+  if(!Number.isSafeInteger(receivedAt)||receivedAt<=0)return null;
+  return {symbol,coin:symbol.slice(0,-4),bid,ask,bidQty,askQty,updateId:id,receivedAt,
+    spreadBps:(ask-bid)/((bid+ask)/2)*10000};
+}
+export function quoteIsFresh(q,now=Date.now(),maxAgeMs=3000){
+  return !!(q&&Number.isSafeInteger(q.receivedAt)&&Number.isFinite(q.bid)&&Number.isFinite(q.ask)&&
+    q.bid>0&&q.ask>=q.bid&&now>=q.receivedAt&&now-q.receivedAt<=maxAgeMs);
+}
+export function detectSpotQuoteTouch(position,quote,now=Date.now()){
+  if(!position||!quoteIsFresh(quote,now))return null;
+  const side=Number(position.side),stop=Number(position.stop),target=Number(position.target);
+  if(![-1,1].includes(side)||!(stop>0&&target>0))return null;
+  // A position exits on its executable side: long at bid, short at ask.
+  const exitPrice=side===1?quote.bid:quote.ask;
+  const stopHit=side===1?exitPrice<=stop:exitPrice>=stop;
+  const targetHit=position.exitMode!=="atr_trail"&&(side===1?exitPrice>=target:exitPrice<=target);
+  if(!stopHit&&!targetHit)return null;
+  return {reason:stopHit?"STOP_TOUCH":"TARGET_TOUCH",side:side===1?"LONG":"SHORT",
+    observedExitQuote:exitPrice,entryTime:position.entryTime??null,
+    observedAt:new Date(quote.receivedAt).toISOString(),
+    note:"Read-only Spot book quote touch; NOT an executed fill and NOT a futures mark."};
+}
+export class SpotQuoteObserver{
+  constructor({coins=[],getPosition=()=>null,WebSocketClass=globalThis.WebSocket}={}){
+    this.coins=coins.filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
+    this.getPosition=getPosition;this.WS=WebSocketClass;
+    this.quotes=new Map();this.touches=new Map();this.latestUpdates=new Map();
+    this.startedAt=null;this.connected=false;this.enabled=false;this.error=null;
+    this.messageCount=0;this.validCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
+  }
+  receive(raw,receivedAt=Date.now()){
+    let decoded;try{decoded=typeof raw==="string"?JSON.parse(raw):raw;}catch{return false;}
+    const q=parseBookTicker(decoded,receivedAt);
+    if(!q||!this.coins.includes(q.coin))return false;
+    const previous=this.quotes.get(q.coin);
+    if(previous&&q.updateId<=previous.updateId)return false;
+    this.quotes.set(q.coin,q);this.validCount++;
+    const p=this.getPosition(q.coin),touch=detectSpotQuoteTouch(p,q,receivedAt);
+    if(touch){
+      const key=[q.coin,p.entryTime??p.entryBarTime??"",p.side].join("|");
+      const old=this.touches.get(key);
+      if(!old||old.reason!==touch.reason)this.touches.set(key,{coin:q.coin,...touch});
+      if(this.touches.size>150){const first=this.touches.keys().next().value;this.touches.delete(first);}
+    }
+    return true;
+  }
+  start(){
+    if(this.enabled)return;
+    this.enabled=true;this.startedAt=new Date().toISOString();this.connect();
+  }
+  connect(){
+    if(!this.enabled)return;
+    if(!this.WS){this.error="WEBSOCKET_UNAVAILABLE";return;}
+    const streams=this.coins.map(c=>c.toLowerCase()+"usdt@bookTicker").join("/");
+    if(!streams){this.error="NO_ENABLED_SPOT_MARKETS";return;}
+    const url="wss://data-stream.binance.vision:443/stream?streams="+streams;
+    try{
+      const ws=new this.WS(url);this.ws=ws;
+      ws.onopen=()=>{this.connected=true;this.error=null;this.reconnectCount=0;};
+      ws.onmessage=e=>{this.messageCount++;this.receive(e.data,Date.now());};
+      ws.onerror=()=>{this.error="SPOT_BOOK_SOCKET_ERROR";this.connected=false;};
+      ws.onclose=()=>{this.connected=false;if(this.enabled){const delay=Math.min(30000,1500*2**Math.min(this.reconnectCount++,4));
+        this.timer=setTimeout(()=>this.connect(),delay);this.timer.unref?.();}};
+    }catch(e){this.connected=false;this.error=String(e?.message||e).slice(0,140);
+      this.timer=setTimeout(()=>this.connect(),8000);this.timer.unref?.();}
+  }
+  stop(){
+    this.enabled=false;this.connected=false;clearTimeout(this.timer);
+    try{this.ws?.close()}catch{}
+  }
+  report(now=Date.now()){
+    const quotes=Object.fromEntries(this.coins.map(c=>{
+      const q=this.quotes.get(c);return [c,q?{bid:q.bid,ask:q.ask,
+        spreadBps:Math.round(q.spreadBps*100)/100,receivedAt:q.receivedAt,
+        ageMs:now-q.receivedAt,fresh:quoteIsFresh(q,now)}:null];
+    }));
+    return {mode:"READ_ONLY_SPOT_QUOTE_OBSERVER",canCreateTrades:false,canModifyLedgers:false,
+      enabled:this.enabled,connected:this.connected,startedAt:this.startedAt,error:this.error,
+      markets:this.coins.length,marketsFresh:Object.values(quotes).filter(q=>q?.fresh).length,
+      messageCount:this.messageCount,validCount:this.validCount,reconnectCount:this.reconnectCount,
+      quotes,touches:[...this.touches.values()].slice(-40),
+      disclosure:"Binance Spot bookTicker has no exchange event timestamp; local receipt times only. Quote touches are NOT executed exits."};
+  }
+}

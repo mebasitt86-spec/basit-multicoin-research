@@ -6,13 +6,15 @@ import {join} from "node:path";
 
 test("local HTTP app exposes 30 profiles but no live-trading order route",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"basit-lab-api-"));
-  process.env.DATA_DIR=dir;process.env.NODE_ENV="development";process.env.PORT="31847";
+  process.env.DATA_DIR=dir;process.env.NODE_ENV="development";process.env.PORT="31847";process.env.AUTO_SCAN_INTERVAL_MINUTES="1";
   const {server}=await import("../src/server.js");
   try{
     if(!server.listening)await new Promise(resolve=>server.once("listening",resolve));
     const origin="http://127.0.0.1:31847";
     const health=await (await fetch(origin+"/health")).json();
     assert.equal(health.paperOnly,true);
+    assert.equal(health.scanIntervalMinutes,1);
+    assert.equal(health.executionModel,"CLOSED_CANDLE_ONLY_NOT_INTRABAR");
     const root=await fetch(origin+"/");assert.equal(root.status,200);assert.match(await root.text(),/Strategy Control/);
     const css=await fetch(origin+"/style.css");assert.equal(css.status,200);
     const script=await fetch(origin+"/app.js");assert.equal(script.status,200);

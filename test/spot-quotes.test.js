@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseBookTicker,quoteIsFresh,detectSpotQuoteTouch,SpotQuoteObserver} from "../src/spot-quotes.js";
+
+const t=Date.UTC(2026,10,13,10),tick=(bid,ask,id=1)=>({data:{s:"BTCUSDT",u:id,b:String(bid),a:String(ask),B:"2",A:"4"}});
+test("Spot bookTicker parser validates executable quote and rejects stale/out-of-order",()=>{
+ const q=parseBookTicker(tick(100,100.1),t);
+ assert.equal(q.coin,"BTC");assert.equal(q.ask,100.1);
+ assert.equal(quoteIsFresh(q,t+2000),true);
+ assert.equal(quoteIsFresh(q,t+3100),false);
+ assert.equal(parseBookTicker(tick(101,100),t),null);
+ assert.equal(parseBookTicker(tick(-1,100),t),null);
+ assert.equal(parseBookTicker('invalid',t),null);
+});
+test("long uses bid, short uses ask and trailing mode ignores fixed target",()=>{
+ const q=parseBookTicker(tick(99,100),t);
+ const base={stop:99.5,target:101,entryTime:t-1000};
+ assert.equal(detectSpotQuoteTouch({...base,side:1},q,t)?.reason,"STOP_TOUCH");
+ assert.equal(detectSpotQuoteTouch({...base,side:-1,stop:99,target:100.5},q,t)?.reason,"STOP_TOUCH");
+ const high=parseBookTicker(tick(102,103),t);
+ assert.equal(detectSpotQuoteTouch({...base,side:1,stop:98},high,t)?.reason,"TARGET_TOUCH");
+ assert.equal(detectSpotQuoteTouch({...base,side:1,stop:98,exitMode:"atr_trail"},high,t),null);
+ assert.equal(detectSpotQuoteTouch({...base,side:1},q,t+5000),null);
+});
+test("observer records touches only in memory and never fabricates a trade",()=>{
+ const p={side:1,stop:99.5,target:105,entryTime:t-5000};
+ const obs=new SpotQuoteObserver({coins:["BTC"],getPosition:()=>p,WebSocketClass:null});
+ assert.equal(obs.receive(JSON.stringify(tick(99,100)),t),true);
+ assert.equal(obs.receive(JSON.stringify(tick(90,91)),t+1),false,"old updateId rejected");
+ assert.equal(obs.report(t).touches.length,1);
+ assert.equal(obs.report(t).canModifyLedgers,false);
+ assert.equal(obs.report(t).canCreateTrades,false);
+ assert.equal(obs.report(t).quotes.BTC.fresh,true);
+});

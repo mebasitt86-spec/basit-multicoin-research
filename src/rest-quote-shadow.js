@@ -1,0 +1,87 @@
+// Research-only fallback comparison of REST best bid/ask vs websocket bookTicker.
+// Source: Binance Spot market-data-only REST /api/v3/ticker/bookTicker.
+// This module NEVER inserts a quote into the trading WebSocket observer and NEVER
+// creates, closes, or updates any paper position.
+const URL="https://data-api.binance.vision/api/v3/ticker/bookTicker";
+const age=(q,now)=>q?.receivedAt!=null?now-q.receivedAt:null;
+export function parseRestBookTicker(data,coin,receivedAt){
+ if(typeof coin!=="string"||!/^[A-Z0-9]{2,16}$/.test(coin)||data?.symbol!==coin+"USDT")return null;
+ const bid=Number(data.bidPrice),ask=Number(data.askPrice),
+  bidQty=Number(data.bidQty),askQty=Number(data.askQty);
+ if(![bid,ask,bidQty,askQty].every(Number.isFinite)||
+    !(bid>0&&ask>=bid&&bidQty>=0&&askQty>=0)||!Number.isSafeInteger(receivedAt))return null;
+ return {coin,symbol:data.symbol,bid,ask,bidQty,askQty,receivedAt,
+   spreadBps:(ask-bid)/((bid+ask)/2)*10000,source:"BINANCE_SPOT_REST_BOOK_TICKER"};
+}
+export class RestQuoteShadow{
+ constructor({fetcher=fetch,clock=Date.now,maxPerSweep=6,minIntervalMs=10000,staleAfterMs=1500}={}){
+  this.fetcher=fetcher;this.clock=clock;this.maxPerSweep=maxPerSweep;
+  this.minIntervalMs=minIntervalMs;this.staleAfterMs=staleAfterMs;
+  this.lastAttempts=new Map();this.latest=new Map();this.startedAt=null;
+  this.attempts=0;this.successes=0;this.failures=0;this.rateLimitEvents=0;
+  this.pausedUntil=0;this.active=false;this.lastError=null;
+ }
+ async sweep(coins,websocketQuotes){
+  const at=this.clock();
+  if(this.active||at<this.pausedUntil)return {requested:0,reason:this.active?"BUSY":"COOLDOWN"};
+  const unique=[...new Set(coins)].filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
+  const candidates=unique.filter(c=>{
+   const q=websocketQuotes?.get?.(c),last=this.lastAttempts.get(c)??-Infinity;
+   return (!q||!Number.isSafeInteger(q.receivedAt)||at-q.receivedAt>this.staleAfterMs)&&
+     at-last>=this.minIntervalMs;
+  }).slice(0,this.maxPerSweep);
+  if(!candidates.length)return {requested:0,reason:"NO_STALE_ELIGIBLE_SYMBOLS"};
+  this.active=true;if(!this.startedAt)this.startedAt=new Date(at).toISOString();
+  const results=[];
+  try{
+   await Promise.all(candidates.map(async coin=>{
+    const start=this.clock();this.attempts++;this.lastAttempts.set(coin,start);
+    try{
+     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),2300);
+     let res;
+     try{
+      res=await this.fetcher(URL+"?symbol="+coin+"USDT",
+       {headers:{"Accept":"application/json"},signal:controller.signal});
+     }finally{clearTimeout(timeout);}
+     if(res.status===429||res.status===418){
+       this.rateLimitEvents++;this.pausedUntil=this.clock()+60000;
+       throw Error("BINANCE_REST_RATE_LIMIT_"+res.status);
+     }
+     if(!res.ok)throw Error("BINANCE_REST_HTTP_"+res.status);
+     const data=await res.json();
+     const quote=parseRestBookTicker(data,coin,this.clock());
+     if(!quote)throw Error("INVALID_OR_MISMATCHED_BOOK_TICKER");
+     // Only collect READ-ONLY diagnostics; websocket observer quotes are untouched.
+     const old=websocketQuotes?.get?.(coin);
+     const oldMid=old?.bid>0&&old?.ask>=old.bid?(old.bid+old.ask)/2:null;
+     const restMid=(quote.bid+quote.ask)/2;
+     const deltaBps=oldMid==null?null:(restMid/oldMid-1)*10000;
+     this.latest.set(coin,{...quote,restLatencyMs:quote.receivedAt-start,
+      streamQuoteAgeMs:age(old,quote.receivedAt),
+      midDifferenceFromLastStreamBps:deltaBps});
+     this.successes++;results.push({coin,ok:true,restLatencyMs:quote.receivedAt-start,deltaBps});
+    }catch(err){this.failures++;this.lastError=String(err?.message||err).slice(0,120);
+      results.push({coin,ok:false,error:this.lastError});}
+   }));
+  }finally{this.active=false;}
+  return {requested:candidates.length,successes:results.filter(x=>x.ok).length,
+   errors:results.filter(x=>!x.ok).length,results};
+ }
+ report(now=this.clock()){
+  const rows=[...this.latest.values()].map(q=>({
+   coin:q.coin,restQuoteAt:new Date(q.receivedAt).toISOString(),
+   restAgeMs:now-q.receivedAt,restLatencyMs:q.restLatencyMs,
+   streamQuoteAgeMsAtComparison:q.streamQuoteAgeMs,
+   midDifferenceFromLastStreamBps:q.midDifferenceFromLastStreamBps,
+   freshRestAtLastProbe:true
+  })).sort((a,b)=>a.coin.localeCompare(b.coin));
+  return {mode:"READ_ONLY_REST_QUOTE_FRESHNESS_COMPARISON",liveOrders:false,
+   canWritePaperLedgers:false,canReplaceWebSocketQuotes:false,
+   source:"Binance Spot market-data-only REST /api/v3/ticker/bookTicker",
+   localReceiptTimestampOnly:true,startedAt:this.startedAt,attempts:this.attempts,
+   successes:this.successes,failures:this.failures,rateLimitEvents:this.rateLimitEvents,
+   pausedUntil:this.pausedUntil>now?new Date(this.pausedUntil).toISOString():null,
+   lastError:this.lastError,comparedSymbols:rows.length,
+   rows,warning:"Independent REST observations are not used for paper fills or trading until freshness, request limits and price discrepancies have been evaluated."};
+ }
+}

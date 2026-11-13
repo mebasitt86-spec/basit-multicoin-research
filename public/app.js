@@ -353,7 +353,7 @@ async function refreshMetals(force=false){
  }finally{
   metalsFetchBusy=false;
   renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();renderCoins();
-  window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals);
+  window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary);
  }
 }
 function renderLossDiagnostics(){
@@ -1042,14 +1042,14 @@ async function refreshPaperFast(manual=false){
     renderMonitor();
     updateWatchlistLive();
     void syncSavedClosedHistory();renderCoinEvidence();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
   }catch(e){
     // Re-evaluate cached quote age even without a successful HTTP response.
     // Do not keep displaying expired cached unrealized profit as CURRENT.
     renderMonitor();updateWatchlistLive();
-    window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals);
+    window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary);
     const update=el("monitorUpdated");if(update)update.textContent=
        "Live price update failed: "+String(e?.message||e).slice(0,110)+
        ". Cached position P&L expires after 45 seconds; use Refresh now.";
@@ -1084,7 +1084,7 @@ async function refreshPaper(manual=false){
     }
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();renderCoinEvidence();updateWatchlistLive();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}
 }
@@ -1265,7 +1265,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     // A tab returning from the background must expire cached quote labels
     // immediately, before the next successful provider update.
     renderMonitor();renderMetalsTerminal();updateWatchlistLive();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary);
     void refreshPaperFast(true);void refreshMetals(true);void refreshMacroContext(true);
     window.BasitTradeChart?.refresh(true);
   });

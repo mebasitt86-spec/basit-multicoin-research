@@ -120,3 +120,10 @@ test("only the signed-in terminal presents market-money context and asset covera
  assert.match(app,/setInterval\(refreshMacroContext,300000\)/);
  assert.match(style,/\.macro-context-grid/);
 });
+
+test("selected coin shows post-hoc per-coin alternatives without implying historical approval",()=>{
+ assert.match(app,/record\.retrospectiveResearch\?\.length/);
+ assert.match(app,/Extra research watch · NOT ACTIVE/);
+ assert.match(app,/Selected after looking at holdout/);
+ assert.match(app,/new forward testing required/);
+});

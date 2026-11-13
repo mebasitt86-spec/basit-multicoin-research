@@ -556,6 +556,13 @@ function renderCoinEvidence(){
    research?"Holdout "+num(research.holdoutNet,2)+" USDT · PF "+num(research.holdoutProfitFactor,2):"No valid market history")+
   row("Previous holdout",old?num(old.holdoutNet,2)+" USDT":"Unavailable",
    "Saved historical test, not a live profit")+
+  (record.retrospectiveResearch?.length?
+    record.retrospectiveResearch.map(r=>row("Extra research watch · NOT ACTIVE",
+      r.strategy.replaceAll("_"," ")+" · "+r.timeframe+" · "+r.direction+" · "+r.exitMode,
+      "Post-hoc: TRAIN "+num(r.trainNetUSD,2)+" / REVIEW "+num(r.reviewNetUSD,2)+
+      " / TEST "+num(r.holdoutNetUSD,2)+
+      " USDT; "+r.trainTrades+"/"+r.reviewTrades+"/"+r.holdoutTrades+
+      " trades. Selected after looking at holdout; new forward testing required.")).join(""):"")+
   '<p class="evidence-warning">RESEARCH ONLY · no candidate automatically qualified or promoted. Historical winners may lose in forward trades. Funds and real broker orders remain disabled.</p>';
 }
 function renderStrategyHealth(){

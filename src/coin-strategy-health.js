@@ -3,6 +3,7 @@ import {COINS,NON_BINANCE} from "./config.js";
 import {TRAIN_SELECTED,AUDIT_DATE,AUDIT_SOURCE} from "./coin-challengers.js";
 import {LATEST_64_SELECTED,LATEST_64_AUDIT_DATE,LATEST_64_AUDIT_RUN} from "./coin-latest-research.js";
 import {summarizePaperBook} from "./paper-performance.js";
+import {retrospectiveCandidates} from "./retrospective-candidates.js";
 const rounded=(x,places=3)=>Number.isFinite(x)?Math.round(x*10**places)/10**places:null;
 const compact=summary=>summary?{
  trades:summary.trades,wins:summary.wins,losses:summary.losses,
@@ -61,7 +62,8 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     challenger:challenger?.profile?{timeframe:challenger.profile.timeframe,
       strategy:challenger.profile.strategy,direction:challenger.profile.direction,
       exitMode:challenger.profile.exitMode,riskPct:challenger.profile.riskPct}:null,
-    historical,latestResearch,originalPaper:main,challengerPaper:forward,forwardStatus,
+    historical,latestResearch,retrospectiveResearch:retrospectiveCandidates(coin),
+    originalPaper:main,challengerPaper:forward,forwardStatus,
     reasons,autoStrategyPromotion:false};
  });
  return {mode:"READ_ONLY_PER_COIN_STRATEGY_HEALTH",asOf:new Date(now).toISOString(),

@@ -1,11 +1,12 @@
-import {INTERVAL_MS,TIMEFRAMES} from "./config.js";
+import {chartTimeframes} from "./chart-market.js";
+const INTERVAL_MS={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000,"1d":86400000};
 
 // All chart annotations come only from SAVED ledgers; NEVER infer any trade from OHLC.
 // Markers are snapped to their containing REAL provider candle (time alignment only).
 const finite=x=>Number.isFinite(x);
 const timestamp=x=>{const v=typeof x==="number"?x:Date.parse(x??"");return Number.isSafeInteger(v)&&v>0?v:null;};
 export function chartTradingData(coin,timeframe,bars,baseBook,challengerBook,engine="both"){
- if(!/^[A-Z0-9]{2,16}$/.test(coin)||!TIMEFRAMES.includes(timeframe)||
+ if(!/^[A-Z0-9]{2,16}$/.test(coin)||!chartTimeframes.includes(timeframe)||
    !["both","baseline","challenger"].includes(engine))throw Error("Invalid chart filters");
  if(!Array.isArray(bars)||!bars.length||bars.length>650)throw Error("Invalid chart candles");
  const interval=INTERVAL_MS[timeframe],first=bars[0].time,last=bars.at(-1).time;
@@ -55,7 +56,7 @@ export function chartTradingData(coin,timeframe,bars,baseBook,challengerBook,eng
   const candleStart=Math.floor(at/interval)*interval;
   const mark={engine:name,kind,exactTime:new Date(at).toISOString(),price,
     side,detail,time:candleStart/1000,position:side==="LONG"?"belowBar":"aboveBar",
-    shape:kind==="ENTRY"?"arrowUp":kind==="EXIT"?"arrowDown":"circle",
+    shape:kind==="TRAIL"?"circle":kind==="ENTRY"?(side==="LONG"?"arrowUp":"arrowDown"):(side==="LONG"?"arrowDown":"arrowUp"),
     color:kind==="ENTRY"?"#53deb3":kind==="EXIT"?"#ffab87":"#d7baf8",
     label:(name==="baseline"?"O":"C")+" "+(kind==="ENTRY"?"OPEN":kind==="EXIT"?"CLOSE":"TRAIL")};
   // Never place a marker on a candle that doesn't actually exist in the provider bars.

@@ -693,6 +693,17 @@ function renderCoinEvidence(){
       candidate.open?"Quote-based forward paper position; unrealized P&L needs a fresh executable-side mark":
         "Next 4h signal: "+String(candidate.pendingSignal??"NONE")+
         " · last closed "+String(candidate.lastProcessedCandleAt??"WAITING"))+
+    row("Canary open unrealized P&L",candidate.open?
+      (candidate.mark?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+       Number.isFinite(candidate.mark.estimatedNetPnlUSDT)&&
+       Number.isFinite(candidate.mark.quoteAgeMs)&&candidate.mark.quoteAgeMs<=1500&&
+       Date.now()-Date.parse(candidate.mark.asOf)>=0&&
+       Date.now()-Date.parse(candidate.mark.asOf)<=5500?
+         (candidate.mark.estimatedNetPnlUSDT>=0?"+":"")+
+            num(candidate.mark.estimatedNetPnlUSDT,4)+" USDT":
+         "NOT PRICED · "+String(candidate.mark?.status??"NO QUOTE")):
+      "NO OPEN POSITION",
+      "Observed Spot bid for longs / ask for shorts. After fees and simulated exit slippage. Fresh timestamp required.")+
     row("SUI canary execution gate",String(candidate.lastQuoteGate?.reason??"WAITING FOR LIVE QUOTE"),
       "Observed Spot quote freshness, spread and top-of-book depth are checked")+
     row("SUI canary approval","FORWARD PAPER RESEARCH ONLY",
@@ -1025,6 +1036,7 @@ async function refreshPaperFast(manual=false){
     model.riskRadar=data.riskRadar??null;
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.stopGateAudit=data.stopGateAudit;
+    model.suiFactorCanary=data.suiFactorCanary??model.suiFactorCanary;
     model.pendingEntryGates=data.pendingEntryGates??[];
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();

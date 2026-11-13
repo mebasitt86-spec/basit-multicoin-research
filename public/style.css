@@ -149,3 +149,79 @@
  .monitor-hero .btn{min-width:0;flex-basis:100%}
 }
 @media(prefers-reduced-motion:reduce){.monitor-trade-card{transition:none}.monitor-trade-card:hover{transform:none}}
+
+/* Full interactive chart workspace: genuine exchange candles, not a static image. */
+.monitor-chart-section{min-width:0;border:1px solid #335268;background:linear-gradient(135deg,#101e2c,#0d1b2a);
+ border-radius:17px;padding:24px;margin:0;box-shadow:0 16px 38px #0003}
+.monitor-chart-section .monitor-head{margin-bottom:18px}
+.chart-controls{display:grid;grid-template-columns:minmax(135px,1.1fr) minmax(160px,1.4fr) minmax(130px,1fr) auto;
+ align-items:end;gap:11px;margin-bottom:12px}
+.chart-controls label{display:flex;flex-direction:column;gap:7px;color:#8baabd;font-size:10px;font-weight:850}
+.chart-controls select{min-width:0;width:100%;height:42px;border-radius:9px;border:1px solid #355568;
+ background:#152d3e;color:#f1f9ff;padding:9px 11px}
+.chart-actions{display:flex;align-items:center;gap:5px;flex-wrap:nowrap}
+.chart-actions .btn{min-width:0;height:42px;padding:8px 12px;white-space:nowrap}
+.chart-quote-line{display:flex;align-items:center;justify-content:space-between;gap:15px;
+ min-height:36px;color:#c8ddea;font-size:12px;font-variant-numeric:tabular-nums}
+.chart-quote-line span:last-child{font-size:10px;color:#789dac;text-align:right}
+.chart-workspace{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px;min-width:0}
+.chart-main{min-width:0;border:1px solid #284557;border-radius:12px;overflow:hidden;background:#0b1926}
+.tv-chart{height:480px;min-width:0;position:relative;touch-action:pan-y}
+.chart-source{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+ gap:10px;border-top:1px solid #243f50;padding:12px 14px;color:#7fa2b1;font-size:10px}
+.chart-source a{color:#76e4c7}
+.chart-side{min-height:0;min-width:0;border:1px solid #284557;border-radius:12px;
+ padding:15px;background:#101f2d;display:flex;flex-direction:column}
+.chart-side-head h4{font-size:14px;margin:0 0 6px;color:#e5f5fa}
+.chart-side-head p{font-size:10px;color:#8daab8;margin:0 0 13px;line-height:1.6}
+.chart-position-details{display:flex;flex-direction:column;gap:8px;max-height:190px;overflow:auto}
+.chart-active-level{display:flex;flex-direction:column;gap:5px;border:1px solid #38586c;
+ border-radius:9px;padding:12px;font-size:11px;color:#b2cfda;background:#142c3a}
+.chart-active-level strong{color:#84eaca}
+.chart-active-level small{font-size:10px;color:#8caebd;line-height:1.5}
+.chart-activity-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:15px;margin-bottom:12px}
+.chart-activity-tab{padding:11px 5px;border:1px solid #345060;background:#152c3b;color:#aac8d9;
+ cursor:pointer;font-weight:800;font-size:11px;border-radius:8px}
+.chart-activity-tab.selected{background:#1b5144;color:#9dffdf;border-color:#37816a}
+.chart-activity-list{min-height:165px;max-height:275px;overflow:auto;display:flex;flex-direction:column;gap:7px}
+.chart-event{border:1px solid #304c5f;border-radius:9px;padding:11px;background:#142736;color:#d6edf2;
+ cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:6px;font-size:11px}
+.chart-event:hover,.chart-event:focus-visible{border-color:#5cbd9e}
+.chart-event small{color:#90b0c2;font-size:10px;line-height:1.5}
+.chart-pending-markers{color:#f0cc90;font-size:10px;line-height:1.5;margin-top:10px}
+.chart-legend{display:flex;align-items:center;flex-wrap:wrap;gap:14px;color:#91b0bf;font-size:10px;margin:12px 0}
+.chart-legend span{display:inline-flex;align-items:center;gap:7px}
+.chart-legend i{display:inline-block;width:14px;height:4px;border-radius:2px}
+.candle-green{background:#44d9a9}.candle-red{background:#f08087}
+.line-entry{background:#44d9a9}.line-stop{background:#f28c8f}
+.line-target{background:#84dba6}.line-ref{background:#a694cc}
+.chart-error{display:none;font-size:12px;color:#f4dfaa;padding:11px 14px;
+ background:#3a2e25;border:1px solid #856746;border-radius:9px;line-height:1.5}
+.chart-error.visible{display:block}.chart-error.warning{color:#ffb7ac}
+@media(max-width:1350px){
+.chart-workspace{grid-template-columns:minmax(0,1fr) 245px}
+.chart-controls{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chart-actions{grid-column:1/-1}
+.chart-actions .btn{flex:1}
+}
+@media(max-width:950px){
+.chart-workspace{grid-template-columns:1fr}
+.chart-side{min-height:0}
+.chart-position-details{max-height:170px}
+.chart-activity-list{max-height:260px;min-height:0}
+.tv-chart{height:430px}
+}
+@media(max-width:760px){
+.monitor-chart-section{padding:15px 10px}
+.chart-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.chart-controls label:nth-child(2){grid-column:2}
+.chart-controls label:nth-child(3){grid-column:1/-1}
+.chart-actions{grid-column:1/-1;flex-wrap:wrap}
+.chart-actions .btn{flex:1;min-width:55px;padding:9px 6px}
+.chart-quote-line{flex-direction:column;align-items:flex-start;gap:5px;font-size:11px}
+.chart-quote-line span:last-child{text-align:left}
+.tv-chart{height:390px;min-height:340px}
+.chart-source{line-height:1.5;font-size:9px}
+.chart-legend{gap:9px;font-size:9px}
+.chart-event{padding:12px}
+}

@@ -35,7 +35,9 @@ jobs:
       - name: Verify Docker startup and live chart asset over HTTP
         run: |
           docker run -d --name basit-chart-test -p 31849:3000 \
-            -e NODE_ENV=development -e DATA_DIR=/data basit-trading-chart-smoke
+            -e NODE_ENV=production -e DATA_DIR=/data \
+            -e ADMIN_TOKEN=DOCKER_SMOKE_TEST_ONLY_NOT_A_REAL_SECRET_1234567890 \
+            basit-trading-chart-smoke
           trap 'docker rm -f basit-chart-test || true' EXIT
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:31849/health >/dev/null; then break; fi

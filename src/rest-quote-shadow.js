@@ -73,7 +73,7 @@ export class RestQuoteShadow{
    restAgeMs:now-q.receivedAt,restLatencyMs:q.restLatencyMs,
    streamQuoteAgeMsAtComparison:q.streamQuoteAgeMs,
    midDifferenceFromLastStreamBps:q.midDifferenceFromLastStreamBps,
-   freshRestAtLastProbe:true
+   freshRestNow:now>=q.receivedAt&&now-q.receivedAt<=1500
   })).sort((a,b)=>a.coin.localeCompare(b.coin));
   return {mode:"READ_ONLY_REST_QUOTE_FRESHNESS_COMPARISON",liveOrders:false,
    canWritePaperLedgers:false,canReplaceWebSocketQuotes:false,

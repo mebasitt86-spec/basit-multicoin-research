@@ -10,6 +10,8 @@ import {multifactorSignals} from "./multifactor-research.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
+import {quoteIsFresh} from "./spot-quotes.js";
+import {validCosts} from "./backtest.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 const VERSION="SUI_4H_CHANNEL_RELATIVE_VOLUME_TRAIL_20261114_V1";
 export const SUI_CANARY_PROFILE=Object.freeze({...defaultCoinConfig("SUI"),
@@ -97,8 +99,45 @@ export class SuiVolumeCanary{
     entry:result.position?.entry??null,netPnl:result.trade?.netPnl??null,simulated:true};
   });
  }
- snapshot(now=Date.now()){
+ snapshot(now=Date.now(),quote=null,costs={}){
   const b=this.state?.book,stats=summarizePaperBook(b,SUI_CANARY_PROFILE),p=b?.position;
+  const mark={status:p?"QUOTE_NOT_AVAILABLE":"NO_OPEN_POSITION",
+   quoteAgeMs:null,referencePrice:null,estimatedNetPnlUSDT:null,
+   topBookSufficient:false,spreadBps:null,estimatedEquityUSDT:null,
+   asOf:new Date(now).toISOString()};
+  if(p){
+   const side=Number(p.side),qty=Number(p.qty),entry=Number(p.entry);
+   const entryFee=p.entryFee==null?NaN:Number(p.entryFee);
+   const equity=Number(b.realizedEquity);
+   const c=validCosts(costs);
+   const rightSymbol=quote?.coin==="SUI"&&quote?.symbol==="SUIUSDT";
+   if(!rightSymbol)mark.status="QUOTE_SYMBOL_MISMATCH_OR_MISSING";
+   else if(!quoteIsFresh(quote,now,1500))mark.status="STALE_OR_FUTURE_QUOTE";
+   else if(![-1,1].includes(side)||!(qty>0&&entry>0&&entryFee>=0&&
+      Number.isFinite(entryFee)&&Number.isFinite(equity)))
+    mark.status="INVALID_POSITION_OR_ENTRY_FEE";
+   else{
+    const price=side===1?quote.bid:quote.ask,
+     depth=side===1?quote.bidQty:quote.askQty,
+     spread=Number(quote.spreadBps);
+    mark.quoteAgeMs=now-quote.receivedAt;
+    mark.referencePrice=price;
+    mark.spreadBps=Number.isFinite(spread)?spread:null;
+    mark.topBookSufficient=Number.isFinite(depth)&&depth>=qty;
+    if(!mark.topBookSufficient)mark.status="INSUFFICIENT_TOP_BOOK_DEPTH";
+    else if(!Number.isFinite(spread)||spread>25)mark.status="SPREAD_TOO_WIDE";
+    else{
+     const exit=price*(1-side*c.slippageBps/10000);
+     const exitFee=qty*exit*c.feeBps/10000;
+     const pnl=side*qty*(exit-entry)-entryFee-exitFee;
+     if(Number.isFinite(pnl)&&exit>0){
+      mark.status="FRESH_EXECUTABLE_SIDE_ESTIMATE";
+      mark.estimatedNetPnlUSDT=Math.round(pnl*10000)/10000;
+      mark.estimatedEquityUSDT=Math.round((equity+pnl)*10000)/10000;
+     }else mark.status="INVALID_MARK";
+    }
+   }
+  }
   return {mode:"INDEPENDENT_FORWARD_SUI_4H_MULTIFACTOR_PAPER_CANARY",
    experiment:VERSION,at:new Date(now).toISOString(),
    enabled:true,simulated:true,liveOrders:false,
@@ -114,7 +153,7 @@ export class SuiVolumeCanary{
     entryTime:p.entryTime,stop:p.stop,trailActive:!!p.trailActive,qty:p.qty,
     note:"SIMULATED, use fresh bid/ask to estimate mark; no real order"}:null,
    realizedEquityUSDT:b?.realizedEquity??1000,
-   performance:stats,lastQuoteGate:this.lastGate,
+   mark,performance:stats,lastQuoteGate:this.lastGate,
    lastExits:(b?.trades??[]).slice(-10).map(t=>({side:t.side,entryTime:t.entryTime,
     exitTime:t.exitTime,netPnl:t.netPnl,reason:t.reason,
     executionSource:t.executionSource??"UNKNOWN"})),

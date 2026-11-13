@@ -42,7 +42,7 @@ test("missing and stale quotes do not create fabricated event outcomes",()=>{
   assert.ok(s.unavailable>=1);
   assert.equal(s.results.find(a=>a.coin==="ETH").windows[0].samples,0);
   assert.equal(s.results.find(a=>a.coin==="ETH").windows[1].samples,0);
-  assert.equal(s.results.find(a=>a.coin==="ETH").windows[2].samples,0);
+  assert.equal(s.results.find(a=>a.coin==="ETH").windows[2].samples,1,"a genuinely observed quote one second after the 30-second horizon is valid within grace");
 });
 test("bad BTC timestamps cannot trigger signals and no event occurs without two valid books",()=>{
   const x=make(["BTC","ETH"]),q=new Map();

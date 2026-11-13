@@ -32,3 +32,21 @@ test("observer records touches only in memory and never fabricates a trade",()=>
  assert.equal(obs.report(t).canCreateTrades,false);
  assert.equal(obs.report(t).quotes.BTC.fresh,true);
 });
+
+test("watchdog reconnects only when ALL streams stall and never fabricates quotes or fills",()=>{
+ const opened=[];
+ class WS{constructor(){this.closed=0;opened.push(this);}close(){this.closed++;this.onclose?.();}}
+ const o=new SpotQuoteObserver({coins:["BTC","ETH"],WebSocketClass:WS});
+ try{
+  o.start();const ws=opened[0];ws.onopen();
+  const start=o.lastConnectedAt;
+  assert.equal(o.checkStreamHealth(start+30000),false);
+  assert.equal(o.receive(JSON.stringify(tick(100,100.1,1)),start+35000),true);
+  assert.equal(o.checkStreamHealth(start+50000),false,"BTC events keep transport alive while ETH quiet");
+  assert.equal(o.checkStreamHealth(start+80001),true,"all markets silent >45s");
+  assert.equal(ws.closed,1);assert.equal(o.connected,false);
+  assert.equal(o.stalledReconnects,1);
+  assert.equal(o.report(start+80001).canModifyLedgers,false);
+  assert.equal(o.report(start+80001).quotes.ETH,null);
+ }finally{o.stop();}
+});

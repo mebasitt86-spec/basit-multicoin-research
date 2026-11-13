@@ -37,6 +37,8 @@ export class SpotQuoteObserver{
     this.quotes=new Map();this.touches=new Map();this.latestUpdates=new Map();
     this.startedAt=null;this.connected=false;this.enabled=false;this.error=null;
     this.messageCount=0;this.validCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
+    this.lastValidReceivedAt=null;this.lastConnectedAt=null;this.watchdogTimer=null;
+    this.stalledReconnects=0;
   }
   receive(raw,receivedAt=Date.now()){
     let decoded;try{decoded=typeof raw==="string"?JSON.parse(raw):raw;}catch{return false;}
@@ -44,7 +46,7 @@ export class SpotQuoteObserver{
     if(!q||!this.coins.includes(q.coin))return false;
     const previous=this.quotes.get(q.coin);
     if(previous&&q.updateId<=previous.updateId)return false;
-    this.quotes.set(q.coin,q);this.validCount++;
+    this.quotes.set(q.coin,q);this.validCount++;this.lastValidReceivedAt=receivedAt;
     const p=this.getPosition(q.coin),touch=detectSpotQuoteTouch(p,q,receivedAt);
     if(touch){
       const key=[q.coin,p.entryTime??p.entryBarTime??"",p.side].join("|");
@@ -57,6 +59,9 @@ export class SpotQuoteObserver{
   start(){
     if(this.enabled)return;
     this.enabled=true;this.startedAt=new Date().toISOString();this.connect();
+    // Entire combined transport only: individual quiet markets remain stale.
+    this.watchdogTimer=setInterval(()=>this.checkStreamHealth(),10000);
+    this.watchdogTimer.unref?.();
   }
   connect(){
     if(!this.enabled)return;
@@ -66,17 +71,45 @@ export class SpotQuoteObserver{
     const url="wss://data-stream.binance.vision:443/stream?streams="+streams;
     try{
       const ws=new this.WS(url);this.ws=ws;
-      ws.onopen=()=>{this.connected=true;this.error=null;this.reconnectCount=0;};
-      ws.onmessage=e=>{this.messageCount++;this.receive(e.data,Date.now());};
-      ws.onerror=()=>{this.error="SPOT_BOOK_SOCKET_ERROR";this.connected=false;};
-      ws.onclose=()=>{this.connected=false;if(this.enabled){const delay=Math.min(30000,1500*2**Math.min(this.reconnectCount++,4));
-        this.timer=setTimeout(()=>this.connect(),delay);this.timer.unref?.();}};
+      ws.onopen=()=>{
+       if(this.ws!==ws)return;
+       this.connected=true;this.error=null;this.reconnectCount=0;this.lastConnectedAt=Date.now();
+      };
+      ws.onmessage=e=>{
+       if(this.ws!==ws)return;
+       this.messageCount++;this.receive(e.data,Date.now());
+      };
+      ws.onerror=()=>{
+       if(this.ws!==ws)return;
+       this.error="SPOT_BOOK_SOCKET_ERROR";this.connected=false;
+       try{ws.close();}catch{}
+      };
+      ws.onclose=()=>{
+       if(this.ws!==ws)return;
+       this.ws=null;this.connected=false;
+       if(this.enabled){
+        const delay=Math.min(30000,1500*2**Math.min(this.reconnectCount++,4));
+        this.timer=setTimeout(()=>this.connect(),delay);this.timer.unref?.();
+       }
+      };
     }catch(e){this.connected=false;this.error=String(e?.message||e).slice(0,140);
       this.timer=setTimeout(()=>this.connect(),8000);this.timer.unref?.();}
   }
+  // Never reconnect because just ONE coin is quiet. Detect entire stream stall.
+  checkStreamHealth(now=Date.now()){
+    if(!this.enabled||!this.connected||!this.ws)return false;
+    const since=Math.max(this.lastConnectedAt??0,this.lastValidReceivedAt??0);
+    if(!Number.isSafeInteger(now)||since<=0||now<since||now-since<=45000)return false;
+    this.connected=false;this.error="SPOT_ALL_STREAMS_STALLED";
+    this.stalledReconnects++;
+    try{this.ws.close();}catch{}
+    return true;
+  }
   stop(){
-    this.enabled=false;this.connected=false;clearTimeout(this.timer);
+    this.enabled=false;this.connected=false;
+    clearTimeout(this.timer);clearInterval(this.watchdogTimer);
     try{this.ws?.close()}catch{}
+    this.ws=null;
   }
   report(now=Date.now()){
     const quotes=Object.fromEntries(this.coins.map(c=>{
@@ -88,6 +121,9 @@ export class SpotQuoteObserver{
       enabled:this.enabled,connected:this.connected,startedAt:this.startedAt,error:this.error,
       markets:this.coins.length,marketsFresh:Object.values(quotes).filter(q=>q?.fresh).length,
       messageCount:this.messageCount,validCount:this.validCount,reconnectCount:this.reconnectCount,
+      stalledReconnects:this.stalledReconnects,lastValidReceivedAt:this.lastValidReceivedAt,
+      lastConnectedAt:this.lastConnectedAt,
+      allStreamSilenceMs:this.lastValidReceivedAt===null?null:now-this.lastValidReceivedAt,
       quotes,touches:[...this.touches.values()].slice(-40),
       disclosure:"Binance Spot bookTicker has no exchange event timestamp; local receipt times only. Quote touches are NOT executed exits."};
   }

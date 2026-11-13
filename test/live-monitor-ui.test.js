@@ -134,3 +134,12 @@ test("Treasury 10-year rate appears only as dated daily data, never a five-secon
  assert.match(app,/NOT INTRADAY/);
  assert.match(app,/STALE_DAILY_REFERENCE/);
 });
+
+test("verified per-coin forward loss diagnosis appears on the signed-in terminal without promoting strategy",()=>{
+ assert.match(html,/id="monitorLossAudit"/);
+ assert.match(app,/function renderLossDiagnostics\(\)/);
+ assert.match(app,/lossDiagnostics=data\.lossDiagnostics/);
+ assert.match(app,/Original loss diagnosis/);
+ assert.match(app,/Challenger loss diagnosis/);
+ assert.match(app,/Saved completed exits/);
+});

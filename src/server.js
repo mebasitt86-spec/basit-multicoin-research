@@ -25,6 +25,7 @@ import {chartTradingData} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
+import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
 import {fetchMetalsChart,fetchMetalsStatus} from "./metals-terminal-feed.js";
 import {readCryptoMarketContext} from "./macro-context.js";
 import {readDailyTreasuryYield} from "./daily-treasury-yield.js";
@@ -390,7 +391,8 @@ const server=http.createServer(async(req,res)=>{
         paperMarks,systemAudit,stopGateAudit,
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
-        pendingEntryGates:pendingEntryGates(st,when)});
+        pendingEntryGates:pendingEntryGates(st,when),
+        lossDiagnostics:buildForwardLossDiagnostics(st,challengers.state,when)});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
       return json(res,200,paperMarkToMarket(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
@@ -421,6 +423,7 @@ const server=http.createServer(async(req,res)=>{
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         strategyHealth:perCoinStrategyHealth(st,challengers.state),
+        lossDiagnostics:buildForwardLossDiagnostics(st,challengers.state,when),
         systemAudit,paperMarks,stopGateAudit,
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),

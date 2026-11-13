@@ -569,3 +569,7 @@ body.chart-overlay-open{overflow:hidden}
 .macro-context-note{grid-column:1/-1;color:#a0b5be;font-size:10px;line-height:1.45;margin:4px 0 0}
 @media(max-width:900px){.macro-context-grid{display:flex;overflow-x:auto;gap:7px;scroll-snap-type:x mandatory;padding-bottom:7px}
 .macro-cell{flex:0 0 164px;scroll-snap-align:start}.macro-context-note{min-width:270px;flex:0 0 100%}}
+
+.loss-audit-section{margin:12px 0 16px;padding:12px;border:1px solid #294957;border-radius:12px;background:#102331}
+.loss-audit-section .macro-head{margin-bottom:11px}
+.loss-audit-section .monitor-risk-radar{margin:0}

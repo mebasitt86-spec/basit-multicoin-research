@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {defaultState} from "../src/config.js";
+import {buildForwardLossDiagnostics} from "../src/forward-loss-diagnostics.js";
+const trade=(n,pnl,side="LONG",reason=pnl<0?"STOP":"TARGET",source="BINANCE_SPOT_BEST_BID_ASK")=>({
+ entryTime:new Date(Date.UTC(2026,10,13,10,n)).toISOString(),
+ exitTime:new Date(Date.UTC(2026,10,13,11,n)).toISOString(),
+ side,entryPrice:100,exitPrice:101+n,reason,executionSource:source,netPnl:pnl});
+test("diagnostics isolate original and challenger, categorize loss reasons and streaks",()=>{
+ const original=defaultState();
+ original.paper.BTC={trades:[trade(1,-3),trade(2,-2,"SHORT"),trade(3,7,"SHORT"),trade(4,-1)]};
+ original.paper.ETH={trades:[trade(1,-4)]};
+ const shadow={coins:{BTC:{book:{trades:[trade(1,-1),trade(2,-2),trade(3,6)]}}}};
+ const before=JSON.stringify({original,shadow});
+ const result=buildForwardLossDiagnostics(original,shadow,Date.UTC(2026,10,13,12));
+ assert.equal(result.totals.baseline.closed,5);
+ assert.equal(result.totals.baseline.net,-3);
+ assert.equal(result.totals.challenger.closed,3);
+ assert.equal(result.totals.challenger.net,3);
+ assert.equal(result.perCoin.BTC.baseline.last10.stopExits,3);
+ assert.equal(result.perCoin.BTC.baseline.maxLosingStreak,2);
+ assert.equal(result.perCoin.BTC.baseline.recentLosingStreak,1);
+ assert.equal(result.perCoin.BTC.baseline.bySide.SHORT.net,5);
+ assert.equal(result.topLosingCoins.baseline[0].coin,"ETH");
+ assert.equal(result.perCoin.XAU,undefined,"separate metals lab is never combined");
+ assert.equal(result.liveOrders,false);
+ assert.equal(result.autoStrategyPromotion,false);
+ assert.equal(JSON.stringify({original,shadow}),before,"never mutate saved books");
+});
+test("duplicate and corrupt records are excluded, with fallback source clearly separated",()=>{
+ const original=defaultState(),fallback=trade(1,-2,"LONG","STOP_BAR_CLOSE_FALLBACK","CLOSED_SPOT_OHLC_FALLBACK");
+ original.paper.DOGE={trades:[fallback,{...fallback},trade(2,4,"LONG","TIME_EXIT","LEGACY_UNVERIFIED"),
+  {...trade(3,0),netPnl:null},{...trade(4,1),exitTime:"invalid"}]};
+ const row=buildForwardLossDiagnostics(original,{coins:{}}).perCoin.DOGE.baseline;
+ assert.equal(row.trades,2);assert.equal(row.invalid,2);assert.equal(row.duplicates,1);
+ assert.equal(row.exits.stops,1);assert.equal(row.exits.timeExits,1);
+ assert.equal(row.evidence.candleFallback,1);assert.equal(row.evidence.unknownSource,1);
+ assert.equal(row.net,2);
+});
+test("empty books do not invent trades, win rate or profitable strategies",()=>{
+ const result=buildForwardLossDiagnostics(defaultState(),{coins:{}});
+ assert.equal(result.perCoin.SOL.baseline.trades,0);
+ assert.equal(result.perCoin.SOL.baseline.winRatePct,null);
+ assert.equal(result.perCoin.SOL.challenger.last10.trades,0);
+ assert.equal(result.totals.challenger.net,0);
+ assert.equal(result.perCoin.TON.baseline.insufficientSample,true);
+});

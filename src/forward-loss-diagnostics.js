@@ -1,0 +1,78 @@
+// Read-only diagnostics from SAVED, completed paper exits. Never changes strategy or ledger.
+import {COINS,NON_BINANCE} from "./config.js";
+const round=(v,p=3)=>Number.isFinite(v)?Math.round(v*10**p)/10**p:null;
+function summarize(book){
+ const raw=Array.isArray(book?.trades)?book.trades:[];
+ const unique=new Map();let invalid=0,duplicates=0;
+ for(const t of raw){
+  const pnl=t?.netPnl===null||t?.netPnl===undefined?NaN:Number(t.netPnl);
+  const ended=Date.parse(t?.exitTime??"");
+  if(!Number.isFinite(pnl)||!Number.isFinite(ended)){invalid++;continue;}
+  const key=[t.entryTime,t.exitTime,t.side,t.entryPrice,t.exitPrice,t.reason].join("|");
+  if(unique.has(key)){duplicates++;continue;}
+  unique.set(key,{...t,pnl,ended});
+ }
+ const trades=[...unique.values()].sort((a,b)=>a.ended-b.ended);
+ let wins=0,losses=0,flat=0,gain=0,loss=0,stops=0,targets=0,trailingStops=0,timeExits=0,otherExits=0;
+ let fallback=0,observed=0,unknownSource=0,streak=0,maxLosingStreak=0;
+ const side={LONG:{trades:0,net:0,wins:0,losses:0},SHORT:{trades:0,net:0,wins:0,losses:0},UNKNOWN:{trades:0,net:0,wins:0,losses:0}};
+ for(const t of trades){
+  const pnl=t.pnl,reason=String(t.reason??"").toUpperCase();
+  if(pnl>0){wins++;gain+=pnl;streak=0;}
+  else if(pnl<0){losses++;loss+=-pnl;streak++;maxLosingStreak=Math.max(maxLosingStreak,streak);}
+  else{flat++;streak=0;}
+  const classification=reason.includes("TRAIL_STOP")?"TRAIL_STOP":
+    reason.includes("STOP")?"STOP":reason.includes("TARGET")?"TARGET":
+    reason.includes("TIME")?"TIME":"OTHER";
+  if(classification==="TRAIL_STOP")trailingStops++;
+  else if(classification==="STOP")stops++;
+  else if(classification==="TARGET")targets++;
+  else if(classification==="TIME")timeExits++;else otherExits++;
+  if(t.executionSource==="BINANCE_SPOT_BEST_BID_ASK")observed++;
+  else if(t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"||reason.includes("FALLBACK"))fallback++;
+  else unknownSource++;
+  const d=side[t.side]??side.UNKNOWN;
+  d.trades++;d.net+=pnl;if(pnl>0)d.wins++;else if(pnl<0)d.losses++;
+ }
+ const last10=trades.slice(-10),last10Net=last10.reduce((a,t)=>a+t.pnl,0);
+ const last10Stops=last10.filter(t=>/STOP/i.test(t.reason??"")).length;
+ const recentLosingStreak=(()=>{let n=0;for(let i=trades.length-1;i>=0&&trades[i].pnl<0;i--)n++;return n;})();
+ return {trades:trades.length,invalid,duplicates,wins,losses,flat,net:round(gain-loss),
+  winRatePct:trades.length?round(100*wins/trades.length,1):null,
+  profitFactor:loss>0?round(gain/loss):null,avgWin:wins?round(gain/wins):null,
+  avgLoss:losses?round(-loss/losses):null,expectancy:trades.length?round((gain-loss)/trades.length):null,
+  exits:{stops,targets,trailingStops,timeExits,other:otherExits},
+  evidence:{observedQuote:observed,candleFallback:fallback,unknownSource},
+  maxLosingStreak,recentLosingStreak,last10:{trades:last10.length,net:round(last10Net),
+   wins:last10.filter(t=>t.pnl>0).length,losses:last10.filter(t=>t.pnl<0).length,stopExits:last10Stops},
+  bySide:Object.fromEntries(Object.entries(side).map(([k,v])=>[k,{...v,net:round(v.net)}])),
+  lastExitAt:trades.at(-1)?.exitTime??null,insufficientSample:trades.length<30};
+}
+export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now()){
+ const perCoin={},totals={baseline:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0},
+  challenger:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0}};
+ const lists={baseline:[],challenger:[]};
+ for(const coin of COINS){
+  if(NON_BINANCE.has(coin))continue; // metals are separate futures paper accounts
+  const b=summarize(baseline?.paper?.[coin]),c=summarize(challengers?.coins?.[coin]?.book);
+  perCoin[coin]={baseline:b,challenger:c};
+  for(const [engine,a] of [["baseline",b],["challenger",c]]){
+   const t=totals[engine];t.closed+=a.trades;t.net+=a.net??0;t.stops+=a.exits.stops;
+   t.targets+=a.exits.targets;t.losses+=a.losses;t.fallback+=a.evidence.candleFallback;
+   if(a.trades)lists[engine].push({coin,net:a.net,trades:a.trades,losses:a.losses,
+    recent10Net:a.last10.net,last10Stops:a.last10.stopExits});
+  }
+ }
+ for(const engine of ["baseline","challenger"]){
+  totals[engine].net=round(totals[engine].net);
+  lists[engine].sort((a,b)=>a.net-b.net||a.coin.localeCompare(b.coin));
+ }
+ return {mode:"READ_ONLY_SAVED_PAPER_LOSS_DIAGNOSTICS",at:new Date(now).toISOString(),
+  paperOnly:true,liveOrders:false,autoStrategyPromotion:false,
+  notes:["Realized net is a sum of SEPARATE independent simulated ledgers, not one funded portfolio.",
+   "Stopped trades alone do not prove a bad stop distance; compare direction, regime and sample size.",
+   "Quote-driven synthetic exits are not verified broker fills. Legacy and fallback records may lack fill evidence.",
+   "No strategy is changed and no historical winner is automatically promoted."],
+  totals,topLosingCoins:{baseline:lists.baseline.slice(0,5),challenger:lists.challenger.slice(0,5)},
+  perCoin};
+}

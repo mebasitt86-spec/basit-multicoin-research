@@ -297,6 +297,27 @@ async function refreshMetals(force=false){
   window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals);
  }
 }
+function renderLossDiagnostics(){
+ const host=el("monitorLossAudit");if(!host)return;
+ const d=model?.lossDiagnostics;
+ if(d?.mode!=="READ_ONLY_SAVED_PAPER_LOSS_DIAGNOSTICS"){
+  host.innerHTML='<p class="monitor-risk-radar-empty">Verified saved loss diagnostics are not yet available.</p>';return;
+ }
+ const b=d.totals?.baseline??{},c=d.totals?.challenger??{};
+ const worstB=d.topLosingCoins?.baseline?.[0],worstC=d.topLosingCoins?.challenger?.[0];
+ const cell=(label,value,note,bad=false)=>
+   '<div class="risk-radar-cell'+(bad?' risk-radar-watch':'')+'"><small>'+html(label)+'</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
+ host.innerHTML=cell("Original paper stops",String(b.stops??0)+" / "+String(b.closed??0),
+   "Saved stop exits / completed · "+(b.losses??0)+" total losing trades",(b.stops??0)>0)+
+   cell("Challenger paper stops",String(c.stops??0)+" / "+String(c.closed??0),
+   "Saved stop exits / completed · "+(c.losses??0)+" losing trades",(c.losses??0)>0)+
+   cell("Largest original drag",worstB?worstB.coin+" "+num(worstB.net,2)+" USDT":"NO EXITS",
+     worstB?worstB.trades+" saved exits · "+worstB.losses+" losses":"No losses inferred",worstB?.net<0)+
+   cell("Largest challenger drag",worstC?worstC.coin+" "+num(worstC.net,2)+" USDT":"NO EXITS",
+     worstC?worstC.trades+" saved exits · "+worstC.losses+" losses":"No losses inferred",worstC?.net<0)+
+   cell("Fill evidence limitations",String((b.fallback??0)+(c.fallback??0))+" FALLBACK",
+     "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0);
+}
 function renderMonitor(){
  const panel=el("overviewPanel");if(!panel)return;
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
@@ -308,6 +329,7 @@ function renderMonitor(){
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
  const risk=model.riskRadar??null;
+ renderLossDiagnostics();
  const asOf=m.at??a.asOf??null,ageMs=asOf?Date.now()-Date.parse(asOf):null;
  const freshData=Number.isFinite(ageMs)&&ageMs>=0&&ageMs<=45000;
  trackNewPaperPositions(a.positions??[],a.latestExits??[]);
@@ -547,6 +569,9 @@ function renderCoinEvidence(){
    (n?' · win '+num(p.winRatePct,1)+'% · PF '+(p.profitFactor==null?"—":num(p.profitFactor,2)):' · not enough evidence'));
  };
  const research=record.latestResearch,old=record.historical;
+ const loss=model?.lossDiagnostics?.perCoin?.[coin];
+ const lossRow=(label,x)=>row(label,x?.trades?num(x.net,2)+" USDT · "+x.trades+" exits":"NO SAVED EXITS",
+  x?.trades?"Last "+x.last10.trades+" exits: "+num(x.last10.net,2)+" USDT; "+x.exits.stops+" stops, "+x.exits.targets+" targets; "+x.recentLosingStreak+" straight losses; LONG "+num(x.bySide.LONG.net,2)+" / SHORT "+num(x.bySide.SHORT.net,2):"Not enough forward trades");
  const dataStatus=coin==="TON"?"NO VERIFIED SPOT HISTORY · SCANNER OFF":
     record.enabled?"COIN SCANNER ON · PAPER ONLY":"COIN SCANNER DISABLED";
  const sample=record.challengerPaper?.trades??0;
@@ -557,6 +582,7 @@ function renderCoinEvidence(){
     sample+" challenger exits · "+(reasons||"No verified strategy qualification"))+
   perf("Original paper",record.originalPaper,record.current)+
   perf("Coin challenger",record.challengerPaper,record.challenger)+
+  (loss?lossRow("Original loss diagnosis",loss.baseline)+lossRow("Challenger loss diagnosis",loss.challenger):"")+
   row("Nov 13 train selection",research?research.strategy.replaceAll("_"," ")+" · "+research.timeframe:"Unavailable",
    research?"Holdout "+num(research.holdoutNet,2)+" USDT · PF "+num(research.holdoutProfitFactor,2):"No valid market history")+
   row("Previous holdout",old?num(old.holdoutNet,2)+" USDT":"Unavailable",
@@ -805,6 +831,7 @@ async function refreshPaperFast(manual=false){
     model.marketQuotes=data.marketQuotes??null;
     model.systemAudit=data.systemAudit;
     model.riskRadar=data.riskRadar??null;
+    model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.stopGateAudit=data.stopGateAudit;
     model.pendingEntryGates=data.pendingEntryGates??[];
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
@@ -827,7 +854,7 @@ async function refreshPaper(manual=false){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.systemAudit=latest.systemAudit;model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.marketQuotes=latest.marketQuotes;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.lossDiagnostics=latest.lossDiagnostics;model.systemAudit=latest.systemAudit;model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.marketQuotes=latest.marketQuotes;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();renderCoinEvidence();updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);

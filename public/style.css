@@ -573,3 +573,14 @@ body.chart-overlay-open{overflow:hidden}
 .loss-audit-section{margin:12px 0 16px;padding:12px;border:1px solid #294957;border-radius:12px;background:#102331}
 .loss-audit-section .macro-head{margin-bottom:11px}
 .loss-audit-section .monitor-risk-radar{margin:0}
+
+/* Always-visible mobile chart trade P&L; independent ledgers never netted. */
+.chart-live-positions{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:10px 0 12px;min-width:0}
+.chart-live-position{min-width:0;display:flex;flex-direction:column;gap:5px;padding:10px 12px;background:#102c37;border:1px solid #376174;border-radius:10px;color:#d6edf1}
+.chart-live-position.challenger{background:#25253b;border-color:#655477}
+.chart-live-position-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.chart-live-position strong{font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.chart-live-position small{font-size:10px;color:#b1c8d1;line-height:1.5}
+.chart-live-pnl-up{color:#71ebc4}.chart-live-pnl-down{color:#ff9c9c}.chart-live-pnl-unknown{color:#f1d79b}
+.chart-live-empty{padding:9px 12px;border:1px solid #345366;background:#122838;border-radius:9px;font-size:11px;color:#b7cdd8;line-height:1.5}
+@media(max-width:760px){.chart-live-positions{grid-template-columns:1fr}.chart-live-position{padding:9px 11px}.chart-live-position strong{font-size:18px}}

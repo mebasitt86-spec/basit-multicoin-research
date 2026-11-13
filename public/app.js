@@ -340,15 +340,51 @@ function renderAllCoinOverview(){
   el("allCoinOverview").innerHTML=`<h3 class="subheading">All-coin research status: ${done.length}/28 tested · ${done.filter(c=>research[c].qualified).length} historically qualified</h3><p class="small-note">These are train-selected suggestions, NOT profitable recommendations. Select a coin to view its review/holdout rejection reasons.</p>`+
     (rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>TF</th><th>Strategy</th><th>Side</th><th>Exit</th><th>Result</th><th>Test date</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No multi-coin audit saved on this server yet.</p>");
   el("allCoinOverview").querySelectorAll("[data-open-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.openCoin)));
+  renderStrategyHealth();
+}
+function renderStrategyHealth(){
+ const host=el("strategyHealth");if(!host)return;
+ const items=model?.strategyHealth?.coins;
+ if(!Array.isArray(items)){host.innerHTML='<p class="small-note">Sign in to inspect saved paper exits.</p>';return;}
+ const q=el("healthSearch")?.value.trim().toUpperCase()??"";
+ const rows=items.filter(x=>x.coin.includes(q)).map(x=>{
+   const hist=x.historical,forward=x.challengerPaper,base=x.originalPaper;
+   const pf=forward?.profitFactor==null?"—":num(forward.profitFactor,2);
+   const pnl=forward?.netPnl==null?"—":(forward.netPnl>=0?"+":"")+num(forward.netPnl,2);
+   const sample=forward?.trades??0;
+   const historicalStatus=hist?(hist.holdoutNet>0?"Positive holdout · still unqualified":"Losing holdout"):"No verified history";
+   const caution=x.forwardStatus==="FORWARD_WATCH_ONLY"?"Forward watch only":
+     x.forwardStatus==="FORWARD_NEGATIVE_OR_UNCERTAIN"?"Negative / uncertain":
+     x.forwardStatus==="INSUFFICIENT_FORWARD_SAMPLE"?"Forward sample too small":
+     x.forwardStatus==="NO_VERIFIED_METAL_FEED"?"No verified metals feed":"No usable history";
+   const direction=x.challenger?.direction==="reverse"?"Reversed":"Normal";
+   return '<tr><td><button type="button" class="btn subtle" data-health-coin="'+html(x.coin)+'">'+html(x.coin)+'</button></td>'+
+     '<td>'+html(x.current?.strategy?.replaceAll("_"," ")??"—")+'</td>'+
+     '<td>'+html(x.challenger?.strategy?.replaceAll("_"," ")??"—")+
+     '<small class="health-minor">'+html(x.challenger?.timeframe??"—")+' · '+html(direction)+'</small></td>'+
+     '<td class="'+(hist?.holdoutNet<0?"lose":"")+'">'+
+        (hist?.holdoutNet==null?"—":num(hist.holdoutNet,2))+
+        '<small class="health-minor">'+html(historicalStatus)+'</small></td>'+
+     '<td>'+sample+'<small class="health-minor">'+html(caution)+'</small></td>'+
+     '<td class="'+(forward?.netPnl<0?"lose":"")+'">'+html(pnl)+'</td>'+
+     '<td>'+html(pf)+'</td>'+
+     '<td>'+html(base?.trades??0)+'<small class="health-minor">original exits</small></td></tr>';
+ }).join("");
+ host.innerHTML='<p class="small-note">30 separate assets · 27 researched challengers · 0 historically qualified · no automatic promotion. Values are simulated USDT. '+html(model.strategyHealth.notice)+'</p>'+
+  '<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Original</th><th>Challenger / TF</th><th>Historical holdout net</th><th>Forward exits</th><th>Forward net</th><th>Forward PF</th><th>Original exits</th></tr></thead><tbody>'+
+  rows+'</tbody></table></div>';
+ host.querySelectorAll("[data-health-coin]").forEach(button=>button.addEventListener("click",()=>{
+   selectCoin(button.dataset.healthCoin);
+ }));
 }
 function renderResearch(){
   el("researchCoin").textContent=coin;
   const r=model?.research?.[coin];const wrap=el("researchResult");
-  if(!r){wrap.innerHTML='<div class="placeholder"><div class="placeholder-symbol">⌁</div><strong>Not researched yet</strong><p>Run a historical comparison across four timeframes and 12 strategy/direction/exit variants.</p></div>';return;}
+  if(!r){wrap.innerHTML='<div class="placeholder"><div class="placeholder-symbol">⌁</div><strong>Not researched yet</strong><p>Run a historical comparison across four timeframes and 16 strategy/direction/exit variants.</p></div>';return;}
   const suggestion=r.suggested;
-  wrap.innerHTML=`<div class="result-top"><div><small>TRAIN-SELECTED CANDIDATE</small><strong>${suggestion?`${html(suggestion.timeframe)} · ${html(suggestion.strategy.replaceAll("_"," "))} · ${html(suggestion.exitMode??"fixed")}`:"No eligible model"}</strong><p>Last run: ${html(new Date(r.date).toLocaleString())} · ${r.validTimeframes}/4 timeframes available</p></div><span class="badge ${r.qualified?"green":"red"}">${r.qualified?"HISTORICAL PAPER CANDIDATE":"NOT FORWARD VERIFIED"}</span></div><h3 class="subheading">Timeframe comparison — held-out segment</h3><p class="small-note">All 12 variants per timeframe appear below. Strategy and timeframe choice are TRAIN-only; holdout is untouched for selection.</p><div id="timeframeTable"></div>
+  wrap.innerHTML=`<div class="result-top"><div><small>TRAIN-SELECTED CANDIDATE</small><strong>${suggestion?`${html(suggestion.timeframe)} · ${html(suggestion.strategy.replaceAll("_"," "))} · ${html(suggestion.exitMode??"fixed")}`:"No eligible model"}</strong><p>Last run: ${html(new Date(r.date).toLocaleString())} · ${r.validTimeframes}/4 timeframes available</p></div><span class="badge ${r.qualified?"green":"red"}">${r.qualified?"HISTORICAL PAPER CANDIDATE":"NOT FORWARD VERIFIED"}</span></div><h3 class="subheading">Timeframe comparison — held-out segment</h3><p class="small-note">All 16 variants per timeframe appear below. Strategy and timeframe choice are TRAIN-only; holdout is untouched for selection.</p><div id="timeframeTable"></div>
     <div class="research-actions">${suggestion?'<button id="applyCandidate" class="btn primary">Apply candidate to this coin (paper only) →</button>':''}<span class="small-note">Requires explicit confirmation. Other coins are unchanged.</span></div>
-    <details class="details"><summary>View all 12 candidates and diagnostics per timeframe</summary><div id="allCandidates"></div></details>
+    <details class="details"><summary>View all 16 candidates and diagnostics per timeframe</summary><div id="allCandidates"></div></details>
     <div class="caveats" id="researchCaveats"></div>`;
   if(model._fullResearch?.coin===coin){renderFullResearch(model._fullResearch);} else {
     el("timeframeTable").innerHTML='<p class="small-note">Detailed test metrics load when you open the completed research for this coin.</p>';
@@ -679,6 +715,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     finally{b.disabled=false;b.textContent="Refresh now";}
   });
   el("coinSearch").addEventListener("input",renderCoins);
+  el("healthSearch")?.addEventListener("input",renderStrategyHealth);
   document.querySelectorAll(".tab").forEach(x=>x.addEventListener("click",()=>setTab(x.dataset.tab)));
   el("runCompare").addEventListener("click",async()=>{
     el("runCompare").disabled=true;

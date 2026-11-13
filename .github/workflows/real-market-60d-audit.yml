@@ -1,5 +1,14 @@
 name: 28-Coin Historical Audit (Read Only)
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/strategy.js"
+      - "src/backtest.js"
+      - "src/config.js"
+      - "src/coin-challengers.js"
+      - "scripts/research-audit.mjs"
+      - ".github/workflows/real-market-60d-audit.yml"
   pull_request:
     paths:
       - ".github/workflows/real-market-60d-audit.yml"

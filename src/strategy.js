@@ -23,6 +23,21 @@ export function signalSeries(bars,profile) {
     } else if(profile.strategy==="rsi_reversion"){
       if(osc[i-1]<30 && osc[i]>=30 && b.close<slow[i])s=1;
       else if(osc[i-1]>70 && osc[i]<=70 && b.close>slow[i])s=-1;
+    } else if(profile.strategy==="regime_adaptive"){
+      // EXPERIMENTAL: strong trend recovery or calmer range reversal only.
+      // Every value comes from this or earlier CLOSED candles.
+      const strength=Math.abs(fast[i]-slow[i])/vol[i];
+      if(strength>=0.7){
+        if(fast[i]>slow[i]&&slow[i]>slow[i-3]&&b.close>fast[i]&&
+           b.close>prev.close&&osc[i]<75&&
+           (prev.close<=fast[i-1]||(osc[i-1]<52&&osc[i]>=52)))s=1;
+        else if(fast[i]<slow[i]&&slow[i]<slow[i-3]&&b.close<fast[i]&&
+           b.close<prev.close&&osc[i]>25&&
+           (prev.close>=fast[i-1]||(osc[i-1]>48&&osc[i]<=48)))s=-1;
+      } else if(strength<0.35){
+        if(osc[i-1]<32&&osc[i]>=32&&b.close>prev.close)s=1;
+        else if(osc[i-1]>68&&osc[i]<=68&&b.close<prev.close)s=-1;
+      }
     }
     if(profile.direction==="reverse"&&s!==0)s=-s;
     signals[i]=s;if(s)blockers.signals++;else blockers.setupAbsent++;

@@ -55,7 +55,7 @@ export async function auditCoin(coin,range,days,fetcher=fetchCandles){
       qualification:choice.winner.qualification,trainingScore:choice.winner.trainScore,
       holdout:choice.winner.holdout,reasons:choice.winner.reasons}:null,
     timeframes:results,errors,selectedFrom:"TRAIN ONLY",assumptions:DEFAULT_COSTS,
-    notice:"Research only. No real fills, futures funding, borrow costs or forward proof. 48 variants per asset increase selection risk."};
+    notice:"Research only. No real fills, futures funding, borrow costs or forward proof. 64 variants per asset increase selection risk."};
 }
 export async function runAudit(options,fetcher=fetchCandles){
   const range=alignedRange(Date.now(),options.days),data=new Array(options.symbols.length);

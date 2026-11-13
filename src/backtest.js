@@ -1,5 +1,5 @@
 import {signalSeries} from "./strategy.js";
-import {TIMEFRAMES,EXIT_MODES} from "./config.js";
+import {TIMEFRAMES,EXIT_MODES,STRATEGIES} from "./config.js";
 import {validateCandles} from "./market.js";
 import {exitDecision,updateTrailAfterClose} from "./exits.js";
 
@@ -107,7 +107,7 @@ function scoreCandidate(m){
 export function compareOnBars(coin,timeframe,bars,baseProfile,costs={}){
   if(!TIMEFRAMES.includes(timeframe))throw new Error("Invalid timeframe");
   const split=segments(bars),candidates=[];
-  for(const strategy of ["trend_pullback","channel_breakout","rsi_reversion"]){
+  for(const strategy of STRATEGIES){
     for(const direction of ["normal","reverse"])for(const exitMode of EXIT_MODES){
       const cfg={...baseProfile,coin,timeframe,strategy,direction,exitMode};
       const train=backtest(split.train,timeframe,cfg,costs);
@@ -136,6 +136,6 @@ export function compareOnBars(coin,timeframe,bars,baseProfile,costs={}){
     reviewStart:new Date(split.reviewStart).toISOString(),holdoutStart:new Date(split.holdoutStart).toISOString()},
     winner:{...best,qualification:reasons.length?"RESEARCH_ONLY":"HISTORICAL_PAPER_CANDIDATE",reasons},
     candidates,notices:["Strategy selection used TRAIN only; review/holdout dates remained later.",
-      "Trying 12 strategy/direction/exit candidates on every timeframe creates selection bias; future paper results are still required.",
+      "Trying "+(STRATEGIES.length*2*EXIT_MODES.length)+" strategy/direction/exit candidates on every timeframe creates selection bias; future paper results are still required.",
       "Shorts are derivatives research only. Binance spot market data cannot establish futures execution costs."]};
 }

@@ -1,0 +1,62 @@
+// Read-only per-coin evidence. No profile changes, order routes or inferred fills.
+import {COINS,NON_BINANCE} from "./config.js";
+import {TRAIN_SELECTED,AUDIT_DATE,AUDIT_SOURCE} from "./coin-challengers.js";
+import {summarizePaperBook} from "./paper-performance.js";
+const rounded=(x,places=3)=>Number.isFinite(x)?Math.round(x*10**places)/10**places:null;
+const compact=summary=>summary?{
+ trades:summary.trades,wins:summary.wins,losses:summary.losses,
+ winRatePct:rounded(summary.winRatePct,2),netPnl:rounded(summary.netPnl),
+ expectancy:rounded(summary.expectancy),profitFactor:rounded(summary.profitFactor),
+ drawdownPct:rounded(summary.maxClosedDrawdownPct,2),
+ stops:summary.exits?.stops??0,trailingStops:summary.exits?.trailStops??0,
+ targets:summary.exits?.targets??0,open:summary.open,
+ initialCapital:summary.initialCapital,realizedEquity:summary.realizedEquity,
+ status:summary.status
+}:null;
+export function perCoinStrategyHealth(original,shadow,now=Date.now()){
+ const coins=COINS.map(coin=>{
+  const current=original?.coins?.[coin],selected=TRAIN_SELECTED[coin];
+  const challenger=shadow?.coins?.[coin];
+  const main=compact(summarizePaperBook(original?.paper?.[coin],current));
+  const forward=compact(summarizePaperBook(challenger?.book,challenger?.profile));
+  const historical=selected?{
+    asOf:AUDIT_DATE,source:AUDIT_SOURCE,
+    timeframe:selected[0],strategy:selected[1],direction:selected[2],exitMode:selected[3],
+    trainTrades:selected[4],reviewTrades:selected[5],holdoutTrades:selected[6],
+    trainNet:rounded(selected[7],2),reviewNet:rounded(selected[8],2),
+    holdoutNet:rounded(selected[9],2),
+    status:"RESEARCH_ONLY_UNQUALIFIED"
+  }:null;
+  const recent=forward?.trades??0,net=forward?.netPnl??null,
+    pf=forward?.profitFactor??null;
+  const forwardStatus=NON_BINANCE.has(coin)?"NO_VERIFIED_METAL_FEED":
+    !historical?"NO_COMPLETE_SPOT_HISTORY":
+    recent<30?"INSUFFICIENT_FORWARD_SAMPLE":
+    net<=0||pf===null||pf<1.2||forward.drawdownPct>10?
+      "FORWARD_NEGATIVE_OR_UNCERTAIN":"FORWARD_WATCH_ONLY";
+  const reasons=[];
+  if(!historical)reasons.push(NON_BINANCE.has(coin)?"Verified metals feed and independent costs needed":
+    "Insufficient Binance Spot candle history");
+  else{
+    reasons.push("60-day training-selected historical model failed qualification");
+    if(historical.reviewNet<=0)reasons.push("Negative historical review");
+    if(historical.holdoutNet<=0)reasons.push("Negative historical holdout");
+    if(recent<30)reasons.push("Only "+recent+" saved forward exits; 30 minimum for first review");
+    if(recent>=10&&net<=0)reasons.push("Forward simulated net return negative");
+    if(recent>=10&&pf!==null&&pf<1)reasons.push("Forward profit factor below 1");
+  }
+  return {coin,enabled:!!current?.enabled,
+    current:current?{timeframe:current.timeframe,strategy:current.strategy,
+      direction:current.direction,exitMode:current.exitMode,riskPct:current.riskPct}:null,
+    challenger:challenger?.profile?{timeframe:challenger.profile.timeframe,
+      strategy:challenger.profile.strategy,direction:challenger.profile.direction,
+      exitMode:challenger.profile.exitMode,riskPct:challenger.profile.riskPct}:null,
+    historical,originalPaper:main,challengerPaper:forward,forwardStatus,
+    reasons,autoStrategyPromotion:false};
+ });
+ return {mode:"READ_ONLY_PER_COIN_STRATEGY_HEALTH",asOf:new Date(now).toISOString(),
+   paperOnly:true,liveOrders:false,autoStrategyPromotion:false,
+   experimentalFamily:"regime_adaptive",experimentalFamilyApproved:false,
+   separateLedgers:true,coins,
+   notice:"Historical choice was TRAIN ONLY; holdout results are diagnostic, not a license to optimize on holdout. Small forward samples, derivatives funding and broker execution remain unverified."};
+}

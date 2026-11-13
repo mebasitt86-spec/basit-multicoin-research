@@ -47,7 +47,7 @@
         <section class="stat-grid" id="stats">
           <div class="stat"><label>Coin profiles</label><strong>30</strong><small>Independent configurations</small></div>
           <div class="stat"><label>Timeframes</label><strong>04</strong><small>15m / 30m / 1h / 4h</small></div>
-          <div class="stat"><label>Research candidates</label><strong>48</strong><small>3 strategies × 2 sides × 2 exits × 4 TF</small></div>
+          <div class="stat"><label>Research candidates</label><strong>64</strong><small>4 strategies × 2 sides × 2 exits × 4 TF</small></div>
           <div class="stat"><label>Trading mode</label><strong class="amber">PAPER</strong><small>Exchange order routes: 0</small></div>
         </section>
         <div class="tabs" role="tablist" aria-label="Workspace">
@@ -191,12 +191,20 @@
         </section>
         <section class="panel tab-panel hidden" id="researchPanel">
           <div class="panel-top"><div><span class="section-index">01 — EVIDENCE FIRST</span><h2>Choose the right timeframe for <span class="accent" id="researchCoin">BTC</span></h2>
-            <p>Tests 15m, 30m, 1h and 4h independently over the same dates. Each uses three strategies × two directions × fixed or ATR trailing exits. Selection uses training data only.</p></div>
+            <p>Tests 15m, 30m, 1h and 4h independently over the same dates. Each uses four strategies (including experimental regime-adaptive) × two directions × fixed or ATR trailing exits. Selection uses training data only.</p></div>
             <div class="field compact"><label for="days">Common history window</label><select id="days"><option value="52">52 days</option><option value="56">56 days</option><option value="60" selected>60 days · maximum</option></select></div>
           </div>
           <div class="research-banner"><div class="research-icon">↗</div><div><strong>Historical selection ≠ profitable proof</strong><p>50% train / 25% review / 25% holdout. Costs: 0.10% fee each side and 0.05% adverse slippage each side. Forward paper results are still necessary.</p></div>
-            <button id="runCompare" class="btn primary">Run 48 Tests <span>→</span></button></div>
+            <button id="runCompare" class="btn primary">Run 64 Tests <span>→</span></button></div>
           <div class="research-actions"><button id="runAllResearch" class="btn">Audit All 28 Coins (60d) →</button><span class="small-note">Full paper-only audit; all coins are independent. May take several minutes.</span></div>
+          <section class="strategy-health-panel" aria-labelledby="strategyHealthHeading">
+            <div class="strategy-health-head"><div><small>INDEPENDENT COIN QUALITY / SAVED PAPER RECORDS</small>
+            <h3 id="strategyHealthHeading">Strategy health — every asset</h3>
+            <p>Original versus challenger, historical holdout and forward results. A positive test does not approve real trading.</p></div>
+              <label>Find coin <input id="healthSearch" type="search" placeholder="BTC, ETH, XAU..." aria-label="Search coin strategy health"></label>
+            </div>
+            <div id="strategyHealth" class="strategy-health-table" aria-live="polite"><p>Sign in to load per-coin evidence.</p></div>
+          </section>
           <div id="allCoinOverview" class="research-result"></div>
           <div id="jobStatus" class="job-status hidden"><span class="spinner"></span><div><strong id="jobTitle">Research running</strong><small id="jobDetail">Starting...</small></div></div>
           <div id="researchResult" class="research-result"><div class="placeholder"><div class="placeholder-symbol">⌁</div><strong>No research for this coin yet</strong><p>Start a historical comparison to see its most promising timeframe and the full trade-count diagnostics.</p></div></div>
@@ -206,7 +214,7 @@
           <form id="profileForm" class="profile-grid">
             <label class="toggle-row"><input type="checkbox" id="enabled"><span>Enable coin for paper scans</span></label>
             <div class="field"><label for="timeframe">Primary timeframe</label><select id="timeframe"><option>15m</option><option>30m</option><option>1h</option><option>4h</option></select></div>
-            <div class="field"><label for="strategy">Strategy family</label><select id="strategy"><option value="trend_pullback">Trend pullback</option><option value="channel_breakout">20-bar channel breakout</option><option value="rsi_reversion">RSI reversion</option></select></div>
+            <div class="field"><label for="strategy">Strategy family</label><select id="strategy"><option value="trend_pullback">Trend pullback</option><option value="channel_breakout">20-bar channel breakout</option><option value="rsi_reversion">RSI reversion</option><option value="regime_adaptive">Regime adaptive (experimental)</option></select></div>
             <div class="field"><label for="direction">Signal direction</label><select id="direction"><option value="normal">Normal</option><option value="reverse">Reverse (research only)</option></select></div>
             <div class="field"><label for="riskPct">Risk target / trade (%)</label><input id="riskPct" type="number" min="0.1" max="2" step="0.05"></div>
             <div class="field"><label for="maxExposurePct">Max coin notional (% wallet)</label><input id="maxExposurePct" type="number" min="1" max="25" step="1"></div>

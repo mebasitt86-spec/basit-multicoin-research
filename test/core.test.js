@@ -36,7 +36,7 @@ test("candle integrity detects future-looking disorder, gaps and invalid OHLC",(
 });
 test("signals cannot reference future data; all three engines and reverse work",()=>{
   const b=candles(500);
-  for(const strategy of ["trend_pullback","channel_breakout","rsi_reversion"]){
+  for(const strategy of ["trend_pullback","channel_breakout","rsi_reversion","regime_adaptive"]){
     const p={...defaultCoinConfig("BTC"),strategy};
     const normal=signalSeries(b,p),reverse=signalSeries(b,{...p,direction:"reverse"});
     assert.equal(normal.signals.length,500);
@@ -62,8 +62,8 @@ test("backtests include costs; prevent signal-bar entries; no trades is not prof
 });
 test("coin/timeframe validation uses 50/25/25 segments and discloses evidence",()=>{
   const p=defaultCoinConfig("BTC"),r=compareOnBars("BTC","30m",candles(1200),p);
-  assert.equal(r.candidates.length,12);
-  assert.equal(r.candidates.filter(c=>c.exitMode==="atr_trail").length,6);
+  assert.equal(r.candidates.length,16);
+  assert.equal(r.candidates.filter(c=>c.exitMode==="atr_trail").length,8);
   assert.ok(r.period.reviewStart>r.period.start);
   assert.ok(r.period.holdoutStart>r.period.reviewStart);
   assert.ok(["RESEARCH_ONLY","HISTORICAL_PAPER_CANDIDATE"].includes(r.winner.qualification));

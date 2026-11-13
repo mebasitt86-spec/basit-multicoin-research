@@ -499,3 +499,16 @@ body.chart-overlay-open{overflow:hidden}
  body[data-workspace="overview"] .chart-controls .chart-actions{gap:4px}
  body[data-workspace="overview"] .chart-controls .chart-actions .btn{padding:6px 5px;font-size:10px}
 }
+
+/* Per-coin strategy evidence: scrollable on phones, not a chart pane. */
+.strategy-health-panel{border:1px solid #315167;border-radius:12px;padding:17px;background:#102234;margin:17px 0 20px}
+.strategy-health-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:10px}
+.strategy-health-head h3{font-size:20px;margin:7px 0}
+.strategy-health-head small{font-size:10px;color:#78c7af;letter-spacing:1px}
+.strategy-health-head p{font-size:12px;color:#a5bfcd;max-width:650px}
+.strategy-health-head label{font-size:11px;color:#a5bfcd;min-width:145px}
+.strategy-health-head input{width:100%;padding:10px;border:1px solid #436478;background:#0a1b27;color:#e5f5fd;border-radius:7px}
+.strategy-health-table .table-scroll{overflow-x:auto;max-width:100%;max-height:440px}
+.strategy-health-table .data-table{min-width:860px}
+.strategy-health-table .health-minor{display:block;font-size:10px;color:#8eaabd;white-space:nowrap;margin-top:4px}
+@media(max-width:760px){.strategy-health-panel{padding:11px}.strategy-health-head{align-items:stretch;flex-direction:column}.strategy-health-head h3{font-size:16px}.strategy-health-table .data-table{min-width:820px}}

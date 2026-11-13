@@ -23,6 +23,7 @@ import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
 import {chartTradingData} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
+import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -396,6 +397,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
+        strategyHealth:perCoinStrategyHealth(st,challengers.state),
         systemAudit:buildPaperSystemAudit(st,challengers.state),
         paperMarks:paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),
         stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),

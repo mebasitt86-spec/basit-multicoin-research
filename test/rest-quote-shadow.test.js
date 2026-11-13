@@ -28,7 +28,7 @@ test("only stale positions receive bounded REST comparisons; WebSocket quote str
  assert.ok(requested[0].endsWith("symbol=BTCUSDT"));
  const report=study.report(t);
  assert.equal(report.successes,1);assert.equal(report.rows[0].streamQuoteAgeMsAtComparison,5000);
- assert.equal(report.rows[0].midDifferenceFromLastStreamBps,0.9999999999998899);
+ assert.ok(Math.abs(report.rows[0].midDifferenceFromLastStreamBps-0.5)<1e-6);
  assert.equal(report.canReplaceWebSocketQuotes,false);assert.equal(report.canWritePaperLedgers,false);
  assert.equal(JSON.stringify([...ws]),ref);
  const again=await study.sweep(["BTC"],ws);

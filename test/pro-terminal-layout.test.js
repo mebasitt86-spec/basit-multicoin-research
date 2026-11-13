@@ -32,7 +32,9 @@ test("four mobile views are wired to visible controls, not inert decoration",()=
 });
 test("no fake live coin prices and no broker order activation",()=>{
  assert.match(js,/watchlistLabel\(c\)/);
- assert.match(js,/UNPRICED/);
+ assert.match(js,/P&L UNVERIFIED/);
+ assert.match(js,/QUOTE NOT VERIFIED/);
+ assert.match(js,/BID /);
  assert.match(js,/FRESH_EXECUTABLE_SIDE_ESTIMATE/);
  assert.match(js,/window\.BasitTradeChart\?\.focusTrade/);
  assert.match(js,/refreshPaperFast/);

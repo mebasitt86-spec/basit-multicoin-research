@@ -92,7 +92,23 @@ async function runDevice(browser,device){
     {engine:"challenger",coin:"ETH",side:"SHORT",entryPrice:101,exitPrice:102,netPnl:-1,reason:"STOP_TOUCH",
      exitAt:new Date(now-200000).toISOString(),entryAt:new Date(now-700000).toISOString()}]})}));
  const response=await page.goto(origin,{waitUntil:"domcontentloaded",timeout:30000});
- await page.locator("#tvChart canvas").first().waitFor({timeout:30000});
+ await page.waitForTimeout(1200);
+ const debug=await page.evaluate(()=>({
+  title:document.title,serverState:document.getElementById("serverState")?.textContent,
+  monitorStatus:document.getElementById("monitorStatus")?.textContent,
+  chartStatus:document.getElementById("chartConnection")?.textContent,
+  chartError:document.getElementById("chartError")?.textContent,
+  library:typeof window.LightweightCharts,controller:typeof window.BasitTradeChart,
+  controllerStatus:window.BasitTradeChart?.getStatus(),
+  tab:document.querySelector(".tab.active")?.textContent,
+  canvasCount:document.querySelectorAll("#tvChart canvas").length
+ }));
+ console.log("MONITOR_BROWSER_DEBUG "+JSON.stringify({device,debug,errors}));
+ try{await page.locator("#tvChart canvas").first().waitFor({timeout:7500});}
+ catch(err){
+   await page.screenshot({path:"reports/live-browser/monitor-failure-"+device+".png",fullPage:true});
+   throw Error("Chart browser initialization failed "+JSON.stringify({debug,errors}).slice(0,2300));
+ }
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().candles===320,{timeout:25000});
  await page.waitForTimeout(4700);
  const open=await page.locator(".monitor-trade-card").count();

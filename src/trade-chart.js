@@ -55,7 +55,8 @@ export function chartTradingData(coin,timeframe,bars,baseBook,challengerBook,eng
   if(!at)return;
   const candleStart=Math.floor(at/interval)*interval;
   const mark={engine:name,kind,exactTime:new Date(at).toISOString(),price,
-    side,detail,time:candleStart/1000,position:side==="LONG"?"belowBar":"aboveBar",
+    side,detail,time:candleStart/1000,position:kind==="TRAIL"?"aboveBar":
+      kind==="ENTRY"?(side==="LONG"?"belowBar":"aboveBar"):(side==="LONG"?"aboveBar":"belowBar"),
     shape:kind==="TRAIL"?"circle":kind==="ENTRY"?(side==="LONG"?"arrowUp":"arrowDown"):(side==="LONG"?"arrowDown":"arrowUp"),
     color:kind==="ENTRY"?"#53deb3":kind==="EXIT"?"#ffab87":"#d7baf8",
     label:(name==="baseline"?"O":"C")+" "+(kind==="ENTRY"?"OPEN":kind==="EXIT"?"CLOSE":"TRAIL")};

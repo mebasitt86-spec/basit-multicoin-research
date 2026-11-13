@@ -5,7 +5,7 @@ import {runInNewContext} from "node:vm";
 const script=await readFile(new URL("../public/trading-chart.js",import.meta.url),"utf8");
 const setup=()=>{
  const host={innerHTML:""};
- const select={options:[{value:"BTC"},{value:"XAU"},{value:"XAG"}],value:"BTC"};
+ const select={options:[{value:"BTC"},{value:"SUI"},{value:"XAU"},{value:"XAG"}],value:"BTC"};
  const document={getElementById:id=>id==="chartLivePositions"?host:
    id==="chartCoin"?select:null};
  const window={};
@@ -59,4 +59,33 @@ test("metals P&L is labeled separate and refuses unverified Futures prices",()=>
  chart.updateLiveQuote(null,null,{asOf:now,metals:{XAU:{...m,quoteFresh:false}}});
  assert.match(host.innerHTML,/NOT PRICED/);
  assert.doesNotMatch(host.innerHTML,/\+3\.500 USDT/);
+});
+
+test("SUI canary card remains independent from baseline and challenger live PnL",()=>{
+ const {host,chart}=setup();
+ chart.setCoin("SUI");
+ const t=new Date().toISOString();
+ const canary={enabled:true,at:t,open:{side:"LONG",entry:1.00,stop:.94,qty:30},
+  mark:{status:"FRESH_EXECUTABLE_SIDE_ESTIMATE",estimatedNetPnlUSDT:0.721,
+   quoteAgeMs:130,referencePrice:1.028,asOf:t}};
+ chart.updateLiveQuote({at:t,positions:[]},null,null,canary);
+ assert.match(host.innerHTML,/SEPARATE 4H CANARY/);
+ assert.match(host.innerHTML,/\+0\.721 USDT/);
+ assert.match(host.innerHTML,/SL/);
+ assert.match(host.innerHTML,/No open saved position in the selected paper engine/);
+});
+test("SUI canary refuses old, shallow or missing quote and does not treat missing mark as zero",()=>{
+ const {host,chart}=setup();
+ chart.setCoin("SUI");
+ const t=new Date().toISOString();
+ const canary={enabled:true,at:t,open:{side:"SHORT",entry:1.00,stop:1.03,qty:33},
+  mark:{status:"INSUFFICIENT_TOP_BOOK_DEPTH",estimatedNetPnlUSDT:null,
+   quoteAgeMs:120,referencePrice:.99,asOf:t}};
+ chart.updateLiveQuote({at:t,positions:[]},null,null,canary);
+ assert.match(host.innerHTML,/NOT PRICED/);
+ assert.doesNotMatch(host.innerHTML,/0\.000 USDT/);
+ canary.mark={status:"FRESH_EXECUTABLE_SIDE_ESTIMATE",estimatedNetPnlUSDT:500,
+    quoteAgeMs:0,referencePrice:.99,asOf:new Date(Date.now()-15000).toISOString()};
+ chart.updateLiveQuote({at:t,positions:[]},null,null,canary);
+ assert.doesNotMatch(host.innerHTML, /500\.000 USDT/);
 });

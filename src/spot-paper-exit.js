@@ -38,6 +38,11 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     side:side===1?"LONG":"SHORT",entryTime:new Date(p.entryTime).toISOString(),
     exitTime:eventTime,entryPrice:p.entry,exitPrice,qty:quantity,
     netPnl:pnl,reason,exitMode:p.exitMode??"fixed",exitFee,
+    feeAwareRiskSizing:p.feeAwareRiskSizing===true,
+    riskBudgetUSDT:Number.isFinite(Number(p.riskBudgetUSDT))&&p.riskBudgetUSDT!=null?Number(p.riskBudgetUSDT):null,
+    plannedStopLossAtEntryUSDT:Number.isFinite(Number(p.plannedStopLossAtEntryUSDT))&&p.plannedStopLossAtEntryUSDT!=null?Number(p.plannedStopLossAtEntryUSDT):null,
+    riskBudgetBreachedAtExit:p.feeAwareRiskSizing===true&&p.riskBudgetUSDT!=null?
+      (-pnl>Number(p.riskBudgetUSDT)+0.00000001):null,
     executionSource:"BINANCE_SPOT_BEST_BID_ASK",observedQuoteAt:eventTime,
     simulated:true,fundingIncluded:false,leverageModeled:false};
   const next={...book,position:null,pendingSignal:0,realizedEquity:book.realizedEquity+pnl,

@@ -21,6 +21,7 @@ import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
 import {chartTradingData} from "./trade-chart.js";
+import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
@@ -332,6 +333,8 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
     if(req.method==="GET"&&url.pathname==="/api/research/quote-rest-freshness")
       return json(res,200,restQuoteShadow.report());
+    if(req.method==="GET"&&url.pathname==="/api/paper/all-trades")
+      return json(res,200,savedTradeHistory(store.state,challengers.state));
     if(req.method==="GET"&&url.pathname==="/api/chart"){
       const coin=String(url.searchParams.get("coin")??"").toUpperCase();
       const timeframe=String(url.searchParams.get("tf")??"5m");

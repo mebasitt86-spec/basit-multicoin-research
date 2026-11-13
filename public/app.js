@@ -128,17 +128,18 @@ function renderLeadLagOverview(){
 }
 function renderSystemAuditOverview(){
  const a=model?.systemAudit;if(!a)return "";
- const c=a.challengerClosed||{},sides=a.sides||{};
+ const c=a.challengerClosed||{},sides=a.sides||{},risk=a.riskBudgetAudit||{};
  const sources=`${c.quoteDriven??0} observed-quote exits · ${c.candleFallback??0} candle-fallback exits · ${c.sourceUnverified??0} unverified-source exits`;
  const issues=(a.warnings||[]).map(w=>`<p class="small-note"><strong>Audit:</strong> ${html(w)}</p>`).join("");
  const rows=(a.latestExits||[]).slice(0,35).map(t=>
- `<tr><td>${html(t.engine)}</td><td><button class="btn subtle" data-paper-coin="${html(t.coin)}">${html(t.coin)}</button></td><td>${html(t.side??"—")}</td><td>${html(t.exitTime)}</td><td>${px(t.exitPrice)}</td><td>${num(t.netPnl)} USDT</td><td>${html(t.reason)}</td><td>${html(t.executionSource==="BINANCE_SPOT_BEST_BID_ASK"?"Observed Spot bid/ask":t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"?"Candle fallback (unverified fill)":t.executionSource)}</td></tr>`).join("");
+ `<tr><td>${html(t.engine)}</td><td><button class="btn subtle" data-paper-coin="${html(t.coin)}">${html(t.coin)}</button></td><td>${html(t.side??"—")}</td><td>${html(t.exitTime)}</td><td>${px(t.exitPrice)}</td><td>${num(t.netPnl)} USDT</td><td>${html(t.reason)}</td><td>${html(t.executionSource==="BINANCE_SPOT_BEST_BID_ASK"?"Observed Spot bid/ask":t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"?"Candle fallback (unverified fill)":t.executionSource)}</td><td>${t.feeAwareRiskSizing?(t.riskBudgetBreachedAtExit?"BUDGET EXCEEDED":"Within planned fee-aware budget"):"Legacy / not assessed"}</td></tr>`).join("");
  const opp=(a.oppositeSameCoin||[]).map(x=>`${x.coin}: baseline ${x.baseline}, challenger ${x.challenger}`).join("; ");
  return `<h3 class="subheading">Complete paper trade audit — baseline + challengers</h3>
  <p class="small-note">Based on SAVED trades, not scan logs. ${a.ledgerSets?.baseline?.closed??0} baseline and ${c.count??0} challenger closed trades. Challenger net P&L ${num(c.netPnl)} USDT, ${c.wins??0} wins / ${c.losses??0} losses / ${c.flat??0} flat. ${html(sources)}. Sample status: ${html(c.qualification??"UNKNOWN")}.</p>
  <p class="small-note">Directional crowding: ${sides.long??0} LONG / ${sides.short??0} SHORT across independent paper ledgers. Estimated gross stop-distance loss: ${num(a.estimatedStopLossAcrossIndependentLedgersUSDT)} USDT, excluded fees/gaps and NOT from one funded account. ${opp?"Opposite research positions: "+html(opp)+".":""}</p>
+ <p class="small-note">Forward fee-aware risk budgets: ${risk.feeAwareOpen??0} current positions tracked; ${risk.legacyOpen??0} existing positions unchanged. ${risk.assessedClosed??0} completed trades budget-checked, ${risk.riskBreaches??0} exceeded their original stop-level budget. Gaps and unmodeled futures costs can still cause larger losses.</p>
  ${issues}
- <div class="table-scroll"><table class="data-table"><thead><tr><th>Engine</th><th>Coin</th><th>Side</th><th>Exit UTC</th><th>Exit price</th><th>Net</th><th>Exit reason</th><th>Fill evidence</th></tr></thead><tbody>${rows||'<tr><td colspan="8">No saved exits yet.</td></tr>'}</tbody></table></div>`;
+ <div class="table-scroll"><table class="data-table"><thead><tr><th>Engine</th><th>Coin</th><th>Side</th><th>Exit UTC</th><th>Exit price</th><th>Net</th><th>Exit reason</th><th>Fill evidence</th><th>Risk budget</th></tr></thead><tbody>${rows||'<tr><td colspan="9">No saved exits yet.</td></tr>'}</tbody></table></div>`;
 }
 function renderChallengerOverview(){
  const x=model?.forwardChallengers;if(!x)return "";

@@ -14,7 +14,7 @@ const px=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{
 function notify(message,error=false){const t=el("toast");t.textContent=message;t.className="toast show"+(error?" error":"");setTimeout(()=>t.classList.remove("show"),9000);}
 async function request(url,method="GET",body){
   const token=sessionStorage.getItem("basitAdminToken")??"";
-  const r=await fetch(API_BASE+url,{method,credentials:"same-origin",headers:{"Accept":"application/json",...(token?{"Authorization":`Bearer ${token}`}:{}) ,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+  const r=await fetch(API_BASE+url,{method,credentials:"same-origin",headers:{"Accept":"application/json",...(PORTAL_SESSION_DESK?{"X-Basit-UI":"1"}:{}),...(token?{"Authorization":`Bearer ${token}`}:{}) ,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
   let payload;try{payload=await r.json();}catch{throw Error(`Server returned HTTP ${r.status} without JSON`);}
   if(!r.ok)throw Error(payload.error??`HTTP ${r.status}`);return payload;
 }

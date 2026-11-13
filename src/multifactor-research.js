@@ -125,3 +125,33 @@ export function evaluateMultifactor(coin,timeframe,bars,profile,btcBars=null,cos
    "Binance Spot candles cannot establish futures funding, depth, borrow costs or verified broker fills."
   ]};
 }
+
+/** Complete hypothetical trade history for the predeclared baseline or TRAIN-selected candidate. */
+export function multifactorTradeAudit(coin,timeframe,bars,profile,candidate,btcBars=null,costs={}){
+ if(!candidate||!FACTOR_FAMILIES.includes(candidate.strategy)||
+   !FACTOR_FILTERS.includes(candidate.filter)||!FACTOR_EXITS.includes(candidate.exitMode))
+  throw Error("Invalid selected multifactor trade audit");
+ validateCandles(bars,timeframe);
+ if(profile.coin!==coin||profile.timeframe!==timeframe||bars.length<1100)
+  throw Error("Invalid coin-specific multifactor audit");
+ const n=bars.length,a=Math.floor(n*.5),b=Math.floor(n*.75);
+ const periods=[
+  {name:"TRAIN",bars:bars.slice(0,a),first:bars[0].time},
+  {name:"REVIEW",bars:bars.slice(a-WARMUP-10,b),first:bars[a].time},
+  {name:"HOLDOUT",bars:bars.slice(b-WARMUP-10),first:bars[b].time}
+ ],out=[];
+ for(const s of periods){
+  const p={...profile,coin,timeframe,strategy:candidate.strategy,exitMode:candidate.exitMode,direction:"normal"};
+  const signals=multifactorSignals(s.bars,timeframe,p,candidate.filter,btcBars,candidate.strategy);
+  const done=backtest(s.bars,timeframe,p,costs,{signals:signals.signals}).trades
+    .filter(t=>t.entryTime>=s.first);
+  for(const t of done)out.push({period:s.name,coin,timeframe,
+   strategy:candidate.strategy,filter:candidate.filter,exitMode:candidate.exitMode,
+   side:t.side,entryAt:new Date(t.entryTime).toISOString(),exitAt:new Date(t.exitTime).toISOString(),
+   entryPrice:t.entryPrice,exitPrice:t.exitPrice,quantity:t.qty,
+   grossPnL:t.grossPnl,entryFee:t.entryFee,exitFee:t.exitFee,
+   netPnL:t.pnl,exitReason:t.reason,simulated:true,
+   execution:"OHLC_NEXT_BAR_NOT_BROKER_EXECUTION"});
+ }
+ return out;
+}

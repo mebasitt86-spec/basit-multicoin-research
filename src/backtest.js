@@ -30,7 +30,13 @@ export function validCosts(costs) {
 
 export function backtest(bars, timeframe, profile, costs={}, options={}) {
   validateCandles(bars,timeframe);
-  const c=validCosts(costs), {signals,atr,blockers}=signalSeries(bars,profile);
+  const c=validCosts(costs), generated=signalSeries(bars,profile);
+  // Optional research-only closed-bar signal set. Defaults are unchanged.
+  // Forward paper ledgers never call backtest() to generate real-time entries.
+  const signals=options.signals??generated.signals,atr=generated.atr,blockers=generated.blockers;
+  if(!Array.isArray(signals)||signals.length!==bars.length||
+     signals.some(x=>x!==0&&x!==1&&x!==-1))
+    throw new Error("Invalid research-only closed-bar signals");
   let cash=c.startingCapital,position=null,pending=0;
   const trades=[],balanceCurve=[];let peak=cash,maxMtMDD=0;
   const fee=c.feeBps/10000,slip=c.slippageBps/10000;

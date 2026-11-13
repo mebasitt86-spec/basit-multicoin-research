@@ -1,0 +1,64 @@
+// Visual QA of PUBLIC production URLs. NO credentials, cookies, tokens or bypass attempts.
+// Screenshots and diagnostics are saved to GitHub Actions artifacts.
+import {chromium} from "playwright";
+import {mkdir,writeFile} from "node:fs/promises";
+const sites=[
+  {id:"login",url:"https://basit-login-dashboard-production.up.railway.app/"},
+  {id:"paper",url:"https://paper-dashboard-production-9fa7ccda.up.railway.app/"}
+];
+await mkdir("reports/live-browser",{recursive:true});
+const browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox"]});
+const results=[];
+for(const site of sites){
+ for(const device of ["desktop","mobile"]){
+  const viewport=device==="desktop"?{width:1440,height:900}:{width:390,height:844};
+  const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:device==="mobile",hasTouch:device==="mobile"});
+  const page=await context.newPage(),errors=[],requests=[];
+  page.on("pageerror",e=>errors.push({type:"js",message:String(e.message).slice(0,320)}));
+  page.on("console",m=>{if(m.type()==="error")errors.push({type:"console",message:String(m.text()).slice(0,320)});});
+  page.on("requestfailed",req=>requests.push({url:new URL(req.url()).pathname,error:req.failure()?.errorText??"failed"}));
+  const row={site:site.id,device,url:site.url,status:null,title:null,bodyChars:null,loginInputs:0,
+   screenshot:null,errors,requestFailures:requests,validDocument:false,health:null};
+  try{
+   const response=await page.goto(site.url,{waitUntil:"domcontentloaded",timeout:45000});
+   row.status=response?.status()??null;
+   await page.waitForTimeout(2500);
+   row.title=await page.title();
+   const body=await page.locator("body").innerText({timeout:6000});
+   row.bodyChars=body.length;
+   row.visiblePreview=body.slice(0,500);
+   row.loginInputs=await page.locator('input[type="password"]').count();
+   row.validDocument=!!(row.status===200&&row.bodyChars>50);
+   if(site.id==="paper"){
+     row.mainLoginLinkVisible=await page.getByRole("link",{name:/Open Trading Login/i}).isVisible().catch(()=>false);
+     row.authWarningVisible=await page.getByText(/Authorization required: enter ADMIN_TOKEN/i).isVisible().catch(()=>false);
+     const journal=page.getByRole("tab",{name:/Paper Journal/i});
+     const box=await journal.boundingBox().catch(()=>null);
+     row.journalTabWithinViewport=!!(box&&box.x>=0&&box.x+box.width<=viewport.width+1);
+     row.advancedResearchCollapsed=await page.locator("details.advanced-access").count()>0&&
+       !(await page.locator("details.advanced-access").evaluate(el=>el.open));
+   }
+   if(site.id==="login"){
+     row.username=await page.locator('input[name="username"],input#username').count();
+     row.password=await page.locator('input[type="password"]').count();
+   }
+   row.screenshot=site.id+"-"+device+".png";
+   await page.screenshot({path:"reports/live-browser/"+row.screenshot,fullPage:true,animations:"disabled"});
+   try{
+    const url=new URL("/health",site.url);
+    const r=await page.request.get(url.toString(),{timeout:10000});
+    row.health=r.status();
+   }catch(e){row.health="unavailable";}
+  }catch(e){row.error=String(e?.message||e).slice(0,400);}
+  results.push(row);
+  console.log("LIVE_VISUAL_QA "+JSON.stringify(row));
+  await context.close();
+ }
+}
+await browser.close();
+await writeFile("reports/live-browser/results.json",JSON.stringify({
+  at:new Date().toISOString(),
+  note:"Unauthenticated public-screen visual QA only. It cannot verify signed-in trading controls or confidential data.",
+  results},null,2));
+if(results.some(r=>!r.validDocument||r.errors.some(e=>e.type==="js")))
+ process.exitCode=1;

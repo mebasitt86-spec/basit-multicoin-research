@@ -21,8 +21,13 @@
       <header class="topbar">
         <div class="crumb">Research workspace <span class="sep">/</span> <span id="crumbCoin">Overview</span></div>
         <div class="top-actions"><span class="readonly-pill">● PAPER ONLY · NO LIVE ORDERS</span>
-          <input id="token" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" spellcheck="false">
-          <button id="connect" class="btn subtle">Connect</button></div>
+          <a class="btn primary portal-link" href="https://basit-login-dashboard-production.up.railway.app/" rel="noopener noreferrer">Open Trading Login →</a>
+          <details class="advanced-access"><summary>Advanced research access</summary>
+            <div class="advanced-inline"><label for="token">Research API token</label>
+              <input id="token" type="password" autocomplete="off" placeholder="Research token" aria-label="Research API token" spellcheck="false">
+              <button id="connect" class="btn subtle" type="button">Connect research</button>
+            </div>
+          </details></div>
       </header>
       <div class="content">
         <section class="headline">
@@ -30,6 +35,11 @@
             <h1><span id="mainCoin">BTC</span> <span class="headline-low">Strategy Control</span></h1>
             <p>Explore timeframe performance, inspect every rejection, and simulate execution without risking funds.</p></div>
           <div class="large-status"><span class="live-dot"></span> <span>NO BROKER CONNECTION</span></div>
+        </section>
+        <section id="authHelp" class="access-banner hidden" aria-live="polite">
+          <div><strong>Use your username and password for the main trading dashboard</strong>
+          <p>This is the separate protected research workspace. Open Basit Trading OS to see current paper positions, entries, stops, targets, and capital. No research API token is required there.</p></div>
+          <a class="btn primary" href="https://basit-login-dashboard-production.up.railway.app/" rel="noopener noreferrer">Sign in to Trading OS →</a>
         </section>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
         <section class="stat-grid" id="stats">
@@ -75,7 +85,7 @@
           </form>
         </section>
         <section class="panel tab-panel hidden" id="paperPanel">
-          <div class="panel-top"><div><span class="section-index">03 — SIMULATED ONLY</span><h2>Paper journal / <span id="paperCoin">BTC</span></h2><p>Scans use only closed candles. Signals wait for the next bar's open; repeated scans cannot duplicate orders.</p><p id="scanSchedule" class="small-note">Connect to view automatic scan status.</p></div><button id="scanPaper" class="btn primary">Scan Closed Candles →</button></div>
+          <div class="panel-top"><div><span class="section-index">03 — SIMULATED ONLY</span><h2>Paper journal / <span id="paperCoin">BTC</span></h2><p>Signals are confirmed on closed candles. New forward entries require fresh observed Spot bid/ask quotes; exits can trigger intrabar. Repeated scans cannot duplicate paper trades.</p><p id="scanSchedule" class="small-note">Connect to view automatic scan status.</p></div><button id="scanPaper" class="btn primary">Scan Closed Candles →</button></div>
           <div class="research-actions"><button id="scanAllPaper" class="btn">Scan All Enabled Coins →</button><span class="small-note">Each coin has its own ledger. A first scan never invents historical fills.</span></div>
           <div id="allPaperOverview" class="research-result"></div>
           <div id="paperResult"><div class="placeholder"><div class="placeholder-symbol">◎</div><strong>No paper trades recorded</strong><p>The first scan starts tracking from now. It does not invent past paper trades.</p></div></div>

@@ -418,6 +418,14 @@ function renderMonitor(){
       !freshData?"Last market snapshot EXPIRED · all unrealized P&L unverified":
       riskOpenUnpriced>0?riskOpenUnpriced+" P&L marks excluded · not zero":
       "All observed positions priced",!freshData||riskOpenUnpriced>0)+
+    cell("Spot quote-age coverage",model?.marketQuotes?.coverage?
+      model.marketQuotes.coverage.fresh+" / "+model.marketQuotes.markets:"UNVERIFIED",
+      !freshData?"Market snapshot expired":
+      model?.marketQuotes?.coverage?
+       model.marketQuotes.coverage.staleUnder10s+" recent stale · "+
+       (model.marketQuotes.coverage.stale10To60s+model.marketQuotes.coverage.staleOver60s)+
+       " older · "+model.marketQuotes.coverage.notObserved+" never seen":"No verified quote-age bins",
+      !freshData||((model?.marketQuotes?.coverage?.fresh??0)<(model?.marketQuotes?.markets??0)))+
     cell("Recorded-stop exposure",Number.isFinite(riskStop)?num(riskStop,2)+" USDT":"Not assessed",
       "Sum of separate modeled stop risks; excludes gaps, fees and funding")+
     cell("Stop-level gate",g.blockedTouchCount>0?g.blockedTouchCount+" BLOCKED":g.quoteUncertain>0?g.quoteUncertain+" UNKNOWN":"No blocked levels",
@@ -559,7 +567,12 @@ function watchlistLabel(c){
  if(c==="TON"&&model?.profiles?.TON?.enabled!==true)return "SPOT OBSERVATION · SCANNER OFF";
  const q=model?.marketQuotes?.quotes?.[c];
  const trusted=isFreshTerminalSnapshot(model?.paperMarks)&&isFreshObservedTime(model?.marketQuotes?.asOf);
- const market=trusted&&q?.fresh?"BID "+px(q.bid)+" / ASK "+px(q.ask):"QUOTE NOT VERIFIED";
+ const quality=model?.marketQuotes?.qualityByCoin?.[c],age=quality?.ageMs;
+ const issue=quality?.state==="NOT_OBSERVED"?"SPOT BOOK NOT SEEN":
+   quality?.state==="INVALID_QUOTE_OR_TIME"?"SPOT BOOK INVALID":
+   Number.isFinite(age)?"QUOTE STALE "+num(age/1000,1)+"s":"QUOTE NOT VERIFIED";
+ const market=trusted&&q?.fresh?"BID "+px(q.bid)+" / ASK "+px(q.ask):
+   !trusted?"QUOTE SNAPSHOT EXPIRED":issue;
  const list=(model?.paperMarks?.positions??[]).filter(p=>p.coin===c);
  if(!list.length)return market;
  const fresh=trusted?list.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
@@ -567,7 +580,7 @@ function watchlistLabel(c){
  const sum=fresh.reduce((total,p)=>total+p.netUnrealizedUSDT,0);
  const covered=fresh.length===list.length;
  return list.length+" OPEN"+(covered?" · "+(sum>=0?"+":"")+num(sum,2)+" USDT":" · P&L UNVERIFIED")+
-   (trusted&&q?.fresh?" · BID "+px(q.bid):" · QUOTE UNVERIFIED");
+   (trusted&&q?.fresh?" · BID "+px(q.bid):" · "+(trusted?issue:"QUOTE SNAPSHOT EXPIRED"));
 }
 function renderCoins(){
  const input=el("coinSearch"),list=el("coinList");
@@ -677,6 +690,12 @@ function renderCoinEvidence(){
  const reasons=Array.isArray(record.reasons)?record.reasons.slice(0,3).join(" · "):"";
  host.innerHTML=row("Market coverage",dataStatus,
     coin==="TON"?"No invented historical candles or fills":"Spot quote stream and saved paper strategy evidence are separate")+
+  row("Observed Spot book receipt",model.marketQuotes?.qualityByCoin?.[coin]?
+    model.marketQuotes.qualityByCoin[coin].state.replaceAll("_"," "):"UNAVAILABLE",
+    Number.isFinite(model.marketQuotes?.qualityByCoin?.[coin]?.ageMs)?
+     "Receipt age "+num(model.marketQuotes.qualityByCoin[coin].ageMs/1000,2)+
+      "s · strict 1.5s forward paper entry/exit gate remains unchanged":
+     "No usable fresh quote timestamp; do not infer fill prices")+
   row("Forward approval",String(record.forwardStatus??"UNVERIFIED").replaceAll("_"," "),
     sample+" challenger exits · "+(reasons||"No verified strategy qualification"))+
   perf("Original paper",record.originalPaper,record.current)+
@@ -952,7 +971,7 @@ async function refreshPaperFast(manual=false){
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();
     updateWatchlistLive();
-    void syncSavedClosedHistory();
+    void syncSavedClosedHistory();renderCoinEvidence();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";

@@ -196,3 +196,13 @@ test("fixed forward condition breakdown is visible beside selected market and do
  assert.match(app,/Latest saved forward half/);
  assert.match(app,/No automatic promotion/);
 });
+
+test("quote-age coverage explains quiet markets, preserves strict trading quote freshness",()=>{
+ assert.match(app,/Spot quote-age coverage/);
+ assert.match(app,/marketQuotes\.coverage\.staleUnder10s/);
+ assert.match(app,/qualityByCoin\?\.\[c\]/);
+ assert.match(app,/QUOTE STALE /);
+ assert.match(app,/QUOTE SNAPSHOT EXPIRED/);
+ assert.match(app,/Observed Spot book receipt/);
+ assert.match(app,/strict 1\.5s forward paper entry\/exit gate remains unchanged/);
+});

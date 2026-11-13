@@ -26,6 +26,7 @@ import {chartTradingData} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
+import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
 import {fetchMetalsChart,fetchMetalsStatus,fetchYieldCorrelationEvidence} from "./metals-terminal-feed.js";
 import {readCryptoMarketContext} from "./macro-context.js";
@@ -428,6 +429,7 @@ const server=http.createServer(async(req,res)=>{
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         strategyHealth:perCoinStrategyHealth(st,challengers.state),
+        btcResearchPilot:BTC_PILOT_RESULTS,
         lossDiagnostics:buildForwardLossDiagnostics(st,challengers.state,when),
         systemAudit,paperMarks,stopGateAudit,
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),

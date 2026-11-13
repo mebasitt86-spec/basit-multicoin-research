@@ -348,7 +348,9 @@ async function load(){
       `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
     renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();el("connect").textContent="Connected";
-    window.BasitTradeChart?.init(request,COINS.filter(c=>model.profiles?.[c]?.enabled===true&&c!=="TON"));
+    const firstOpen=model.paperMarks?.positions?.find(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")?.coin
+      ??model.paperMarks?.positions?.[0]?.coin??"BTC";
+    window.BasitTradeChart?.init(request,COINS.filter(c=>model.profiles?.[c]?.enabled===true&&c!=="TON"),firstOpen);
   }catch(e){
     el("serverState").textContent="SIGN IN";el("serverState").style.color="#f7b95e";
     if(help)help.classList.remove("hidden");

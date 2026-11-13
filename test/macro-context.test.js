@@ -19,7 +19,7 @@ test("invalid/stale dominance is not displayed as fresh context",()=>{
  assert.throws(()=>interpretCryptoMarketContext({data:{...input.data,
  market_cap_percentage:{...input.data.market_cap_percentage,usdt:120}}},at));
  assert.throws(()=>interpretCryptoMarketContext({data:{...input.data,
- updated_at:(at-3600000)/1000}},at));
+ updated_at:(at-121*60000)/1000}},at));
 });
 
 test("slow CoinGecko snapshots show explicit delayed status instead of silent missing value",()=>{

@@ -29,6 +29,19 @@ for(const site of sites){
    row.visiblePreview=body.slice(0,500);
    row.loginInputs=await page.locator('input[type="password"]').count();
    row.validDocument=!!(row.status===200&&row.bodyChars>50);
+   if(site.id==="paper"){
+     row.mainLoginLinkVisible=await page.getByRole("link",{name:/Open Trading Login/i}).isVisible().catch(()=>false);
+     row.authWarningVisible=await page.getByText(/Authorization required: enter ADMIN_TOKEN/i).isVisible().catch(()=>false);
+     const journal=page.getByRole("tab",{name:/Paper Journal/i});
+     const box=await journal.boundingBox().catch(()=>null);
+     row.journalTabWithinViewport=!!(box&&box.x>=0&&box.x+box.width<=viewport.width+1);
+     row.advancedResearchCollapsed=await page.locator("details.advanced-access").count()>0&&
+       !(await page.locator("details.advanced-access").evaluate(el=>el.open));
+   }
+   if(site.id==="login"){
+     row.username=await page.locator('input[name="username"],input#username').count();
+     row.password=await page.locator('input[type="password"]').count();
+   }
    row.screenshot=site.id+"-"+device+".png";
    await page.screenshot({path:"reports/live-browser/"+row.screenshot,fullPage:true,animations:"disabled"});
    try{

@@ -1,9 +1,11 @@
-name: BTC First - EMA and Trade Audit (Read Only)
+name: BTC First - EMA and 4H Regime Audit (Read Only)
 on:
   push:
     branches: [main]
     paths:
       - "src/ema-research.js"
+      - "src/btc-multitimeframe-research.js"
+      - "scripts/btc-regime-audit.mjs"
       - "scripts/ema-audit.mjs"
       - ".github/workflows/ema-btc-pilot.yml"
   workflow_dispatch:
@@ -22,6 +24,8 @@ jobs:
         run: npm test
       - name: Analyze BTC real Binance Spot closed candles and every saved simulated backtest trade
         run: node scripts/ema-audit.mjs --days=60 --coins=BTC --out=reports/btc-ema-pilot
+      - name: Test BTC 1h entries aligned with last-completed 4h EMA trends
+        run: node scripts/btc-regime-audit.mjs --out=reports/btc-multitf-pilot
       - name: Attach complete per-trade and per-timeframe evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -31,5 +35,8 @@ jobs:
             reports/btc-ema-pilot.json
             reports/btc-ema-pilot-summary.csv
             reports/btc-ema-pilot-trade-by-trade.csv
+            reports/btc-multitf-pilot.json
+            reports/btc-multitf-pilot-summary.csv
+            reports/btc-multitf-pilot-trade-by-trade.csv
           if-no-files-found: warn
           retention-days: 14

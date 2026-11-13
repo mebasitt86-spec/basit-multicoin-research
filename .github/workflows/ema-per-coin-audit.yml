@@ -1,0 +1,44 @@
+name: Every Coin - Isolated EMA Historical Audit (Read Only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ema-per-coin-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  per-coin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - batch: 01-majors
+            coins: ETH,SOL,BNB,XRP,DOGE,ADA,LINK
+          - batch: 02-alternates
+            coins: AVAX,SUI,NEAR,UNI,AAVE,PEPE,TRX
+          - batch: 03-legacy
+            coins: LTC,BCH,XLM,HBAR,ETC,DOT,ATOM
+          - batch: 04-smallcaps
+            coins: FIL,ICP,SHIB,OP,ARB
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run isolated historical coin audits
+        run: node scripts/ema-audit.mjs --days=60 --coins=${{ matrix.coins }} --out=reports/ema-${{ matrix.batch }}
+      - name: Save each coin's genuine backtest result and every simulated trade
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ema-per-coin-${{ matrix.batch }}
+          path: |
+            reports/ema-${{ matrix.batch }}.json
+            reports/ema-${{ matrix.batch }}-summary.csv
+            reports/ema-${{ matrix.batch }}-trade-by-trade.csv
+          if-no-files-found: warn
+          retention-days: 14

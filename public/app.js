@@ -169,12 +169,22 @@ async function selectCoin(next){
   renderCoins();renderProfile();renderResearch();renderPaper();
 }
 async function load(){
-  try{model=await request("/api/status");el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
+  const help=el("authHelp");
+  try{model=await request("/api/status");
+    if(help)help.classList.add("hidden");
+    el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
       `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
     renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();el("connect").textContent="Connected";
-  }catch(e){el("serverState").textContent="AUTH NEEDED";notify(e.message,true);}
+  }catch(e){
+    el("serverState").textContent="SIGN IN";el("serverState").style.color="#f7b95e";
+    if(help)help.classList.remove("hidden");
+    const error=String(e?.message||"");
+    // A protected research API is expected to reject anonymous requests.
+    // Show the ordinary username/password route, not a scary ADMIN_TOKEN error.
+    if(!/auth|token|401|unauthorized/i.test(error))notify(error,true);
+  }
 }
 async function refreshPaper(){
   if(paperRefreshBusy||activeTab!=="paper"||document.hidden||!model)return;
@@ -209,8 +219,14 @@ async function watchJob(id){
 }
 
 document.addEventListener("DOMContentLoaded",()=>{
-  el("token").value=sessionStorage.getItem("basitAdminToken")??"";
-  el("connect").addEventListener("click",()=>{sessionStorage.setItem("basitAdminToken",el("token").value.trim());el("token").value="";load();});
+  // Keep research token in session memory; do not place a saved token back into the DOM.
+  el("token").value="";
+  el("connect").addEventListener("click",()=>{
+    const typed=el("token").value.trim();
+    if(typed)sessionStorage.setItem("basitAdminToken",typed);
+    el("token").value="";
+    load();
+  });
   el("coinSearch").addEventListener("input",renderCoins);
   document.querySelectorAll(".tab").forEach(x=>x.addEventListener("click",()=>setTab(x.dataset.tab)));
   el("runCompare").addEventListener("click",async()=>{

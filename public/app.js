@@ -956,7 +956,11 @@ async function load(){
     renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();el("connect").textContent="Connected";
     const firstOpen=model.paperMarks?.positions?.find(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")?.coin
       ??model.paperMarks?.positions?.[0]?.coin??"BTC";
-    window.BasitTradeChart?.init(request,COINS,firstOpen);
+    window.BasitTradeChart?.init(request,COINS,firstOpen,selected=>{
+      if(COINS.includes(selected)&&coin!==selected)void selectCoin(selected);
+    });
+    // Initial chart might prefer an open-position coin different from the old research selector.
+    if(coin!==firstOpen&&COINS.includes(firstOpen))void selectCoin(firstOpen);
     void refreshMetals(true);
     void refreshMacroContext(true);
   }catch(e){

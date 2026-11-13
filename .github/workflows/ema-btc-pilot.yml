@@ -1,0 +1,35 @@
+name: BTC First - EMA and Trade Audit (Read Only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/ema-research.js"
+      - "scripts/ema-audit.mjs"
+      - ".github/workflows/ema-btc-pilot.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  btc-first:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Safety regression tests
+        run: npm test
+      - name: Analyze BTC real Binance Spot closed candles and every saved simulated backtest trade
+        run: node scripts/ema-audit.mjs --days=60 --coins=BTC --out=reports/btc-ema-pilot
+      - name: Attach complete per-trade and per-timeframe evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-ema-closed-candle-trade-audit
+          path: |
+            reports/btc-ema-pilot.json
+            reports/btc-ema-pilot-summary.csv
+            reports/btc-ema-pilot-trade-by-trade.csv
+          if-no-files-found: warn
+          retention-days: 14

@@ -50,7 +50,10 @@ test("forward score remains watch-only, never an authorization to trade",()=>{
 
 test("only saved spread-out chronological forward exits can receive descriptive watch status",()=>{
  const base=defaultState(),profile=makeForwardChallenger("AAVE");
- const sample=Array.from({length:40},(_,i)=>trade(i%4===0?-0.5:0.8,i*1440));
+ const sample=Array.from({length:40},(_,i)=>({
+  ...trade(i%4===0?-0.5:0.8,i*1440),
+  entryExecutionSource:"OBSERVED_SPOT_BOOK",
+  executionSource:"BINANCE_SPOT_BEST_BID_ASK"}));
  const shadow={coins:{AAVE:{...profile,book:{coin:"AAVE",timeframe:"1h",
   capital:1000,realizedEquity:1019,trades:sample,position:null}}}};
  const a=perCoinStrategyHealth(base,shadow).coins.find(x=>x.coin==="AAVE");
@@ -63,4 +66,17 @@ test("only saved spread-out chronological forward exits can receive descriptive 
   ...shadow.coins.AAVE.book,trades:rejected}}}}).coins.find(x=>x.coin==="AAVE");
  assert.equal(b.forwardReview.status,"LATEST_SAVED_FORWARD_HALF_UNFAVORABLE");
  assert.equal(b.forwardStatus,"FORWARD_LATEST_HALF_UNFAVORABLE");
+});
+
+test("unverified ENTRY on otherwise positive quote-exit paper trades never qualifies",()=>{
+ const profile=makeForwardChallenger("AAVE");
+ const trades=Array.from({length:40},(_,i)=>({
+  ...trade(i%4===0?-0.5:0.8,i*1440),executionSource:"BINANCE_SPOT_BEST_BID_ASK"}));
+ const result=perCoinStrategyHealth(defaultState(),{coins:{AAVE:{
+  ...profile,book:{coin:"AAVE",timeframe:"1h",capital:1000,realizedEquity:1019,trades}}}});
+ const x=result.coins.find(row=>row.coin==="AAVE");
+ assert.equal(x.forwardReview.status,"BOTH_HALVES_POSITIVE_DESCRIPTIVE_ONLY");
+ assert.equal(x.forwardReview.verifiedEntryAndExitQuotes,0);
+ assert.equal(x.forwardStatus,"ENTRY_EXIT_QUOTE_EVIDENCE_INCOMPLETE");
+ assert.equal(x.autoStrategyPromotion,false);
 });

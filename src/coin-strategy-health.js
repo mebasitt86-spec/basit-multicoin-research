@@ -54,6 +54,7 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     net<=0||pf===null||pf<1.2||forward.drawdownPct>10?
       "FORWARD_NEGATIVE_OR_UNCERTAIN":
     splitState==="INSUFFICIENT_DISTINCT_FORWARD_DAYS"?"INSUFFICIENT_FORWARD_DAYS":
+    observation.verifiedRoundTrips<30?"ENTRY_EXIT_QUOTE_EVIDENCE_INCOMPLETE":
     splitState==="LATEST_SAVED_FORWARD_HALF_UNFAVORABLE"?"FORWARD_LATEST_HALF_UNFAVORABLE":
     splitState==="EARLIER_SAVED_FORWARD_HALF_UNFAVORABLE"?"FORWARD_EARLIER_HALF_UNFAVORABLE":
     splitState==="BOTH_HALVES_POSITIVE_DESCRIPTIVE_ONLY"?"FORWARD_WATCH_ONLY":
@@ -68,6 +69,8 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     if(recent<30)reasons.push("Only "+recent+" saved forward exits; 30 minimum for first review");
     if(recent>=10&&net<=0)reasons.push("Forward simulated net return negative");
     if(recent>=10&&pf!==null&&pf<1)reasons.push("Forward profit factor below 1");
+    if(recent>=30&&observation.verifiedRoundTrips<30)
+      reasons.push("Only "+observation.verifiedRoundTrips+" saved entries AND exits have separate observed-quote evidence; 30 required for descriptive watch");
     if(recent>=30)reasons.push("Fixed saved forward split: "+splitState+
       "; earlier "+observation.chronologicalHalves.earlier.trades+
       " exits / "+observation.chronologicalHalves.earlier.days+" UTC days; later "+
@@ -85,6 +88,8 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     forwardReview:{status:splitState,earlier:observation.chronologicalHalves.earlier,
       later:observation.chronologicalHalves.later,
       minimumTotalExits:30,minimumDistinctUTCDaysPerHalf:5,
+      verifiedEntryAndExitQuotes:observation.verifiedRoundTrips,
+      minimumVerifiedRoundTrips:30,
       autoPromotion:false,forwardProof:false},
     reasons,autoStrategyPromotion:false};
  });

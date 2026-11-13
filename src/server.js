@@ -688,7 +688,7 @@ server.listen(PORT,HOST,()=>{
     try{
       const d=buildForwardLossDiagnostics(store.state,challengers.state);
       const dims=["byDirection","byExitReason","byQuoteEvidence",
-        "byEntryUTCSession","byHoldingDuration"];
+        "byExecutionRoundTrip","byEntryUTCSession","byHoldingDuration"];
       const groups={};
       for(const engine of ["baseline","challenger"]){
         groups[engine]={};

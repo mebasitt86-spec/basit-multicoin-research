@@ -82,6 +82,7 @@ export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now())
    "An unfilled saved signal is NOT proof an executable trade was missed. Counts cover only retained ledger events.",
    "Stopped trades alone do not prove a bad stop distance; compare direction, regime and sample size.",
    "Quote-driven synthetic exits are not verified broker fills. Legacy and fallback records may lack fill evidence.",
+   "An observed Spot EXIT alone does not prove an observed Spot ENTRY; count saved quote-to-quote paper round trips separately.",
    "Fixed entry UTC and holding-time bins are retrospective descriptive evidence, not trading-hour recommendations.",
    "Early/latest saved halves are reused observations, NOT a truly untouched future holdout.",
    "All net P&L figures include saved paper execution-cost assumptions; actual exchange fees, borrow and funding are unknown.",

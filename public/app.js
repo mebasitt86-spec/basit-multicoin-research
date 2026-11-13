@@ -679,7 +679,9 @@ function renderCoinEvidence(){
     " · No automatic promotion")+
    row("Worst saved UTC entry bin",worst(evidence.byEntryUTCSession))+
    row("Worst saved holding-time bin",worst(evidence.byHoldingDuration))+
-   row("Worst saved exit-reason bin",worst(evidence.byExitReason));
+   row("Worst saved exit-reason bin",worst(evidence.byExitReason))+
+   row("Proven quote-to-quote paper exits",String(evidence.verifiedRoundTrips)+
+    " / "+evidence.count+" saved exits · historical entry provenance remains unverified");
  };
  const lossRow=(label,x)=>row(label,x?.trades?num(x.net,2)+" USDT · "+x.trades+" exits":"NO SAVED EXITS",
   x?.trades?"Last "+x.last10.trades+" exits: "+num(x.last10.net,2)+" USDT; "+x.exits.stops+" stops, "+x.exits.targets+" targets; "+x.recentLosingStreak+" straight losses; LONG "+num(x.bySide.LONG.net,2)+" / SHORT "+num(x.bySide.SHORT.net,2)+" · "+x.unfilledSignals+" unfilled signals in retained journal":
@@ -700,6 +702,10 @@ function renderCoinEvidence(){
     sample+" challenger exits · "+(reasons||"No verified strategy qualification"))+
   row("Forward validation gate",String(record.forwardReview?.status??"UNKNOWN").replaceAll("_"," "),
     "First and latest saved exit halves · requires 30 exits, 5 distinct UTC days per half · never auto-applies")+
+  row("Both quote sides saved",record.forwardReview?
+    record.forwardReview.verifiedEntryAndExitQuotes+" / "+(record.challengerPaper?.trades??0):
+    "NOT VERIFIED",
+    "At least 30 saved quote-driven entries AND observed exits required for descriptive review; not broker fills")+
   perf("Original paper",record.originalPaper,record.current)+
   perf("Coin challenger",record.challengerPaper,record.challenger)+
   (loss?lossRow("Original loss diagnosis",loss.baseline)+lossRow("Challenger loss diagnosis",loss.challenger)+
@@ -730,6 +736,7 @@ function renderStrategyHealth(){
    const historicalStatus=hist?(hist.holdoutNet>0?"Positive holdout · still unqualified":"Losing holdout"):"No verified history";
    const caution=x.forwardStatus==="FORWARD_WATCH_ONLY"?"Forward watch only":
     x.forwardStatus==="INSUFFICIENT_FORWARD_DAYS"?"Forward exits lack distinct days":
+    x.forwardStatus==="ENTRY_EXIT_QUOTE_EVIDENCE_INCOMPLETE"?"Entry and exit evidence incomplete":
     x.forwardStatus==="FORWARD_LATEST_HALF_UNFAVORABLE"?"Latest half losing or weak":
     x.forwardStatus==="FORWARD_EARLIER_HALF_UNFAVORABLE"?"Earlier half losing or weak":
      x.forwardStatus==="FORWARD_NEGATIVE_OR_UNCERTAIN"?"Negative / uncertain":

@@ -24,10 +24,11 @@ export function chartTradingData(coin,timeframe,bars,baseBook,challengerBook,eng
   const oldTrades=Array.isArray(book.trades)?book.trades:[];
   for(const t of oldTrades.slice(-250)){
    const entryAt=timestamp(t.entryTime),exitAt=timestamp(t.exitTime);
-   if(!entryAt||!exitAt||!finite(Number(t.entryPrice))||!finite(Number(t.exitPrice)))continue;
+   if(!entryAt||!exitAt||!(Number(t.entryPrice)>0)||!(Number(t.exitPrice)>0))continue;
    if(!["LONG","SHORT"].includes(t.side))continue;
    trades.push({engine:name,coin,side:t.side,entryAt,exitAt,entryPrice:Number(t.entryPrice),
-    exitPrice:Number(t.exitPrice),netPnl:finite(Number(t.netPnl))?Number(t.netPnl):null,
+    exitPrice:Number(t.exitPrice),netPnl:t.netPnl==null||(typeof t.netPnl==="string"&&!t.netPnl.trim())?null:
+     finite(Number(t.netPnl))?Number(t.netPnl):null,
     reason:t.reason??"SAVED_EXIT",source:t.executionSource??"HISTORICAL_SIMULATION_UNVERIFIED",
     simulated:true});
   }
@@ -66,7 +67,7 @@ export function chartTradingData(coin,timeframe,bars,baseBook,challengerBook,eng
  };
  for(const t of trades){
   add(t.entryAt,t.side,"ENTRY",t.engine,t.entryPrice,"Saved entry; "+t.source);
-  add(t.exitAt,t.side,"EXIT",t.engine,t.exitPrice,"Saved "+t.reason+"; net "+t.netPnl+" USDT; "+t.source);
+  add(t.exitAt,t.side,"EXIT",t.engine,t.exitPrice,"Saved "+t.reason+"; net "+(t.netPnl==null?"unverified":t.netPnl+" USDT")+"; "+t.source);
  }
  for(const p of positions)
   add(p.entryAt,p.side,"ENTRY",p.engine,p.entryPrice,"Active saved paper position");

@@ -36,6 +36,9 @@ test("no fake live coin prices and no broker order activation",()=>{
  assert.match(js,/FRESH_EXECUTABLE_SIDE_ESTIMATE/);
  assert.match(js,/window\.BasitTradeChart\?\.focusTrade/);
  assert.match(js,/refreshPaperFast/);
+ assert.match(js,/async function syncSavedClosedHistory/);
+ assert.match(js,/void syncSavedClosedHistory\(\)/);
+ assert.match(js,/Not verified/);
  assert.match(html,/SIMULATED TRADES ONLY/);
  assert.doesNotMatch(js,/fetch\(["']https:\/\/api\.binance\.com\/api\/v3\/order/);
 });

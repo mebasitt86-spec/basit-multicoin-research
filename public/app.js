@@ -79,6 +79,25 @@ function openCoinChartFromTrade(targetCoin,at=null){
 let priorOpenTradeKeys=null;
 let newlyDetectedTrade=null;
 let savedClosedHistory=null;
+let historyRefreshing=false,lastHistorySyncAt=0;
+async function syncSavedClosedHistory(){
+ // Keep an already-open full history current when a new simulated exit is saved.
+ // Do not refetch every 4-second quote tick or fabricate missing trade records.
+ const host=el("monitorAllClosedList"),listVisible=host&&!host.classList.contains("hidden");
+ if(!savedClosedHistory||!model||!listVisible||historyRefreshing||document.hidden)return;
+ const sets=model.systemAudit?.ledgerSets;
+ const expected=(sets?.baseline?.closed??0)+(sets?.challenger?.closed??0);
+ if(expected===savedClosedHistory.total||Date.now()-lastHistorySyncAt<12000)return;
+ lastHistorySyncAt=Date.now();historyRefreshing=true;
+ try{
+  const history=await request("/api/paper/all-trades");
+  if(history.mode!=="READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY"||!Array.isArray(history.trades))
+   throw Error("Invalid saved exit history");
+  savedClosedHistory=history;renderSavedClosedHistory();
+ }catch{
+  el("monitorFullCount").textContent="New exits may be missing · reopen History to retry";
+ }finally{historyRefreshing=false;}
+}
 const keyForOpen=p=>[p.engine,p.coin,p.side,p.entryAt??"",p.entry??""].join("|");
 function humanExitReason(reason){
  const str=String(reason??"Unspecified");
@@ -261,11 +280,12 @@ function renderMonitor(){
  const exits=(a.latestExits??[]).slice(0,9);
  el("monitorExitsCount").textContent=(a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+" SAVED";
  el("monitorExits").innerHTML=exits.length?exits.map(x=>{
-   const pnl=Number(x.netPnl),n=Number.isFinite(pnl)?(pnl>=0?"+":"")+num(pnl,3)+" USDT":"—";
+   const pnl=x.netPnl==null||(typeof x.netPnl==="string"&&!x.netPnl.trim())?null:Number(x.netPnl);
+   const n=pnl!=null&&Number.isFinite(pnl)?(pnl>=0?"+":"")+num(pnl,3)+" USDT":"Not verified";
    const date=x.exitTime&&Number.isFinite(Date.parse(x.exitTime))?new Date(x.exitTime).toLocaleString():"Time unavailable";
    return '<div class="monitor-exit-row"><div><strong>'+html(x.coin)+' · '+html(x.side??"")+'</strong>'+
       '<small>'+html(x.engine==="baseline"?"Original":"Challenger")+' · '+html(humanExitReason(x.reason))+'</small></div>'+
-      '<div><strong class="'+(pnl<0?"monitor-red":"monitor-green")+'">'+html(n)+'</strong><small>'+html(date)+'</small></div></div>';
+      '<div><strong class="'+(pnl==null||!Number.isFinite(pnl)?"monitor-unknown":pnl<0?"monitor-red":"monitor-green")+'">'+html(n)+'</strong><small>'+html(date)+'</small></div></div>';
  }).join(""):
  '<p class="monitor-empty">No saved exit record available in this snapshot.</p>';
 }
@@ -514,6 +534,7 @@ async function refreshPaperFast(manual=false){
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();
     updateWatchlistLive();
+    void syncSavedClosedHistory();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
@@ -645,7 +666,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     try{
       const history=await request("/api/paper/all-trades");
       if(history.mode!=="READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY"||!Array.isArray(history.trades))throw Error("Invalid trade history");
-      savedClosedHistory=history;renderSavedClosedHistory();
+      savedClosedHistory=history;lastHistorySyncAt=Date.now();renderSavedClosedHistory();
       host.classList.remove("hidden");button.textContent="Hide saved closed trades";
     }catch(err){notify("Could not load saved trade history: "+err.message,true);
       button.textContent="View all saved closed trades";}

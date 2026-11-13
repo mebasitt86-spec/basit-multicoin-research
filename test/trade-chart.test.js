@@ -67,6 +67,16 @@ test("validates real consecutive provider candles, detects empty/corrupt data an
  const missing=rows.slice();missing.splice(20,1);
  assert.throws(()=>parseChartBars(missing,"5m"),/gap/);
 });
+test("chart excludes invalid saved prices and does not report absent P&L as zero",()=>{
+ const bars=mkBars();
+ const unknown=chartTradingData("BTC","5m",bars,{trades:[{...oldTrade,netPnl:null}]},null);
+ assert.equal(unknown.trades.length,1);
+ assert.equal(unknown.trades[0].netPnl,null);
+ assert.match(unknown.markers[1].detail,/unverified/);
+ const missingEntry=chartTradingData("BTC","5m",bars,{trades:[{...oldTrade,entryPrice:null}]},null);
+ assert.equal(missingEntry.trades.length,0);
+ assert.equal(missingEntry.markers.length,0);
+});
 test("chart request filtering cannot apply future or unsupported, or invent invalid levels",()=>{
  const bars=mkBars();
  assert.throws(()=>chartTradingData("BTC","2m",bars,null,null));

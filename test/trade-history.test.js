@@ -19,6 +19,16 @@ test("complete saved exits are ordered newest-first across independent paper eng
  assert.equal(out.liveOrders,false);
  assert.equal(JSON.stringify({main,challenger}),before);
 });
+test("missing or blank numeric ledger fields stay unknown, not fabricated zero gains",()=>{
+ const blank={...t("LONG","2026-11-13T11:00:00.000Z",null),
+  entryPrice:null,exitPrice:"",qty:undefined};
+ const out=savedTradeHistory({coins:{BTC:{enabled:true}},paper:{BTC:{trades:[blank]}}},{coins:{}});
+ assert.equal(out.total,1);
+ assert.equal(out.trades[0].netPnl,null);
+ assert.equal(out.trades[0].entryPrice,null);
+ assert.equal(out.trades[0].exitPrice,null);
+ assert.equal(out.trades[0].quantity,null);
+});
 test("missing, empty or disabled ledger records are never fabricated",()=>{
  const out=savedTradeHistory({coins:{BTC:{enabled:false}},paper:{BTC:{trades:[t("LONG","2026-11-13T10:00:00Z",1)]}}},
  {coins:{BTC:{book:{trades:[t("SHORT","2026-11-13T10:00:00Z",5)]}}}});

@@ -1,6 +1,8 @@
 // Saved paper exits only; no data inferred from candles, no live broker orders.
 const date=x=>{const t=typeof x==="number"?x:Date.parse(x??"");return Number.isFinite(t)&&t>0?t:0;};
-const safe=x=>Number.isFinite(Number(x))?Number(x):null;
+// Missing or blank values must remain unknown, never silently become a zero P&L.
+const safe=x=>x==null||(typeof x==="string"&&!x.trim())?null:
+ Number.isFinite(Number(x))?Number(x):null;
 export function savedTradeHistory(base,challenger){
  const trades=[],count={baseline:0,challenger:0};
  const add=(engine,coin,book)=>{

@@ -110,6 +110,13 @@ function humanExitReason(reason){
  if(/OPPOSITE_SIGNAL/i.test(str))return "Opposite strategy signal";
  return str.replaceAll("_"," ");
 }
+// Quote-driven positions store numeric UTC epoch milliseconds; historical exits
+// can store ISO timestamps. Interpret both so "View chart" focuses correctly.
+const paperAlertTimestamp=v=>{
+ const ms=typeof v==="number"?v:typeof v==="string"&&/^\\d{11,14}$/.test(v)?
+    Number(v):Date.parse(v??"");
+ return Number.isSafeInteger(ms)&&ms>0?ms:null;
+};
 // Do not drop paper trade notifications when multiple signals arrive in one refresh.
 // Position-open/closed events are detected only from actually SAVED paper ledgers.
 const savedExitKey=t=>[t.engine,t.coin,t.side,t.entryTime??"",t.exitTime??"",
@@ -124,7 +131,8 @@ function renderCurrentPaperAlert(){
  el("monitorNewTradeTitle").textContent=(isExit?"Paper trade closed · ":"New PAPER trade opened · ")+
     e.coin+" "+e.side+(remaining?" · "+remaining+" more":"");
  const amount=e.netPnl;
- const net=amount==null||!Number.isFinite(Number(amount))?"P&L unverified":
+ const net=amount==null||(typeof amount==="string"&&!amount.trim())||
+   !Number.isFinite(Number(amount))?"P&L unverified":
    "Net "+(Number(amount)>=0?"+":"")+num(Number(amount),3)+" simulated USDT";
  el("monitorNewTradeDetail").textContent=isExit?
    (e.engine==="baseline"?"Original":"Challenger")+" position closed at "+
@@ -158,7 +166,7 @@ function trackNewPaperPositions(positions,latestExits=[]){
  }
  priorOpenTradeKeys=openKeys;priorExitTradeKeys=exitKeys;
  // Chronological queue: every observed new trade can be viewed individually.
- added.sort((x,y)=>(Date.parse(x.at??"")||0)-(Date.parse(y.at??"")||0));
+ added.sort((x,y)=>(paperAlertTimestamp(x.at)??0)-(paperAlertTimestamp(y.at)??0));
  if(added.length)queuedPaperAlerts.push(...added);
  renderCurrentPaperAlert();
 }
@@ -765,8 +773,8 @@ document.addEventListener("DOMContentLoaded",()=>{
   el("monitorNewTradeDismiss").addEventListener("click",acknowledgePaperAlert);
   el("monitorNewTradeChart").addEventListener("click",()=>{
     if(!activePaperAlert)return;
-    const at=Date.parse(activePaperAlert.at??"");
-    openCoinChartFromTrade(activePaperAlert.coin,Number.isFinite(at)?at:null);
+    const at=paperAlertTimestamp(activePaperAlert.at);
+    openCoinChartFromTrade(activePaperAlert.coin,at);
     acknowledgePaperAlert();
   });
   el("monitorAllClosed").addEventListener("click",async()=>{

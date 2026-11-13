@@ -68,3 +68,11 @@ test("detected opens and exits are queued rather than dropping later same-tick e
  assert.match(app,/New PAPER trade opened/);
  assert.match(app,/64-candidate audit/);
 });
+
+test("paper trade alerts support numeric Binance quote entry timestamps and ISO saved exits",()=>{
+ assert.match(app,/const paperAlertTimestamp=/);
+ assert.match(app,/typeof v==="number"\?v/);
+ assert.match(app,/paperAlertTimestamp\(activePaperAlert\.at\)/);
+ assert.match(app,/paperAlertTimestamp\(x\.at\)/);
+ assert.match(app,/typeof amount==="string"&&\!amount\.trim\(\)/);
+});

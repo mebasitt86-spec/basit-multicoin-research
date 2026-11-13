@@ -39,6 +39,11 @@ jobs:
           node-version: "24"
       - name: Install temporary browser test dependency
         run: npm install --no-save --no-package-lock playwright
+      - name: Materialize pinned self-hosted TradingView chart bundle
+        run: |
+          node scripts/install-charts.mjs
+          test -s public/vendor/lightweight-charts.js
+          wc -c public/vendor/lightweight-charts.js
       - name: Verify Chrome runner
         run: google-chrome --version
       - name: Allow Railway auto-deploy to become healthy (production merge)

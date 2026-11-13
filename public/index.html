@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Basit Multi-Coin Strategy Lab</title>
+  <title>Basit Trading Research | Live Paper Monitor</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
@@ -19,7 +19,7 @@
     </aside>
     <main class="main">
       <header class="topbar">
-        <div class="crumb">Research workspace <span class="sep">/</span> <span id="crumbCoin">Overview</span></div>
+        <div class="crumb">Research workspace <span class="sep">/</span> <span id="crumbCoin">BTC</span><span id="mainCoin" class="sr-only">BTC</span></div>
         <div class="top-actions"><span class="readonly-pill">● PAPER ONLY · NO LIVE ORDERS</span>
           <a class="btn primary portal-link" href="https://basit-login-dashboard-production.up.railway.app/" rel="noopener noreferrer">Open Trading Login →</a>
           <details class="advanced-access"><summary>Advanced research access</summary>
@@ -32,8 +32,8 @@
       <div class="content">
         <section class="headline">
           <div><div class="eyebrow">ALGORITHMIC RESEARCH <span class="slash">/</span> SEPARATE COIN PROFILES</div>
-            <h1><span id="mainCoin">BTC</span> <span class="headline-low">Strategy Control</span></h1>
-            <p>Explore timeframe performance, inspect every rejection, and simulate execution without risking funds.</p></div>
+            <h1>Paper Trading <span class="headline-low">Control Center</span></h1>
+            <p>Inspect every paper trade, stop, unrealized P&amp;L, and trade-entry decision without risking funds.</p></div>
           <div class="large-status"><span class="live-dot"></span> <span>NO BROKER CONNECTION</span></div>
         </section>
         <section id="authHelp" class="access-banner hidden" aria-live="polite">
@@ -49,11 +49,54 @@
           <div class="stat"><label>Trading mode</label><strong class="amber">PAPER</strong><small>Exchange order routes: 0</small></div>
         </section>
         <div class="tabs" role="tablist" aria-label="Workspace">
-          <button class="tab active" data-tab="research" role="tab" aria-selected="true">01 / Research & Timeframes</button>
-          <button class="tab" data-tab="profile" role="tab" aria-selected="false">02 / Coin Configuration</button>
-          <button class="tab" data-tab="paper" role="tab" aria-selected="false">03 / Paper Journal</button>
+          <button class="tab active" data-tab="overview" role="tab" aria-selected="true"><span class="tab-num">00</span> Live Monitor</button>
+          <button class="tab" data-tab="paper" role="tab" aria-selected="false"><span class="tab-num">01</span> Paper Journal</button>
+          <button class="tab" data-tab="research" role="tab" aria-selected="false"><span class="tab-num">02</span> Strategy Research</button>
+          <button class="tab" data-tab="profile" role="tab" aria-selected="false"><span class="tab-num">03</span> Coin Settings</button>
         </div>
-        <section class="panel tab-panel" id="researchPanel">
+        <section class="monitor-panel tab-panel" id="overviewPanel">
+          <div class="monitor-hero"><div><span class="monitor-eyebrow">LIVE MARKET OBSERVATIONS · SIMULATED TRADES ONLY</span><h2>Trading monitor</h2>
+          <p>Open positions, profit and loss, setup gates, and reasons a stop may not execute.</p>
+          <p id="monitorUpdated" class="monitor-updated">Connect to load protected paper trade data.</p></div>
+          <div class="monitor-actions"><span id="monitorStatus" class="monitor-state">NOT CONNECTED</span>
+            <button id="monitorRefresh" class="btn primary" type="button">Refresh now</button>
+            <button id="monitorOpenJournal" class="btn" type="button">Full Paper Journal</button>
+          </div></div>
+          <div id="monitorKpis" class="monitor-kpis" aria-live="polite">
+            <div class="monitor-kpi"><small>Original · realized</small><strong>—</strong><span>Saved paper exits</span></div>
+            <div class="monitor-kpi"><small>Challengers · realized</small><strong>—</strong><span>Independent paper ledgers</span></div>
+            <div class="monitor-kpi"><small>Open positions</small><strong>—</strong><span>Original + challenger, not netted</span></div>
+            <div class="monitor-kpi"><small>Fresh mark coverage</small><strong>—</strong><span>Unknown is not zero</span></div>
+          </div>
+          <div class="monitor-columns">
+            <section class="monitor-surface"><div class="monitor-head"><div><small>SAFETY MONITOR</small><h3>Risk and execution checks</h3></div><span id="monitorRiskCount" class="monitor-count">—</span></div>
+              <div id="monitorRisk"><p class="monitor-empty">Protected risk diagnostics appear after access is connected.</p></div>
+            </section>
+            <section class="monitor-surface"><div class="monitor-head"><div><small>ENTRY DECISIONS</small><h3>Why is a trade waiting?</h3></div><span id="monitorSetupCount" class="monitor-count">—</span></div>
+              <div id="monitorSetups"><p class="monitor-empty">Pending setup signals and their quote checks appear here.</p></div>
+            </section>
+          </div>
+          <section class="monitor-surface"><div class="monitor-head"><div><small>TRADE-BY-TRADE</small><h3>Open paper positions</h3>
+             <p>Separate original/challenger ledgers. Fresh bid/ask required for estimated P&amp;L.</p></div><span id="monitorTradeCount" class="monitor-count">Waiting</span></div>
+            <div class="monitor-filters">
+              <label>Engine<select id="monitorEngine"><option value="all">Both</option><option value="baseline">Original</option><option value="challenger">Challenger</option></select></label>
+              <label>Side<select id="monitorSide"><option value="all">Long + short</option><option value="LONG">Long</option><option value="SHORT">Short</option></select></label>
+              <label>Order<select id="monitorSort"><option value="attention">Needs attention</option><option value="loss">Largest marked loss</option><option value="profit">Largest marked gain</option><option value="coin">Coin A–Z</option></select></label>
+              <label>Coin<input id="monitorCoinSearch" type="search" placeholder="Find SOL, BTC..." aria-label="Filter open paper trades by coin"></label>
+              <button id="monitorResetFilters" class="btn subtle" type="button">Clear filters</button>
+            </div>
+            <div id="monitorTrades" class="monitor-trades-grid"><p class="monitor-empty">Open paper positions will appear after sign-in.</p></div>
+          </section>
+          <section class="monitor-surface"><div class="monitor-head"><div><small>VERIFIED SAVED PAPER HISTORY</small><h3>Latest exits</h3></div><span id="monitorExitsCount" class="monitor-count">—</span></div>
+            <div id="monitorExits" class="monitor-exits"><p class="monitor-empty">No saved exit history loaded.</p></div>
+          </section>
+          <details class="monitor-guide"><summary>How to read profit/loss, stops, trailing and missing prices</summary>
+            <p>Realized P&amp;L comes from closed simulated trades. Unrealized P&amp;L uses the best bid for longs or ask for shorts, less modeled exit fees/slippage and the saved entry fee. Stale or low-depth positions are excluded from aggregate figures, never assigned zero.</p>
+            <p>Fixed take-profit levels can cause paper exits. ATR-trailing reference targets are not active fixed take-profits; trailing stops arm only after the qualifying closed-candle event. Entry gates report saved signals, not every hypothetical setup.</p>
+            <p>Every coin uses an independent paper ledger. Spot-quote shorts are hypothetical derivative trades; funding, leverage, borrow costs, margin and real broker execution are not modeled. Nothing here places a real order.</p>
+          </details>
+        </section>
+        <section class="panel tab-panel hidden" id="researchPanel">
           <div class="panel-top"><div><span class="section-index">01 — EVIDENCE FIRST</span><h2>Choose the right timeframe for <span class="accent" id="researchCoin">BTC</span></h2>
             <p>Tests 15m, 30m, 1h and 4h independently over the same dates. Each uses three strategies × two directions × fixed or ATR trailing exits. Selection uses training data only.</p></div>
             <div class="field compact"><label for="days">Common history window</label><select id="days"><option value="52">52 days</option><option value="56">56 days</option><option value="60" selected>60 days · maximum</option></select></div>

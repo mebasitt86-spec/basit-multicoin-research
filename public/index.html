@@ -64,6 +64,12 @@
             <button id="monitorRefresh" class="btn primary" type="button">Refresh now</button>
             <button id="monitorOpenJournal" class="btn" type="button">Full Paper Journal</button>
           </div></div>
+          <div id="monitorNewTrade" class="monitor-new-trade hidden" role="status" aria-live="polite">
+            <div><strong id="monitorNewTradeTitle">New paper trade</strong>
+              <p id="monitorNewTradeDetail">A newly saved paper position was detected.</p></div>
+            <div><button id="monitorNewTradeChart" type="button" class="btn primary">View chart</button>
+              <button id="monitorNewTradeDismiss" type="button" class="btn subtle">Dismiss</button></div>
+          </div>
           <div id="monitorKpis" class="monitor-kpis" aria-live="polite">
             <div class="monitor-kpi"><small>Original · realized</small><strong>—</strong><span>Saved paper exits</span></div>
             <div class="monitor-kpi"><small>Challengers · realized</small><strong>—</strong><span>Independent paper ledgers</span></div>

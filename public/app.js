@@ -126,6 +126,30 @@ function renderLeadLagOverview(){
  }).join("")||"";
  return `<h3 class="subheading">Fast reaction SHADOW study — BTC to crypto</h3><p class="small-note">BTC moved at least ${num(study.leaderMoveThresholdBps,0)} basis points over 5 seconds. We measure subsequent 5/10/30-second signed moves using observed Binance Spot bid/ask. These are NOT executed trades. US10Y real-time data is NOT connected. Timings use server receipt clocks, not synchronized exchange timestamps.</p><div class="paper-stats"><div class="paper-stat"><small>Independent BTC events</small><strong>${study.signals}</strong></div><div class="paper-stat"><small>Matched comparisons</small><strong>${study.resolved}</strong></div><div class="paper-stat"><small>Unusable stale/missing samples</small><strong>${study.unavailable}</strong></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Next 5s hypothetical net</th><th>Next 10s hypothetical net</th><th>Next 30s hypothetical net</th></tr></thead><tbody>${row||'<tr><td colspan="4">Collecting forward samples. Do not assume a lead/lag edge yet.</td></tr>'}</tbody></table></div><p class="small-note">Net proxy includes observed bid/ask and assumed 10 bps fee + 5 bps slippage per side. Negative values mean hypothetical losses. Shorts are derivative research, not executable Spot shorts. Minimum 100 independent events per coin/horizon before serious statistical review; even then no automatic trading.</p>`;
 }
+function renderPaperMarksOverview(){
+ const x=model?.paperMarks;if(!x)return "";
+ const group=(name)=>{
+  const v=x.byEngine?.[name]??{};
+  const value=v.netForMarkedOnlyUSDT==null?"Not available":num(v.netForMarkedOnlyUSDT,4)+" USDT";
+  return `<p class="small-note"><strong>${name==="baseline"?"Original paper":"Per-coin challengers"}:</strong> ${v.markedCount??0}/${v.openCount??0} positions with executable-side estimates · marked-only unrealized ${html(value)} · ${v.unmarkedCount??0} excluded (not zero P&L).</p>`;
+ };
+ const rows=(x.positions??[]).map(p=>{
+  const valid=p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE";
+  const net=p.netUnrealizedUSDT==null?"—":num(p.netUnrealizedUSDT,4)+" USDT"+(!valid?" (indicative only)":"");
+  const color=!valid?"":(p.netUnrealizedUSDT??0)>=0?"win":"lose";
+  return `<tr><td>${html(p.engine==="baseline"?"Original":"Challenger")}</td><td><button class="btn subtle" data-paper-coin="${html(p.coin)}">${html(p.coin)}</button></td><td>${html(p.side)}</td>
+   <td>${px(p.entry)}</td><td>${p.observedExitQuote==null?"—":px(p.observedExitQuote)}</td>
+   <td>${px(p.stop)}</td><td>${p.target===null?"TRAIL reference":px(p.target)}</td>
+   <td class="${color}">${html(net)}</td>
+   <td>${p.quoteAgeMs==null?"No quote":num(p.quoteAgeMs,0)+" ms"}</td>
+   <td>${html(String(p.markStatus).replaceAll("_"," "))}</td></tr>`;
+ }).join("");
+ return `<h3 class="subheading">Open paper trades — live estimated unrealized P&amp;L</h3>
+ <p class="small-note">Updated from observed Binance Spot bid for LONG and ask for SHORT, after assumed exit slippage, saved entry fees and expected exit fees. Marks are not fills. Research shorts do not include borrow/funding, futures depth or leverage.</p>
+ ${group("baseline")}${group("challenger")}
+ <div class="table-scroll"><table class="data-table"><thead><tr><th>Ledger</th><th>Coin</th><th>Side</th><th>Entry</th><th>Exit-side quote</th><th>Stop</th><th>Target</th><th>Unrealized net estimate</th><th>Quote age</th><th>Evidence</th></tr></thead><tbody>${rows||'<tr><td colspan="10">No saved paper positions to mark.</td></tr>'}</tbody></table></div>
+ <p class="small-note">Marked-only totals exclude stale, missing, wide-spread and low-depth quotes; they are NOT total portfolio P&amp;L. Independent coin ledgers must not be combined into a funded balance.</p>`;
+}
 function renderSystemAuditOverview(){
  const a=model?.systemAudit;if(!a)return "";
  const c=a.challengerClosed||{},sides=a.sides||{},risk=a.riskBudgetAudit||{};
@@ -168,7 +192,7 @@ function renderAllPaperOverview(){
   const setupTable=`<h3 class="subheading">Saved paper setups — entry gates</h3><p class="small-note">An entry is not guaranteed. Stale, expired, insufficient-depth and unverified signals are never filled retroactively. Gate status is a read-only snapshot.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Signal</th><th>TF</th><th>Eligible UTC</th><th>Expires UTC</th><th>Entry gate</th><th>Quote age</th></tr></thead><tbody>${gateRows||'<tr><td colspan="7">No saved pending entry signals right now.</td></tr>'}</tbody></table></div>`;
   const rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("");
   const summary=`<h3 class="subheading">All coin ledgers</h3>${rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan UTC</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No paper ledgers found.</p>"}`;
-  el("allPaperOverview").innerHTML=header+openTable+setupTable+renderPerformanceOverview()+renderSystemAuditOverview()+renderChallengerOverview()+renderLeadLagOverview()+summary;
+  el("allPaperOverview").innerHTML=header+renderPaperMarksOverview()+openTable+setupTable+renderPerformanceOverview()+renderSystemAuditOverview()+renderChallengerOverview()+renderLeadLagOverview()+summary;
   el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
 }
 async function selectCoin(next){
@@ -199,7 +223,7 @@ async function refreshPaper(){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();
   }catch(e){el("serverState").textContent="REFRESH ERROR";}

@@ -17,6 +17,7 @@ import {SpotLeadLagResearch} from "./leadlag-shadow.js";
 import {paperPortfolioSnapshot} from "./portfolio-observability.js";
 import {buildPaperSystemAudit} from "./portfolio-supervision.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
+import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
@@ -329,6 +330,8 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
     if(req.method==="GET"&&url.pathname==="/api/research/quote-rest-freshness")
       return json(res,200,restQuoteShadow.report());
+    if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
+      return json(res,200,paperMarkToMarket(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/stop-gates")
       return json(res,200,auditPaperStopGates(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/system-audit")
@@ -353,6 +356,7 @@ const server=http.createServer(async(req,res)=>{
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         systemAudit:buildPaperSystemAudit(st,challengers.state),
+        paperMarks:paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),
         stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),
         restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),
@@ -555,6 +559,22 @@ server.listen(PORT,HOST,()=>{
     setTimeout(printQuoteHealth,12000).unref();
     setInterval(printQuoteHealth,300000).unref();
   }
+  const printPaperMarks=()=>{
+    try{
+      const a=paperMarkToMarket(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS);
+      console.log("PAPER_UNREALIZED_AUDIT "+JSON.stringify({
+        at:a.at,positions:a.overallOpen,byEngine:a.byEngine,
+        current:a.positions.map(x=>({
+          engine:x.engine,coin:x.coin,side:x.side,mark:x.markStatus,
+          net:x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?x.netUnrealizedUSDT:null,
+          quoteAgeMs:x.quoteAgeMs,spreadBps:x.spreadBps,
+          topBookSufficient:x.topBookSufficient
+        }))
+      }).slice(0,5000));
+    }catch(e){console.warn("PAPER_UNREALIZED_AUDIT_ERROR "+String(e?.message||e).slice(0,150));}
+  };
+  setTimeout(printPaperMarks,18000).unref();
+  setInterval(printPaperMarks,300000).unref();
   const printStopGateAudit=()=>{
    try{
      const a=auditPaperStopGates(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS);

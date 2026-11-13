@@ -12,8 +12,9 @@ export function interpretCryptoMarketContext(raw,receivedAt=Date.now()){
  const providerTime=Number(d.updated_at)*1000;
  if(usdt===null||usdt<0||usdt>100||btc===null||btc<0||btc>100||
     !(total>0)||!Number.isSafeInteger(providerTime)||providerTime>receivedAt+120000||
-    receivedAt-providerTime>30*60000)throw Error("Stale or impossible CoinGecko context");
+    receivedAt-providerTime>120*60000)throw Error("Stale or impossible CoinGecko context");
  return {mode:"READ_ONLY_COIN_DOMINANCE",source:"CoinGecko /api/v3/global",
+  sourceStatus:receivedAt-providerTime>15*60000?"DELAYED_PROVIDER":"FRESH_PROVIDER",
   asOf:new Date(providerTime).toISOString(),receivedAt:new Date(receivedAt).toISOString(),
   usdtDominancePct:round(usdt),usdcDominancePct:round(usdc),
   btcDominancePct:round(btc),ethDominancePct:round(eth),

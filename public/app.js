@@ -211,19 +211,21 @@ let macroFetchBusy=false;
 function renderMacroContext(){
  const host=el("macroContext");if(!host)return;
  const m=model?.macroContext??null,received=m?.asOf?Date.parse(m.asOf):null;
- const old=!received||!Number.isFinite(received)||Date.now()-received>30*60000||
-   m?.sourceStatus==="STALE_PROVIDER_CACHE";
+ const age=received?Date.now()-received:null;
+ const old=!received||!Number.isFinite(received)||age<0||age>120*60000;
+ const delayed=!old&&(age>15*60000||m?.sourceStatus==="STALE_PROVIDER_CACHE"||
+    m?.sourceStatus==="DELAYED_PROVIDER");
  const pct=v=>Number.isFinite(v)?num(v,2)+"%":"NOT CONNECTED";
  const cell=(title,value,note,warning=false)=>
   '<div class="macro-cell'+(warning?' macro-uncertain':'')+'"><small>'+html(title)+'</small>'+
   '<strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
- host.innerHTML=cell("USDT dominance · USDT.D",old?"UNVERIFIED":pct(m.usdtDominancePct),
-    "Share of crypto market cap · not cash deposits",old)+
-   cell("Bitcoin dominance · BTC.D",old?"UNVERIFIED":pct(m.btcDominancePct),
-    "Relative market share; not immediate price direction",old)+
+ host.innerHTML=cell("USDT dominance · USDT.D",old?"UNVERIFIED":(delayed?"DELAYED ":"")+pct(m.usdtDominancePct),
+    "Share of crypto market cap · not cash deposits",old||delayed)+
+   cell("Bitcoin dominance · BTC.D",old?"UNVERIFIED":(delayed?"DELAYED ":"")+pct(m.btcDominancePct),
+    "Relative market share; not immediate price direction",old||delayed)+
    cell("Crypto market · 24h",old?"UNVERIFIED":
       (Number.isFinite(m.marketCap24hChangePct)?(m.marketCap24hChangePct>=0?"+":"")+pct(m.marketCap24hChangePct):"UNVERIFIED"),
-    "Total market-cap change, not exchange net flows",old)+
+    "Total market-cap change, not exchange net flows",old||delayed)+
    cell("U.S. 10-year yield", "NO LIVE FEED",
     "No proven 5-second lag without synchronized tests",true)+
    cell("U.S. Dollar Index · DXY","NO LIVE FEED",
@@ -231,7 +233,7 @@ function renderMacroContext(){
  const extra=document.createElement("p");extra.className="macro-context-note";
  extra.textContent=old?
   "CoinGecko market snapshot unavailable or stale. 30 assets: 27 active Spot paper, TON observation only, gold/silver separate Futures paper.":
-  "CoinGecko global snapshot "+new Date(received).toLocaleString()+
+  "CoinGecko "+(delayed?"DELAYED ":"")+"global snapshot "+new Date(received).toLocaleString()+
   " · Higher USDT.D can happen when crypto prices fall, without new stablecoin inflows. 30 assets: 27 active Spot paper, TON observation only, gold/silver separate Futures.";
  host.append(extra);
 }

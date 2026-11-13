@@ -21,3 +21,10 @@ test("invalid/stale dominance is not displayed as fresh context",()=>{
  assert.throws(()=>interpretCryptoMarketContext({data:{...input.data,
  updated_at:(at-3600000)/1000}},at));
 });
+
+test("slow CoinGecko snapshots show explicit delayed status instead of silent missing value",()=>{
+ const delayed=interpretCryptoMarketContext(input,at+35*60000);
+ assert.equal(delayed.usdtDominancePct,10.22);
+ assert.equal(delayed.sourceStatus,"DELAYED_PROVIDER");
+ assert.throws(()=>interpretCryptoMarketContext(input,at+121*60000),/Stale/);
+});

@@ -432,6 +432,7 @@ const server=http.createServer(async(req,res)=>{
         baselineRealizedNet:Object.values(st.paper??{}).filter(b=>b&&Number.isFinite(b.realizedEquity))
           .reduce((n,b)=>n+b.realizedEquity-(Number.isFinite(b.capital)?b.capital:1000),0),
         paperMarks,systemAudit,stopGateAudit,
+        suiFactorCanary:suiCanary?.snapshot(when,quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         pendingEntryGates:pendingEntryGates(st,when),
@@ -446,7 +447,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="GET"&&url.pathname==="/api/paper/challengers")
       return json(res,200,{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()});
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-factor-canary")
-      return json(res,200,suiCanary?.snapshot()??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"});
+      return json(res,200,suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"});
     if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
       return json(res,200,paperPortfolioSnapshot(store.snapshot()));
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
@@ -467,7 +468,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
-        suiFactorCanary:suiCanary?.snapshot()??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
+        suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         strategyHealth:perCoinStrategyHealth(st,challengers.state),
         btcResearchPilot:BTC_PILOT_RESULTS,
         lossDiagnostics:buildForwardLossDiagnostics(st,challengers.state,when),

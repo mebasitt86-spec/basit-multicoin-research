@@ -12,7 +12,7 @@ test("production landing clearly offers username/password login, not a mandatory
  assert.match(html,/Sign in to Trading OS/);
  assert.doesNotMatch(html,/placeholder="Admin token"/);
  assert.match(html,/<details class="advanced-access"><summary>Advanced research access<\/summary>/);
- assert.match(html,/type="password"[^>]*id="token"/);
+ assert.match(html,/id="token"[^>]*type="password"/);
 });
 test("unauthorized research responses show portal sign-in, but valid advanced API token still works",()=>{
  assert.match(js,/help\.classList\.remove\("hidden"\)/);

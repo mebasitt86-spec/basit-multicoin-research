@@ -21,9 +21,57 @@ async function request(url,method="GET",body){
 
 function setTab(value){
   activeTab=value;
+  document.body.dataset.workspace=value;
   document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.tab===value;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
   for(const key of ["overview","research","profile","paper"])el(key+"Panel").classList.toggle("hidden",key!==value);
   if(value==="overview"&&model){renderMonitor();window.BasitTradeChart?.refresh(true);}
+}
+const TERMINAL_SIDES=new Set(["positions","history","alerts"]);
+const MOBILE_TERMINAL_VIEWS=new Set(["markets","chart","positions","history"]);
+let activeTerminalSide="positions";
+let activeMobileView="chart";
+function setTerminalSide(view){
+ if(!TERMINAL_SIDES.has(view))return;
+ activeTerminalSide=view;
+ document.querySelectorAll(".terminal-side-tab").forEach(button=>{
+   const active=button.dataset.sideView===view;
+   button.classList.toggle("active",active);
+   button.setAttribute("aria-pressed",String(active));
+ });
+ document.querySelectorAll(".terminal-side-view").forEach(panel=>{
+   panel.classList.toggle("hidden",panel.dataset.sidePanel!==view);
+ });
+ if(view==="history"&&!savedClosedHistory){
+   const fullList=el("monitorAllClosedList");
+   if(fullList?.classList.contains("hidden")&&!el("monitorAllClosed")?.disabled)
+    el("monitorAllClosed")?.click();
+ }
+}
+function setMobileTerminalView(view){
+ if(!MOBILE_TERMINAL_VIEWS.has(view))return;
+ activeMobileView=view;
+ document.body.dataset.mobileView=view;
+ document.querySelectorAll(".mobile-terminal-nav [data-terminal-view]").forEach(button=>{
+   const active=button.dataset.terminalView===view;
+   button.classList.toggle("active",active);
+   button.setAttribute("aria-pressed",String(active));
+ });
+ if(view==="positions"||view==="history")setTerminalSide(view);
+ if(view==="chart"){
+   requestAnimationFrame(()=>window.BasitTradeChart?.refresh(true));
+ }
+ if(window.matchMedia("(max-width:900px)").matches){
+   window.scrollTo({top:0,behavior:"instant"});
+ }
+}
+function openCoinChartFromTrade(targetCoin,at=null){
+ if(!COINS.includes(targetCoin))return;
+ setTab("overview");
+ if(window.matchMedia("(max-width:900px)").matches)setMobileTerminalView("chart");
+ if(Number.isFinite(at)&&at>0)window.BasitTradeChart?.focusTrade(targetCoin,at);
+ else window.BasitTradeChart?.setCoin(targetCoin);
+ if(!window.matchMedia("(max-width:900px)").matches)
+   el("terminalChart")?.scrollIntoView({behavior:"smooth",block:"start"});
 }
 let priorOpenTradeKeys=null;
 let newlyDetectedTrade=null;
@@ -76,9 +124,7 @@ function renderSavedClosedHistory(){
  host.querySelectorAll("[data-closed-coin]").forEach(b=>b.addEventListener("click",()=>{
   const c=b.dataset.closedCoin,at=Date.parse(b.dataset.closedAt);
   if(!COINS.includes(c)||!Number.isFinite(at))return;
-  setTab("overview");
-  window.BasitTradeChart?.focusTrade(c,at);
-  el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+  openCoinChartFromTrade(c,at);
  }));
 }
 function humanMonitorStatus(status){
@@ -108,6 +154,9 @@ function renderMonitor(){
  const freshData=Number.isFinite(ageMs)&&ageMs>=0&&ageMs<=45000;
  trackNewPaperPositions(a.positions??[]);
  const blocked=g.blockedTouchCount??0,unconfirmed=g.quoteUncertain??0,invalid=(a.invalidPositions??[]).length;
+ const openBadge=el("terminalOpenCount"),closedBadge=el("terminalClosedCount");
+ if(openBadge)openBadge.textContent=String(m.positions?.length??a.open??"—");
+ if(closedBadge)closedBadge.textContent=String((a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0));
  const totalOpen=a.open??m.overallOpen??null,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
  const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
@@ -204,9 +253,7 @@ function renderMonitor(){
  }).join(""):
  '<p class="monitor-empty">No positions match these filters. Clear them to see all saved paper trades.</p>';
  panel.querySelectorAll("[data-monitor-coin]").forEach(b=>b.addEventListener("click",()=>{
-  selectCoin(b.dataset.monitorCoin);setTab("overview");
-  window.BasitTradeChart?.setCoin(b.dataset.monitorCoin);
-  el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+  openCoinChartFromTrade(b.dataset.monitorCoin);
  }));
  const exits=(a.latestExits??[]).slice(0,9);
  el("monitorExitsCount").textContent=(a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+" SAVED";
@@ -219,13 +266,34 @@ function renderMonitor(){
  }).join(""):
  '<p class="monitor-empty">No saved exit record available in this snapshot.</p>';
 }
+function watchlistLabel(c){
+ const list=(model?.paperMarks?.positions??[]).filter(p=>p.coin===c);
+ if(!list.length)return model?.profiles?.[c]?.timeframe??"—";
+ const fresh=list.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+ const sum=fresh.reduce((total,p)=>total+(Number(p.netUnrealizedUSDT)||0),0);
+ const covered=fresh.length===list.length;
+ return list.length+" OPEN"+(covered?" · "+(sum>=0?"+":"")+num(sum,2):" · UNPRICED");
+}
 function renderCoins(){
-  const q=el("coinSearch").value.trim().toUpperCase();const list=el("coinList");
-  list.innerHTML=COINS.filter(x=>x.includes(q)).map(c=>{
-    const cfg=model?.profiles?.[c],note=cfg?.enabled?"Enabled":"Off / unsupported";
-    return `<button class="coin-item ${c===coin?"active":""}" data-coin="${c}" title="${html(note)}"><span><span class="coin-dot ${cfg?.enabled?"on":""}"></span><span class="coin-symbol">${c}</span></span><span class="coin-sub">${html(cfg?.timeframe??"—")}</span></button>`;
-  }).join("");
-  list.querySelectorAll(".coin-item").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.coin)));
+ const input=el("coinSearch"),list=el("coinList");
+ const q=input.value.trim().toUpperCase();
+ list.innerHTML=COINS.filter(c=>c.includes(q)).map(c=>{
+  const cfg=model?.profiles?.[c],note=cfg?.enabled?"Enabled":"Off / unsupported";
+  const active=(model?.paperMarks?.positions??[]).some(p=>p.coin===c);
+  return '<button class="coin-item '+(c===coin?"active ":"")+(active?"coin-has-trade":"")+
+   '" data-coin="'+html(c)+'" title="'+html(note)+'"><span><span class="coin-dot '+(cfg?.enabled?"on":"")+
+   '"></span><span class="coin-symbol">'+html(c)+'</span></span><span class="coin-sub">'+
+   html(watchlistLabel(c))+'</span></button>';
+ }).join("");
+ list.querySelectorAll(".coin-item").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.coin)));
+}
+function updateWatchlistLive(){
+ if(!model)return;
+ for(const button of el("coinList")?.querySelectorAll(".coin-item")??[]){
+  const c=button.dataset.coin;
+  button.querySelector(".coin-sub").textContent=watchlistLabel(c);
+  button.classList.toggle("coin-has-trade",(model.paperMarks?.positions??[]).some(p=>p.coin===c));
+ }
 }
 function renderProfile(){
   const p=model?.profiles?.[coin];if(!p)return;
@@ -395,10 +463,13 @@ function renderAllPaperOverview(){
   el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
 }
 async function selectCoin(next){
-  coin=next;model._fullResearch=null;
+  if(!COINS.includes(next))return;
+  coin=next;if(model)model._fullResearch=null;
   for(const id of ["mainCoin","crumbCoin"])el(id).textContent=coin;
   renderCoins();renderProfile();renderResearch();renderPaper();
   window.BasitTradeChart?.setCoin(coin);
+  if(activeTab==="overview"&&window.matchMedia("(max-width:900px)").matches)
+    setMobileTerminalView("chart");
 }
 async function load(){
   const help=el("authHelp");
@@ -408,7 +479,7 @@ async function load(){
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
       `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
-    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();el("connect").textContent="Connected";
+    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();updateWatchlistLive();el("connect").textContent="Connected";
     const firstOpen=model.paperMarks?.positions?.find(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")?.coin
       ??model.paperMarks?.positions?.[0]?.coin??"BTC";
     window.BasitTradeChart?.init(request,COINS.filter(c=>model.profiles?.[c]?.enabled===true&&c!=="TON"),firstOpen);
@@ -439,6 +510,7 @@ async function refreshPaperFast(manual=false){
     model.pendingEntryGates=data.pendingEntryGates??[];
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();
+    updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
@@ -457,7 +529,7 @@ async function refreshPaper(manual=false){
     const latest=await request("/api/status");
     model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
-    renderAllPaperOverview();renderPaper();renderMonitor();
+    renderAllPaperOverview();renderPaper();renderMonitor();updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}
@@ -518,6 +590,14 @@ document.addEventListener("DOMContentLoaded",()=>{
     el("token").value="";
     load();
   });
+  for(const button of document.querySelectorAll(".terminal-side-tab")){
+    button.addEventListener("click",()=>setTerminalSide(button.dataset.sideView));
+  }
+  for(const button of document.querySelectorAll(".mobile-terminal-nav [data-terminal-view]")){
+    button.addEventListener("click",()=>{setTab("overview");setMobileTerminalView(button.dataset.terminalView);});
+  }
+  setTerminalSide("positions");
+  setMobileTerminalView("chart");
   for(const id of ["monitorEngine","monitorSide","monitorSort"])
     el(id).addEventListener("change",renderMonitor);
   el("monitorCoinSearch").addEventListener("input",renderMonitor);
@@ -530,8 +610,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   el("monitorNewTradeDismiss").addEventListener("click",()=>el("monitorNewTrade").classList.add("hidden"));
   el("monitorNewTradeChart").addEventListener("click",()=>{
     if(!newlyDetectedTrade)return;
-    window.BasitTradeChart?.setCoin(newlyDetectedTrade.coin);
-    el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+    openCoinChartFromTrade(newlyDetectedTrade.coin);
     el("monitorNewTrade").classList.add("hidden");
   });
   el("monitorAllClosed").addEventListener("click",async()=>{

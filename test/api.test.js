@@ -38,6 +38,12 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     assert.equal(status.strategyHealth.autoStrategyPromotion,false);
     assert.equal(status.lossDiagnostics.liveOrders,false);
     assert.equal(status.lossDiagnostics.perCoin.BTC.baseline.trades,0);
+    const shadowAlerts=await (await fetch(origin+"/api/paper/challenger-notifier-snapshot")).json();
+    assert.equal(shadowAlerts.mode,"PAPER_ONLY");
+    assert.equal(shadowAlerts.engine,"challenger");
+    assert.equal(shadowAlerts.canPlaceOrders,false);
+    assert.equal(shadowAlerts.books.XAU,undefined);
+    assert.equal(shadowAlerts.coins.length,0,"no invented ledger before startup initialization");
     const ticker=await (await fetch(origin+"/api/paper/live-ticker")).json();
     assert.equal(ticker.lossDiagnostics.mode,"READ_ONLY_SAVED_PAPER_LOSS_DIAGNOSTICS");
     const patch=await fetch(origin+"/api/coins/BTC",{method:"PATCH",headers:{"Content-Type":"application/json"},

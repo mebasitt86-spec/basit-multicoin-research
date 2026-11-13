@@ -66,6 +66,7 @@ function setMobileTerminalView(view){
 }
 function openCoinChartFromTrade(targetCoin,at=null){
  if(!COINS.includes(targetCoin))return;
+ if(coin!==targetCoin&&model)selectCoin(targetCoin);
  setTab("overview");
  if(window.matchMedia("(max-width:900px)").matches)setMobileTerminalView("chart");
  if(Number.isFinite(at)&&at>0)window.BasitTradeChart?.focusTrade(targetCoin,at);
@@ -589,6 +590,28 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(typed)sessionStorage.setItem("basitAdminToken",typed);
     el("token").value="";
     load();
+  });
+  const chartEl=el("terminalChart"),full=el("chartExpand"),activity=el("chartActivityToggle");
+  const exitFullscreen=()=>{
+    chartEl.classList.remove("chart-maximized");
+    document.body.classList.remove("chart-overlay-open");
+    full.textContent="Full screen";
+    full.setAttribute("aria-pressed","false");
+  };
+  full.addEventListener("click",()=>{
+    const expanded=chartEl.classList.toggle("chart-maximized");
+    document.body.classList.toggle("chart-overlay-open",expanded);
+    full.textContent=expanded?"Exit full screen":"Full screen";
+    full.setAttribute("aria-pressed",String(expanded));
+    requestAnimationFrame(()=>window.BasitTradeChart?.refresh(true));
+  });
+  activity.addEventListener("click",()=>{
+    const active=chartEl.classList.toggle("chart-activity-open");
+    activity.textContent=active?"Hide trade details":"Trade details";
+    activity.setAttribute("aria-pressed",String(active));
+  });
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&chartEl.classList.contains("chart-maximized"))exitFullscreen();
   });
   for(const button of document.querySelectorAll(".terminal-side-tab")){
     button.addEventListener("click",()=>setTerminalSide(button.dataset.sideView));

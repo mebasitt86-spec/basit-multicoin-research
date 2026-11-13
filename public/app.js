@@ -19,7 +19,7 @@ function setTab(value){
   activeTab=value;
   document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.tab===value;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
   for(const key of ["overview","research","profile","paper"])el(key+"Panel").classList.toggle("hidden",key!==value);
-  if(value==="overview"&&model)renderMonitor();
+  if(value==="overview"&&model){renderMonitor();window.BasitTradeChart?.refresh(true);}
 }
 function humanMonitorStatus(status){
  const translations={
@@ -50,12 +50,12 @@ function renderMonitor(){
  const totalOpen=a.open??m.overallOpen??null,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
  const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
- const baselineNet=baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
+ const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
  const mismatch=Number.isFinite(totalOpen)&&Number.isFinite(m.overallOpen)&&totalOpen!==m.overallOpen;
  status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid?"STOP / DATA ALERT":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
  status.className="monitor-state "+(!freshData||blocked||invalid?"monitor-state-danger":unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
  updated.textContent=asOf&&Number.isFinite(Date.parse(asOf))?
-   "Last market quote snapshot: "+new Date(asOf).toLocaleString()+" · "+(freshData?"Automatically refreshes every 15 seconds":"Snapshot older than 45 seconds — refresh data"):
+   "Last market snapshot: "+new Date(asOf).toLocaleString()+" · "+(freshData?"Paper P&L updates about every 4 seconds":"Snapshot older than 45 seconds — refresh data"):
    "No reliable live data timestamp available.";
  function metric(title,value,sub,cls=""){
   return '<div class="monitor-kpi"><small>'+html(title)+'</small><strong class="'+cls+'">'+html(value)+'</strong><span>'+html(sub)+'</span></div>';
@@ -143,8 +143,9 @@ function renderMonitor(){
  }).join(""):
  '<p class="monitor-empty">No positions match these filters. Clear them to see all saved paper trades.</p>';
  panel.querySelectorAll("[data-monitor-coin]").forEach(b=>b.addEventListener("click",()=>{
-  selectCoin(b.dataset.monitorCoin);setTab("paper");
-  el("paperPanel")?.scrollIntoView({behavior:"smooth",block:"start"});
+  selectCoin(b.dataset.monitorCoin);setTab("overview");
+  window.BasitTradeChart?.setCoin(b.dataset.monitorCoin);
+  el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
  }));
  const exits=(a.latestExits??[]).slice(0,9);
  el("monitorExitsCount").textContent=(a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+" SAVED";
@@ -336,6 +337,7 @@ async function selectCoin(next){
   coin=next;model._fullResearch=null;
   for(const id of ["mainCoin","crumbCoin"])el(id).textContent=coin;
   renderCoins();renderProfile();renderResearch();renderPaper();
+  window.BasitTradeChart?.setCoin(coin);
 }
 async function load(){
   const help=el("authHelp");
@@ -346,6 +348,7 @@ async function load(){
       `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
     renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();el("connect").textContent="Connected";
+    window.BasitTradeChart?.init(request,COINS.filter(c=>model.profiles?.[c]?.enabled===true&&c!=="TON"));
   }catch(e){
     el("serverState").textContent="SIGN IN";el("serverState").style.color="#f7b95e";
     if(help)help.classList.remove("hidden");
@@ -356,6 +359,34 @@ async function load(){
     if(!/auth|token|401|unauthorized/i.test(error))notify(error,true);
   }
 }
+let fastPaperBusy=false;
+let lastFastDataAt=null;
+async function refreshPaperFast(manual=false){
+  if(fastPaperBusy||!model||(!manual&&document.hidden)||(!manual&&activeTab!=="overview"&&activeTab!=="paper"))return;
+  fastPaperBusy=true;
+  try{
+    const data=await request("/api/paper/live-ticker");
+    if(data?.mode!=="PAPER_ONLY_LIVE_SNAPSHOT"||data.liveOrders!==false||
+       !Array.isArray(data.paperMarks?.positions)||!data.systemAudit)throw Error("Invalid live paper data");
+    if(lastFastDataAt&&Date.parse(data.at)<lastFastDataAt)throw Error("Older live snapshot ignored");
+    lastFastDataAt=Date.parse(data.at);
+    model.paperMarks=data.paperMarks;
+    model.systemAudit=data.systemAudit;
+    model.stopGateAudit=data.stopGateAudit;
+    model.pendingEntryGates=data.pendingEntryGates??[];
+    if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
+    renderMonitor();
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
+    el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
+    el("serverState").textContent="CONNECTED";
+  }catch(e){
+    const update=el("monitorUpdated");if(update)update.textContent=
+       "Live price update failed: "+String(e?.message||e).slice(0,110)+
+       ". Displayed prices may be old; use Refresh now.";
+    el("monitorStatus").textContent="PRICE UPDATE ERROR";
+    el("monitorStatus").className="monitor-state monitor-state-danger";
+  }finally{fastPaperBusy=false;}
+}
 async function refreshPaper(manual=false){
   if(paperRefreshBusy||(!manual&&activeTab!=="paper"&&activeTab!=="overview")||(!manual&&document.hidden)||!model)return;
   paperRefreshBusy=true;
@@ -364,6 +395,7 @@ async function refreshPaper(manual=false){
     model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}
 }
@@ -409,7 +441,8 @@ document.addEventListener("DOMContentLoaded",()=>{
   el("monitorRefresh").addEventListener("click",async()=>{
     if(!model)return load();
     const b=el("monitorRefresh");b.disabled=true;b.textContent="Refreshing...";
-    try{await refreshPaper(true);}finally{b.disabled=false;b.textContent="Refresh now";}
+    try{await Promise.all([refreshPaper(true),window.BasitTradeChart?.refresh(true)]);await refreshPaperFast(true);}
+    finally{b.disabled=false;b.textContent="Refresh now";}
   });
   el("coinSearch").addEventListener("input",renderCoins);
   document.querySelectorAll(".tab").forEach(x=>x.addEventListener("click",()=>setTab(x.dataset.tab)));
@@ -452,4 +485,9 @@ document.addEventListener("DOMContentLoaded",()=>{
   });
   load();
   setInterval(refreshPaper,15000);
+  setInterval(refreshPaperFast,4000);
+  setInterval(()=>window.BasitTradeChart?.refresh(),12000);
+  document.addEventListener("visibilitychange",()=>{
+    if(!document.hidden&&model){refreshPaperFast(true);window.BasitTradeChart?.refresh(true);}
+  });
 });

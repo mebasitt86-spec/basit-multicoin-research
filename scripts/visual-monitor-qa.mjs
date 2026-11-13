@@ -236,10 +236,23 @@ async function runDevice(browser,device){
    entryAt:Date.now(),entry:1.05,stop:1.0,target:1.12,targetActive:true,
    notionalUSDT:120,timeframe:"30m",strategy:"trend_pullback"}],saved.latestExits);
  },tradeAudit());
- const notice=await page.locator("#monitorNewTradeDetail").innerText();
- if(!notice.includes("Entry")||!notice.includes("SL")||!notice.includes("TP")||
+ // The UI intentionally queues every existing saved event; older alerts may
+ // appear ahead of the newly recorded XRP fixture. Walk the actual Next queue
+ // instead of assuming the most recently added event is always displayed first.
+ let targetTitle="",notice="",alertSteps=0;
+ for(;alertSteps<12;alertSteps++){
+  targetTitle=await page.locator("#monitorNewTradeTitle").innerText();
+  notice=await page.locator("#monitorNewTradeDetail").innerText();
+  if(targetTitle.includes("XRP"))break;
+  if(await page.locator("#monitorNewTrade").evaluate(e=>e.classList.contains("hidden")))
+   throw Error(device+" new XRP alert not visible in the saved-event queue");
+  await page.locator("#monitorNewTradeDismiss").click();
+ }
+ if(!targetTitle.includes("XRP")||!notice.includes("Entry")||
+    !notice.includes("SL")||!notice.includes("TP")||
     !notice.includes("Size")||!notice.includes("30m"))
-  throw Error(device+" saved paper trade alert is missing entry/TP/SL/size/strategy: "+notice);
+  throw Error(device+" new XRP paper alert missing after "+alertSteps+
+   " queued events: "+JSON.stringify({targetTitle,notice}));
  await page.locator("#monitorNewTradeDismiss").click();
  await page.screenshot({path:"reports/live-browser/interactive-monitor-"+device+".png",
   fullPage:true,animations:"disabled"});

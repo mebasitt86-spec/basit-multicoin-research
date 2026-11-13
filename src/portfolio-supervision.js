@@ -16,7 +16,9 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
     exitTime:t.exitTime,entryPrice:n(t.entryPrice),exitPrice:n(t.exitPrice),
     netPnl:round(pnl,6),reason:t.reason??"UNSPECIFIED",
     executionSource:t.executionSource??"LEGACY_UNVERIFIED",
-    simulated:true});
+    simulated:true,feeAwareRiskSizing:t.feeAwareRiskSizing===true,
+    riskBudgetUSDT:t.feeAwareRiskSizing===true&&Number.isFinite(Number(t.riskBudgetUSDT))?round(Number(t.riskBudgetUSDT),6):null,
+    riskBudgetBreachedAtExit:t.riskBudgetBreachedAtExit===true});
   }
   const p=book.position;
   if(!p)return;
@@ -31,7 +33,10 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
    strategy:profile?.strategy??null,
    notionalUSDT:valid?round(entry*qty):null,
    estimatedRemainingStopLossUSDT:valid?round(Math.max(0,dist)):null,
-   entryAt:p.entryTime??null,valid});
+   entryAt:p.entryTime??null,valid,
+   feeAwareRiskSizing:p.feeAwareRiskSizing===true,
+   riskBudgetUSDT:p.feeAwareRiskSizing===true&&Number.isFinite(Number(p.riskBudgetUSDT))?round(Number(p.riskBudgetUSDT),6):null,
+   plannedStopLossAtEntryUSDT:p.feeAwareRiskSizing===true&&Number.isFinite(Number(p.plannedStopLossAtEntryUSDT))?round(Number(p.plannedStopLossAtEntryUSDT),6):null});
  };
  for(const [coin,profile] of Object.entries(baselineState?.coins??{}))
   if(profile?.enabled===true)push("baseline",coin,baselineState?.paper?.[coin],profile);
@@ -60,6 +65,10 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
   else a.flat++;
   return a;
  },{netPnl:0,wins:0,losses:0,flat:0,grossWin:0,grossLoss:0});
+ const riskAssessedExits=exits.filter(t=>t.feeAwareRiskSizing&&t.riskBudgetUSDT!==null);
+ const riskBudgetBreaches=riskAssessedExits.filter(t=>t.riskBudgetBreachedAtExit);
+ const feeAwareOpen=positions.filter(p=>p.feeAwareRiskSizing).length;
+ const legacyOpen=positions.length-feeAwareOpen;
  const grossStopRisk=positions.reduce((a,p)=>a+(p.estimatedRemainingStopLossUSDT??0),0);
  const grossNotional=positions.reduce((a,p)=>a+(p.notionalUSDT??0),0);
  exits.sort((a,b)=>time(b.exitTime)-time(a.exitTime));
@@ -70,10 +79,17 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
  if(pairs.length)warnings.push("OPPOSITE_SAME_COIN: baseline and challenger simulate opposing positions; these separate ledgers do NOT net.");
  if(invalid.length)warnings.push("INVALID_POSITION_LEVELS: inspect saved positions before further promotion.");
  if(recognized.length&&fallback)warnings.push("CANDLE_FALLBACK: simulated closed-candle exits are not verified executable quotes.");
+ if(riskBudgetBreaches.length)warnings.push("MODELED_RISK_BUDGET_EXCEEDED: a saved trade exceeded fee-aware stop-level budget, likely a gap or adverse executable quote.");
+ if(legacyOpen)warnings.push("LEGACY_OPEN_RISK: older open positions predate fee-aware forward entry sizing and are unchanged; do not infer their stop risk was fee-budgeted.");
  return {asOf:new Date(now).toISOString(),mode:"READ_ONLY_PAPER_SYSTEM_AUDIT",
   liveOrders:false,ledgerSets:ledgerStats,open:positions.length,
   baselineOpen:baselinePositions.length,challengerOpen:challengerPositions.length,
   sides:{long,short},crowding,oppositeSameCoin:pairs,invalidPositions:invalid,
+  riskBudgetAudit:{feeAwareOpen,legacyOpen,assessedClosed:riskAssessedExits.length,
+    unassessedClosed:exits.length-riskAssessedExits.length,
+    riskBreaches:riskBudgetBreaches.length,
+    breachedExits:riskBudgetBreaches.slice(-10).map(t=>({engine:t.engine,coin:t.coin,exitTime:t.exitTime,
+      netPnl:t.netPnl,riskBudgetUSDT:t.riskBudgetUSDT,reason:t.reason}))},
   totalNotionalAcrossIndependentLedgersUSDT:round(grossNotional,2),
   estimatedStopLossAcrossIndependentLedgersUSDT:round(grossStopRisk,2),
   challengerClosed:{count:recognized.length,quoteDriven:matched,candleFallback:fallback,

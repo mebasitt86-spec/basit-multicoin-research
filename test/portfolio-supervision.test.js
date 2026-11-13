@@ -67,3 +67,27 @@ test("trailing stop above long entry has zero remaining loss, and missing target
  out=buildPaperSystemAudit(base,{coins:{}},at);
  assert.deepEqual(out.invalidPositions,["baseline:BTC"]);
 });
+
+test("audit separates legacy positions from fee-budgeted ones and exposes gap overruns",()=>{
+ const base={coins:{ETH:{enabled:true,timeframe:"30m"}},
+ paper:{ETH:{position:{...pos(1,100,99,102),feeAwareRiskSizing:true,
+   riskBudgetUSDT:1.5,plannedStopLossAtEntryUSDT:1.42},trades:[
+    {...trade(-3,at-1000,"BINANCE_SPOT_BEST_BID_ASK"),
+      feeAwareRiskSizing:true,riskBudgetUSDT:1.5,
+      plannedStopLossAtEntryUSDT:1.4,riskBudgetBreachedAtExit:true}
+ ]}}};
+ const shadow={coins:{ETH:{profile:{timeframe:"1h"},book:{
+   position:pos(-1,100,102,96),trades:[trade(-2,at-900,"LEGACY_UNVERIFIED")]
+ }}}};
+ const before=JSON.stringify({base,shadow});
+ const result=buildPaperSystemAudit(base,shadow,at);
+ assert.deepEqual(result.riskBudgetAudit,{
+   feeAwareOpen:1,legacyOpen:1,assessedClosed:1,unassessedClosed:1,
+   riskBreaches:1,breachedExits:[{engine:"baseline",coin:"ETH",
+     exitTime:new Date(at-1000).toISOString(),netPnl:-3,riskBudgetUSDT:1.5,reason:"STOP"}]
+ });
+ assert.equal(result.positions.find(p=>p.engine==="baseline").riskBudgetUSDT,1.5);
+ assert.ok(result.warnings.some(x=>x.startsWith("MODELED_RISK_BUDGET_EXCEEDED")));
+ assert.ok(result.warnings.some(x=>x.startsWith("LEGACY_OPEN_RISK")));
+ assert.equal(JSON.stringify({base,shadow}),before,"audit must never mutate a ledger");
+});

@@ -79,7 +79,7 @@ try{
   await page.waitForFunction(()=>document.getElementById("serverState")?.textContent==="CONNECTED",null,{timeout:7000});
   const controls=await page.evaluate(()=>({
    mainTab:document.querySelector(".tab.active")?.textContent,
-   tokenHidden:document.querySelector(".advanced-access")===null,
+   tokenHidden:!document.querySelector(".advanced-access")||getComputedStyle(document.querySelector(".advanced-access")).display==="none",
    classic:document.querySelector(".portal-link")?.getAttribute("href"),
    signOut:[...document.querySelectorAll("button")].some(x=>x.textContent==="Sign out"),
    chart:typeof window.BasitTradeChart?.getStatus==="function",

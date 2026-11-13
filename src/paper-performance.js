@@ -36,7 +36,9 @@ export function summarizePaperBook(book, profile={}){
     avgWin:wins?grossWin/wins:null,avgLoss:losses?-grossLoss/losses:null,
     expectancy:n?net/n:null,profitFactor,maxClosedDrawdownPct:maxDrawdownPct,
     meanHoldMinutes:durationCount?durationSum/durationCount:null,
-    initialCapital:seed,realizedEquity:Number.isFinite(Number(book.realizedEquity))?Number(book.realizedEquity):null,
+    initialCapital:seed,realizedEquity:book.realizedEquity!==null&&book.realizedEquity!==undefined&&
+      String(book.realizedEquity).trim()!==""&&Number.isFinite(Number(book.realizedEquity))?
+      Number(book.realizedEquity):null,
     open:!!book.position,exitMode:profile.exitMode??null,strategy:profile.strategy??null,
     timeframe:profile.timeframe??book.timeframe??null,
     exits:{stops,trailStops,targets,timeExits,opposite,fallback},

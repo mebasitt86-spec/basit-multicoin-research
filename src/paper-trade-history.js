@@ -1,0 +1,27 @@
+// Saved paper exits only; no data inferred from candles, no live broker orders.
+const date=x=>{const t=typeof x==="number"?x:Date.parse(x??"");return Number.isFinite(t)&&t>0?t:0;};
+const safe=x=>Number.isFinite(Number(x))?Number(x):null;
+export function savedTradeHistory(base,challenger){
+ const trades=[],count={baseline:0,challenger:0};
+ const add=(engine,coin,book)=>{
+  for(const t of (Array.isArray(book?.trades)?book.trades:[])){
+   count[engine]++;
+   trades.push({engine,coin,side:t.side??"UNSPECIFIED",
+    entryAt:t.entryTime??null,exitAt:t.exitTime??null,
+    entryPrice:safe(t.entryPrice),exitPrice:safe(t.exitPrice),
+    quantity:safe(t.qty),netPnl:safe(t.netPnl),
+    reason:t.reason??"UNSPECIFIED",exitMode:t.exitMode??null,
+    executionSource:t.executionSource??"LEGACY_UNVERIFIED",
+    feeAwareRiskSizing:t.feeAwareRiskSizing===true,
+    simulated:true});
+  }
+ };
+ for(const [coin,p] of Object.entries(base?.paper??{}))
+  if(base?.coins?.[coin]?.enabled) add("baseline",coin,p);
+ for(const [coin,c] of Object.entries(challenger?.coins??{}))
+  if(base?.coins?.[coin]?.enabled)add("challenger",coin,c.book);
+ trades.sort((x,y)=>date(y.exitAt)-date(x.exitAt)||x.coin.localeCompare(y.coin));
+ return {mode:"READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY",paperOnly:true,liveOrders:false,
+  at:new Date().toISOString(),total:trades.length,counts:count,trades,
+  warning:"Saved simulated exits only. If ledger storage rotated old trades before this audit, earlier trades are not reconstructed or fabricated."};
+}

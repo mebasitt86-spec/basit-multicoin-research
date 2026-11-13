@@ -676,6 +676,29 @@ function renderCoinEvidence(){
      " bps PER SIDE · no broker fills")+
    row("BTC pilot decision","KEEP CURRENT PAPER STRATEGY",
      "Research has not passed review. Open trades and settings stay unchanged."):"";
+ const candidate=coin==="SUI"?model.suiFactorCanary:null;
+ const candidateEvidence=candidate?.enabled?
+    row("SUI 4H VOLUME + CHANNEL + ATR · INDEPENDENT PAPER",
+      candidate.initialized?"FORWARD CANARY RUNNING":"WAITING FOR FIRST 4H CLOSED CANDLE",
+      "A separate 1,000 USDT simulated account · risk 0.15% · NOT an approved live strategy")+
+    row("Canary completed forward trades",
+      (candidate.performance?.trades??0)+" exits · realized equity "+
+        num(candidate.realizedEquityUSDT,2)+" USDT",
+      "Only forward saved outcomes from this experiment; NO backdated historical fills")+
+    row("Canary open trade",candidate.open?
+      candidate.open.side+" @ "+num(candidate.open.entry,6)+
+        " · SL "+num(candidate.open.stop,6)+
+        " · qty "+num(candidate.open.qty,4):
+      "NO OPEN POSITION",
+      candidate.open?"Quote-based forward paper position; unrealized P&L needs a fresh executable-side mark":
+        "Next 4h signal: "+String(candidate.pendingSignal??"NONE")+
+        " · last closed "+String(candidate.lastProcessedCandleAt??"WAITING"))+
+    row("SUI canary execution gate",String(candidate.lastQuoteGate?.reason??"WAITING FOR LIVE QUOTE"),
+      "Observed Spot quote freshness, spread and top-of-book depth are checked")+
+    row("SUI canary approval","FORWARD PAPER RESEARCH ONLY",
+      "34 separately backtested historical trades; forward profitability not established. No funding or borrowing model.")
+      :coin==="SUI"?row("SUI multi-factor 4h paper canary",
+        "NOT ENABLED","No independent SUI forward paper ledger is running"):"";
  const loss=model?.lossDiagnostics?.perCoin?.[coin];
  const conditionLines=(x)=>{
   const evidence=x?.conditions;if(!evidence)return "";
@@ -728,6 +751,7 @@ function renderCoinEvidence(){
   (loss?lossRow("Original loss diagnosis",loss.baseline)+lossRow("Challenger loss diagnosis",loss.challenger)+
    conditionLines(loss.challenger):"")+
   btcPilotEvidence+
+  candidateEvidence+
   row("Nov 13 train selection",research?research.strategy.replaceAll("_"," ")+" · "+research.timeframe:"Unavailable",
    research?"Holdout "+num(research.holdoutNet,2)+" USDT · PF "+num(research.holdoutProfitFactor,2):"No valid market history")+
   row("Previous holdout",old?num(old.holdoutNet,2)+" USDT":"Unavailable",
@@ -1037,6 +1061,7 @@ async function refreshPaper(manual=false){
     model.forwardChallengers=latest.forwardChallengers;
     model.strategyHealth=latest.strategyHealth;
     model.btcResearchPilot=latest.btcResearchPilot??model.btcResearchPilot;
+    model.suiFactorCanary=latest.suiFactorCanary??model.suiFactorCanary;
     model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
     model.scheduler=latest.scheduler;
     if(acceptQuoteUpdate){

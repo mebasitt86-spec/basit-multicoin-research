@@ -38,13 +38,13 @@ export function emaTimeframePlan(tf,days,now=Date.now()){
     "Shared 60-day calendar window, evaluated independently by timeframe."};
 }
 const rounded=(x,d=3)=>Number.isFinite(x)?Math.round(x*10**d)/10**d:null;
-const summaryRow=(coin,tf,study,model,stress)=>({
+export const summaryRow=(coin,tf,study,model,stress)=>({
  coin,timeframe:tf,variant:model.variant,
  trainTrades:model.train.trades,trainNet:rounded(model.train.netPnl),trainPF:rounded(model.train.profitFactor),
  reviewTrades:model.review.trades,reviewNet:rounded(model.review.netPnl),reviewPF:rounded(model.review.profitFactor),
  holdoutTrades:model.holdout.trades,holdoutNet:rounded(model.holdout.netPnl),
  holdoutPF:rounded(model.holdout.profitFactor),holdoutDDPct:rounded(model.holdout.maxClosedDrawdownPct),
- stressHoldoutNet:rounded(stress?.holdout?.netPnl),stressHoldoutPF:rounded(stress?.holdout?.profitFactor),
+ stressHoldoutNet:rounded(stress?.netPnl),stressHoldoutPF:rounded(stress?.profitFactor),
  trainingSelected:model.variant===study.trainingSelected,historicalStatus:study.historicalStatus
 });
 function diagnostic(rows){

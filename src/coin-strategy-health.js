@@ -29,13 +29,13 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
   }:null;
   const recent=forward?.trades??0,net=forward?.netPnl??null,
     pf=forward?.profitFactor??null;
-  const forwardStatus=NON_BINANCE.has(coin)?"NO_VERIFIED_METAL_FEED":
+  const forwardStatus=NON_BINANCE.has(coin)?"SEPARATE_METALS_RESEARCH":
     !historical?"NO_COMPLETE_SPOT_HISTORY":
     recent<30?"INSUFFICIENT_FORWARD_SAMPLE":
     net<=0||pf===null||pf<1.2||forward.drawdownPct>10?
       "FORWARD_NEGATIVE_OR_UNCERTAIN":"FORWARD_WATCH_ONLY";
   const reasons=[];
-  if(!historical)reasons.push(NON_BINANCE.has(coin)?"Verified metals feed and independent costs needed":
+  if(!historical)reasons.push(NON_BINANCE.has(coin)?"Separate Binance Futures metals lab exists; not synchronized into this Spot paper ledger":
     "Insufficient Binance Spot candle history");
   else{
     reasons.push("60-day training-selected historical model failed qualification");

@@ -22,7 +22,7 @@ test("coin-by-coin research keeps all 30 separate and never promotes failed hold
  assert.ok(btc.reasons.some(x=>x.includes("holdout")));
  const xau=result.coins.find(x=>x.coin==="XAU");
  const ton=result.coins.find(x=>x.coin==="TON");
- assert.equal(xau.forwardStatus,"NO_VERIFIED_METAL_FEED");
+ assert.equal(xau.forwardStatus,"SEPARATE_METALS_RESEARCH");
  assert.equal(ton.forwardStatus,"NO_COMPLETE_SPOT_HISTORY");
  assert.equal(JSON.stringify(base),before,"read-only check must never rewrite ledger state");
 });

@@ -356,7 +356,7 @@ function renderStrategyHealth(){
    const caution=x.forwardStatus==="FORWARD_WATCH_ONLY"?"Forward watch only":
      x.forwardStatus==="FORWARD_NEGATIVE_OR_UNCERTAIN"?"Negative / uncertain":
      x.forwardStatus==="INSUFFICIENT_FORWARD_SAMPLE"?"Forward sample too small":
-     x.forwardStatus==="NO_VERIFIED_METAL_FEED"?"No verified metals feed":"No usable history";
+     x.forwardStatus==="SEPARATE_METALS_RESEARCH"?"Separate metals research lab":"No usable history";
    const direction=x.challenger?.direction==="reverse"?"Reversed":"Normal";
    return '<tr><td><button type="button" class="btn subtle" data-health-coin="'+html(x.coin)+'">'+html(x.coin)+'</button></td>'+
      '<td>'+html(x.current?.strategy?.replaceAll("_"," ")??"—")+'</td>'+
@@ -371,6 +371,7 @@ function renderStrategyHealth(){
      '<td>'+html(base?.trades??0)+'<small class="health-minor">original exits</small></td></tr>';
  }).join("");
  host.innerHTML='<p class="small-note">30 separate assets · 27 researched challengers · 0 historically qualified in the Nov 12 audit · no automatic promotion. Values are simulated USDT. '+html(model.strategyHealth.notice)+'</p>'+
+  '<p class="small-note">Gold and silver futures research is in a separate lab and does not share this Spot ledger. <a href="https://basit-futures-research-lab-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Open metals research lab</a></p>'+
   '<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Original</th><th>Challenger / TF</th><th>Historical holdout net</th><th>Forward exits</th><th>Forward net</th><th>Forward PF</th><th>Original exits</th></tr></thead><tbody>'+
   rows+'</tbody></table></div>';
  host.querySelectorAll("[data-health-coin]").forEach(button=>button.addEventListener("click",()=>{

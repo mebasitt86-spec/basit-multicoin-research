@@ -126,7 +126,10 @@ async function runDevice(browser,device){
  const table=await page.locator("#monitorTrades").innerText();
  if(!table.includes("BTC")||!table.includes("ETH")||!table.includes("STOP LOSS"))
   throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));
- await page.locator("#monitorAllClosed").click();
+ if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
+ else await page.locator('.terminal-side-tab[data-side-view="history"]').click();
+ if(await page.locator("#monitorAllClosedList").evaluate(e=>e.classList.contains("hidden")))
+   await page.locator("#monitorAllClosed").click();
  await page.locator("#monitorAllClosedList tbody tr").first().waitFor({timeout:6000});
  if(await page.locator("#monitorAllClosedList tbody tr").count()!==2)
   throw Error("Failed full closed-trade list");
@@ -134,15 +137,27 @@ async function runDevice(browser,device){
  await page.waitForTimeout(1600);
  const canvas=await page.locator("#tvChart canvas").count();
  if(canvas<1)throw Error("TradingView interactive canvas missing");
+ await page.locator("#chartActivityToggle").click();
  await page.locator("#chartClosedTab").click();
  if(!await page.locator("#chartClosedTab").evaluate(el=>el.classList.contains("selected")))
   throw Error("Closed-trade chart tab did not respond");
  await page.locator("#chartZoomIn").click();
  await page.locator("#chartZoomOut").click();
  await page.locator("#chartFit").click();
+ await page.locator("#chartExpand").click();
+ if(!await page.locator("#terminalChart").evaluate(e=>e.classList.contains("chart-maximized")))
+   throw Error("Full-screen chart did not expand");
+ const rect=await page.locator("#terminalChart").boundingBox();
+ if(!rect||rect.width<viewport.width*.90||rect.height<viewport.height*.80)
+   throw Error("Expanded chart does not cover viewport "+JSON.stringify(rect));
+ await page.keyboard.press("Escape");
+ if(await page.locator("#terminalChart").evaluate(e=>e.classList.contains("chart-maximized")))
+   throw Error("Escape did not exit expanded chart");
  const chart=await page.evaluate(()=>window.BasitTradeChart.getStatus());
  if(chart.candles!==320||chart.visibleTradeMarkers<2)
   throw Error("Candlestick chart missing verified saved arrows: "+JSON.stringify(chart));
+ if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="positions"]').click();
+ else await page.locator('.terminal-side-tab[data-side-view="positions"]').click();
  await page.locator("#monitorCoinSearch").fill("BTC");
  if(await page.locator(".monitor-trade-card").count()!==1)throw Error("Coin filter did not work");
  await page.locator("#monitorResetFilters").click();

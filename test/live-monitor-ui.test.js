@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const html=await readFile(new URL("../public/index.html",import.meta.url),"utf8");
+const app=await readFile(new URL("../public/app.js",import.meta.url),"utf8");
+const chart=await readFile(new URL("../public/trading-chart.js",import.meta.url),"utf8");
+const style=await readFile(new URL("../public/style.css",import.meta.url),"utf8");
+test("main navigation leads with interactive paper chart, open trade cards and complete exits",()=>{
+ for(const id of ["overviewPanel","tvChart","chartCoin","chartTimeframe","chartEngine",
+ "monitorTrades","monitorExits","monitorAllClosed","monitorAllClosedList","monitorNewTrade","monitorRisk"]) {
+  assert.match(html,new RegExp('id="'+id+'"'));
+ }
+ assert.match(html,/data-tab="overview"/);
+ assert.match(html,/Open positions/);
+ assert.match(html,/Closed trades/);
+ assert.match(html,/TradingView/);
+ assert.match(style,/\.tv-chart\{height:480px/);
+});
+test("real TradingView library runs before chart controller and app, with safe self-hosted assets",()=>{
+ const a=html.indexOf('src="/vendor/lightweight-charts.js"');
+ const b=html.indexOf('src="/trading-chart.js"');
+ const c=html.indexOf('src="/app.js"');
+ assert.ok(a>=0&&a<b&&b<c);
+ assert.match(chart,/LightweightCharts/);
+ assert.match(chart,/createSeriesMarkers/);
+ assert.match(chart,/createPriceLine/);
+ assert.match(chart,/subscribeCrosshairMove/);
+ assert.match(chart,/timeScale\(\)\.setVisibleRange/);
+ assert.match(app,/refreshPaperFast/);
+ assert.match(app,/api\/paper\/live-ticker/);
+ assert.match(app,/setInterval\(refreshPaperFast,4000\)/);
+});
+test("prices and fill state stay clearly segregated from hypothetical orders",()=>{
+ assert.match(html,/SIMULATED TRADES ONLY/);
+ assert.match(chart,/no fabricated fills/i);
+ assert.match(app,/FRESH_EXECUTABLE_SIDE_ESTIMATE/);
+ assert.match(app,/NOT PRICED/);
+ assert.match(chart,/OUTSIDE_VISIBLE_HISTORY|No synthetic price bar|no price bar is invented/i);
+ assert.doesNotMatch(html,/placeholder="Admin token"/);
+});

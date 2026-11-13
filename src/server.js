@@ -19,6 +19,9 @@ import {buildPaperSystemAudit} from "./portfolio-supervision.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
+import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
+import {chartTradingData} from "./trade-chart.js";
+import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
@@ -317,12 +320,23 @@ const server=http.createServer(async(req,res)=>{
       independentForwardChallengersEnabled:FORWARD_CHALLENGERS});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
-      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
+      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
       return res.end(html);
     }
-    if(["/app.js","/style.css"].includes(url.pathname)&&req.method==="GET"){
-      const asset=await readFile(join(ROOT,"public",url.pathname.slice(1)));
-      res.writeHead(200,{"Content-Type":url.pathname.endsWith(".js")?"text/javascript; charset=utf-8":"text/css; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});return res.end(asset);
+    if(["/app.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js"].includes(url.pathname)&&req.method==="GET"){
+      let asset;
+      if(url.pathname==="/vendor/lightweight-charts.js"){
+        // Self-hosted chart bundle. Nixpacks/build providers do not always run
+        // package postinstall; fall back to the exact locally installed npm asset.
+        try{asset=await readFile(join(ROOT,"public","vendor","lightweight-charts.js"));}
+        catch(err){
+          if(err.code!=="ENOENT")throw err;
+          asset=await readFile(join(ROOT,"node_modules","lightweight-charts","dist",
+            "lightweight-charts.standalone.production.js"));
+        }
+      }else asset=await readFile(join(ROOT,"public",url.pathname.slice(1)));
+      res.writeHead(200,{"Content-Type":url.pathname.endsWith(".js")?"text/javascript; charset=utf-8":"text/css; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
+      return res.end(asset);
     }
     if(!url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
@@ -330,6 +344,33 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
     if(req.method==="GET"&&url.pathname==="/api/research/quote-rest-freshness")
       return json(res,200,restQuoteShadow.report());
+    if(req.method==="GET"&&url.pathname==="/api/paper/all-trades")
+      return json(res,200,savedTradeHistory(store.state,challengers.state));
+    if(req.method==="GET"&&url.pathname==="/api/chart"){
+      const coin=String(url.searchParams.get("coin")??"").toUpperCase();
+      const timeframe=String(url.searchParams.get("tf")??"5m");
+      const engine=String(url.searchParams.get("engine")??"both");
+      const bars=Number(url.searchParams.get("bars")??300);
+      validateChartQuery(coin,timeframe,bars);
+      if(!COINS.includes(coin)||NON_BINANCE.has(coin)||!quoteObserver.coins.includes(coin))
+        return json(res,400,{error:"No verified Binance Spot chart feed for this coin. No synthetic candles shown."});
+      if(!["both","baseline","challenger"].includes(engine))
+        return json(res,400,{error:"Invalid paper engine"});
+      const priceBars=await fetchChartCandles(coin,timeframe,bars);
+      return json(res,200,chartTradingData(coin,timeframe,priceBars,
+        store.state.paper[coin],challengers.state.coins[coin]?.book,engine));
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/live-ticker"){
+      const st=store.snapshot(),when=Date.now();
+      return json(res,200,{mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,
+        at:new Date(when).toISOString(),
+        baselineRealizedNet:Object.values(st.paper??{}).filter(b=>b&&Number.isFinite(b.realizedEquity))
+          .reduce((n,b)=>n+b.realizedEquity-(Number.isFinite(b.capital)?b.capital:1000),0),
+        paperMarks:paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when),
+        systemAudit:buildPaperSystemAudit(st,challengers.state,when),
+        stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when),
+        pendingEntryGates:pendingEntryGates(st,when)});
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
       return json(res,200,paperMarkToMarket(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/stop-gates")

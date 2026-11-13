@@ -1,0 +1,167 @@
+// Browser QA for the actual PR UI with deterministic mocked PAPER ONLY API data.
+// Runs a local development server, never connects to a broker, never uses credentials.
+import {spawn} from "node:child_process";
+import {mkdtemp,mkdir,rm,writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {chromium} from "playwright";
+const dir=await mkdtemp(join(tmpdir(),"basit-ui-chart-"));
+const port=43800+Math.floor(Math.random()*500),origin="http://127.0.0.1:"+port;
+const server=spawn(process.execPath,["src/server.js"],{cwd:process.cwd(),
+ env:{...process.env,NODE_ENV:"development",DATA_DIR:dir,PORT:String(port),AUTO_PAPER_SCAN:"false",PAPER_SPOT_QUOTE_OBSERVER:"false"},
+ stdio:["ignore","pipe","pipe"]});
+let output="";
+for(const x of [server.stdout,server.stderr])x.on("data",chunk=>output+=String(chunk).slice(0,1000));
+async function ready(){
+ for(let i=0;i<60;i++){
+  try{const r=await fetch(origin+"/health");if(r.ok)return;}
+  catch{}
+  await new Promise(r=>setTimeout(r,200));
+ }
+ throw Error("Development UI server did not start: "+output.slice(-1400));
+}
+const now=Date.now(),allowed={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400};
+function chartData(url){
+ const coin=url.searchParams.get("coin"),tf=url.searchParams.get("tf")||"5m",engine=url.searchParams.get("engine")||"both",dur=allowed[tf]??300;
+ const last=Math.floor(Date.now()/1000/dur)*dur;
+ const candles=Array.from({length:320},(_,i)=>{
+  const value=100+(i-160)*0.05,open=value,close=value+(i%3===0?.12:-.07);
+  return {time:last-(319-i)*dur,open,high:Math.max(open,close)+.11,
+   low:Math.min(open,close)-.1,close,volume:10+i,provisional:i===319};
+ });
+ const at=candles[300].time,atClose=candles[313].time;
+ const one={engine:"baseline",coin,side:"LONG",entryAt:at*1000+15000,entryPrice:107.1,
+  stop:105,target:109,targetActive:true,trailArmed:false,exitMode:"fixed"};
+ const trade={engine:"baseline",coin,side:"LONG",entryAt:at*1000+15000,exitAt:atClose*1000+10000,
+  entryPrice:107,exitPrice:108,netPnl:0.7,reason:"TARGET_TOUCH",source:"BINANCE_SPOT_BEST_BID_ASK"};
+ return {mode:"PAPER_ONLY_INTERACTIVE_CANDLE_CHART",coin,timeframe:tf,engine,
+  bars:320,source:"TEST_ONLY_SYNTHETIC_CHART_FIXTURE_NEVER_PRODUCTION",
+  candles,positions:engine==="challenger"?[]:[one],
+  trades:engine==="challenger"?[]:[trade],
+  markers:engine==="challenger"?[]:[
+   {time:at,position:"belowBar",shape:"arrowUp",color:"#53deb3",label:"O OPEN",
+    exactTime:new Date(at*1000+15000).toISOString(),detail:"Saved test entry"},
+   {time:atClose,position:"aboveBar",shape:"arrowDown",color:"#ffab87",label:"O CLOSE",
+    exactTime:new Date(atClose*1000+10000).toISOString(),detail:"Saved test exit"}],
+  trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]};
+}
+function paperMark(engine,coin,side,net){
+ return {engine,coin,side,entry:100,qty:1,stop:side==="LONG"?98:102,
+  target:side==="LONG"?105:95,targetReference:null,
+  exitMode:"fixed",trailArmed:false,strategy:"trend_pullback",timeframe:"30m",
+  observedExitQuote:net>=0?101:99,netUnrealizedUSDT:net,
+  quoteAgeMs:100,markStatus:"FRESH_EXECUTABLE_SIDE_ESTIMATE"};
+}
+function tradeAudit(){
+ return {mode:"READ_ONLY_PAPER_SYSTEM_AUDIT",asOf:new Date().toISOString(),
+  open:2,baselineOpen:1,challengerOpen:1,
+  sides:{long:1,short:1},ledgerSets:{baseline:{closed:3},challenger:{closed:1}},
+  challengerClosed:{count:1,netPnl:-1,wins:0,losses:1},
+  crowding:false,warnings:[],invalidPositions:[],oppositeSameCoin:[],
+  positions:[{engine:"baseline",coin:"BTC",side:"LONG",entry:100,entryAt:new Date(now-4000000).toISOString(),stop:98},
+   {engine:"challenger",coin:"ETH",side:"SHORT",entry:100,entryAt:new Date(now-3000000).toISOString(),stop:102}],
+  latestExits:[{coin:"BTC",engine:"baseline",side:"LONG",reason:"TARGET_TOUCH",entryPrice:100,exitPrice:101,
+   exitTime:new Date(now-400000).toISOString(),entryTime:new Date(now-800000).toISOString(),netPnl:1}]};
+}
+function liveTicker(){
+ return {mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,at:new Date().toISOString(),baselineRealizedNet:6,
+  systemAudit:tradeAudit(),stopGateAudit:{openPositions:2,quoteUncertain:0,blockedTouchCount:0},
+  pendingEntryGates:[],
+  paperMarks:{at:new Date().toISOString(),overallOpen:2,
+   byEngine:{baseline:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:1.5},
+    challenger:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:-0.8}},
+   positions:[paperMark("baseline","BTC","LONG",1.5),paperMark("challenger","ETH","SHORT",-0.8)]}};
+}
+async function runDevice(browser,device){
+ const mobile=device==="mobile",viewport=mobile?{width:390,height:844}:{width:1440,height:900};
+ const ctx=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile});
+ const page=await ctx.newPage(),errors=[];
+ page.on("pageerror",e=>errors.push("JAVASCRIPT "+e.message));
+ page.on("console",m=>{if(m.type()==="error")errors.push("CONSOLE "+m.text().slice(0,200));});
+ await page.route("**/api/chart?*",route=>{
+  const url=new URL(route.request().url());
+  route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(chartData(url))});
+ });
+ await page.route("**/api/paper/live-ticker",route=>
+  route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(liveTicker())}));
+ await page.route("**/api/paper/all-trades",route=>route.fulfill({status:200,
+  contentType:"application/json",body:JSON.stringify({mode:"READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY",
+   total:2,trades:[
+    {engine:"baseline",coin:"BTC",side:"LONG",entryPrice:100,exitPrice:101,netPnl:1,reason:"TARGET_TOUCH",
+     exitAt:new Date(now-400000).toISOString(),entryAt:new Date(now-800000).toISOString()},
+    {engine:"challenger",coin:"ETH",side:"SHORT",entryPrice:101,exitPrice:102,netPnl:-1,reason:"STOP_TOUCH",
+     exitAt:new Date(now-200000).toISOString(),entryAt:new Date(now-700000).toISOString()}]})}));
+ const response=await page.goto(origin,{waitUntil:"domcontentloaded",timeout:30000});
+ await page.waitForTimeout(1200);
+ const debug=await page.evaluate(()=>({
+  title:document.title,serverState:document.getElementById("serverState")?.textContent,
+  monitorStatus:document.getElementById("monitorStatus")?.textContent,
+  chartStatus:document.getElementById("chartConnection")?.textContent,
+  chartError:document.getElementById("chartError")?.textContent,
+  library:typeof window.LightweightCharts,controller:typeof window.BasitTradeChart,
+  controllerStatus:window.BasitTradeChart?.getStatus(),
+  tab:document.querySelector(".tab.active")?.textContent,
+  canvasCount:document.querySelectorAll("#tvChart canvas").length
+ }));
+ console.log("MONITOR_BROWSER_DEBUG "+JSON.stringify({device,debug,errors}));
+ try{await page.locator("#tvChart canvas").first().waitFor({timeout:7500});}
+ catch(err){
+   await page.screenshot({path:"reports/live-browser/monitor-failure-"+device+".png",fullPage:true});
+   throw Error("Chart browser initialization failed "+JSON.stringify({debug,errors}).slice(0,2300));
+ }
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().candles===320,{timeout:25000});
+ await page.waitForTimeout(4700);
+ const open=await page.locator(".monitor-trade-card").count();
+ if(open!==2)throw Error(device+" should show two test-only saved positions, got "+open);
+ if(await page.locator("#monitorTrades").innerText().then(s=>s.includes("NOT PRICED")))
+  throw Error("Fresh fixture quotes incorrectly shown not priced");
+ const table=await page.locator("#monitorTrades").innerText();
+ if(!table.includes("BTC")||!table.includes("ETH")||!table.includes("STOP LOSS"))
+  throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));
+ await page.locator("#monitorAllClosed").click();
+ await page.locator("#monitorAllClosedList tbody tr").first().waitFor({timeout:6000});
+ if(await page.locator("#monitorAllClosedList tbody tr").count()!==2)
+  throw Error("Failed full closed-trade list");
+ await page.locator("#monitorAllClosedList [data-closed-coin]").first().click();
+ await page.waitForTimeout(1600);
+ const canvas=await page.locator("#tvChart canvas").count();
+ if(canvas<1)throw Error("TradingView interactive canvas missing");
+ await page.locator("#chartClosedTab").click();
+ if(!await page.locator("#chartClosedTab").evaluate(el=>el.classList.contains("selected")))
+  throw Error("Closed-trade chart tab did not respond");
+ await page.locator("#chartZoomIn").click();
+ await page.locator("#chartZoomOut").click();
+ await page.locator("#chartFit").click();
+ const chart=await page.evaluate(()=>window.BasitTradeChart.getStatus());
+ if(chart.candles!==320||chart.visibleTradeMarkers<2)
+  throw Error("Candlestick chart missing verified saved arrows: "+JSON.stringify(chart));
+ await page.locator("#monitorCoinSearch").fill("BTC");
+ if(await page.locator(".monitor-trade-card").count()!==1)throw Error("Coin filter did not work");
+ await page.locator("#monitorResetFilters").click();
+ if(await page.locator(".monitor-trade-card").count()!==2)throw Error("Clear filters did not work");
+ if(mobile){
+  const allTabs=await page.locator(".tabs .tab").evaluateAll(items=>items.map(e=>{
+   const b=e.getBoundingClientRect();return {text:e.innerText,x:b.x,right:b.right};
+  }));
+  if(allTabs.some(t=>t.x<0||t.right>viewport.width+1))throw Error("Mobile navigation clipped "+JSON.stringify(allTabs));
+ }
+ await page.screenshot({path:"reports/live-browser/interactive-monitor-"+device+".png",
+  fullPage:true,animations:"disabled"});
+ if(errors.length)throw Error(device+" browser errors: "+errors.join(" | ").slice(0,900));
+ const row={device,open,chart,canvas,history:2,pageStatus:response?.status(),errors};
+ console.log("LIVE_MONITOR_VISUAL_QA "+JSON.stringify(row));
+ await ctx.close();return row;
+}
+let browser;
+try{
+ await ready();await mkdir("reports/live-browser",{recursive:true});
+ browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox"]});
+ const results=[];
+ for(const device of ["desktop","mobile"])results.push(await runDevice(browser,device));
+ await writeFile("reports/live-browser/interactive-monitor-results.json",
+  JSON.stringify({source:"LOCAL_DEVELOPMENT_SERVER_SYNTHETIC_UI_FIXTURE",results},null,2));
+}finally{
+ if(browser)await browser.close().catch(()=>{});
+ server.kill("SIGTERM");
+ await rm(dir,{recursive:true,force:true}).catch(()=>{});
+}

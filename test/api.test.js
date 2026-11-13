@@ -16,7 +16,7 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     assert.equal(health.scanIntervalMinutes,1);
     assert.equal(health.executionModel,"CLOSED_CANDLE_SIGNALS_PLUS_OBSERVED_SPOT_QUOTES");
     assert.equal(health.spotQuoteObserverEnabled,false);
-    const root=await fetch(origin+"/");assert.equal(root.status,200);assert.match(await root.text(),/Strategy Control/);
+    const root=await fetch(origin+"/");assert.equal(root.status,200);assert.match(await root.text(),/Paper Trading.*Control Center/);
     const css=await fetch(origin+"/style.css");assert.equal(css.status,200);
     const script=await fetch(origin+"/app.js");assert.equal(script.status,200);
     const spotQuotes=await (await fetch(origin+"/api/spot-quotes")).json();

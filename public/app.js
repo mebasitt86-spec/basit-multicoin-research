@@ -4,7 +4,7 @@ const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NEA
 const el=id=>document.getElementById(id);
 const num=(v,d=2)=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const html=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]);
-let model=null,coin="BTC",jobTimer=null,activeTab="research",paperRefreshBusy=false,paperRequestVersion=0;
+let model=null,coin="BTC",jobTimer=null,activeTab="overview",paperRefreshBusy=false,paperRequestVersion=0;
 const px=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:v<0.01?8:v<1?5:2,maximumFractionDigits:v<0.01?10:v<1?7:4}):"—";
 
 function notify(message,error=false){const t=el("toast");t.textContent=message;t.className="toast show"+(error?" error":"");setTimeout(()=>t.classList.remove("show"),9000);}
@@ -18,7 +18,202 @@ async function request(url,method="GET",body){
 function setTab(value){
   activeTab=value;
   document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.tab===value;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
-  for(const key of ["research","profile","paper"])el(key+"Panel").classList.toggle("hidden",key!==value);
+  for(const key of ["overview","research","profile","paper"])el(key+"Panel").classList.toggle("hidden",key!==value);
+  if(value==="overview"&&model){renderMonitor();window.BasitTradeChart?.refresh(true);}
+}
+let priorOpenTradeKeys=null;
+let newlyDetectedTrade=null;
+let savedClosedHistory=null;
+const keyForOpen=p=>[p.engine,p.coin,p.side,p.entryAt??"",p.entry??""].join("|");
+function humanExitReason(reason){
+ const str=String(reason??"Unspecified");
+ if(/TRAIL.*STOP|STOP.*TRAIL/i.test(str))return "Trailing stop";
+ if(/STOP/i.test(str))return "Stop loss";
+ if(/TARGET|TAKE_PROFIT|TP_TOUCH/i.test(str))return "Take profit";
+ if(/TIME_EXIT|TIME_STOP/i.test(str))return "Time-based exit";
+ if(/OPPOSITE_SIGNAL/i.test(str))return "Opposite strategy signal";
+ return str.replaceAll("_"," ");
+}
+function trackNewPaperPositions(positions){
+ if(!Array.isArray(positions))return;
+ const keys=new Set(positions.map(keyForOpen));
+ if(priorOpenTradeKeys!==null){
+  const fresh=positions.find(p=>!priorOpenTradeKeys.has(keyForOpen(p)));
+  if(fresh){
+    newlyDetectedTrade=fresh;
+    const banner=el("monitorNewTrade");
+    banner.classList.remove("hidden");
+    el("monitorNewTradeTitle").textContent="New PAPER trade opened · "+fresh.coin+" "+fresh.side;
+    el("monitorNewTradeDetail").textContent=(fresh.engine==="baseline"?"Original":"Challenger")+
+      " simulated position saved at "+(fresh.entryAt?new Date(fresh.entryAt).toLocaleString():"unverified time")+
+      ". Entry "+px(fresh.entry)+" · SL "+px(fresh.stop)+". See actual entry and stop on the chart.";
+  }
+ }
+ priorOpenTradeKeys=keys;
+}
+function renderSavedClosedHistory(){
+ const host=el("monitorAllClosedList"),count=el("monitorFullCount");
+ if(!host||!savedClosedHistory)return;
+ count.textContent=savedClosedHistory.total+" saved exits";
+ const rows=savedClosedHistory.trades??[];
+ host.innerHTML='<p class="monitor-empty">Saved original and challenger paper exits, newest first. P&L is from simulated fills, not live broker results.</p>'+
+ '<div class="table-scroll"><table><thead><tr><th>Time</th><th>Coin</th><th>Paper engine</th><th>Side</th><th>Entry price</th><th>Exit price</th><th>Net P&L</th><th>Exit reason</th><th>Chart</th></tr></thead><tbody>'+
+ rows.map(t=>{
+   const profit=t.netPnl==null?null:Number(t.netPnl),time=t.exitAt&&Date.parse(t.exitAt)?new Date(t.exitAt).toLocaleString():"Unverified";
+   const pnl=profit==null?"—":(profit>=0?"+":"")+num(profit,3)+" USDT";
+   return '<tr><td>'+html(time)+'</td><td>'+html(t.coin)+'</td>'+
+   '<td>'+html(t.engine==="baseline"?"Original":"Challenger")+'</td>'+
+   '<td>'+html(t.side)+'</td><td>'+px(t.entryPrice)+'</td><td>'+px(t.exitPrice)+'</td>'+
+   '<td class="'+(profit==null?"":profit<0?"monitor-red":"monitor-green")+'">'+html(pnl)+'</td>'+
+   '<td>'+html(humanExitReason(t.reason))+'</td>'+
+   '<td><button type="button" class="btn subtle" data-closed-coin="'+html(t.coin)+
+   '" data-closed-at="'+html(t.exitAt??"")+'">View chart</button></td></tr>';
+ }).join("")+'</tbody></table></div>';
+ host.querySelectorAll("[data-closed-coin]").forEach(b=>b.addEventListener("click",()=>{
+  const c=b.dataset.closedCoin,at=Date.parse(b.dataset.closedAt);
+  if(!COINS.includes(c)||!Number.isFinite(at))return;
+  setTab("overview");
+  window.BasitTradeChart?.focusTrade(c,at);
+  el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+ }));
+}
+function humanMonitorStatus(status){
+ const translations={
+  FRESH_EXECUTABLE_SIDE_ESTIMATE:"Fresh bid/ask estimate",
+  INDICATIVE_ONLY_INSUFFICIENT_DEPTH:"Too little visible order-book depth",
+  INDICATIVE_ONLY_WIDE_SPREAD:"Spread too wide for trade-size estimate",
+  STALE_OR_FUTURE_QUOTE:"Quote too old for reliable estimate",
+  NO_QUOTE:"No observed quote",
+  SYMBOL_MISMATCH:"Market-symbol mismatch",
+  INVALID_POSITION_OR_UNKNOWN_ENTRY_FEE:"Saved entry fields need verification",
+  INVALID_PRICE:"Invalid market quote"
+ };
+ return translations[status]??String(status??"Not verified").replaceAll("_"," ");
+}
+function renderMonitor(){
+ const panel=el("overviewPanel");if(!panel)return;
+ const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
+ if(!model){
+  status.textContent="SIGN IN TO VIEW";status.className="monitor-state";
+  updated.textContent="No protected trading data loaded. Use Open Trading Login or Advanced research access.";
+  return;
+ }
+ const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
+   challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
+ const asOf=m.at??a.asOf??null,ageMs=asOf?Date.now()-Date.parse(asOf):null;
+ const freshData=Number.isFinite(ageMs)&&ageMs>=0&&ageMs<=45000;
+ trackNewPaperPositions(a.positions??[]);
+ const blocked=g.blockedTouchCount??0,unconfirmed=g.quoteUncertain??0,invalid=(a.invalidPositions??[]).length;
+ const totalOpen=a.open??m.overallOpen??null,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
+ const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
+ const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
+ const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
+ const mismatch=Number.isFinite(totalOpen)&&Number.isFinite(m.overallOpen)&&totalOpen!==m.overallOpen;
+ status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid?"STOP / DATA ALERT":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
+ status.className="monitor-state "+(!freshData||blocked||invalid?"monitor-state-danger":unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
+ updated.textContent=asOf&&Number.isFinite(Date.parse(asOf))?
+   "Last market snapshot: "+new Date(asOf).toLocaleString()+" · "+(freshData?"Paper P&L updates about every 4 seconds":"Snapshot older than 45 seconds — refresh data"):
+   "No reliable live data timestamp available.";
+ function metric(title,value,sub,cls=""){
+  return '<div class="monitor-kpi"><small>'+html(title)+'</small><strong class="'+cls+'">'+html(value)+'</strong><span>'+html(sub)+'</span></div>';
+ }
+ kpis.innerHTML=[
+  metric("Original paper · realized",(baselineActive.length?num(baselineNet):"—")+" USDT",
+    (a.ledgerSets?.baseline?.closed??"—")+" exits · "+baselineActive.length+" independent ledgers",baselineNet<0?"loss":""),
+  metric("Challenger · realized",num(challenger.netPnl)+" USDT",
+    (challenger.count??0)+" exits · "+(challenger.wins??0)+" winners / "+(challenger.losses??0)+" losers","loss"),
+  metric("Open positions",totalOpen??"—",
+    (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+" challenger · separate ledgers"),
+  metric("Fresh quote-marked",marks+" / "+nMarked,
+    "Partial unrealized: "+(marks<nMarked?"some P&L cannot be priced":"all observed positions priced")),
+  metric("Original · unrealized",m.byEngine?.baseline?.netForMarkedOnlyUSDT==null?"Unknown":
+      num(m.byEngine.baseline.netForMarkedOnlyUSDT)+" USDT",
+    "Fresh and sufficient-depth quotes only · "+(m.byEngine?.baseline?.unmarkedCount??"—")+" excluded",
+    m.byEngine?.baseline?.netForMarkedOnlyUSDT<0?"loss":""),
+  metric("Challengers · unrealized",m.byEngine?.challenger?.netForMarkedOnlyUSDT==null?"Unknown":
+      num(m.byEngine.challenger.netForMarkedOnlyUSDT)+" USDT",
+    "Fresh and sufficient-depth quotes only · "+(m.byEngine?.challenger?.unmarkedCount??"—")+" excluded",
+    m.byEngine?.challenger?.netForMarkedOnlyUSDT<0?"loss":"")
+ ].join("");
+ const riskItems=[];
+ const addRisk=(kind,title,desc)=>riskItems.push({kind,title,desc});
+ if(!freshData)addRisk("critical","Quote data is old","Latest mark snapshot is not fresh enough to confirm present execution conditions.");
+ if(mismatch)addRisk("critical","Ledger count mismatch","Saved open position count differs from the market-marking view. Treat the display as incomplete.");
+ if(blocked)addRisk("critical",blocked+" stop/target touch(es) blocked","Market price touched a level, but order-book depth or spread prevented a valid simulated exit.");
+ if(invalid)addRisk("critical",invalid+" invalid saved position(s)","Entry, stop, target or quantity failed integrity checks.");
+ if(unconfirmed)addRisk("watch",unconfirmed+" positions with stale/missing quotes",
+    "A stale quote cannot confirm a stop was hit or missed. Unknown P&L is never zero.");
+ for(const x of (a.warnings??[])){
+  const parts=String(x).split(":");const key=parts.shift();
+  const friendly={
+   DIRECTION_CROWDING:"One-sided market exposure",
+   OPPOSITE_SAME_COIN:"Opposite positions in separate ledgers",
+   LEGACY_OPEN_RISK:"Older positions use previous risk sizing",
+   CANDLE_FALLBACK:"Some exits lack a verified quote",
+   MODELED_RISK_BUDGET_EXCEEDED:"A paper stop exceeded its planned loss",
+   INVALID_POSITION_LEVELS:"Invalid saved position configuration"
+  };
+  addRisk(key==="MODELED_RISK_BUDGET_EXCEEDED"?"critical":"watch",friendly[key]??key.replaceAll("_"," "),
+    parts.join(":").trim()||"See the detailed audit in Paper Journal.");
+ }
+ if(!riskItems.length)addRisk("neutral","No blocked levels reported","This is only a recent observed-quote check, not a guarantee about future fills.");
+ el("monitorRiskCount").textContent=riskItems.length+" CHECK"+(riskItems.length!==1?"S":"");
+ el("monitorRisk").innerHTML=riskItems.slice(0,8).map(x=>
+   '<div class="monitor-issue issue-'+x.kind+'"><strong>'+html(x.title)+'</strong><p>'+html(x.desc)+'</p></div>').join("");
+ const pending=model.pendingEntryGates??[];
+ el("monitorSetupCount").textContent=pending.length+" PENDING";
+ el("monitorSetups").innerHTML=pending.length?pending.slice(0,7).map(x=>
+   '<div class="monitor-pending"><div><strong>'+html(x.coin)+' · '+html(x.side)+'</strong>'+
+   '<small>'+html(x.timeframe)+' · '+html(String(x.gate??"UNKNOWN").replaceAll("_"," "))+'</small></div>'+
+   '<span>'+html(x.quoteAgeMs==null?"No quote":num(x.quoteAgeMs/1000,1)+" sec old")+'</span></div>').join(""):
+  '<div class="monitor-issue issue-neutral"><strong>No saved pending entry signals now</strong><p>Strategies wait for valid closed-candle setups. Entries also require fresh quotes and enough depth. No trades are forced.</p></div>';
+ const engine=el("monitorEngine").value,side=el("monitorSide").value,
+   sort=el("monitorSort").value,query=el("monitorCoinSearch").value.trim().toUpperCase();
+ const positions=(m.positions??[]).filter(x=>(engine==="all"||x.engine===engine)&&
+   (side==="all"||x.side===side)&&x.coin.includes(query)).slice();
+ const isFresh=x=>x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE";
+ const priority=x=>isFresh(x)?2:!x.observedExitQuote?0:1;
+ positions.sort((x,y)=>{
+  if(sort==="coin")return x.coin.localeCompare(y.coin)||x.engine.localeCompare(y.engine);
+  if(sort==="loss")return (x.netUnrealizedUSDT??Infinity)-(y.netUnrealizedUSDT??Infinity);
+  if(sort==="profit")return (y.netUnrealizedUSDT??-Infinity)-(x.netUnrealizedUSDT??-Infinity);
+  return priority(x)-priority(y)||((x.netUnrealizedUSDT??0)-(y.netUnrealizedUSDT??0))||x.coin.localeCompare(y.coin);
+ });
+ el("monitorTradeCount").textContent=positions.length+" SHOWN / "+(m.positions??[]).length+" OPEN";
+ el("monitorTrades").innerHTML=positions.length?positions.map(x=>{
+  const reliable=isFresh(x),pnl=x.netUnrealizedUSDT,markText=humanMonitorStatus(x.markStatus);
+  const sign=x.side==="LONG"?"long":"short",age=x.quoteAgeMs==null?"No quote":num(x.quoteAgeMs,0)+" ms";
+  const profit=pnl==null?"NOT PRICED":(pnl>=0?"+":"")+num(pnl,4)+" USDT";
+  const target=x.target==null?"ATR trail (reference "+px(x.targetReference)+")":px(x.target);
+  const classPnL=!reliable?"monitor-unknown":pnl<0?"monitor-red":"monitor-green";
+  return '<article class="monitor-trade-card '+(!reliable?"monitor-card-uncertain":"")+'">'+
+   '<div class="monitor-trade-top"><div><button class="monitor-asset" type="button" data-monitor-coin="'+html(x.coin)+'">'+html(x.coin)+'/USDT</button>'+
+   '<span class="monitor-engine">'+(x.engine==="baseline"?"ORIGINAL":"CHALLENGER")+'</span></div>'+
+   '<span class="monitor-side '+sign+'">'+html(x.side)+'</span></div>'+
+   '<div class="monitor-trade-pl"><small>'+ (reliable?"EST. UNREALIZED NET":"UNVERIFIED / INDICATIVE")+'</small><strong class="'+classPnL+'">'+html(profit)+'</strong></div>'+
+   '<div class="monitor-levels"><div><small>ENTRY</small><strong>'+px(x.entry)+'</strong></div>'+
+   '<div><small>STOP LOSS</small><strong>'+px(x.stop)+'</strong></div>'+
+   '<div><small>'+(x.target==null?"TARGET / TRAIL":"TAKE PROFIT")+'</small><strong>'+html(target)+'</strong></div></div>'+
+   '<div class="monitor-mark '+(reliable?"monitor-mark-fresh":"monitor-mark-unknown")+'"><strong>'+html(markText)+'</strong><span>Quote '+html(age)+'</span></div>'+
+   '<div class="monitor-trade-foot"><span>'+html(x.timeframe??"—")+' · '+html(String(x.strategy??"Saved paper setup").replaceAll("_"," "))+'</span>'+
+   '<span>Trailing: '+(x.trailArmed?"ARMED":x.exitMode==="atr_trail"?"Not armed":"Fixed")+'</span></div></article>';
+ }).join(""):
+ '<p class="monitor-empty">No positions match these filters. Clear them to see all saved paper trades.</p>';
+ panel.querySelectorAll("[data-monitor-coin]").forEach(b=>b.addEventListener("click",()=>{
+  selectCoin(b.dataset.monitorCoin);setTab("overview");
+  window.BasitTradeChart?.setCoin(b.dataset.monitorCoin);
+  el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+ }));
+ const exits=(a.latestExits??[]).slice(0,9);
+ el("monitorExitsCount").textContent=(a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+" SAVED";
+ el("monitorExits").innerHTML=exits.length?exits.map(x=>{
+   const pnl=Number(x.netPnl),n=Number.isFinite(pnl)?(pnl>=0?"+":"")+num(pnl,3)+" USDT":"—";
+   const date=x.exitTime&&Number.isFinite(Date.parse(x.exitTime))?new Date(x.exitTime).toLocaleString():"Time unavailable";
+   return '<div class="monitor-exit-row"><div><strong>'+html(x.coin)+' · '+html(x.side??"")+'</strong>'+
+      '<small>'+html(x.engine==="baseline"?"Original":"Challenger")+' · '+html(humanExitReason(x.reason))+'</small></div>'+
+      '<div><strong class="'+(pnl<0?"monitor-red":"monitor-green")+'">'+html(n)+'</strong><small>'+html(date)+'</small></div></div>';
+ }).join(""):
+ '<p class="monitor-empty">No saved exit record available in this snapshot.</p>';
 }
 function renderCoins(){
   const q=el("coinSearch").value.trim().toUpperCase();const list=el("coinList");
@@ -199,34 +394,68 @@ async function selectCoin(next){
   coin=next;model._fullResearch=null;
   for(const id of ["mainCoin","crumbCoin"])el(id).textContent=coin;
   renderCoins();renderProfile();renderResearch();renderPaper();
+  window.BasitTradeChart?.setCoin(coin);
 }
 async function load(){
   const help=el("authHelp");
-  try{model=await request("/api/status");
+  try{model=await request("/api/status");priorOpenTradeKeys=null;savedClosedHistory=null;
     if(help)help.classList.add("hidden");
     el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
       `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
-    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();el("connect").textContent="Connected";
+    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();el("connect").textContent="Connected";
+    const firstOpen=model.paperMarks?.positions?.find(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")?.coin
+      ??model.paperMarks?.positions?.[0]?.coin??"BTC";
+    window.BasitTradeChart?.init(request,COINS.filter(c=>model.profiles?.[c]?.enabled===true&&c!=="TON"),firstOpen);
   }catch(e){
     el("serverState").textContent="SIGN IN";el("serverState").style.color="#f7b95e";
     if(help)help.classList.remove("hidden");
+    model=null;renderMonitor();
     const error=String(e?.message||"");
     // A protected research API is expected to reject anonymous requests.
     // Show the ordinary username/password route, not a scary ADMIN_TOKEN error.
     if(!/auth|token|401|unauthorized/i.test(error))notify(error,true);
   }
 }
-async function refreshPaper(){
-  if(paperRefreshBusy||activeTab!=="paper"||document.hidden||!model)return;
+let fastPaperBusy=false;
+let lastFastDataAt=null;
+async function refreshPaperFast(manual=false){
+  if(fastPaperBusy||!model||(!manual&&document.hidden)||(!manual&&activeTab!=="overview"&&activeTab!=="paper"))return;
+  fastPaperBusy=true;
+  try{
+    const data=await request("/api/paper/live-ticker");
+    if(data?.mode!=="PAPER_ONLY_LIVE_SNAPSHOT"||data.liveOrders!==false||
+       !Array.isArray(data.paperMarks?.positions)||!data.systemAudit)throw Error("Invalid live paper data");
+    if(lastFastDataAt&&Date.parse(data.at)<lastFastDataAt)throw Error("Older live snapshot ignored");
+    lastFastDataAt=Date.parse(data.at);
+    model.paperMarks=data.paperMarks;
+    model.systemAudit=data.systemAudit;
+    model.stopGateAudit=data.stopGateAudit;
+    model.pendingEntryGates=data.pendingEntryGates??[];
+    if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
+    renderMonitor();
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
+    el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
+    el("serverState").textContent="CONNECTED";
+  }catch(e){
+    const update=el("monitorUpdated");if(update)update.textContent=
+       "Live price update failed: "+String(e?.message||e).slice(0,110)+
+       ". Displayed prices may be old; use Refresh now.";
+    el("monitorStatus").textContent="PRICE UPDATE ERROR";
+    el("monitorStatus").className="monitor-state monitor-state-danger";
+  }finally{fastPaperBusy=false;}
+}
+async function refreshPaper(manual=false){
+  if(paperRefreshBusy||(!manual&&activeTab!=="paper"&&activeTab!=="overview")||(!manual&&document.hidden)||!model)return;
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
     model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
-    renderAllPaperOverview();renderPaper();
-  }catch(e){el("serverState").textContent="REFRESH ERROR";}
+    renderAllPaperOverview();renderPaper();renderMonitor();
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
+  }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}
 }
 
@@ -258,6 +487,41 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(typed)sessionStorage.setItem("basitAdminToken",typed);
     el("token").value="";
     load();
+  });
+  for(const id of ["monitorEngine","monitorSide","monitorSort"])
+    el(id).addEventListener("change",renderMonitor);
+  el("monitorCoinSearch").addEventListener("input",renderMonitor);
+  el("monitorResetFilters").addEventListener("click",()=>{
+    el("monitorEngine").value="all";el("monitorSide").value="all";
+    el("monitorSort").value="attention";el("monitorCoinSearch").value="";
+    renderMonitor();
+  });
+  el("monitorOpenJournal").addEventListener("click",()=>setTab("paper"));
+  el("monitorNewTradeDismiss").addEventListener("click",()=>el("monitorNewTrade").classList.add("hidden"));
+  el("monitorNewTradeChart").addEventListener("click",()=>{
+    if(!newlyDetectedTrade)return;
+    window.BasitTradeChart?.setCoin(newlyDetectedTrade.coin);
+    el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+    el("monitorNewTrade").classList.add("hidden");
+  });
+  el("monitorAllClosed").addEventListener("click",async()=>{
+    const host=el("monitorAllClosedList"),button=el("monitorAllClosed");
+    if(!host.classList.contains("hidden")){host.classList.add("hidden");button.textContent="View all saved closed trades";return;}
+    button.disabled=true;button.textContent="Loading saved exits...";
+    try{
+      const history=await request("/api/paper/all-trades");
+      if(history.mode!=="READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY"||!Array.isArray(history.trades))throw Error("Invalid trade history");
+      savedClosedHistory=history;renderSavedClosedHistory();
+      host.classList.remove("hidden");button.textContent="Hide saved closed trades";
+    }catch(err){notify("Could not load saved trade history: "+err.message,true);
+      button.textContent="View all saved closed trades";}
+    finally{button.disabled=false;}
+  });
+  el("monitorRefresh").addEventListener("click",async()=>{
+    if(!model)return load();
+    const b=el("monitorRefresh");b.disabled=true;b.textContent="Refreshing...";
+    try{await Promise.all([refreshPaper(true),window.BasitTradeChart?.refresh(true)]);await refreshPaperFast(true);}
+    finally{b.disabled=false;b.textContent="Refresh now";}
   });
   el("coinSearch").addEventListener("input",renderCoins);
   document.querySelectorAll(".tab").forEach(x=>x.addEventListener("click",()=>setTab(x.dataset.tab)));
@@ -300,4 +564,9 @@ document.addEventListener("DOMContentLoaded",()=>{
   });
   load();
   setInterval(refreshPaper,15000);
+  setInterval(refreshPaperFast,4000);
+  setInterval(()=>window.BasitTradeChart?.refresh(),12000);
+  document.addEventListener("visibilitychange",()=>{
+    if(!document.hidden&&model){refreshPaperFast(true);window.BasitTradeChart?.refresh(true);}
+  });
 });

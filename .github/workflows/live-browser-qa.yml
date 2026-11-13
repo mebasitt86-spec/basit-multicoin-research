@@ -7,12 +7,22 @@ on:
       - "public/index.html"
       - "public/app.js"
       - "public/style.css"
+      - "public/trading-chart.js"
+      - "src/chart-market.js"
+      - "src/trade-chart.js"
+      - "scripts/visual-monitor-qa.mjs"
+      - "package.json"
   push:
     branches: ["main"]
     paths:
       - "public/index.html"
       - "public/app.js"
       - "public/style.css"
+      - "public/trading-chart.js"
+      - "src/chart-market.js"
+      - "src/trade-chart.js"
+      - "package.json"
+      - "scripts/visual-monitor-qa.mjs"
       - "scripts/live-browser-qa.mjs"
       - ".github/workflows/live-browser-qa.yml"
   workflow_dispatch:
@@ -29,13 +39,20 @@ jobs:
           node-version: "24"
       - name: Install temporary browser test dependency
         run: npm install --no-save --no-package-lock playwright
+      - name: Materialize pinned self-hosted TradingView chart bundle
+        run: |
+          node scripts/install-charts.mjs
+          test -s public/vendor/lightweight-charts.js
+          wc -c public/vendor/lightweight-charts.js
       - name: Verify Chrome runner
         run: google-chrome --version
       - name: Allow Railway auto-deploy to become healthy (production merge)
         if: github.event_name == 'push'
         run: sleep 45
-      - name: Browser screenshots + page checks
+      - name: Browser screenshots + public production page checks
         run: node scripts/live-browser-qa.mjs
+      - name: Click-test full local interactive trading monitor on desktop and mobile
+        run: node scripts/visual-monitor-qa.mjs
       - name: Upload live browser evidence
         if: always()
         uses: actions/upload-artifact@v4

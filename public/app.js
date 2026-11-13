@@ -129,6 +129,7 @@ function renderLeadLagOverview(){
 function renderSystemAuditOverview(){
  const a=model?.systemAudit;if(!a)return "";
  const c=a.challengerClosed||{},sides=a.sides||{},risk=a.riskBudgetAudit||{};
+ const gate=model?.stopGateAudit??null;
  const sources=`${c.quoteDriven??0} observed-quote exits · ${c.candleFallback??0} candle-fallback exits · ${c.sourceUnverified??0} unverified-source exits`;
  const issues=(a.warnings||[]).map(w=>`<p class="small-note"><strong>Audit:</strong> ${html(w)}</p>`).join("");
  const rows=(a.latestExits||[]).slice(0,35).map(t=>
@@ -137,6 +138,10 @@ function renderSystemAuditOverview(){
  return `<h3 class="subheading">Complete paper trade audit — baseline + challengers</h3>
  <p class="small-note">Based on SAVED trades, not scan logs. ${a.ledgerSets?.baseline?.closed??0} baseline and ${c.count??0} challenger closed trades. Challenger net P&L ${num(c.netPnl)} USDT, ${c.wins??0} wins / ${c.losses??0} losses / ${c.flat??0} flat. ${html(sources)}. Sample status: ${html(c.qualification??"UNKNOWN")}.</p>
  <p class="small-note">Directional crowding: ${sides.long??0} LONG / ${sides.short??0} SHORT across independent paper ledgers. Estimated gross stop-distance loss: ${num(a.estimatedStopLossAcrossIndependentLedgersUSDT)} USDT, excluded fees/gaps and NOT from one funded account. ${opp?"Opposite research positions: "+html(opp)+".":""}</p>
+ <h3 class="subheading">Stop / target execution gates (read-only live observations)</h3>
+ <p class="small-note">${gate?(`${gate.openPositions} saved paper positions · ${gate.freshQuotes} fresh quotes · ${gate.untouched} untouched · ${gate.quoteUncertain} stale/missing quotes · ${gate.blockedTouchCount} touched exits BLOCKED by quote/depth/spread · ${gate.readyTouchCount} touch-eligible but NOT YET SAVED as exits`):"Not available"}. A quote touch is NOT an actual broker fill. Insufficient depth, stale data, or price gaps can prevent simulated stop execution.</p>
+ ${gate?.blockedTouches?.length?'<p class="small-note"><strong>Blocked observed touches:</strong> '+html(gate.blockedTouches.map(x=>x.engine+' '+x.coin+' '+x.side+' '+x.reason).join(' · '))+'</p>':''}
+ ${gate?.quoteUncertainPositions?.length?'<p class="small-note"><strong>Stale/missing price observation:</strong> '+html(gate.quoteUncertainPositions.map(x=>x.engine+' '+x.coin+' '+x.reason).join(' · '))+'</p>':''}
  <p class="small-note">Forward fee-aware risk budgets: ${risk.feeAwareOpen??0} current positions tracked; ${risk.legacyOpen??0} existing positions unchanged. ${risk.assessedClosed??0} completed trades budget-checked, ${risk.riskBreaches??0} exceeded their original stop-level budget. Gaps and unmodeled futures costs can still cause larger losses.</p>
  ${issues}
  <div class="table-scroll"><table class="data-table"><thead><tr><th>Engine</th><th>Coin</th><th>Side</th><th>Exit UTC</th><th>Exit price</th><th>Net</th><th>Exit reason</th><th>Fill evidence</th><th>Risk budget</th></tr></thead><tbody>${rows||'<tr><td colspan="9">No saved exits yet.</td></tr>'}</tbody></table></div>`;
@@ -192,7 +197,7 @@ async function refreshPaper(){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();
   }catch(e){el("serverState").textContent="REFRESH ERROR";}

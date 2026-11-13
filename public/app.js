@@ -126,6 +126,20 @@ function renderLeadLagOverview(){
  }).join("")||"";
  return `<h3 class="subheading">Fast reaction SHADOW study — BTC to crypto</h3><p class="small-note">BTC moved at least ${num(study.leaderMoveThresholdBps,0)} basis points over 5 seconds. We measure subsequent 5/10/30-second signed moves using observed Binance Spot bid/ask. These are NOT executed trades. US10Y real-time data is NOT connected. Timings use server receipt clocks, not synchronized exchange timestamps.</p><div class="paper-stats"><div class="paper-stat"><small>Independent BTC events</small><strong>${study.signals}</strong></div><div class="paper-stat"><small>Matched comparisons</small><strong>${study.resolved}</strong></div><div class="paper-stat"><small>Unusable stale/missing samples</small><strong>${study.unavailable}</strong></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Next 5s hypothetical net</th><th>Next 10s hypothetical net</th><th>Next 30s hypothetical net</th></tr></thead><tbody>${row||'<tr><td colspan="4">Collecting forward samples. Do not assume a lead/lag edge yet.</td></tr>'}</tbody></table></div><p class="small-note">Net proxy includes observed bid/ask and assumed 10 bps fee + 5 bps slippage per side. Negative values mean hypothetical losses. Shorts are derivative research, not executable Spot shorts. Minimum 100 independent events per coin/horizon before serious statistical review; even then no automatic trading.</p>`;
 }
+function renderSystemAuditOverview(){
+ const a=model?.systemAudit;if(!a)return "";
+ const c=a.challengerClosed||{},sides=a.sides||{};
+ const sources=`${c.quoteDriven??0} observed-quote exits · ${c.candleFallback??0} candle-fallback exits · ${c.sourceUnverified??0} unverified-source exits`;
+ const issues=(a.warnings||[]).map(w=>`<p class="small-note"><strong>Audit:</strong> ${html(w)}</p>`).join("");
+ const rows=(a.latestExits||[]).slice(0,35).map(t=>
+ `<tr><td>${html(t.engine)}</td><td><button class="btn subtle" data-paper-coin="${html(t.coin)}">${html(t.coin)}</button></td><td>${html(t.side??"—")}</td><td>${html(t.exitTime)}</td><td>${px(t.exitPrice)}</td><td>${num(t.netPnl)} USDT</td><td>${html(t.reason)}</td><td>${html(t.executionSource==="BINANCE_SPOT_BEST_BID_ASK"?"Observed Spot bid/ask":t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"?"Candle fallback (unverified fill)":t.executionSource)}</td></tr>`).join("");
+ const opp=(a.oppositeSameCoin||[]).map(x=>`${x.coin}: baseline ${x.baseline}, challenger ${x.challenger}`).join("; ");
+ return `<h3 class="subheading">Complete paper trade audit — baseline + challengers</h3>
+ <p class="small-note">Based on SAVED trades, not scan logs. ${a.ledgerSets?.baseline?.closed??0} baseline and ${c.count??0} challenger closed trades. Challenger net P&L ${num(c.netPnl)} USDT, ${c.wins??0} wins / ${c.losses??0} losses / ${c.flat??0} flat. ${html(sources)}. Sample status: ${html(c.qualification??"UNKNOWN")}.</p>
+ <p class="small-note">Directional crowding: ${sides.long??0} LONG / ${sides.short??0} SHORT across independent paper ledgers. Estimated gross stop-distance loss: ${num(a.estimatedStopLossAcrossIndependentLedgersUSDT)} USDT, excluded fees/gaps and NOT from one funded account. ${opp?"Opposite research positions: "+html(opp)+".":""}</p>
+ ${issues}
+ <div class="table-scroll"><table class="data-table"><thead><tr><th>Engine</th><th>Coin</th><th>Side</th><th>Exit UTC</th><th>Exit price</th><th>Net</th><th>Exit reason</th><th>Fill evidence</th></tr></thead><tbody>${rows||'<tr><td colspan="8">No saved exits yet.</td></tr>'}</tbody></table></div>`;
+}
 function renderChallengerOverview(){
  const x=model?.forwardChallengers;if(!x)return "";
  const rows=Object.values(x.coins||{}).map(c=>{
@@ -146,7 +160,7 @@ function renderAllPaperOverview(){
   const setupTable=`<h3 class="subheading">Saved paper setups — entry gates</h3><p class="small-note">An entry is not guaranteed. Stale, expired, insufficient-depth and unverified signals are never filled retroactively. Gate status is a read-only snapshot.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Signal</th><th>TF</th><th>Eligible UTC</th><th>Expires UTC</th><th>Entry gate</th><th>Quote age</th></tr></thead><tbody>${gateRows||'<tr><td colspan="7">No saved pending entry signals right now.</td></tr>'}</tbody></table></div>`;
   const rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("");
   const summary=`<h3 class="subheading">All coin ledgers</h3>${rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan UTC</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No paper ledgers found.</p>"}`;
-  el("allPaperOverview").innerHTML=header+openTable+setupTable+renderPerformanceOverview()+renderChallengerOverview()+renderLeadLagOverview()+summary;
+  el("allPaperOverview").innerHTML=header+openTable+setupTable+renderPerformanceOverview()+renderSystemAuditOverview()+renderChallengerOverview()+renderLeadLagOverview()+summary;
   el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
 }
 async function selectCoin(next){
@@ -167,7 +181,7 @@ async function refreshPaper(){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();
   }catch(e){el("serverState").textContent="REFRESH ERROR";}

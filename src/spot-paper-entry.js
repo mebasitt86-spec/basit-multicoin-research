@@ -25,7 +25,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     return {changed:false,book,reason:"QUOTE_SYMBOL_MISMATCH"};
   if(!Number.isFinite(quote.spreadBps)||quote.spreadBps>Number(limits.maxSpreadBps??100))
     return {changed:false,book,reason:"SPREAD_TOO_WIDE"};
-  const safe=validCosts(costs),fee=safe.feeBps/10000,slip=safe.slippageBps/10000;
+  const safe=validCosts(costs),slip=safe.slippageBps/10000;
   const best=side===1?quote.ask:quote.bid;
   const entry=best*(1+side*slip),stopDist=Number(profile.stopAtr)*atr;
   if(!(entry>0&&stopDist>0&&stopDist<entry&&book.realizedEquity>0))

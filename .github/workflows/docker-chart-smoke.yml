@@ -1,0 +1,50 @@
+name: Production Docker Chart Bundle Smoke
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - package.json
+      - scripts/install-charts.mjs
+      - .github/workflows/docker-chart-smoke.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - package.json
+      - scripts/install-charts.mjs
+      - .github/workflows/docker-chart-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build actual Railway production Dockerfile
+        run: docker build --progress=plain -t basit-trading-chart-smoke .
+      - name: Verify pinned TradingView asset is present inside image
+        run: |
+          docker run --rm --entrypoint sh basit-trading-chart-smoke -c '
+            test -s /app/public/vendor/lightweight-charts.js
+            test -s /app/node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js
+            node -p "require("/app/node_modules/lightweight-charts/package.json").version" | grep -x 5.3.0
+            wc -c /app/public/vendor/lightweight-charts.js
+          '
+      - name: Verify Docker startup and live chart asset over HTTP
+        run: |
+          docker run -d --name basit-chart-test -p 31849:3000 \
+            -e NODE_ENV=development -e DATA_DIR=/data basit-trading-chart-smoke
+          trap 'docker rm -f basit-chart-test || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:31849/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:31849/health
+          curl -fsS http://127.0.0.1:31849/vendor/lightweight-charts.js -o /tmp/railway-chart.js
+          test -s /tmp/railway-chart.js
+          node --check /tmp/railway-chart.js
+          curl -fsS http://127.0.0.1:31849/trading-chart.js -o /tmp/railway-controller.js
+          node --check /tmp/railway-controller.js
+          echo "Production Docker chart runtime: PASS"

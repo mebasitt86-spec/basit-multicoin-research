@@ -91,3 +91,21 @@ test("audit separates legacy positions from fee-budgeted ones and exposes gap ov
  assert.ok(result.warnings.some(x=>x.startsWith("LEGACY_OPEN_RISK")));
  assert.equal(JSON.stringify({base,shadow}),before,"audit must never mutate a ledger");
 });
+
+test("missing or blank paper exit P&L is not counted as a genuine flat trade",()=>{
+ const base={coins:{BTC:{enabled:true}},paper:{BTC:{position:null,trades:[]}}};
+ const shadow={coins:{BTC:{profile:{timeframe:"1h"},book:{position:null,trades:[
+  trade(null,at-2000,"LEGACY_UNVERIFIED"),
+  trade("",at-1500,"LEGACY_UNVERIFIED"),
+  {...trade(0,at-1000,"BINANCE_SPOT_BEST_BID_ASK"),reason:"TIME_EXIT"},
+  trade(-2,at-500,"BINANCE_SPOT_BEST_BID_ASK")
+ ]}}}};
+ const before=JSON.stringify(shadow);
+ const out=buildPaperSystemAudit(base,shadow,at);
+ assert.equal(out.challengerClosed.count,2);
+ assert.equal(out.challengerClosed.flat,1);
+ assert.equal(out.challengerClosed.losses,1);
+ assert.equal(out.challengerClosed.netPnl,-2);
+ assert.equal(out.latestExits.length,2);
+ assert.equal(JSON.stringify(shadow),before);
+});

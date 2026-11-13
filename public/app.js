@@ -284,10 +284,15 @@ function renderMetalsTerminal(){
  host.innerHTML=["XAU","XAG"].map(c=>{
   const m=assets[c],name=c==="XAU"?"Gold":"Silver";
   if(!m)return '<div class="metal-term-card"><strong>'+name+'</strong><p>Feed unavailable · NOT PRICED</p></div>';
-  const fresh=m.quoteFresh===true&&Number.isFinite(m.mark);
+  const fresh=m.quoteFresh===true&&Number.isFinite(m.mark)&&
+    isFreshObservedTime(model?.metals?.asOf)&&isFreshObservedTime(m.quoteAt,Date.now(),15000);
   const pnl=m.open?(fresh&&Number.isFinite(m.unrealizedNet)?(m.unrealizedNet>=0?"+":"")+num(m.unrealizedNet,3)+" USDT":"NOT PRICED"):
     "No open metal trade";
   const capital=Number.isFinite(m.realizedEquity)?num(m.realizedEquity,2)+" USDT":"Unverified";
+  const markedEquity=fresh&&Number.isFinite(m.markToMarketEquity)?
+    num(m.markToMarketEquity,2)+" USDT":
+    !m.open&&Number.isFinite(m.realizedEquity)?num(m.realizedEquity,2)+" USDT (flat; realized only)":
+    "NOT PRICED";
   return '<article class="metal-term-card"><div class="metal-term-title"><button type="button" class="btn subtle" data-metal-coin="'+c+'">'+name+' / '+c+'</button>'+
     '<span class="'+(fresh?"metal-fresh":"metal-unknown")+'">'+(fresh?"FUTURES QUOTE FRESH":"QUOTE STALE / UNKNOWN")+'</span></div>'+
     '<strong class="metal-term-price">'+(fresh?px(m.mark)+" USDT":"PRICE NOT VERIFIED")+'</strong>'+
@@ -295,7 +300,7 @@ function renderMetalsTerminal(){
     '<p>Saved paper: '+(m.open?html(m.side)+" · entry "+px(m.entry)+" · SL "+px(m.stop)+" · TP "+px(m.target):"Flat / no position")+'</p>'+
     '<p>Estimated unrealized: <b>'+html(pnl)+'</b> · '+html(m.closed)+' closed</p>'+
     '<p>Initial '+num(m.initialCapital,2)+' USDT · Realized capital '+capital+
-    ' · Estimated current '+(Number.isFinite(m.markToMarketEquity)?num(m.markToMarketEquity,2)+" USDT":"NOT PRICED")+'</p>'+
+    ' · Estimated current '+markedEquity+'</p>'+
     '<small>Independent simulated Futures ledger · funding & liquidation not modeled</small></article>';
  }).join("");
  host.querySelectorAll("[data-metal-coin]").forEach(b=>b.addEventListener("click",()=>{
@@ -900,7 +905,24 @@ async function refreshPaper(manual=false){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.lossDiagnostics=latest.lossDiagnostics;model.systemAudit=latest.systemAudit;model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.marketQuotes=latest.marketQuotes;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    // Status and 4-second live quote requests can finish out of order.
+    // Preserve whichever SERVER snapshot has the newest quote timestamp.
+    const incomingMarkAt=Date.parse(latest.paperMarks?.at??"");
+    const existingMarkAt=Date.parse(model.paperMarks?.at??"");
+    const acceptQuoteUpdate=!Number.isFinite(existingMarkAt)||
+      (Number.isFinite(incomingMarkAt)&&incomingMarkAt>=existingMarkAt);
+    model.paper=latest.paper;model.performance=latest.performance??{};
+    model.realtimeLeadLag=latest.realtimeLeadLag;
+    model.forwardChallengers=latest.forwardChallengers;
+    model.strategyHealth=latest.strategyHealth;
+    model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
+    model.scheduler=latest.scheduler;
+    if(acceptQuoteUpdate){
+      model.lossDiagnostics=latest.lossDiagnostics;model.systemAudit=latest.systemAudit;
+      model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;
+      model.paperMarks=latest.paperMarks;model.marketQuotes=latest.marketQuotes;
+      model.pendingEntryGates=latest.pendingEntryGates??[];
+    }
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();renderCoinEvidence();updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
@@ -1076,6 +1098,13 @@ document.addEventListener("DOMContentLoaded",()=>{
   setInterval(refreshPaperFast,4000);
   setInterval(()=>window.BasitTradeChart?.refresh(),12000);
   document.addEventListener("visibilitychange",()=>{
-    if(!document.hidden&&model){refreshPaperFast(true);refreshMacroContext(true);window.BasitTradeChart?.refresh(true);}
+    if(!document.hidden&&model){
+      // A tab returning from the background must expire cached quote labels
+      // immediately, before the next successful provider update.
+      renderMonitor();renderMetalsTerminal();updateWatchlistLive();
+      window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
+      void refreshPaperFast(true);void refreshMetals(true);void refreshMacroContext(true);
+      window.BasitTradeChart?.refresh(true);
+    }
   });
 });

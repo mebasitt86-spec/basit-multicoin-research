@@ -16,6 +16,15 @@ test("main navigation leads with interactive paper chart, open trade cards and c
  assert.match(html,/TradingView/);
  assert.match(style,/\.tv-chart\{height:480px/);
 });
+test("slower full status never regresses a newer 4-second market quote; stale metal equities fail closed",()=>{
+ assert.match(app,/incomingMarkAt/);
+ assert.match(app,/existingMarkAt/);
+ assert.match(app,/incomingMarkAt>=existingMarkAt/);
+ assert.match(app,/if\(acceptQuoteUpdate\)/);
+ assert.match(app,/const markedEquity=fresh/);
+ assert.match(app,/isFreshObservedTime\(m.quoteAt,Date.now\(\),15000\)/);
+ assert.match(app,/renderMonitor\(\);renderMetalsTerminal\(\);updateWatchlistLive\(\)/);
+});
 test("stale quote snapshots expire unrealized P&L, watchlist prices and live chart overlays together",()=>{
  assert.match(app,/isFreshTerminalSnapshot/);
  assert.match(app,/Last market snapshot EXPIRED/);

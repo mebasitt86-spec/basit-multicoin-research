@@ -63,7 +63,21 @@ function tradeAudit(){
   latestExits:[{coin:"BTC",engine:"baseline",side:"LONG",reason:"TARGET_TOUCH",entryPrice:100,exitPrice:101,
    exitTime:new Date(now-400000).toISOString(),entryTime:new Date(now-800000).toISOString(),netPnl:1}]};
 }
-let fastTickNumber=0,injectStaleQuotes=false;
+let fastTickNumber=0,injectStaleQuotes=false,injectStaleMetals=false;
+function metalsSnapshot(){
+ const at=Date.now()-(injectStaleMetals?70000:0);
+ const x=(coin,open)=>({
+  coin,source:"BINANCE_USDM_TRADFI_FUTURES_MARK_BID_ASK",paperOnly:true,
+  strategy:coin==="XAU"?"gold_trend_breakout":"silver_trend_pullback",
+  timeframe:coin==="XAU"?"30m":"15m",
+  quoteFresh:true,mark:coin==="XAU"?3880:51.2,
+  quoteAt:at,open,side:open?"LONG":null,entry:3870,stop:3840,target:3940,
+  initialCapital:1000,realizedEquity:995,markToMarketEquity:996,unrealizedNet:1.0,
+  closed:2,pending:false
+ });
+ return {mode:"READ_ONLY_SEPARATE_METALS_TERMINAL",paperOnly:true,realOrders:false,
+  asOf:new Date(at).toISOString(),metals:{XAU:x("XAU",true),XAG:x("XAG",false)}};
+}
 function liveTicker(){
  fastTickNumber++;
  const changingLongNet=Number((1.50+fastTickNumber*0.08).toFixed(2));
@@ -91,6 +105,8 @@ async function runDevice(browser,device){
  });
  await page.route("**/api/paper/live-ticker",route=>
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(liveTicker())}));
+ await page.route("**/api/markets/metals",route=>
+  route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(metalsSnapshot())}));
  await page.route("**/api/paper/all-trades",route=>route.fulfill({status:200,
   contentType:"application/json",body:JSON.stringify({mode:"READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY",
    total:2,trades:[
@@ -146,6 +162,19 @@ async function runDevice(browser,device){
  await page.waitForFunction(()=>
   !document.getElementById("monitorTrades")?.innerText.includes("NOT PRICED")&&
   window.BasitTradeChart?.getStatus().livePriceLineVisible===true,null,{timeout:6500});
+ // Separate gold Futures mark and open-position equity must expire too.
+ await page.evaluate(async()=>{await window.refreshMetals(true)});
+ await page.waitForFunction(()=>document.getElementById("metalsTerminal")?.innerText.includes("FUTURES QUOTE FRESH"),null,{timeout:8000});
+ injectStaleMetals=true;
+ try{
+  await page.evaluate(async()=>{await window.refreshMetals(true)});
+  const metalText=await page.locator("#metalsTerminal").innerText();
+  if(!metalText.includes("PRICE NOT VERIFIED")||!metalText.includes("NOT PRICED")||
+     metalText.includes("FUTURES QUOTE FRESH"))
+   throw Error(device+" stale Futures quote or mark-to-market still shown as live: "+metalText.slice(0,440));
+ }finally{injectStaleMetals=false;}
+ await page.evaluate(async()=>{await window.refreshMetals(true)});
+ await page.waitForFunction(()=>document.getElementById("metalsTerminal")?.innerText.includes("FUTURES QUOTE FRESH"),null,{timeout:7000});
  const table=await page.locator("#monitorTrades").innerText();
  if(!table.includes("BTC")||!table.includes("ETH")||!table.includes("STOP LOSS"))
   throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));

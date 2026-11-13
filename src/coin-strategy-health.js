@@ -42,7 +42,8 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
   // Compare independently saved future exits, never a cherry-picked backtest.
   // The halves are descriptive slices of one observed sample, NOT a new untouched test.
   const saved=Array.isArray(challenger?.book?.trades)?challenger.book.trades.filter(t=>
-    t&&t.netPnl!=null&&Number.isFinite(Number(t.netPnl))&&
+    t&&t.netPnl!=null&&(typeof t.netPnl!=="string"||t.netPnl.trim()!=="")&&
+    Number.isFinite(Number(t.netPnl))&&
     Number.isFinite(Date.parse(t.exitTime??""))):[];
   const observation=forwardTradeConditions(saved);
   const recent=forward?.trades??0,net=forward?.netPnl??null,

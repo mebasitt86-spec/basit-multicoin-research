@@ -38,3 +38,13 @@ test("prices and fill state stay clearly segregated from hypothetical orders",()
  assert.match(chart,/OUTSIDE_VISIBLE_HISTORY|No synthetic price bar|no price bar is invented/i);
  assert.doesNotMatch(html,/placeholder="Admin token"/);
 });
+
+test("all-coin strategy health shows real separately saved forward evidence, never a guessed profit",()=>{
+ assert.match(html,/id="strategyHealth"/);
+ assert.match(html,/id="healthSearch"/);
+ assert.match(app,/function renderStrategyHealth\(\)/);
+ assert.match(app,/model\.strategyHealth=latest\.strategyHealth/);
+ assert.match(app,/no automatic promotion/);
+ assert.match(app,/regime_adaptive|All 16 variants/);
+ assert.match(app,/forward\?\.trades/);
+});

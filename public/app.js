@@ -350,7 +350,7 @@ function renderStrategyHealth(){
  const rows=items.filter(x=>x.coin.includes(q)).map(x=>{
    const hist=x.historical,forward=x.challengerPaper,base=x.originalPaper;
    const pf=forward?.profitFactor==null?"—":num(forward.profitFactor,2);
-   const pnl=forward?.netPnl==null?"—":(forward.netPnl>=0?"+":"")+num(forward.netPnl,2);
+   const pnl=!forward?.trades||forward.netPnl==null?"—":(forward.netPnl>=0?"+":"")+num(forward.netPnl,2);
    const sample=forward?.trades??0;
    const historicalStatus=hist?(hist.holdoutNet>0?"Positive holdout · still unqualified":"Losing holdout"):"No verified history";
    const caution=x.forwardStatus==="FORWARD_WATCH_ONLY"?"Forward watch only":
@@ -370,7 +370,7 @@ function renderStrategyHealth(){
      '<td>'+html(pf)+'</td>'+
      '<td>'+html(base?.trades??0)+'<small class="health-minor">original exits</small></td></tr>';
  }).join("");
- host.innerHTML='<p class="small-note">30 separate assets · 27 researched challengers · 0 historically qualified · no automatic promotion. Values are simulated USDT. '+html(model.strategyHealth.notice)+'</p>'+
+ host.innerHTML='<p class="small-note">30 separate assets · 27 researched challengers · 0 historically qualified in the Nov 12 audit · no automatic promotion. Values are simulated USDT. '+html(model.strategyHealth.notice)+'</p>'+
   '<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Original</th><th>Challenger / TF</th><th>Historical holdout net</th><th>Forward exits</th><th>Forward net</th><th>Forward PF</th><th>Original exits</th></tr></thead><tbody>'+
   rows+'</tbody></table></div>';
  host.querySelectorAll("[data-health-coin]").forEach(button=>button.addEventListener("click",()=>{
@@ -583,13 +583,13 @@ async function refreshPaperFast(manual=false){
   }finally{fastPaperBusy=false;}
 }
 async function refreshPaper(manual=false){
-  if(paperRefreshBusy||(!manual&&activeTab!=="paper"&&activeTab!=="overview")||(!manual&&document.hidden)||!model)return;
+  if(paperRefreshBusy||(!manual&&activeTab!=="paper"&&activeTab!=="overview"&&activeTab!=="research")||(!manual&&document.hidden)||!model)return;
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
-    renderAllPaperOverview();renderPaper();renderMonitor();updateWatchlistLive();
+    renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}

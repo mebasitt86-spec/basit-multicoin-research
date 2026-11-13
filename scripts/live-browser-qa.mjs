@@ -86,6 +86,7 @@ await writeFile("reports/live-browser/results.json",JSON.stringify({
   at:new Date().toISOString(),
   note:"Unauthenticated public-screen visual QA only. It cannot verify signed-in trading controls or confidential data.",
   results},null,2));
+// Re-check actual Railway Function release after reducing source under the 96 KB Function limit.
 // Real deployed normal-login bridge safety test, no passwords, tokens, or signed cookies.
 // Anonymous visitors MUST be returned to the login form, never sent paper data.
 const loginBase="https://basit-login-dashboard-production.up.railway.app";

@@ -56,3 +56,15 @@ test("observed EXIT alone is not a saved quote-to-quote paper trade",()=>{
  assert.equal(x.byExecutionRoundTrip.OBSERVED_ENTRY_CANDLE_EXIT.trades,1);
  assert.equal(x.requireVerifiedBothEndsForWatch,true);
 });
+
+test("invalid saved P&L never counts toward a forward winner or a zero-result sample",()=>{
+ const known=trade(0,-3),missing={...trade(1,0),netPnl:null},
+ blank={...trade(2,0),netPnl:"  "},bad={...trade(3,0),netPnl:"not-a-number"};
+ const before=JSON.stringify([known,missing,blank,bad]);
+ const r=forwardTradeConditions([known,missing,blank,bad]);
+ assert.equal(r.count,1);
+ assert.equal(r.byDirection.LONG.trades,1);
+ assert.equal(r.byDirection.LONG.net,-3);
+ assert.equal(r.chronologicalHalves.later.trades,1);
+ assert.equal(JSON.stringify([known,missing,blank,bad]),before);
+});

@@ -84,3 +84,34 @@ test("incompatible canary version fails without wiping saved positions",async()=
   assert.equal(after.experiment,"unexpected-mutation","never reset an unknown existing file");
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test("canary live PnL is only marked on fresh correct-symbol quote with sufficient executable-side depth",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"basit-sui-mark-"));
+ try{
+  const lab=await new SuiVolumeCanary(dir).init();
+  const now=Date.UTC(2026,10,14,12,0,0);
+  lab.state.book={coin:"SUI",timeframe:"4h",capital:1000,realizedEquity:1000,
+   lastProcessedTime:now-STEP,pendingSignal:0,position:{side:1,qty:100,entry:1,
+    entryTime:now-STEP,entryFee:.1,stop:.96,target:1.1,exitMode:"atr_trail"},trades:[],events:[]};
+  const quote={coin:"SUI",symbol:"SUIUSDT",bid:1.03,ask:1.031,
+   bidQty:150,askQty:180,spreadBps:9.7,receivedAt:now-100};
+  const good=lab.snapshot(now,quote,{feeBps:10,slippageBps:5});
+  assert.equal(good.mark.status,"FRESH_EXECUTABLE_SIDE_ESTIMATE");
+  assert.ok(good.mark.estimatedNetPnlUSDT>0);
+  assert.ok(good.mark.estimatedEquityUSDT>1000);
+  for(const [q,status] of [
+   [{...quote,receivedAt:now-1700},"STALE_OR_FUTURE_QUOTE"],
+   [{...quote,coin:"BTC"},"QUOTE_SYMBOL_MISMATCH_OR_MISSING"],
+   [{...quote,bidQty:10},"INSUFFICIENT_TOP_BOOK_DEPTH"],
+   [{...quote,spreadBps:30},"SPREAD_TOO_WIDE"]]){
+   const out=lab.snapshot(now,q);
+   assert.equal(out.mark.status,status);
+   assert.equal(out.mark.estimatedNetPnlUSDT,null);
+   assert.equal(out.mark.estimatedEquityUSDT,null);
+  }
+  const noQuote=lab.snapshot(now);
+  assert.equal(noQuote.mark.estimatedNetPnlUSDT,null);
+  assert.equal(noQuote.mark.status,"QUOTE_SYMBOL_MISMATCH_OR_MISSING");
+  assert.equal(lab.snapshot(now,quote).separateFromBaseline,true);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

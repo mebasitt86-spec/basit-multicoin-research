@@ -138,13 +138,30 @@ function renderLivePositions(){
    '</small><small>'+(valid?'FRESH FUTURES MARK ESTIMATE':'FUTURES QUOTE NOT VERIFIED')+
    ' · Separate simulated ledger; funding and fills not modeled</small></div>';return;
  }
+ // Third independent forward-paper experiment never merged into the existing two ledgers.
+ const canary=coin==="SUI"&&state.engine==="both"?state.liveCanary:null;
+ const canaryCard=canary?.enabled?(()=>{
+   const p=canary.open,m=canary.mark;
+   const valid=!!p&&m?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+     Number.isFinite(m.estimatedNetPnlUSDT)&&Number.isFinite(m.quoteAgeMs)&&m.quoteAgeMs<=1500&&freshAt(m.asOf,5500);
+   const val=!p?"NO OPEN TRADE":valid?
+     (m.estimatedNetPnlUSDT>=0?"+":"")+m.estimatedNetPnlUSDT.toFixed(3)+" USDT":"NOT PRICED";
+   const cls=!valid?"chart-live-pnl-unknown":m.estimatedNetPnlUSDT<0?"chart-live-pnl-down":"chart-live-pnl-up";
+   return '<div class="chart-live-position"><div class="chart-live-position-top"><b>SUI · SEPARATE 4H CANARY'+
+     (p?' · '+esc(p.side):'')+'</b><strong class="'+cls+'">'+esc(val)+'</strong></div>'+
+     (p?'<small>Entry '+esc(showPrice(p.entry))+' · SL '+esc(showPrice(p.stop))+
+       ' · '+(valid?'Exit-side quote '+esc(showPrice(m.referencePrice)):'Quote not verified')+'</small>':
+       '<small>Waiting for a fully closed 4h signal and fresh observed quote</small>')+
+     '<small>Volume-confirmed breakout + ATR trail · 0.15% risk · '+esc(m?.status??"NO POSITION")+
+     ' · Own simulated 1,000 USDT ledger · no real orders</small></div>';
+ })():"";
  const snapshot=state.liveMarks,live=freshAt(snapshot?.at,12000);
  const livePositions=(snapshot?.positions??[]).filter(p=>p?.coin===coin&&selected(p.engine));
  const fallback=state.lastData?.coin===coin?(state.lastData.positions??[]).filter(p=>selected(p.engine)):[];
  const rows=live?livePositions:(livePositions.length?livePositions:fallback);
  if(!rows.length){host.innerHTML='<div class="chart-live-empty">'+esc(coin)+'/USDT · '+
   (live?'No open saved position in the selected paper engine.':'Quote snapshot unavailable: open P&L not verified.')+
-  ' Scanner runs independently of the browser.</div>';return;}
+  ' Scanner runs independently of the browser.</div>'+canaryCard;return;}
  host.innerHTML=rows.map(p=>{
    const reliable=live&&p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(p.netUnrealizedUSDT)&&
      Number.isFinite(p.quoteAgeMs)&&p.quoteAgeMs>=0&&p.quoteAgeMs<=1500;
@@ -162,7 +179,7 @@ function renderLivePositions(){
     '<small>'+esc(status)+' · '+(live&&Number.isFinite(p.quoteAgeMs)?
       'Quote '+Math.round(p.quoteAgeMs)+' ms old at snapshot':"Price freshness unverified")+
     ' · Simulated net after modeled fees/slippage</small></div>';
- }).join("");
+ }).join("")+canaryCard;
 }
 function renderActivities(data){
  const positions=data.positions??[],trades=data.trades??[],count=byId("chartEventCount"),
@@ -348,8 +365,8 @@ function zoom(factor){
  const middle=(range.from+range.to)/2,span=(range.to-range.from)*factor;
  return {from:middle-span/2,to:middle+span/2};
 }
-function updateLiveQuote(marks,marketQuotes,metals){
- state.liveMarks=marks??null;state.liveMetals=metals??null;
+function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null){
+ state.liveMarks=marks??null;state.liveMetals=metals??null;state.liveCanary=suiCanary;
  renderLivePositions();
  if(!state.initialized||!state.candles)return;
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}

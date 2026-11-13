@@ -86,7 +86,7 @@ try{
    monitor:document.getElementById("monitorStatus")?.textContent,
    chartStatus:window.BasitTradeChart?.getStatus()
   }));
-  if(!controls.tokenHidden||controls.classic!=="/legacy"||!controls.signOut||!controls.chart)
+  if(!controls.tokenHidden||controls.classic||!controls.signOut||!controls.chart)
    throw Error("Portal session UX mismatch "+JSON.stringify(controls));
   if(!bridgeCalls.some(c=>c.path==="/desk/api/status"))
    throw Error("Protected new desk must use same-login API base");

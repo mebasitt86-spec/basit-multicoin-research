@@ -56,7 +56,7 @@ export class SpotLeadLagResearch{
   if(outcome.net>0)a.wins++;
   this.aggregates[key]=a;this.resolved++;this.dirty=true;
   event.comparisons++;
-  if(event.example.length<5)event.example.push({coin,horizonMs:horizon,...outcome});
+  if(event.example.length<5)event.example.push({coin,horizonMs:horizon,receivedAfterHorizonMs:closing.receivedAt-(event.at+horizon),...outcome});
  }
  tick(quotes,now=Date.now()){
   if(!Number.isSafeInteger(now)||now<=0||!quotes||typeof quotes.get!=="function")return;
@@ -65,15 +65,25 @@ export class SpotLeadLagResearch{
   for(const ev of this.pending){
    for(const h of LEAD_LAG_HORIZONS_MS){
     if(ev.done.has(h)||now<ev.at+h)continue;
-    if(now>ev.at+h+1800){this.unavailable+=ev.open.size;ev.done.add(h);continue;}
+    const target=ev.at+h,deadline=target+1800;
+    ev.matched??=new Map();
+    const matched=ev.matched.get(h)??new Set();
+    ev.matched.set(h,matched);
     for(const [coin,opening] of ev.open){
+     if(matched.has(coin))continue;
      const q=quotes.get(coin);
-     // A future observation must actually exist at/after the target time.
-     if(valid(q,now)&&q.receivedAt>=ev.at+h-900&&q.receivedAt<=ev.at+h+1800)
+     // A quote received before the requested future horizon is NOT a future observation.
+     // Allow up to 1.8 s after that horizon for the NEXT valid update instead of
+     // permanently marking that coin unavailable at the first sweep.
+     if(valid(q,now)&&q.receivedAt>=target&&q.receivedAt<=deadline){
       this.#record(ev,coin,h,opening,q);
-     else this.unavailable++;
+      matched.add(coin);
+     }
     }
-    ev.done.add(h);
+    if(matched.size===ev.open.size||now>=deadline){
+     this.unavailable+=ev.open.size-matched.size;
+     ev.done.add(h);
+    }
    }
    if(ev.done.size!==LEAD_LAG_HORIZONS_MS.length)keep.push(ev);
    else{
@@ -135,6 +145,6 @@ export class SpotLeadLagResearch{
     "BTC leader movement can be simultaneous with follower movement; these comparisons do not prove causality.",
     "Hypothetical shorts use Spot prices; borrow, funding, maker/taker market depth, taxes and liquidation are not modeled.",
     "Costs are approximated; no automatic signal-based entries or strategy promotion.",
-    "Intervals describe approximate quote observations, not guaranteed 5-second execution."]};
+    "Each horizon requires a quote observed at/after the exact horizon, with a maximum 1.8-second observation grace; it is NOT guaranteed execution."]};
  }
 }

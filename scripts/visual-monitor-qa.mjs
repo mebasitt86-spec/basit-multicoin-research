@@ -228,6 +228,21 @@ async function runDevice(browser,device){
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   if(overflow>2)throw Error("Mobile screen horizontally overflows viewport by "+overflow+"px");
  }
+ // Test new saved paper trade notification fields without opening a broker order.
+ await page.evaluate(()=>{
+  const prior=[
+   {engine:"baseline",coin:"BTC",side:"LONG",entryAt:new Date(Date.now()-4000000).toISOString(),entry:100,stop:98},
+   {engine:"challenger",coin:"ETH",side:"SHORT",entryAt:new Date(Date.now()-3000000).toISOString(),entry:100,stop:102}
+  ];
+  window.trackNewPaperPositions([...prior,{engine:"baseline",coin:"XRP",side:"LONG",
+   entryAt:Date.now(),entry:1.05,stop:1.0,target:1.12,targetActive:true,
+   notionalUSDT:120,timeframe:"30m",strategy:"trend_pullback"}],[]);
+ });
+ const notice=await page.locator("#monitorNewTradeDetail").innerText();
+ if(!notice.includes("Entry")||!notice.includes("SL")||!notice.includes("TP")||
+    !notice.includes("Size")||!notice.includes("30m"))
+  throw Error(device+" saved paper trade alert is missing entry/TP/SL/size/strategy: "+notice);
+ await page.locator("#monitorNewTradeDismiss").click();
  await page.screenshot({path:"reports/live-browser/interactive-monitor-"+device+".png",
   fullPage:true,animations:"disabled"});
  if(errors.length)throw Error(device+" browser errors: "+errors.join(" | ").slice(0,900));

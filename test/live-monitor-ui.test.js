@@ -77,6 +77,15 @@ test("all-coin strategy health shows real separately saved forward evidence, nev
  assert.match(app,/forward\?\.trades/);
 });
 
+test("newly detected saved paper trade banner includes true entry, stop, target and modeled size",()=>{
+ assert.match(app,/target:p.target,targetActive:p.targetActive/);
+ assert.match(app,/notional:p.notionalUSDT,timeframe:p.timeframe,strategy:p.strategy/);
+ assert.match(app,/entry:t.entryPrice,exit:t.exitPrice/);
+ assert.match(app,/TRAIL reference /);
+ assert.match(app,/Size /);
+ assert.match(app,/TP /);
+ assert.match(app,/Paper trade closed/);
+});
 test("detected opens and exits are queued rather than dropping later same-tick events",()=>{
  assert.match(app,/priorExitTradeKeys/);
  assert.match(app,/savedExitKey/);

@@ -142,14 +142,19 @@ function renderCurrentPaperAlert(){
  const net=amount==null||(typeof amount==="string"&&!amount.trim())||
    !Number.isFinite(Number(amount))?"P&L unverified":
    "Net "+(Number(amount)>=0?"+":"")+num(Number(amount),3)+" simulated USDT";
+ const when=paperAlertTimestamp(e.at);
+ const at=when?new Date(when).toLocaleString():"unknown time";
+ const target=Number.isFinite(e.target)?(e.targetActive===false?"TRAIL reference ":"TP ")+px(e.target):
+   "TP / trailing reference not verified";
+ const notional=Number.isFinite(e.notional)?" · Size "+num(e.notional,2)+" simulated USDT":"";
+ const setup=e.timeframe?" · "+e.timeframe+" "+String(e.strategy??"Saved signal").replaceAll("_"," "):"";
  el("monitorNewTradeDetail").textContent=isExit?
-   (e.engine==="baseline"?"Original":"Challenger")+" position closed at "+
-   (e.at?new Date(e.at).toLocaleString():"unknown time")+" · "+humanExitReason(e.reason)+
+   (e.engine==="baseline"?"Original":"Challenger")+" position closed at "+at+
+   " · Entry "+px(e.entry)+" · Exit "+px(e.exit)+" · "+humanExitReason(e.reason)+
    " · "+net+" · saved paper exit, not a broker fill.":
-   (e.engine==="baseline"?"Original":"Challenger")+" position opened at "+
-   (e.at?new Date(e.at).toLocaleString():"unknown time")+
-   " · Entry "+px(e.entry)+" · SL "+px(e.stop)+
-   " · saved paper entry, not a broker order.";
+   (e.engine==="baseline"?"Original":"Challenger")+" position opened at "+at+
+   " · Entry "+px(e.entry)+" · SL "+px(e.stop)+" · "+target+
+   notional+setup+" · saved paper entry, not a broker order.";
  el("monitorNewTradeDismiss").textContent=remaining?"Next ("+remaining+")":"Dismiss";
 }
 function acknowledgePaperAlert(){
@@ -163,13 +168,16 @@ function trackNewPaperPositions(positions,latestExits=[]){
  if(priorOpenTradeKeys!==null){
   for(const p of positions)if(!priorOpenTradeKeys.has(keyForOpen(p))){
    added.push({kind:"ENTRY",coin:p.coin,engine:p.engine,side:p.side,
-    entry:p.entry,stop:p.stop,at:p.entryAt??null});
+    entry:p.entry,stop:p.stop,target:p.target,targetActive:p.targetActive,
+    notional:p.notionalUSDT,timeframe:p.timeframe,strategy:p.strategy,
+    at:p.entryAt??null});
   }
  }
  if(priorExitTradeKeys!==null){
   for(const t of latestExits??[])if(!priorExitTradeKeys.has(savedExitKey(t))){
    added.push({kind:"EXIT",coin:t.coin,engine:t.engine,side:t.side,
-    at:t.exitTime??null,netPnl:t.netPnl,reason:t.reason});
+    entry:t.entryPrice,exit:t.exitPrice,at:t.exitTime??null,
+    netPnl:t.netPnl,reason:t.reason});
   }
  }
  priorOpenTradeKeys=openKeys;priorExitTradeKeys=exitKeys;

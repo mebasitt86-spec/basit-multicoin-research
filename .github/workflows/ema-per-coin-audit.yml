@@ -4,7 +4,11 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/ema-per-coin-audit.yml"
+      - "src/ema-research.js"
+      - "scripts/ema-audit.mjs"
   workflow_dispatch:
+  schedule:
+    - cron: "45 4 * * 1"
 permissions:
   contents: read
 jobs:

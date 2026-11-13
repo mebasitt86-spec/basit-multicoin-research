@@ -133,6 +133,9 @@
           </section>
           <section class="monitor-surface"><div class="monitor-head"><div><small>VERIFIED SAVED PAPER HISTORY</small><h3>Latest exits</h3></div><span id="monitorExitsCount" class="monitor-count">—</span></div>
             <div id="monitorExits" class="monitor-exits"><p class="monitor-empty">No saved exit history loaded.</p></div>
+            <div class="monitor-full-actions"><button id="monitorAllClosed" type="button" class="btn subtle">View all saved closed trades</button>
+             <span id="monitorFullCount" class="monitor-count">No full history loaded</span></div>
+            <div id="monitorAllClosedList" class="monitor-full-list hidden" aria-live="polite"></div>
           </section>
           <details class="monitor-guide"><summary>How to read profit/loss, stops, trailing and missing prices</summary>
             <p>Realized P&amp;L comes from closed simulated trades. Unrealized P&amp;L uses the best bid for longs or ask for shorts, less modeled exit fees/slippage and the saved entry fee. Stale or low-depth positions are excluded from aggregate figures, never assigned zero.</p>

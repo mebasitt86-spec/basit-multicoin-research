@@ -1,0 +1,255 @@
+/* Interactive trading chart. No exchange credentials, no orders, no fabricated fills.
+   Uses self-hosted TradingView Lightweight Charts 5.3 and authenticated /api/chart. */
+(()=>{
+"use strict";
+const byId=id=>document.getElementById(id);
+const showPrice=n=>{
+  const v=Number(n);if(!Number.isFinite(v)||v<=0)return "—";
+  const precision=v<0.0001?10:v<0.01?8:v<1?6:v<100?4:2;
+  return v.toLocaleString(undefined,{maximumFractionDigits:precision});
+};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
+const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
+ fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
+ lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null};
+const L=()=>window.LightweightCharts;
+const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
+function notice(message,warning=false){
+ const e=byId("chartError");if(e){e.textContent=String(message??"");e.classList.toggle("visible",!!message);
+ e.classList.toggle("warning",warning);}
+}
+function initialize(){
+ if(state.initialized)return;
+ const host=byId("tvChart"),lib=L();
+ if(!host||!lib?.createChart){notice("Interactive chart library did not load. Please refresh the website.",true);return;}
+ try{
+  state.chart=lib.createChart(host,{
+   autoSize:true,height:455,
+   layout:{background:{type:"solid",color:"#0b1926"},textColor:"#9cb8ca",fontFamily:"Inter, system-ui, sans-serif",fontSize:12},
+   grid:{vertLines:{color:"#213344"},horzLines:{color:"#213344"}},
+   crosshair:{mode:lib.CrosshairMode.Normal,
+    vertLine:{color:"#7cacc0",style:lib.LineStyle.Dashed,labelBackgroundColor:"#304e61"},
+    horzLine:{color:"#7cacc0",style:lib.LineStyle.Dashed,labelBackgroundColor:"#304e61"}},
+   rightPriceScale:{borderColor:"#2e4758",scaleMargins:{top:0.08,bottom:0.24}},
+   timeScale:{borderColor:"#2e4758",timeVisible:true,secondsVisible:false,
+    rightOffset:7,barSpacing:7,minBarSpacing:3,fixLeftEdge:false},
+   handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
+   handleScale:{axisPressedMouseMove:true,mouseWheel:true,pinch:true},
+   localization:{locale:"en-US"}
+  });
+  state.candles=state.chart.addSeries(lib.CandlestickSeries,{
+   upColor:"#44d9a9",downColor:"#f08087",wickUpColor:"#44d9a9",wickDownColor:"#f08087",
+   borderVisible:false,priceLineVisible:true,lastValueVisible:true});
+  state.volume=state.chart.addSeries(lib.HistogramSeries,{
+   priceScaleId:"",priceFormat:{type:"volume"},lastValueVisible:false,priceLineVisible:false
+  });
+  state.candles.priceScale().applyOptions({scaleMargins:{top:0.08,bottom:0.22}});
+  state.volume.priceScale().applyOptions({scaleMargins:{top:0.8,bottom:0.01}});
+  state.markers=lib.createSeriesMarkers(state.candles,[]);
+  state.chart.subscribeCrosshairMove(p=>{
+   if(!p?.time||!p.seriesData){if(state.currentBar)updateOHLC(state.currentBar);return;}
+   const bar=p.seriesData.get(state.candles);
+   if(bar)updateOHLC(bar,p.time);
+  });
+  state.chart.subscribeClick(p=>{
+   if(!p?.time||!state.lastData)return;
+   const list=state.lastData.markers.filter(m=>m.time===p.time);
+   if(list.length)notice(list.slice(0,4).map(m=>m.label+" · "+m.exactTime+" · "+m.detail).join(" | "));
+  });
+  if(typeof ResizeObserver!=="undefined"){
+   state.resizeObserver=new ResizeObserver(()=>{
+    try{const w=host.clientWidth;if(w>0)state.chart.resize(w,host.clientHeight);}catch{}});
+   state.resizeObserver.observe(host);
+  }
+  state.initialized=true;notice("");
+ }catch(error){
+  notice("Could not initialize interactive chart: "+String(error?.message||error).slice(0,130),true);
+ }
+}
+function updateOHLC(bar,time=null){
+ const x=byId("chartOHLC");if(!x)return;
+ x.textContent=state.coin+"/USDT  O "+showPrice(bar.open)+"  H "+showPrice(bar.high)+
+  "  L "+showPrice(bar.low)+"  C "+showPrice(bar.close)+
+  (time?" · "+new Date(Number(time)*1000).toLocaleString():"");
+}
+function removeLines(){
+ if(!state.candles)return;
+ for(const line of state.lines){try{state.candles.removePriceLine(line);}catch{}}
+ state.lines=[];
+}
+function line(price,title,color,style=0,width=1){
+ if(!(Number(price)>0)||!state.candles)return;
+ try{
+  state.lines.push(state.candles.createPriceLine({price:Number(price),color,lineWidth:width,
+    lineStyle:style,axisLabelVisible:true,title}));
+ }catch(error){notice("One chart price annotation could not be placed.",true);}
+}
+function renderPositionLines(data){
+ const lib=L();removeLines();
+ for(const p of (data.positions??[])){
+  const label=p.engine==="baseline"?"ORIGINAL":"CHALLENGER",side=p.side==="LONG"?"LONG":"SHORT";
+  line(p.entryPrice,label+" "+side+" ENTRY",p.engine==="baseline"?"#45dfb4":"#b8a4ff",lib.LineStyle.Solid,2);
+  line(p.stop,label+" STOP LOSS","#f28c8f",lib.LineStyle.Dashed,2);
+  if(p.targetActive&&p.target>0)line(p.target,label+" TAKE PROFIT","#84dba6",lib.LineStyle.Dashed,1);
+  else if(p.target>0)line(p.target,label+" TRAIL REF ONLY","#a694cc",lib.LineStyle.Dotted,1);
+ }
+}
+function renderActivities(data){
+ const positions=data.positions??[],trades=data.trades??[],count=byId("chartEventCount"),
+  area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
+ if(count)count.textContent=positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+" visible price-bar arrows";
+ if(summary)summary.innerHTML=positions.length?positions.map(p=>
+  '<div class="chart-active-level"><strong>'+esc(p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
+  ' '+esc(p.side)+'</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
+  '</span><span>Stop loss: '+esc(showPrice(p.stop))+'</span><span>'+
+  (p.targetActive?"Take profit: ":"ATR trailing reference: ")+esc(showPrice(p.target))+'</span>'+
+  '<small>Trail: '+(p.trailArmed?"ARMED":"Not armed")+
+  (p.riskBudgetUSDT!=null?" · Planned risk "+esc(p.riskBudgetUSDT)+" USDT":"")+'</small></div>').join(""):
+  '<p class="monitor-empty">No saved open trades in this selected engine.</p>';
+ if(area){
+  if(state.activity==="open"){
+   area.innerHTML=positions.length?positions.map(p=>
+    '<button class="chart-event" type="button" data-jump="'+esc(p.entryAt)+'">'+
+    '<strong>'+esc(p.side)+' OPEN · '+esc(p.engine.toUpperCase())+'</strong>'+
+    '<small>Entry '+esc(showPrice(p.entryPrice))+' · '+esc(p.entryAt?new Date(p.entryAt).toLocaleString():"time unverified")+'</small></button>').join(""):
+    '<p class="monitor-empty">No open paper trades for this coin/engine.</p>';
+  }else{
+   area.innerHTML=trades.length?trades.slice(0,35).map(t=>
+    '<button class="chart-event" type="button" data-jump="'+esc(t.exitAt)+'">'+
+    '<strong>'+esc(t.side)+' CLOSED · '+esc(t.engine.toUpperCase())+'</strong>'+
+    '<small>'+esc(t.reason)+' · Net '+esc(t.netPnl==null?"Unknown":t.netPnl.toFixed(4)+" USDT")+
+    ' · '+esc(new Date(t.exitAt).toLocaleString())+'</small></button>').join(""):
+    '<p class="monitor-empty">No saved closed paper trades for this coin/engine.</p>';
+  }
+  area.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
+   const at=Number(button.dataset.jump);
+   const interval={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[state.timeframe];
+   const t=Math.floor(at/1000/interval)*interval,first=state.lastData?.candles?.[0]?.time,last=state.lastData?.candles?.at(-1)?.time;
+   if(!Number.isFinite(t)||t<first||t>last){
+    notice("Saved trade is outside this chart window. Select a larger timeframe to view its candle; exact trade remains in the list.",true);return;
+   }
+   try{state.chart.timeScale().setVisibleRange({from:t-interval*16,to:t+interval*12});notice("Chart centered on the saved paper trade.");}catch{}
+  }));
+ }
+ if(unplaced){
+  unplaced.textContent=data.unplacedMarkers?
+    data.unplacedMarkers+" saved trade markers are outside real returned candles. No synthetic price bar was created.":"";}
+ byId("chartOpenTab")?.classList.toggle("selected",state.activity==="open");
+ byId("chartClosedTab")?.classList.toggle("selected",state.activity==="closed");
+}
+function draw(data,key,reset){
+ if(!state.initialized||!state.candles)return;
+ const points=data.candles??[];
+ if(!points.length)throw Error("No verified provider candles were returned");
+ const candles=points.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close}));
+ const last=candles.at(-1),lastKey=state.lastKey;
+ if(reset||lastKey!==key||state.lastData?.candles?.length!==points.length||
+    state.lastData?.candles?.[0]?.time!==points[0].time){
+  state.candles.setData(candles);
+  state.volume.setData(points.map(c=>({time:c.time,value:c.volume,
+    color:c.close>=c.open?"#255f53":"#633d4f"})));
+  state.chart.timeScale().fitContent();
+  // Initial view shows a manageable number of candles, not every historical bar shrunk into a tiny picture.
+  state.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,points.length-105),to:points.length+6});
+ }else{
+  state.candles.update(last);
+  state.volume.update({time:last.time,value:points.at(-1).volume,
+    color:last.close>=last.open?"#255f53":"#633d4f"});
+ }
+ const markers=(data.markers??[]).slice(-120).map(m=>({
+  time:m.time,position:m.position,shape:m.shape,color:m.color,text:m.label,size:1.2
+ }));
+ state.markers.setMarkers(markers);
+ renderPositionLines(data);
+ state.lastKey=key;state.lastData=data;state.currentBar=last;
+ updateOHLC(last);
+ renderActivities(data);
+ const at=byId("chartUpdateTime"),link=byId("chartConnection");
+ if(at)at.textContent="Exchange candle updated "+new Date().toLocaleTimeString()+" · "+
+    (points.at(-1).provisional?"current candle is STILL FORMING":"last candle CLOSED");
+ if(link){link.textContent="INTERACTIVE · PAPER ONLY";link.classList.remove("monitor-state-danger");}
+}
+async function refresh(force=false){
+ if(!state.connected||!state.fetcher)return;
+ if(!force&&!isShown())return;
+ if(state.loading)return;
+ initialize();
+ if(!state.initialized)return;
+ state.loading=true;
+ const seq=++state.requestSeq;
+ const key=state.coin+"|"+state.timeframe+"|"+state.engine,old=state.lastKey;
+ const link=byId("chartConnection");if(link)link.textContent="UPDATING...";
+ try{
+  const query="/api/chart?coin="+encodeURIComponent(state.coin)+"&tf="+encodeURIComponent(state.timeframe)+
+   "&engine="+encodeURIComponent(state.engine)+"&bars=320";
+  const data=await state.fetcher(query);
+  if(seq!==state.requestSeq||key!==state.coin+"|"+state.timeframe+"|"+state.engine)return;
+  if(data.mode!=="PAPER_ONLY_INTERACTIVE_CANDLE_CHART"||data.coin!==state.coin||
+     data.engine!==state.engine||data.timeframe!==state.timeframe||!Array.isArray(data.candles))
+   throw Error("Chart data did not match selected coin and engine");
+  draw(data,key,force&&old!==key);
+  notice("");
+ }catch(error){
+  if(link)link.textContent="CHART DATA UNAVAILABLE";
+  notice("Chart could not refresh: "+String(error?.message||error).slice(0,160)+
+    ". Existing chart (if any) is historic, not live.",true);
+ }finally{state.loading=false;state.lastFetchAt=Date.now();}
+}
+function setCoin(coin){
+ if(!isValidCoin(coin)||!byId("chartCoin"))return;
+ const options=[...byId("chartCoin").options];
+ if(!options.some(o=>o.value===coin))return;
+ state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
+ if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
+}
+function init(fetcher,coins){
+ if(typeof fetcher!=="function"||!Array.isArray(coins))return;
+ state.fetcher=fetcher;
+ const unique=[...new Set(coins)].filter(isValidCoin);
+ const select=byId("chartCoin");
+ if(select&&!select.dataset.ready){
+  const preferred=unique.includes("BTC")?"BTC":unique[0];
+  if(!preferred){notice("No enabled Binance Spot coins for charting.",true);return;}
+  select.innerHTML=unique.map(c=>'<option value="'+c+'">'+c+'/USDT</option>').join("");
+  state.coin=preferred;select.value=preferred;select.dataset.ready="true";
+  select.addEventListener("change",()=>{state.coin=select.value;state.lastKey=null;refresh(true);});
+  byId("chartTimeframe")?.addEventListener("change",e=>{state.timeframe=e.target.value;state.lastKey=null;refresh(true);});
+  byId("chartEngine")?.addEventListener("change",e=>{state.engine=e.target.value;state.lastKey=null;refresh(true);});
+  byId("chartRefresh")?.addEventListener("click",()=>refresh(true));
+  byId("chartFit")?.addEventListener("click",()=>{
+   state.chart?.timeScale().fitContent();state.chart?.timeScale().scrollToRealTime();
+  });
+  byId("chartLatest")?.addEventListener("click",()=>{
+   state.chart?.timeScale().scrollToRealTime();
+  });
+  byId("chartZoomIn")?.addEventListener("click",()=>state.chart?.timeScale().setVisibleLogicalRange(zoom(0.7)));
+  byId("chartZoomOut")?.addEventListener("click",()=>state.chart?.timeScale().setVisibleLogicalRange(zoom(1.4)));
+  byId("chartOpenTab")?.addEventListener("click",()=>{state.activity="open";if(state.lastData)renderActivities(state.lastData);});
+  byId("chartClosedTab")?.addEventListener("click",()=>{state.activity="closed";if(state.lastData)renderActivities(state.lastData);});
+ }
+ state.connected=true;
+ initialize();
+ if(isShown())refresh(true);
+}
+function zoom(factor){
+ const range=state.chart?.timeScale().getVisibleLogicalRange();
+ if(!range)return {from:0,to:100};
+ const middle=(range.from+range.to)/2,span=(range.to-range.from)*factor;
+ return {from:middle-span/2,to:middle+span/2};
+}
+function updateLiveQuote(marks){
+ if(!state.initialized||!state.candles||!marks?.positions)return;
+ const p=marks.positions.find(x=>x.coin===state.coin&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+ if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
+ if(!p||!(p.observedExitQuote>0))return;
+ state.quoteLine=state.candles.createPriceLine({price:p.observedExitQuote,color:"#70a7df",lineWidth:1,
+   lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,title:p.side+" EXIT QUOTE"});
+}
+window.BasitTradeChart={init,refresh,setCoin,updateLiveQuote,getStatus:()=>({
+ coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,
+ initialized:state.initialized,lastFetchAt:state.lastFetchAt,
+ candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,
+ open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0
+})};
+})();

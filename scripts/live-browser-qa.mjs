@@ -30,14 +30,18 @@ for(const site of sites){
    row.loginInputs=await page.locator('input[type="password"]').count();
    row.validDocument=!!(row.status===200&&row.bodyChars>50);
    if(site.id==="paper"){
-     row.mainLoginLinkVisible=await page.getByRole("link",{name:/Open Trading Login/i}).isVisible().catch(()=>false);
+     // New terminal uses a short Sign in action; its accessible label is the contract.
+     row.mainLoginLinkVisible=await page.getByRole("link",{name:/Sign in/i}).first().isVisible().catch(()=>false);
      row.authWarningVisible=await page.getByText(/Authorization required: enter ADMIN_TOKEN/i).isVisible().catch(()=>false);
      const journal=page.getByRole("tab",{name:/Paper Journal/i});
      const box=await journal.boundingBox().catch(()=>null);
      row.journalTabWithinViewport=!!(box&&box.x>=0&&box.x+box.width<=viewport.width+1);
      row.advancedResearchCollapsed=await page.locator("details.advanced-access").count()>0&&
        !(await page.locator("details.advanced-access").evaluate(el=>el.open));
-     row.liveMonitorVisible=await page.getByRole("tab",{name:/Live Monitor/i}).count()>0;
+     // Desktop has a workspace tab; on phones the Chart bottom-nav action replaces it.
+     row.liveMonitorVisible=device==="mobile"?
+       await page.locator('.mobile-terminal-nav [data-terminal-view="chart"]').isVisible().catch(()=>false):
+       await page.getByRole("tab",{name:/Live Monitor/i}).isVisible().catch(()=>false);
      row.chartRuntimeLoaded=await page.evaluate(()=>typeof window.LightweightCharts?.createChart==="function");
      row.chartBundleHttp=null;
      try{

@@ -167,7 +167,7 @@ function renderMonitor(){
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
  if(!model){
   status.textContent="SIGN IN TO VIEW";status.className="monitor-state";
-  updated.textContent="No protected trading data loaded. Use Open Trading Login or Advanced research access.";
+  updated.textContent="Sign in to Trading OS to load protected paper trades, live marks and saved exits.";
   return;
  }
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},

@@ -25,6 +25,7 @@ import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
 import {chartTradingData} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
+import {SuiVolumeCanary} from "./sui-volume-canary.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
@@ -50,10 +51,14 @@ if(PAPER_SPOT_QUOTE_ENTRIES&&(!PAPER_SPOT_INTRABAR_EXIT||!PAPER_SPOT_QUOTE_OBSER
 const SCAN_INTERVAL_MINUTES=validateScanMinutes(process.env.AUTO_SCAN_INTERVAL_MINUTES??60);
 const FORWARD_CHALLENGERS=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
   process.env.CHALLENGER_FORWARD_PAPER!=="false";
+const SUI_CANARY_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
+  process.env.SUI_FACTOR_CANARY_ENABLED==="true";
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
 const challengers=await new ForwardChallengerStore(process.env.DATA_DIR??join(ROOT,"data")).init();
+const suiCanary=SUI_CANARY_ENABLED?
+  await new SuiVolumeCanary(process.env.DATA_DIR??join(ROOT,"data")).init():null;
 const quoteObserver=new SpotQuoteObserver({
   coins:COINS.filter(c=>!NON_BINANCE.has(c)&&store.state?.coins?.[c]?.enabled),
   getPosition:coin=>store.state?.paper?.[coin]?.position??null
@@ -224,6 +229,17 @@ async function sweepSpotPaperExits(){
         }catch(e){console.warn("CHALLENGER_QUOTE_WARNING "+coin+" "+String(e?.message||e).slice(0,145));}
       }
     }
+    // Third, independent research-only forward ledger for the SUI 4h candidate.
+    if(suiCanary&&store.state.coins?.SUI?.enabled===true){
+      const suiQuote=quoteObserver.quotes.get("SUI");
+      if(suiQuote){
+        try{
+          const observed=await suiCanary.observedQuote(suiQuote,DEFAULT_COSTS,Date.now());
+          if(observed.changed)console.log("SUI_MULTIFACTOR_FORWARD_PAPER_"+observed.kind+" "+JSON.stringify({
+            ...observed,simulated:true,liveOrders:false,separateLedger:true}));
+        }catch(e){console.warn("SUI_CANARY_QUOTE_WARNING "+String(e?.message||e).slice(0,155));}
+      }
+    }
   }catch(e){spotExitStats.errors++;spotExitStats.lastError=String(e?.message||e).slice(0,170);
     console.log("SPOT_FORWARD_PAPER_EXIT_ERROR "+spotExitStats.lastError);
   }finally{spotExitSweepBusy=false;}
@@ -252,6 +268,26 @@ async function scanAllChallengers(update){
  summary.initialized=challengers.snapshot().initialized;
  console.log("CHALLENGER_PAPER_SCAN "+JSON.stringify(summary));
  return summary;
+}
+
+async function scanSuiFactorCanary(update){
+ if(!suiCanary)return null;
+ if(store.state.coins?.SUI?.enabled!==true)return {status:"DISABLED_SPOT_PROFILE"};
+ if(!suiCanary.needsScan())return {status:"UP_TO_DATE"};
+ update("SUI 4h independent volume breakout forward paper canary");
+ try{
+  const old=suiCanary.state.book,last=old?.lastProcessedTime;
+  const missed=last==null?0:Math.ceil((Date.now()-last)/(4*3600000));
+  if(missed>5900)throw Error("More than 5900 missed 4h candles; canary state safely retained");
+  const bars=await fetchCandles("SUI","4h",Math.max(500,Math.min(6000,missed+285)),{noCache:true});
+  const out=await suiCanary.scan(bars,DEFAULT_COSTS);
+  console.log("SUI_MULTIFACTOR_CANARY_SCAN "+JSON.stringify({changed:out.changed,
+   newCandles:out.newCandles??0,open:out.open??false,simulated:true}));
+  return {status:out.changed?"SCANNED":"UP_TO_DATE",newCandles:out.newCandles??0};
+ }catch(e){
+  console.warn("SUI_CANARY_SCAN_WARNING "+String(e?.message??e).slice(0,170));
+  return {status:"FAILED_SAFE_NO_LEDGER_RESET",error:String(e?.message??e).slice(0,160)};
+ }
 }
 
 async function scanAllEnabled(update){
@@ -287,7 +323,8 @@ async function scanAllEnabled(update){
   const gates=pendingEntryGates(store.state);
   if(gates.length)console.log("PAPER_ENTRY_GATES "+JSON.stringify({count:gates.length,signals:gates}));
   const challenger=FORWARD_CHALLENGERS?await scanAllChallengers(update):null;
-  return {summary,challenger,warning:"Paper-only scan. Independent challenger research cannot modify incumbent ledgers or place orders."};
+  const suiCandidate=await scanSuiFactorCanary(update);
+  return {summary,challenger,suiCandidate,warning:"Paper-only scan. Independent research cannot modify incumbent ledgers or place orders."};
 }
 
 function scheduleAutoScan(){
@@ -408,6 +445,8 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,buildPaperSystemAudit(store.snapshot(),challengers.state));
     if(req.method==="GET"&&url.pathname==="/api/paper/challengers")
       return json(res,200,{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()});
+    if(req.method==="GET"&&url.pathname==="/api/paper/sui-factor-canary")
+      return json(res,200,suiCanary?.snapshot()??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"});
     if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
       return json(res,200,paperPortfolioSnapshot(store.snapshot()));
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
@@ -428,6 +467,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
+        suiFactorCanary:suiCanary?.snapshot()??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         strategyHealth:perCoinStrategyHealth(st,challengers.state),
         btcResearchPilot:BTC_PILOT_RESULTS,
         lossDiagnostics:buildForwardLossDiagnostics(st,challengers.state,when),

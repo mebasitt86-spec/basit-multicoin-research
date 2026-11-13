@@ -26,6 +26,7 @@ export function paperMarkToMarket(baseline,challenger,quotes,costs={},now=Date.n
    modeledRewardRiskAtReference:Number.isFinite(p.entryQuality?.referenceRewardRisk)?
       round(p.entryQuality.referenceRewardRisk,2):null,
    qualityReferenceKind:p.entryQuality?.referenceKind??null,
+   trailLiveProgressPct:null,trailCurrentR:null,trailActivationR:null,
    strategy:profile?.strategy??null,timeframe:profile?.timeframe??book.timeframe??null,
    observedExitQuote:null,exitPriceAfterSlippage:null,
    grossUnrealizedUSDT:null,netUnrealizedUSDT:null,
@@ -81,6 +82,16 @@ export function paperMarkToMarket(baseline,challenger,quotes,costs={},now=Date.n
    total.unmarkedCount++;positions.push(item);return;
   }
   item.markStatus="FRESH_EXECUTABLE_SIDE_ESTIMATE";
+  if(p.exitMode==="atr_trail"){
+   const distance=Number(p.riskDistance);
+   const trigger=Number(p.trailActivateR??profile?.trailActivateR??1.5);
+   if(distance>0&&trigger>0&&Number.isFinite(distance)&&Number.isFinite(trigger)){
+    item.trailActivationR=round(trigger,2);
+    item.trailCurrentR=round(side*(observedExitQuote-entry)/distance,2);
+    item.trailLiveProgressPct=p.trailActive?100:round(Math.max(0,Math.min(100,
+      (side*(observedExitQuote-entry)/distance)/trigger*100)),1);
+   }
+  }
   total.markedCount++;total.liquidAtTopOfBookCount++;
   total.netForMarkedOnlyUSDT+=net;total.grossForMarkedOnlyUSDT+=gross;
   positions.push(item);

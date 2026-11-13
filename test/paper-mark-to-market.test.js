@@ -72,3 +72,19 @@ test("ATR trailing target is only a reference, and inactive positions are not ma
  assert.equal(r.positions[0].trailArmed,true);
  assert.equal(r.positions[0].markStatus,"FRESH_EXECUTABLE_SIDE_ESTIMATE");
 });
+
+test("ATR trail live progress is indicative and never marks a stop armed before candle close",()=>{
+ const p=pos(1);p.exitMode="atr_trail";p.trailActive=false;
+ p.riskDistance=2;p.trailActivateR=1.5;
+ const current=paperMarkToMarket(baseline(p,null),{coins:{}},
+   new Map([["BTC",quote("BTC",101.5,101.52)]]),{},now).positions[0];
+ assert.equal(current.markStatus,"FRESH_EXECUTABLE_SIDE_ESTIMATE");
+ assert.equal(current.trailArmed,false);
+ assert.equal(current.trailLiveProgressPct,50);
+ assert.equal(current.trailCurrentR,.75);
+ assert.equal(current.trailActivationR,1.5);
+ const stale=paperMarkToMarket(baseline(p,null),{coins:{}},
+   new Map([["BTC",quote("BTC",101.5,101.52,now-5000)]]),{},now).positions[0];
+ assert.equal(stale.trailLiveProgressPct,null);
+ assert.equal(stale.trailArmed,false);
+});

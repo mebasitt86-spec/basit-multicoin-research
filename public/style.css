@@ -525,3 +525,11 @@ body.chart-overlay-open{overflow:hidden}
 @media(max-width:1100px){.monitor-risk-radar{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.monitor-risk-radar{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
 .risk-radar-cell{padding:9px}.risk-radar-cell strong{font-size:16px}.risk-radar-cell:last-child{grid-column:1/-1}}
+
+/* Keep the chart high on small screens: risk cells are a single swipeable strip. */
+@media(max-width:650px){
+ .monitor-risk-radar{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;
+  scroll-snap-type:x mandatory;scrollbar-width:thin;padding:0 1px 7px}
+ .risk-radar-cell{flex:0 0 152px;scroll-snap-align:start;min-height:84px}
+ .risk-radar-cell:last-child{grid-column:auto}
+}

@@ -291,7 +291,10 @@ function renderMonitor(){
    '<div><small>'+(x.target==null?"TARGET / TRAIL":"TAKE PROFIT")+'</small><strong>'+html(target)+'</strong></div></div>'+
    '<div class="monitor-mark '+(reliable?"monitor-mark-fresh":"monitor-mark-unknown")+'"><strong>'+html(markText)+'</strong><span>Quote '+html(age)+'</span></div>'+
    '<div class="monitor-trade-foot"><span>'+html(x.timeframe??"—")+' · '+html(String(x.strategy??"Saved paper setup").replaceAll("_"," "))+'</span>'+
-   '<span>Trailing: '+(x.trailArmed?"ARMED":x.exitMode==="atr_trail"?"Not armed":"Fixed")+'</span></div>'+
+   '<span>Trailing: '+(x.trailArmed?"ARMED":x.exitMode==="atr_trail"?"Not armed":"Fixed")+
+    (!x.trailArmed&&x.exitMode==="atr_trail"&&Number.isFinite(x.trailLiveProgressPct)?
+      ' · Live '+num(x.trailLiveProgressPct,0)+'% toward '+num(x.trailActivationR,1)+'R (candle close required)':'')+
+    '</span></div>'+
    (Number.isFinite(x.modeledRewardRiskAtReference)?
      '<p class="trade-quality-note">New-entry cost check: '+html(num(x.modeledRewardRiskAtReference,2))+
        '× modeled risk at '+html(x.qualityReferenceKind==="TRAIL_ARMING_REFERENCE"?"trail arming (NOT TP)":"fixed target")+

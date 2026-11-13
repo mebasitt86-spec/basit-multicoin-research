@@ -16,6 +16,7 @@ import {summarizePaperBook} from "./paper-performance.js";
 import {SpotLeadLagResearch} from "./leadlag-shadow.js";
 import {paperPortfolioSnapshot} from "./portfolio-observability.js";
 import {buildPaperSystemAudit} from "./portfolio-supervision.js";
+import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
@@ -324,6 +325,8 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
+    if(req.method==="GET"&&url.pathname==="/api/paper/stop-gates")
+      return json(res,200,auditPaperStopGates(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/system-audit")
       return json(res,200,buildPaperSystemAudit(store.snapshot(),challengers.state));
     if(req.method==="GET"&&url.pathname==="/api/paper/challengers")
@@ -346,6 +349,7 @@ const server=http.createServer(async(req,res)=>{
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         systemAudit:buildPaperSystemAudit(st,challengers.state),
+        stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
@@ -518,6 +522,22 @@ server.listen(PORT,HOST,()=>{
     setTimeout(printQuoteHealth,12000).unref();
     setInterval(printQuoteHealth,300000).unref();
   }
+  const printStopGateAudit=()=>{
+   try{
+     const a=auditPaperStopGates(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS);
+     console.log("PAPER_STOP_GATE_HEALTH "+JSON.stringify({
+       at:a.at,open:a.openPositions,freshQuotes:a.freshQuotes,
+       quoteUncertain:a.quoteUncertain,blockedTouchCount:a.blockedTouchCount,
+       touchReadyCount:a.readyTouchCount,untouched:a.untouched,
+       blocked:a.blockedTouches.map(x=>({coin:x.coin,engine:x.engine,reason:x.reason,
+         side:x.side,observedExitQuote:x.observedExitQuote,stop:x.stop,
+         spreadBps:x.spreadBps,visibleExitQuantity:x.visibleExitQuantity,qty:x.qty})),
+       unknown:a.quoteUncertainPositions.map(x=>({coin:x.coin,engine:x.engine,reason:x.reason}))
+     }).slice(0,5200));
+   }catch(e){console.warn("PAPER_STOP_GATE_AUDIT_ERROR "+String(e?.message||e).slice(0,140));}
+  };
+  setTimeout(printStopGateAudit,16000).unref();
+  setInterval(printStopGateAudit,60000).unref();
   const printSystemAudit=()=>{
     try{
       const a=buildPaperSystemAudit(store.state,challengers.state);

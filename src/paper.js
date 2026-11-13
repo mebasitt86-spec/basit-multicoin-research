@@ -12,7 +12,13 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
   const intervalMs=INTERVAL_MS[profile.timeframe];
   validateCandles(bars,profile.timeframe);
   const costs=validCosts(assumptions),fee=costs.feeBps/10000,slip=costs.slippageBps/10000;
-  const {signals,atr}=signalSeries(bars,profile);
+  const generated=signalSeries(bars,profile);
+  // Explicit causal signal overrides are accepted only for an independent paper CANARY.
+  // Existing baseline and challenger callers provide no override and behave identically.
+  const signals=options.signals??generated.signals,atr=generated.atr;
+  if(!Array.isArray(signals)||signals.length!==bars.length||
+     signals.some(v=>v!==0&&v!==1&&v!==-1))
+    throw Error("Invalid independent canary signals");
   const book=current?structuredClone(current):{coin:profile.coin,timeframe:profile.timeframe,capital:PAPER_SEED,
     realizedEquity:PAPER_SEED,lastProcessedTime:null,pendingSignal:0,position:null,trades:[],events:[]};
   if(book.timeframe!==profile.timeframe)throw new Error("Changing a paper-traded coin's timeframe requires a new paper ledger. Existing ledger was preserved.");

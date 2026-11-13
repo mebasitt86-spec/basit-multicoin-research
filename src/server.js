@@ -324,8 +324,19 @@ const server=http.createServer(async(req,res)=>{
       return res.end(html);
     }
     if(["/app.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js"].includes(url.pathname)&&req.method==="GET"){
-      const asset=await readFile(join(ROOT,"public",url.pathname.slice(1)));
-      res.writeHead(200,{"Content-Type":url.pathname.endsWith(".js")?"text/javascript; charset=utf-8":"text/css; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});return res.end(asset);
+      let asset;
+      if(url.pathname==="/vendor/lightweight-charts.js"){
+        // Self-hosted chart bundle. Nixpacks/build providers do not always run
+        // package postinstall; fall back to the exact locally installed npm asset.
+        try{asset=await readFile(join(ROOT,"public","vendor","lightweight-charts.js"));}
+        catch(err){
+          if(err.code!=="ENOENT")throw err;
+          asset=await readFile(join(ROOT,"node_modules","lightweight-charts","dist",
+            "lightweight-charts.standalone.production.js"));
+        }
+      }else asset=await readFile(join(ROOT,"public",url.pathname.slice(1)));
+      res.writeHead(200,{"Content-Type":url.pathname.endsWith(".js")?"text/javascript; charset=utf-8":"text/css; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
+      return res.end(asset);
     }
     if(!url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});

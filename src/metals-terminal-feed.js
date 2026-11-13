@@ -1,0 +1,93 @@
+// Verified, read-only gateway for the EXISTING independent metals PAPER futures lab.
+// No fills are created, trades never cross ledgers, no broker orders are possible.
+import {chartTradingData} from "./trade-chart.js";
+const LAB="https://basit-futures-research-lab-production.up.railway.app";
+export const METAL_TF={XAU:["30m","1h","4h"],XAG:["15m","30m","1h","4h"]};
+export const METALS=["XAU","XAG"];
+const positive=v=>typeof v==="number"&&Number.isFinite(v)&&v>0?v:null;
+async function get(path,fetcher=fetch){
+ const response=await fetcher(LAB+path,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(9500)});
+ if(!response.ok)throw Error("Metal research feed HTTP "+response.status);
+ return response.json();
+}
+export function metalMarketStatus(raw){
+ if(!raw||raw.mode!=="PAPER_ONLY"||raw.realOrders!==false||!raw.assets)
+  throw Error("Invalid separate metals paper feed");
+ const assets=Object.fromEntries(METALS.map(coin=>{
+  const b=raw.assets[coin]??{},p=raw.profiles?.[coin]??{};
+  const active=b.marketPriceFresh===true;
+  const position=b.position??null;
+  const net=active&&position&&Number.isFinite(b.unrealizedNetExitEstimateUSDT)?
+    b.unrealizedNetExitEstimateUSDT:null;
+  const equity=Number.isFinite(b.realizedEquityUSDT)?b.realizedEquityUSDT:null;
+  return [coin,{
+   coin,source:"BINANCE_USDM_TRADFI_FUTURES_MARK_BID_ASK",paperOnly:true,
+   timeframe:p.timeframe??(coin==="XAU"?"30m":"15m"),
+   strategy:p.strategy??null,quoteFresh:active,
+   mark:active?positive(b.quote?.mark):null,
+   bid:active?positive(b.quote?.bid):null,
+   ask:active?positive(b.quote?.ask):null,
+   quoteAt:active?b.quote?.markAt??null:null,
+   open:!!position,side:position?.side??null,
+   entry:positive(position?.entry),stop:positive(position?.stop),target:positive(position?.target),
+   quantity:positive(position?.qty),trailChanges:position?.trailingUpdates??0,
+   pending:!!b.pending,initialCapital:Number.isFinite(b.initialCapitalUSDT)?b.initialCapitalUSDT:null,
+   realizedEquity:equity,markToMarketEquity:active&&Number.isFinite(b.markToMarketEquityUSDT)?
+    b.markToMarketEquityUSDT:position?null:equity,
+   unrealizedNet:position?net:0,
+   closed:Number.isInteger(b.tradeCount)?b.tradeCount:(b.trades?.length??0),
+   issues:Array.isArray(b.issues)?b.issues.slice(-3):[]
+  }];
+ }));
+ return {mode:"READ_ONLY_SEPARATE_METALS_TERMINAL",paperOnly:true,realOrders:false,
+  asOf:raw.asOf??null,metals:assets,
+  disclaimer:"Separate 2x simulated Futures ledgers. Do not add metals capital/P&L to the Binance Spot paper ledgers. Funding, borrowing, liquidation and broker fills are not modeled."};
+}
+export async function fetchMetalsStatus(fetcher=fetch){
+ return metalMarketStatus(await get("/metals/api/status",fetcher));
+}
+export function metalChartPayload(coin,timeframe,engine,candlePayload,statusPayload){
+ if(!METALS.includes(coin)||!["both","baseline","challenger"].includes(engine)||
+    !METAL_TF[coin]?.includes(timeframe))throw Error("Unsupported metals chart selection");
+ if(candlePayload?.coin!==coin||candlePayload.tf!==timeframe||
+    candlePayload.paperOnly!==true||candlePayload.realOrders!==false||
+    !Array.isArray(candlePayload.bars))throw Error("Unverified metals candle feed");
+ if(statusPayload?.mode!=="PAPER_ONLY"||statusPayload.realOrders!==false)
+  throw Error("Unverified metals paper ledger");
+ const raw=candlePayload.bars.slice(-320),now=Date.now(),bars=raw.map(c=>({
+  time:c.time*1000,open:c.open,high:c.high,low:c.low,close:c.close,
+  volume:c.volume,provisional:false
+ }));
+ if(bars.length<30||bars.some((b,i)=>!Number.isSafeInteger(b.time)||
+   !(b.time>0&&b.time<=now)||!["open","high","low","close","volume"].every(k=>Number.isFinite(b[k]))||
+   !(b.low>0&&b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close))||
+   (i>0&&b.time<=bars[i-1].time)))throw Error("Metals candle history invalid or incomplete");
+ const asset=statusPayload.assets?.[coin];if(!asset)throw Error("Metals paper ledger missing");
+ const sourceTrades=Array.isArray(asset.trades)?asset.trades:[];
+ const book={position:asset.position?{
+  ...asset.position,side:asset.position.side==="LONG"?1:asset.position.side==="SHORT"?-1:null,
+  exitMode:"fixed",trailActive:Number(asset.position.trailingUpdates)>0
+ }:null,
+ trades:sourceTrades.map(t=>({...t,
+  entryPrice:t.entryPrice??t.entry,executionSource:"METALS_FUTURES_SIMULATED_BID_ASK",
+  simulated:true})),events:[]};
+ // Challenger selection is not meaningful for metals: a separate third ledger.
+ // Keep the request response truthful and do not insert synthetic challenger trades.
+ const data=chartTradingData(coin,timeframe,bars,
+   engine==="challenger"?null:book,null,engine);
+ return {...data,assetClass:"METALS_FUTURES",source:candlePayload.source,
+  feedFresh:asset.marketPriceFresh===true,
+  quoteMark:asset.marketPriceFresh===true?asset.quote?.mark??null:null,
+  assetLedger:metalMarketStatus(statusPayload).metals[coin],
+  warnings:["Binance USD-M TradFi Futures candles (not Binance Spot); recorded metal positions and exits belong to the SEPARATE metals paper ledger.",
+   "Metals paper strategy is NOT qualified profitable; funding and liquidation are unmodeled; paper trades are not exchange fills.",
+   ...data.warnings.filter(x=>!x.includes("Binance Spot")&&!x.includes("Hypothetical Spot"))]};
+}
+export async function fetchMetalsChart(coin,timeframe,engine,fetcher=fetch){
+ if(!METAL_TF[coin]?.includes(timeframe))throw Error("Metal uses timeframe "+(coin==="XAU"?"30m, 1h or 4h":"15m, 30m, 1h or 4h"));
+ const [candles,status]=await Promise.all([
+  get("/metals/api/candles?coin="+coin+"&tf="+timeframe,fetcher),
+  get("/metals/api/status",fetcher)
+ ]);
+ return metalChartPayload(coin,timeframe,engine,candles,status);
+}

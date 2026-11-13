@@ -104,7 +104,7 @@
               <span id="chartUpdateTime">No chart data loaded</span></div>
             <div class="chart-workspace"><div class="chart-main">
               <div id="tvChart" class="tv-chart" role="img" aria-label="Interactive Binance candlesticks with saved paper trade arrows, price and stop lines"></div>
-              <div class="chart-source"><span>Price: Binance Spot public OHLC (live candle may change)</span>
+              <div class="chart-source"><span id="chartPriceSource">Price: Binance Spot public OHLC (live candle may change)</span>
                 <span>Interactive charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> · Lightweight Charts™</span>
               </div>
             </div><aside class="chart-side">
@@ -115,6 +115,10 @@
               <div id="chartActivity" class="chart-activity-list"><p class="monitor-empty">No saved trade data loaded yet.</p></div>
               <div id="chartUnplaced" class="chart-pending-markers"></div>
             </aside></div>
+            <div class="metals-terminal-wrap" aria-labelledby="metalsTerminalHeading">
+              <h4 id="metalsTerminalHeading">Gold and silver · separate Futures paper ledgers</h4>
+              <div id="metalsTerminal" class="metals-terminal" aria-live="polite"><p>Loading verified metals observations…</p></div>
+            </div>
             <div class="chart-legend"><span><i class="candle-green"></i> Price up</span><span><i class="candle-red"></i> Price down</span>
               <span><i class="line-entry"></i> Saved entry</span><span><i class="line-stop"></i> Saved stop</span>
               <span><i class="line-target"></i> Fixed target</span><span><i class="line-ref"></i> Trailing reference</span>

@@ -76,3 +76,15 @@ test("paper trade alerts support numeric Binance quote entry timestamps and ISO 
  assert.match(app,/paperAlertTimestamp\(x\.at\)/);
  assert.match(app,/typeof amount==="string"&&\!amount\.trim\(\)/);
 });
+
+test("the signed-in terminal is the only main interface and lists 30 including metals",()=>{
+ assert.match(app,/loginLink\?\.remove\(\)/);
+ assert.doesNotMatch(app,/href="\/legacy"/);
+ assert.match(app,/BasitTradeChart\?\.init\(request,COINS,firstOpen\)/);
+ assert.match(chart,/Gold Futures/);
+ assert.match(chart,/Silver Futures/);
+ assert.match(html,/id="metalsTerminal"/);
+ assert.match(html,/id="chartPriceSource"/);
+ assert.match(app,/async function refreshMetals\(/);
+ assert.match(app,/READ_ONLY_SEPARATE_METALS_TERMINAL/);
+});

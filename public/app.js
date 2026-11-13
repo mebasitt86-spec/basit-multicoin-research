@@ -207,6 +207,48 @@ function humanMonitorStatus(status){
  };
  return translations[status]??String(status??"Not verified").replaceAll("_"," ");
 }
+let metalsFetchBusy=false;
+function renderMetalsTerminal(){
+ const host=el("metalsTerminal");if(!host)return;
+ const assets=model?.metals?.metals;
+ if(!assets){host.innerHTML='<p class="monitor-empty">Metals Futures data not yet verified. No metal P&L is included in crypto totals.</p>';return;}
+ host.innerHTML=["XAU","XAG"].map(c=>{
+  const m=assets[c],name=c==="XAU"?"Gold":"Silver";
+  if(!m)return '<div class="metal-term-card"><strong>'+name+'</strong><p>Feed unavailable · NOT PRICED</p></div>';
+  const fresh=m.quoteFresh===true&&Number.isFinite(m.mark);
+  const pnl=m.open?(fresh&&Number.isFinite(m.unrealizedNet)?(m.unrealizedNet>=0?"+":"")+num(m.unrealizedNet,3)+" USDT":"NOT PRICED"):
+    "No open metal trade";
+  const capital=Number.isFinite(m.realizedEquity)?num(m.realizedEquity,2)+" USDT":"Unverified";
+  return '<article class="metal-term-card"><div class="metal-term-title"><button type="button" class="btn subtle" data-metal-coin="'+c+'">'+name+' / '+c+'</button>'+
+    '<span class="'+(fresh?"metal-fresh":"metal-unknown")+'">'+(fresh?"FUTURES QUOTE FRESH":"QUOTE STALE / UNKNOWN")+'</span></div>'+
+    '<strong class="metal-term-price">'+(fresh?px(m.mark)+" USDT":"PRICE NOT VERIFIED")+'</strong>'+
+    '<p>Strategy: '+html(String(m.strategy??"Unverified").replaceAll("_"," "))+' · '+html(m.timeframe)+'</p>'+
+    '<p>Saved paper: '+(m.open?html(m.side)+" · entry "+px(m.entry)+" · SL "+px(m.stop)+" · TP "+px(m.target):"Flat / no position")+'</p>'+
+    '<p>Estimated unrealized: <b>'+html(pnl)+'</b> · '+html(m.closed)+' closed</p>'+
+    '<p>Initial '+num(m.initialCapital,2)+' USDT · Realized capital '+capital+
+    ' · Estimated current '+(Number.isFinite(m.markToMarketEquity)?num(m.markToMarketEquity,2)+" USDT":"NOT PRICED")+'</p>'+
+    '<small>Independent simulated Futures ledger · funding & liquidation not modeled</small></article>';
+ }).join("");
+ host.querySelectorAll("[data-metal-coin]").forEach(b=>b.addEventListener("click",()=>{
+  openCoinChartFromTrade(b.dataset.metalCoin);
+ }));
+}
+async function refreshMetals(force=false){
+ if(metalsFetchBusy||!model||(!force&&document.hidden))return;
+ metalsFetchBusy=true;
+ try{
+  const data=await request("/api/markets/metals");
+  if(data?.mode!=="READ_ONLY_SEPARATE_METALS_TERMINAL"||data.realOrders!==false)
+   throw Error("Invalid separate paper Futures data");
+  model.metals=data;
+ }catch{
+  // Fail closed: unknown current values, never display a stale mark as live.
+  model.metals=null;
+ }finally{
+  metalsFetchBusy=false;
+  renderMetalsTerminal();updateWatchlistLive();renderCoins();
+ }
+}
 function renderMonitor(){
  const panel=el("overviewPanel");if(!panel)return;
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
@@ -236,8 +278,8 @@ function renderMonitor(){
  if(radar){
   const cell=(label,value,note,warning=false)=>
     '<div class="risk-radar-cell'+(warning?' risk-radar-watch':'')+'"><small>'+html(label)+'</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
-  radar.innerHTML=cell("Simulated open",riskTotal+"","Across separate paper ledgers")+
-    cell("Long / short",riskLong==null||riskShort==null?"Unverified":riskLong+" / "+riskShort,
+  radar.innerHTML=cell("Crypto paper opens",riskTotal+"","Across separate crypto paper ledgers")+
+    cell("Crypto long / short",riskLong==null||riskShort==null?"Unverified":riskLong+" / "+riskShort,
       riskCrowding?"DIRECTION CROWDING · not hedged":"Each coin remains independent",riskCrowding)+
     cell("Verified quote coverage",riskMarked+" / "+riskTotal,
       riskOpenUnpriced>0?riskOpenUnpriced+" P&L marks excluded · not zero":"All observed positions priced",riskOpenUnpriced>0)+
@@ -262,9 +304,9 @@ function renderMonitor(){
     (a.ledgerSets?.baseline?.closed??"—")+" exits · "+baselineActive.length+" independent ledgers",baselineNet<0?"loss":""),
   metric("Challenger · realized",num(challenger.netPnl)+" USDT",
     (challenger.count??0)+" exits · "+(challenger.wins??0)+" winners / "+(challenger.losses??0)+" losers","loss"),
-  metric("Open positions",totalOpen??"—",
+  metric("Crypto paper opens",totalOpen??"—",
     (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+" challenger · separate ledgers"),
-  metric("Fresh quote-marked",marks+" / "+nMarked,
+  metric("Crypto quotes verified",marks+" / "+nMarked,
     "Partial unrealized: "+(marks<nMarked?"some P&L cannot be priced":"all observed positions priced")),
   metric("Original · unrealized",m.byEngine?.baseline?.netForMarkedOnlyUSDT==null?"Unknown":
       num(m.byEngine.baseline.netForMarkedOnlyUSDT)+" USDT",
@@ -362,6 +404,13 @@ function renderMonitor(){
  '<p class="monitor-empty">No saved exit record available in this snapshot.</p>';
 }
 function watchlistLabel(c){
+ if(c==="XAU"||c==="XAG"){
+  const m=model?.metals?.metals?.[c];
+  if(!m)return "FUTURES · NOT VERIFIED";
+  if(!m.quoteFresh)return "FUTURES QUOTE STALE"+(m.open?" · PAPER OPEN":"");
+  return "FUT "+px(m.mark)+(m.open?" · PAPER OPEN":"");
+ }
+ if(c==="TON"&&model?.profiles?.TON?.enabled!==true)return "SPOT · SCANNER OFF";
  const list=(model?.paperMarks?.positions??[]).filter(p=>p.coin===c);
  if(!list.length)return model?.profiles?.[c]?.timeframe??"—";
  const fresh=list.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
@@ -373,10 +422,12 @@ function renderCoins(){
  const input=el("coinSearch"),list=el("coinList");
  const q=input.value.trim().toUpperCase();
  list.innerHTML=COINS.filter(c=>c.includes(q)).map(c=>{
-  const cfg=model?.profiles?.[c],note=cfg?.enabled?"Enabled":"Off / unsupported";
-  const active=(model?.paperMarks?.positions??[]).some(p=>p.coin===c);
+  const cfg=model?.profiles?.[c],metal=model?.metals?.metals?.[c];
+  const note=(c==="XAU"||c==="XAG")?"Separate Futures paper ledger":
+    cfg?.enabled?"Crypto scanner active":"Scanner disabled · observation-only";
+  const active=!!metal?.open||(model?.paperMarks?.positions??[]).some(p=>p.coin===c);
   return '<button class="coin-item '+(c===coin?"active ":"")+(active?"coin-has-trade":"")+
-   '" data-coin="'+html(c)+'" title="'+html(note)+'"><span><span class="coin-dot '+(cfg?.enabled?"on":"")+
+   '" data-coin="'+html(c)+'" title="'+html(note)+'"><span><span class="coin-dot '+(cfg?.enabled||metal?.quoteFresh?"on":"")+
    '"></span><span class="coin-symbol">'+html(c)+'</span></span><span class="coin-sub">'+
    html(watchlistLabel(c))+'</span></button>';
  }).join("");
@@ -387,14 +438,20 @@ function updateWatchlistLive(){
  for(const button of el("coinList")?.querySelectorAll(".coin-item")??[]){
   const c=button.dataset.coin;
   button.querySelector(".coin-sub").textContent=watchlistLabel(c);
-  button.classList.toggle("coin-has-trade",(model.paperMarks?.positions??[]).some(p=>p.coin===c));
+  button.classList.toggle("coin-has-trade",!!model?.metals?.metals?.[c]?.open||
+    (model.paperMarks?.positions??[]).some(p=>p.coin===c));
  }
 }
 function renderProfile(){
   const p=model?.profiles?.[coin];if(!p)return;
   el("enabled").checked=p.enabled;for(const key of ["timeframe","strategy","direction","riskPct","maxExposurePct","stopAtr","targetAtr","maxHoldingBars","exitMode","trailAtr","trailActivateR","comment"])
     el(key).value=p[key]??({exitMode:"fixed",trailAtr:2.2,trailActivateR:1.5}[key]??"");
-  el("feedNote").textContent=p.symbol?`Market feed: Binance SPOT ${p.symbol} / USDT. Short entries are hypothetical.`:"Feed unsupported: licensed XAU/XAG data not configured.";
+  const metal=coin==="XAU"||coin==="XAG";
+  el("feedNote").textContent=metal?
+    "Separate Binance USD-M Futures paper strategy. This terminal is read-only for metals settings; crypto profile edits cannot change the metals ledger.":
+    p.enabled?"Market feed: Binance SPOT "+p.symbol+". Short entries are hypothetical.":
+     "Market scanner disabled. Spot chart is observation-only; no new trades are generated.";
+  for(const control of el("profileForm").querySelectorAll("input,select,textarea,button"))control.disabled=metal;
   el("profileCoin").textContent=coin;
 }
 function resultTable(result){
@@ -618,10 +675,11 @@ async function load(){
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
       `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
-    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();updateWatchlistLive();el("connect").textContent="Connected";
+    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();renderMetalsTerminal();updateWatchlistLive();el("connect").textContent="Connected";
     const firstOpen=model.paperMarks?.positions?.find(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")?.coin
       ??model.paperMarks?.positions?.[0]?.coin??"BTC";
-    window.BasitTradeChart?.init(request,COINS.filter(c=>model.profiles?.[c]?.enabled===true&&c!=="TON"),firstOpen);
+    window.BasitTradeChart?.init(request,COINS,firstOpen);
+    void refreshMetals(true);
   }catch(e){
     el("serverState").textContent="SIGN IN";el("serverState").style.color="#f7b95e";
     if(help)help.classList.remove("hidden");
@@ -702,7 +760,8 @@ function configureSignedInPortal(){
  // Never ask for a separate ADMIN_TOKEN or put the backend secret in the DOM.
  document.querySelector(".advanced-access")?.classList.add("hidden");
  const loginLink=document.querySelector(".portal-link");
- if(loginLink){loginLink.href="/legacy";loginLink.textContent="Classic dashboard";}
+ // One signed-in terminal. Never offer the superseded Classic interface.
+ loginLink?.remove();
  const actions=document.querySelector(".top-actions");
  if(!actions)return;
  const badge=document.createElement("span");
@@ -838,6 +897,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   });
   load();
   setInterval(refreshPaper,15000);
+  setInterval(refreshMetals,15000);
   setInterval(refreshPaperFast,4000);
   setInterval(()=>window.BasitTradeChart?.refresh(),12000);
   document.addEventListener("visibilitychange",()=>{

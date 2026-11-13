@@ -88,7 +88,7 @@ function line(price,title,color,style=0,width=1){
 function renderPositionLines(data){
  const lib=L();removeLines();
  for(const p of (data.positions??[])){
-  const label=p.engine==="baseline"?"ORIGINAL":"CHALLENGER",side=p.side==="LONG"?"LONG":"SHORT";
+  const label=data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER",side=p.side==="LONG"?"LONG":"SHORT";
   line(p.entryPrice,label+" "+side+" ENTRY",p.engine==="baseline"?"#45dfb4":"#b8a4ff",lib.LineStyle.Solid,2);
   line(p.stop,label+" STOP LOSS","#f28c8f",lib.LineStyle.Dashed,2);
   if(p.targetActive&&p.target>0)line(p.target,label+" TAKE PROFIT","#84dba6",lib.LineStyle.Dashed,1);
@@ -123,7 +123,7 @@ function renderActivities(data){
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
  if(count)count.textContent=positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+" visible price-bar arrows";
  if(summary)summary.innerHTML=positions.length?positions.map(p=>
-  '<div class="chart-active-level"><strong>'+esc(p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
+  '<div class="chart-active-level"><strong>'+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
   ' '+esc(p.side)+'</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
   '</span><span>Stop loss: '+esc(showPrice(p.stop))+'</span><span>'+
   (p.targetActive?"Take profit: ":"ATR trailing reference: ")+esc(showPrice(p.target))+'</span>'+
@@ -134,13 +134,13 @@ function renderActivities(data){
   if(state.activity==="open"){
    area.innerHTML=positions.length?positions.map(p=>
     '<button class="chart-event" type="button" data-jump="'+esc(p.entryAt)+'">'+
-    '<strong>'+esc(p.side)+' OPEN · '+esc(p.engine.toUpperCase())+'</strong>'+
+    '<strong>'+esc(p.side)+' OPEN · '+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine.toUpperCase())+'</strong>'+
     '<small>Entry '+esc(showPrice(p.entryPrice))+' · '+esc(p.entryAt?new Date(p.entryAt).toLocaleString():"time unverified")+'</small></button>').join(""):
     '<p class="monitor-empty">No open paper trades for this coin/engine.</p>';
   }else{
    area.innerHTML=trades.length?trades.slice(0,35).map(t=>
     '<button class="chart-event" type="button" data-jump="'+esc(t.exitAt)+'">'+
-    '<strong>'+esc(t.side)+' CLOSED · '+esc(t.engine.toUpperCase())+'</strong>'+
+    '<strong>'+esc(t.side)+' CLOSED · '+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":t.engine.toUpperCase())+'</strong>'+
     '<small>'+esc(t.reason)+' · Net '+esc(t.netPnl==null?"Unknown":t.netPnl.toFixed(4)+" USDT")+
     ' · '+esc(new Date(t.exitAt).toLocaleString())+'</small></button>').join(""):
     '<p class="monitor-empty">No saved closed paper trades for this coin/engine.</p>';
@@ -190,9 +190,18 @@ function draw(data,key,reset){
   jumpTo(state.pendingFocusAt);state.pendingFocusAt=null;
  }
  const at=byId("chartUpdateTime"),link=byId("chartConnection");
- if(at)at.textContent="Exchange candle updated "+new Date().toLocaleTimeString()+" · "+
-    (points.at(-1).provisional?"current candle is STILL FORMING":"last candle CLOSED");
- if(link){link.textContent="INTERACTIVE · PAPER ONLY";link.classList.remove("monitor-state-danger");}
+ if(at)at.textContent=(data.assetClass==="METALS_FUTURES"?"Futures":"Spot")+
+   " candles checked "+new Date().toLocaleTimeString()+" · "+
+    (points.at(-1).provisional?"current candle is STILL FORMING":"last candle CLOSED")+
+    (data.assetClass==="METALS_FUTURES"&&!data.feedFresh?" · FUTURES QUOTE NOT VERIFIED FRESH":"");
+ const source=byId("chartPriceSource");
+ if(source)source.textContent=data.assetClass==="METALS_FUTURES"?
+   "Binance USD-M TradFi Futures OHLC · separate metals paper ledger · no real orders":
+   "Binance Spot public OHLC · separately simulated original/challenger paper fills";
+ if(link){link.textContent=data.assetClass==="METALS_FUTURES"?
+     (data.feedFresh?"METALS FUTURES · PAPER":"METALS · QUOTE STALE"):
+     (data.paperScannerEnabled===false?"SPOT OBSERVATION · NO TRADES":"SPOT · PAPER ONLY");
+    link.classList.toggle("monitor-state-danger",data.assetClass==="METALS_FUTURES"&&!data.feedFresh);}
 }
 async function refresh(force=false){
  if(!state.connected||!state.fetcher)return;
@@ -223,11 +232,29 @@ async function refresh(force=false){
   if(state.queuedRefresh){state.queuedRefresh=false;setTimeout(()=>refresh(true),0);}
  }
 }
+function applyMarketCapabilities(coin){
+ const metals=coin==="XAU"||coin==="XAG";
+ const tf=byId("chartTimeframe"),engine=byId("chartEngine");
+ if(tf){
+  const allowed=coin==="XAU"?new Set(["30m","1h","4h"]):
+    coin==="XAG"?new Set(["15m","30m","1h","4h"]):null;
+  for(const option of tf.options)option.disabled=!!allowed&&!allowed.has(option.value);
+  if(allowed&&!allowed.has(state.timeframe)){
+   state.timeframe=coin==="XAU"?"30m":"15m";tf.value=state.timeframe;
+  }
+ }
+ if(engine){
+  if(metals){state.engine="both";engine.value="both";}
+  engine.disabled=metals;
+  engine.title=metals?"Separate metals paper ledger; no original/challenger blending":"Choose paper engine";
+ }
+}
 function setCoin(coin){
  if(!isValidCoin(coin)||!byId("chartCoin"))return;
  const options=[...byId("chartCoin").options];
  if(!options.some(o=>o.value===coin))return;
  state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
+ applyMarketCapabilities(coin);
  if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
 }
 function init(fetcher,coins,preferredCoin=null){
@@ -238,10 +265,15 @@ function init(fetcher,coins,preferredCoin=null){
  if(select&&!select.dataset.ready){
   const preferred=unique.includes(preferredCoin)?preferredCoin:unique.includes("BTC")?"BTC":unique[0];
   if(!preferred){notice("No enabled Binance Spot coins for charting.",true);return;}
-  select.innerHTML=unique.map(c=>'<option value="'+c+'">'+c+'/USDT</option>').join("");
+  select.innerHTML=unique.map(c=>'<option value="'+c+'">'+c+'/USDT'+
+    (c==="XAU"?" · Gold Futures":c==="XAG"?" · Silver Futures":c==="TON"?" · Observation":"")+'</option>').join("");
   state.coin=preferred;select.value=preferred;select.dataset.ready="true";
-  select.addEventListener("change",()=>{state.coin=select.value;state.lastKey=null;refresh(true);});
-  byId("chartTimeframe")?.addEventListener("change",e=>{state.timeframe=e.target.value;state.lastKey=null;refresh(true);});
+  applyMarketCapabilities(preferred);
+  select.addEventListener("change",()=>{state.coin=select.value;state.lastKey=null;
+   applyMarketCapabilities(state.coin);refresh(true);});
+  byId("chartTimeframe")?.addEventListener("change",e=>{
+    state.timeframe=e.target.value;applyMarketCapabilities(state.coin);
+    state.lastKey=null;refresh(true);});
   byId("chartEngine")?.addEventListener("change",e=>{state.engine=e.target.value;state.lastKey=null;refresh(true);});
   byId("chartRefresh")?.addEventListener("click",()=>refresh(true));
   byId("chartFit")?.addEventListener("click",()=>{

@@ -533,3 +533,15 @@ body.chart-overlay-open{overflow:hidden}
  .risk-radar-cell{flex:0 0 152px;scroll-snap-align:start;min-height:84px}
  .risk-radar-cell:last-child{grid-column:auto}
 }
+
+/* Same-terminal independently verified metals Futures paper observations. */
+.metals-terminal-wrap{margin:16px 0 8px;border-top:1px solid #2c4659;padding-top:14px}
+.metals-terminal-wrap h4{font-size:13px;color:#b8d5e1;margin:0 0 10px;font-weight:700}
+.metals-terminal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.metal-term-card{background:#102637;border:1px solid #31536a;border-radius:11px;padding:12px 14px;min-width:0}
+.metal-term-title{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.metal-term-title span{font-size:10px;font-weight:700}.metal-fresh{color:#79d7b3}.metal-unknown{color:#e9b979}
+.metal-term-price{display:block;font-size:19px;margin:8px 0;color:#e8f5fb}
+.metal-term-card p{font-size:11px;color:#b0c8d6;margin:6px 0;line-height:1.5}
+.metal-term-card b{color:#e9f7fd}.metal-term-card small{font-size:10px;color:#8dacc0}
+@media(max-width:710px){.metals-terminal{grid-template-columns:1fr}.metal-term-card{padding:10px}.metal-term-price{font-size:17px}}

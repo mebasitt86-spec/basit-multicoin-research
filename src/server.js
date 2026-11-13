@@ -25,6 +25,7 @@ import {chartTradingData} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
+import {fetchMetalsChart,fetchMetalsStatus} from "./metals-terminal-feed.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -348,19 +349,27 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,restQuoteShadow.report());
     if(req.method==="GET"&&url.pathname==="/api/paper/all-trades")
       return json(res,200,savedTradeHistory(store.state,challengers.state));
+    if(req.method==="GET"&&url.pathname==="/api/markets/metals")
+      return json(res,200,await fetchMetalsStatus());
     if(req.method==="GET"&&url.pathname==="/api/chart"){
       const coin=String(url.searchParams.get("coin")??"").toUpperCase();
       const timeframe=String(url.searchParams.get("tf")??"5m");
       const engine=String(url.searchParams.get("engine")??"both");
       const bars=Number(url.searchParams.get("bars")??300);
       validateChartQuery(coin,timeframe,bars);
-      if(!COINS.includes(coin)||NON_BINANCE.has(coin)||!quoteObserver.coins.includes(coin))
-        return json(res,400,{error:"No verified Binance Spot chart feed for this coin. No synthetic candles shown."});
+      if(!COINS.includes(coin))return json(res,400,{error:"Unknown coin"});
       if(!["both","baseline","challenger"].includes(engine))
         return json(res,400,{error:"Invalid paper engine"});
+      if(NON_BINANCE.has(coin))
+        return json(res,200,await fetchMetalsChart(coin,timeframe,engine));
       const priceBars=await fetchChartCandles(coin,timeframe,bars);
-      return json(res,200,chartTradingData(coin,timeframe,priceBars,
-        store.state.paper[coin],challengers.state.coins[coin]?.book,engine));
+      const data=chartTradingData(coin,timeframe,priceBars,
+        store.state.paper[coin],challengers.state.coins[coin]?.book,engine);
+      const enabled=store.state.coins[coin]?.enabled===true;
+      return json(res,200,{...data,paperScannerEnabled:enabled,
+        feedStatus:enabled?"ACTIVE_SPOT_CANDLE_PAPER":"OBSERVATION_ONLY_DISABLED_PROFILE",
+        warnings:enabled?data.warnings:[...data.warnings,
+          "This coin's saved paper profile is disabled; market bars are observation-only and no new paper entries are created."]});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/live-ticker"){
       const st=store.snapshot(),when=Date.now();
@@ -409,7 +418,7 @@ const server=http.createServer(async(req,res)=>{
         restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
-        dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
+        dataLimits:"Separate XAU/XAG paper Futures charts; crypto Spot equity independent; disabled TON is observation-only. No real trading.",assumptions:DEFAULT_COSTS,
         profiles:st.coins,research:researchSummary(st),
         performance:Object.fromEntries(COINS.map(c=>[c,summarizePaperBook(st.paper[c],st.coins[c])])),
         paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
@@ -433,6 +442,8 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="PATCH"&&profileMatch){
       const coin=profileMatch[1];if(!COINS.includes(coin))return json(res,404,{error:"Unknown asset"});
       const input=await bodyJson(req);const validated=validateCoinConfig(coin,input);
+      if(validated.enabled&&!quoteObserver.coins.includes(coin))
+        return json(res,409,{error:"This coin has no active verified forward quote subscription. Its scanner cannot be enabled safely while this engine is running; existing paper data is unchanged."});
       const current=store.snapshot().paper[coin];
       if(current && current.timeframe!==validated.timeframe)return json(res,409,{error:"This coin already has an active paper ledger on a different timeframe. Existing ledger is protected."});
       if(current?.position && ["strategy","direction","exitMode","trailAtr","trailActivateR","stopAtr","targetAtr","maxHoldingBars"].some(k=>
@@ -453,7 +464,7 @@ const server=http.createServer(async(req,res)=>{
       const id=spawnJob("COMPARE_ALL",async update=>{
         const report={total:0,eligible:0,qualified:0,errors:[]};
         for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
-          update(`Coin ${report.total+1}/28: ${coin}; 48 model variations`);
+          update(`Coin ${report.total+1}/28: ${coin}; ${STRATEGIES.length*2*EXIT_MODES.length*TIMEFRAMES.length} model variations`);
           try{const r=await researchCoin(coin,days,update);if(r.suggested)report.eligible++;if(r.qualified)report.qualified++;
             if(!r.validTimeframes)report.errors.push({coin,reason:"No complete timeframe returned"});}
           catch(e){report.errors.push({coin,reason:e.message});}

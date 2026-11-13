@@ -41,10 +41,12 @@ function setTerminalSide(view){
  document.querySelectorAll(".terminal-side-view").forEach(panel=>{
    panel.classList.toggle("hidden",panel.dataset.sidePanel!==view);
  });
- if(view==="history"&&!savedClosedHistory){
-   const fullList=el("monitorAllClosedList");
-   if(fullList?.classList.contains("hidden")&&!el("monitorAllClosed")?.disabled)
-    el("monitorAllClosed")?.click();
+ if(view==="history"){
+   const fullList=el("monitorAllClosedList"),button=el("monitorAllClosed");
+   // History view should always be visible, including after user previously hid it.
+   // While a fetch is in progress the button is disabled: never double-toggle it.
+   if(fullList?.classList.contains("hidden")&&!button?.disabled)
+    button?.click();
  }
 }
 function setMobileTerminalView(view){

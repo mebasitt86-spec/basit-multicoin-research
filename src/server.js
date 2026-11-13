@@ -350,6 +350,8 @@ const server=http.createServer(async(req,res)=>{
       const st=store.snapshot(),when=Date.now();
       return json(res,200,{mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,
         at:new Date(when).toISOString(),
+        baselineRealizedNet:Object.values(st.paper??{}).filter(b=>b&&Number.isFinite(b.realizedEquity))
+          .reduce((n,b)=>n+b.realizedEquity-(Number.isFinite(b.capital)?b.capital:1000),0),
         paperMarks:paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when),
         systemAudit:buildPaperSystemAudit(st,challengers.state,when),
         stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when),

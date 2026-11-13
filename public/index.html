@@ -6,6 +6,8 @@
   <meta name="color-scheme" content="dark">
   <title>Basit Trading Research | Live Paper Monitor</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/vendor/lightweight-charts.js" defer></script>
+  <script src="/trading-chart.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -68,6 +70,48 @@
             <div class="monitor-kpi"><small>Open positions</small><strong>—</strong><span>Original + challenger, not netted</span></div>
             <div class="monitor-kpi"><small>Fresh mark coverage</small><strong>—</strong><span>Unknown is not zero</span></div>
           </div>
+<section class="monitor-chart-section" aria-labelledby="chartHeading">
+            <div class="monitor-head"><div><small>LIVE CANDLES · SAVED PAPER ENTRIES + EXITS</small>
+              <h3 id="chartHeading">Interactive market chart</h3>
+              <p>Scroll to zoom, drag to pan, hover for candle prices. Saved opening/closing trade arrows and current entry/stop/target lines appear on the chart.</p></div>
+              <span class="monitor-count" id="chartConnection">NOT CONNECTED</span>
+            </div>
+            <div class="chart-controls">
+              <label>Coin<select id="chartCoin" aria-label="Chart coin"><option value="BTC">BTC/USDT</option></select></label>
+              <label>Paper trades<select id="chartEngine" aria-label="Chart paper engine"><option value="both">Original + challenger</option><option value="baseline">Original only</option><option value="challenger">Challenger only</option></select></label>
+              <label>Timeframe<select id="chartTimeframe" aria-label="Chart timeframe">
+                <option value="1m">1 minute</option><option value="5m" selected>5 minutes</option><option value="15m">15 minutes</option>
+                <option value="30m">30 minutes</option><option value="1h">1 hour</option><option value="4h">4 hours</option><option value="1d">1 day</option>
+              </select></label>
+              <div class="chart-actions">
+                <button id="chartZoomIn" class="btn subtle" type="button" title="Zoom in" aria-label="Zoom chart in">＋</button>
+                <button id="chartZoomOut" class="btn subtle" type="button" title="Zoom out" aria-label="Zoom chart out">−</button>
+                <button id="chartFit" class="btn subtle" type="button">Fit</button>
+                <button id="chartLatest" class="btn subtle" type="button">Latest</button>
+                <button id="chartRefresh" class="btn primary" type="button">Update</button>
+              </div>
+            </div>
+            <div class="chart-quote-line"><span id="chartOHLC">Select a coin · Waiting for exchange candles</span>
+              <span id="chartUpdateTime">No chart data loaded</span></div>
+            <div class="chart-workspace"><div class="chart-main">
+              <div id="tvChart" class="tv-chart" role="img" aria-label="Interactive Binance candlesticks with saved paper trade arrows, price and stop lines"></div>
+              <div class="chart-source"><span>Price: Binance Spot public OHLC (live candle may change)</span>
+                <span>Interactive charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> · Lightweight Charts™</span>
+              </div>
+            </div><aside class="chart-side">
+              <div class="chart-side-head"><h4>Trade activity on this chart</h4><p id="chartEventCount">Select an asset to see saved entries and exits.</p></div>
+              <div id="chartPositionDetails" class="chart-position-details"><p class="monitor-empty">Saved open trades and their stops will appear here.</p></div>
+              <div class="chart-activity-tabs"><button type="button" id="chartOpenTab" class="chart-activity-tab selected" data-activity="open">Open positions</button>
+                <button type="button" id="chartClosedTab" class="chart-activity-tab" data-activity="closed">Closed trades</button></div>
+              <div id="chartActivity" class="chart-activity-list"><p class="monitor-empty">No saved trade data loaded yet.</p></div>
+              <div id="chartUnplaced" class="chart-pending-markers"></div>
+            </aside></div>
+            <div class="chart-legend"><span><i class="candle-green"></i> Price up</span><span><i class="candle-red"></i> Price down</span>
+              <span><i class="line-entry"></i> Saved entry</span><span><i class="line-stop"></i> Saved stop</span>
+              <span><i class="line-target"></i> Fixed target</span><span><i class="line-ref"></i> Trailing reference</span>
+            </div>
+            <div id="chartError" class="chart-error" role="status" aria-live="polite"></div>
+          </section>
           <div class="monitor-columns">
             <section class="monitor-surface"><div class="monitor-head"><div><small>SAFETY MONITOR</small><h3>Risk and execution checks</h3></div><span id="monitorRiskCount" class="monitor-count">—</span></div>
               <div id="monitorRisk"><p class="monitor-empty">Protected risk diagnostics appear after access is connected.</p></div>

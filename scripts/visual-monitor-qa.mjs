@@ -98,8 +98,17 @@ async function runDevice(browser,device){
  const mobile=device==="mobile",viewport=mobile?{width:390,height:844}:{width:1440,height:900};
  const ctx=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile});
  const page=await ctx.newPage(),errors=[];
+ let expectedGatewayErrorLogCount=0,simulatedGatewayIssued=false;
  page.on("pageerror",e=>errors.push("JAVASCRIPT "+e.message));
- page.on("console",m=>{if(m.type()==="error")errors.push("CONSOLE "+m.text().slice(0,200));});
+ page.on("console",m=>{
+  if(m.type()!=="error")return;
+  const message=m.text();
+  // Chrome logs the intentionally injected, explicitly verified single 502.
+  // Do not silence any second 502, other console error or script exception.
+  if(simulatedGatewayIssued&&expectedGatewayErrorLogCount===0&&
+     /Failed to load resource:.*502/.test(message)){expectedGatewayErrorLogCount++;return;}
+  errors.push("CONSOLE "+message.slice(0,200));
+ });
  await page.route("**/api/chart?*",route=>{
   const url=new URL(route.request().url());
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(chartData(url))});
@@ -172,7 +181,7 @@ async function runDevice(browser,device){
  // An upstream 502 during single-instance rollout must recover via a SAFE GET
  // retry; it must never turn into a duplicate POST/PATCH or false sign-in.
  const earlier502=gateway502Count;
- injectOneGateway502=true;
+ simulatedGatewayIssued=true;injectOneGateway502=true;
  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
  if(gateway502Count!==earlier502+1||
     await page.locator("#monitorStatus").innerText()!=="PAPER MODE RUNNING"||

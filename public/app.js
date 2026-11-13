@@ -172,6 +172,7 @@ function renderMonitor(){
  }
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
+ const risk=model.riskRadar??null;
  const asOf=m.at??a.asOf??null,ageMs=asOf?Date.now()-Date.parse(asOf):null;
  const freshData=Number.isFinite(ageMs)&&ageMs>=0&&ageMs<=45000;
  trackNewPaperPositions(a.positions??[]);
@@ -181,6 +182,25 @@ function renderMonitor(){
  if(closedBadge)closedBadge.textContent=String((a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0));
  const totalOpen=a.open??m.overallOpen??null,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
  const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
+ const riskLong=risk?.long??a.sides?.long??null,riskShort=risk?.short??a.sides?.short??null;
+ const riskMarked=risk?.quoteMarked??marks,riskTotal=risk?.open??nMarked;
+ const riskOpenUnpriced=risk?.quoteUnmarked??Math.max(0,riskTotal-riskMarked);
+ const riskCrowding=risk?.concentration??a.crowding??false;
+ const riskStop=risk?.estimatedRecordedStopLossUSDT??a.estimatedStopLossAcrossIndependentLedgersUSDT;
+ const radar=el("monitorRiskRadar");
+ if(radar){
+  const cell=(label,value,note,warning=false)=>
+    '<div class="risk-radar-cell'+(warning?' risk-radar-watch':'')+'"><small>'+html(label)+'</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
+  radar.innerHTML=cell("Simulated open",riskTotal+"","Across separate paper ledgers")+
+    cell("Long / short",riskLong==null||riskShort==null?"Unverified":riskLong+" / "+riskShort,
+      riskCrowding?"DIRECTION CROWDING · not hedged":"Each coin remains independent",riskCrowding)+
+    cell("Verified quote coverage",riskMarked+" / "+riskTotal,
+      riskOpenUnpriced>0?riskOpenUnpriced+" P&L marks excluded · not zero":"All observed positions priced",riskOpenUnpriced>0)+
+    cell("Recorded-stop exposure",Number.isFinite(riskStop)?num(riskStop,2)+" USDT":"Not assessed",
+      "Sum of separate modeled stop risks; excludes gaps, fees and funding")+
+    cell("Stop-level gate",g.blockedTouchCount>0?g.blockedTouchCount+" BLOCKED":g.quoteUncertain>0?g.quoteUncertain+" UNKNOWN":"No blocked levels",
+      "Observation only · no guaranteed stop execution",g.blockedTouchCount>0||g.quoteUncertain>0);
+ }
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
  const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
  const mismatch=Number.isFinite(totalOpen)&&Number.isFinite(m.overallOpen)&&totalOpen!==m.overallOpen;
@@ -271,7 +291,11 @@ function renderMonitor(){
    '<div><small>'+(x.target==null?"TARGET / TRAIL":"TAKE PROFIT")+'</small><strong>'+html(target)+'</strong></div></div>'+
    '<div class="monitor-mark '+(reliable?"monitor-mark-fresh":"monitor-mark-unknown")+'"><strong>'+html(markText)+'</strong><span>Quote '+html(age)+'</span></div>'+
    '<div class="monitor-trade-foot"><span>'+html(x.timeframe??"—")+' · '+html(String(x.strategy??"Saved paper setup").replaceAll("_"," "))+'</span>'+
-   '<span>Trailing: '+(x.trailArmed?"ARMED":x.exitMode==="atr_trail"?"Not armed":"Fixed")+'</span></div></article>';
+   '<span>Trailing: '+(x.trailArmed?"ARMED":x.exitMode==="atr_trail"?"Not armed":"Fixed")+'</span></div>'+
+   (Number.isFinite(x.modeledRewardRiskAtReference)?
+     '<p class="trade-quality-note">New-entry cost check: '+html(num(x.modeledRewardRiskAtReference,2))+
+       '× modeled risk at '+html(x.qualityReferenceKind==="TRAIL_ARMING_REFERENCE"?"trail arming (NOT TP)":"fixed target")+
+       ' · not a profitability forecast</p>':'')+'</article>';
  }).join(""):
  '<p class="monitor-empty">No positions match these filters. Clear them to see all saved paper trades.</p>';
  panel.querySelectorAll("[data-monitor-coin]").forEach(b=>b.addEventListener("click",()=>{
@@ -571,6 +595,7 @@ async function refreshPaperFast(manual=false){
     lastFastDataAt=Date.parse(data.at);
     model.paperMarks=data.paperMarks;
     model.systemAudit=data.systemAudit;
+    model.riskRadar=data.riskRadar??null;
     model.stopGateAudit=data.stopGateAudit;
     model.pendingEntryGates=data.pendingEntryGates??[];
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
@@ -593,7 +618,7 @@ async function refreshPaper(manual=false){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.systemAudit=latest.systemAudit;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.systemAudit=latest.systemAudit;model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks);

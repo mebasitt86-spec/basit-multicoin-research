@@ -23,6 +23,9 @@ export function paperMarkToMarket(baseline,challenger,quotes,costs={},now=Date.n
    target:p.exitMode==="atr_trail"?null:Number.isFinite(Number(p.target))?Number(p.target):null,
    targetReference:p.exitMode==="atr_trail"?p.target??null:null,
    exitMode:p.exitMode??"fixed",trailArmed:!!p.trailActive,
+   modeledRewardRiskAtReference:Number.isFinite(p.entryQuality?.referenceRewardRisk)?
+      round(p.entryQuality.referenceRewardRisk,2):null,
+   qualityReferenceKind:p.entryQuality?.referenceKind??null,
    strategy:profile?.strategy??null,timeframe:profile?.timeframe??book.timeframe??null,
    observedExitQuote:null,exitPriceAfterSlippage:null,
    grossUnrealizedUSDT:null,netUnrealizedUSDT:null,

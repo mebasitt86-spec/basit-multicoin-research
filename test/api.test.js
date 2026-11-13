@@ -31,6 +31,8 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     const status=await (await fetch(origin+"/api/status")).json();
     assert.equal(status.coins.length,30);assert.equal(status.liveOrderIntegration,false);
     assert.equal(status.strategyHealth.coins.length,30);
+    assert.equal(status.riskRadar.mode,"READ_ONLY_INDEPENDENT_PAPER_RISK_RADAR");
+    assert.equal(status.riskRadar.liveOrders,false);
     assert.equal(status.strategyHealth.autoStrategyPromotion,false);
     const patch=await fetch(origin+"/api/coins/BTC",{method:"PATCH",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({timeframe:"1h",strategy:"rsi_reversion",direction:"reverse",exitMode:"atr_trail",trailAtr:2.4,trailActivateR:1.5,enabled:true})});

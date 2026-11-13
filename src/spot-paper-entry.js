@@ -2,6 +2,7 @@ import {INTERVAL_MS} from "./config.js";
 import {quoteIsFresh} from "./spot-quotes.js";
 import {validCosts} from "./backtest.js";
 import {sizeObservedPaperPosition} from "./forward-risk.js";
+import {evaluatePaperEntryQuality} from "./entry-quality.js";
 
 /**
  * Open forward-only PAPER position on a fresh observed Spot best bid/ask.
@@ -38,6 +39,18 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   if(!size)
     return {changed:false,book,reason:"BELOW_MINIMUM_NOTIONAL_OR_INVALID_COST_AWARE_RISK"};
   const {notional,qty}=size;
+  // Volatility-adjusted per coin: an entry whose FAVORABLE reference still
+  // loses after fees/slippage has no structural modeled reward.
+  // A trailing setup uses its arming move as reference, never a fixed TP.
+  const trailing=profile.exitMode==="atr_trail";
+  const referenceDistance=trailing?stopDist*Number(profile.trailActivateR):Number(profile.targetAtr)*atr;
+  const quality=evaluatePaperEntryQuality({
+    side,entry,qty,entryFee:size.entryFee,referenceDistance,
+    plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
+    feeBps:safe.feeBps,slippageBps:safe.slippageBps,
+    referenceKind:trailing?"TRAIL_ARMING_REFERENCE":"FIXED_TARGET"});
+  if(!quality.eligible)
+    return {changed:false,book,reason:quality.reason,entryQuality:quality};
   const topQty=side===1?quote.askQty:quote.bidQty;
   if(!Number.isFinite(topQty)||topQty<qty)
     return {changed:false,book,reason:"INSUFFICIENT_TOP_OF_BOOK_DEPTH"};
@@ -46,7 +59,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     feeAwareRiskSizing:true,riskBudgetUSDT:size.riskBudgetUSDT,
     plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
     plannedStopLossPct:size.plannedStopLossPct,
-    riskModelNote:size.riskModelNote,
+    riskModelNote:size.riskModelNote,entryQuality:quality,
     entryBarTime:Math.floor(quote.receivedAt/interval)*interval,
     entryIndex:null,stop:entry-side*stopDist,
     target:entry+side*Number(profile.targetAtr)*atr,
@@ -62,8 +75,11 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       riskBudgetUSDT:size.riskBudgetUSDT,
       plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
       feeAwareRiskSizing:true,
+      modeledRewardRiskAtReference:quality.referenceRewardRisk,
+      modeledNetAtReferenceUSDT:quality.modeledNetRewardUSDT,
+      referenceKind:quality.referenceKind,
       source:"OBSERVED_SPOT_BEST_BID_ASK",
       signalTime:new Date(signalTime).toISOString(),
       note:"Forward PAPER fill after candle close; never a broker order."}].slice(-800)};
-  return {changed:true,book:next,position,reason:"PAPER_ENTRY",notional,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,riskBudgetUSDT:size.riskBudgetUSDT};
+  return {changed:true,book:next,position,reason:"PAPER_ENTRY",notional,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,riskBudgetUSDT:size.riskBudgetUSDT,entryQuality:quality};
 }

@@ -30,6 +30,14 @@ test("real TradingView library runs before chart controller and app, with safe s
  assert.match(app,/api\/paper\/live-ticker/);
  assert.match(app,/setInterval\(refreshPaperFast,4000\)/);
 });
+test("paper risk radar keeps crowding, coverage and stop risk separate from realized P&L",()=>{
+ assert.match(html,/id="monitorRiskRadar"/);
+ assert.match(app,/riskLong.*riskShort/);
+ assert.match(app,/DIRECTION CROWDING/);
+ assert.match(app,/P&L marks excluded · not zero/);
+ assert.match(app,/riskRadar=data\.riskRadar/);
+ assert.match(app,/New-entry cost check/);
+});
 test("prices and fill state stay clearly segregated from hypothetical orders",()=>{
  assert.match(html,/SIMULATED TRADES ONLY/);
  assert.match(chart,/no fabricated fills/i);

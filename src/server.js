@@ -3,7 +3,7 @@ import {readFile,writeFile,rename} from "node:fs/promises";
 import {join,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {randomUUID,timingSafeEqual} from "node:crypto";
-import {COINS,TIMEFRAMES,EXIT_MODES,NON_BINANCE,validateCoinConfig} from "./config.js";
+import {COINS,TIMEFRAMES,EXIT_MODES,NON_BINANCE,STRATEGIES,validateCoinConfig} from "./config.js";
 import {Store} from "./storage.js";
 import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
@@ -16,6 +16,7 @@ import {summarizePaperBook} from "./paper-performance.js";
 import {SpotLeadLagResearch} from "./leadlag-shadow.js";
 import {paperPortfolioSnapshot} from "./portfolio-observability.js";
 import {buildPaperSystemAudit} from "./portfolio-supervision.js";
+import {portfolioRiskRadar} from "./portfolio-risk-radar.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
@@ -127,7 +128,7 @@ function researchSummary(state){
 async function researchCoin(coin,days,update){
   const base=store.snapshot().coins[coin],results={},errors={},range=alignedRange(Date.now(),days);
   for(const timeframe of TIMEFRAMES){
-    update(`Fetching ${coin} ${timeframe}; 12 strategy/direction/exit candidates`);
+    update(`Fetching ${coin} ${timeframe}; ${STRATEGIES.length*2*EXIT_MODES.length} strategy/direction/exit candidates`);
     try{
       const candles=await fetchCandles(coin,timeframe,requestedBars(timeframe,days));
       const common=cropToRange(candles,timeframe,range);
@@ -146,7 +147,7 @@ async function researchCoin(coin,days,update){
     qualified:!!recommended&&recommended.winner.qualification==="HISTORICAL_PAPER_CANDIDATE",
     timeframes:results,notices:["All timeframes use the same calendar dates.",
       "Strategy, direction, exit mode, and timeframe are selected using TRAIN only; later segments are held out.",
-      "48 variants per coin raise multiple-testing and overfitting risk; forward paper results are still mandatory.",
+      `${STRATEGIES.length*2*EXIT_MODES.length*TIMEFRAMES.length} variants per coin raise multiple-testing and overfitting risk; forward paper results are still mandatory.`,
       "Spot OHLC cannot prove futures funding, spreads, or trade execution."]};
   await store.update(s=>{s.research[coin]=summary;});
   return summary;
@@ -363,13 +364,15 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/live-ticker"){
       const st=store.snapshot(),when=Date.now();
+      const systemAudit=buildPaperSystemAudit(st,challengers.state,when);
+      const paperMarks=paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
+      const stopGateAudit=auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
       return json(res,200,{mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,
         at:new Date(when).toISOString(),
         baselineRealizedNet:Object.values(st.paper??{}).filter(b=>b&&Number.isFinite(b.realizedEquity))
           .reduce((n,b)=>n+b.realizedEquity-(Number.isFinite(b.capital)?b.capital:1000),0),
-        paperMarks:paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when),
-        systemAudit:buildPaperSystemAudit(st,challengers.state,when),
-        stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when),
+        paperMarks,systemAudit,stopGateAudit,
+        riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         pendingEntryGates:pendingEntryGates(st,when)});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
@@ -389,7 +392,10 @@ const server=http.createServer(async(req,res)=>{
       paperObservedEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
       note:"Only actual SPOT quote touches trigger synthetic exits; no market order is sent."});
     if(req.method==="GET"&&url.pathname==="/api/status"){
-      const st=store.snapshot();
+      const st=store.snapshot(),when=Date.now();
+      const systemAudit=buildPaperSystemAudit(st,challengers.state,when);
+      const paperMarks=paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
+      const stopGateAudit=auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
       return json(res,200,{name:"Basit Multi-Coin Lab",mode:"PAPER_ONLY",liveOrderIntegration:false,
         coins:COINS,allowedTimeframes:TIMEFRAMES,exitModes:EXIT_MODES,
         scheduler:{autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,intervalMinutes:SCAN_INTERVAL_MINUTES},
@@ -398,9 +404,8 @@ const server=http.createServer(async(req,res)=>{
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         strategyHealth:perCoinStrategyHealth(st,challengers.state),
-        systemAudit:buildPaperSystemAudit(st,challengers.state),
-        paperMarks:paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),
-        stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),
+        systemAudit,paperMarks,stopGateAudit,
+        riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",

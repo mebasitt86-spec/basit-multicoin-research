@@ -88,3 +88,11 @@ test("the signed-in terminal is the only main interface and lists 30 including m
  assert.match(app,/async function refreshMetals\(/);
  assert.match(app,/READ_ONLY_SEPARATE_METALS_TERMINAL/);
 });
+
+test("terminal shows live bid and ask for flat crypto markets without fabricated fills",()=>{
+ assert.match(app,/model\.marketQuotes=data\.marketQuotes/);
+ assert.match(app,/model\.marketQuotes=latest\.marketQuotes/);
+ assert.match(app,/BID .*ASK /);
+ assert.match(chart,/SPOT INDICATIVE MID · NO FILL/);
+ assert.match(chart,/FUTURES MARK · PAPER/);
+});

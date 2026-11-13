@@ -247,6 +247,7 @@ async function refreshMetals(force=false){
  }finally{
   metalsFetchBusy=false;
   renderMetalsTerminal();updateWatchlistLive();renderCoins();
+  window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals);
  }
 }
 function renderMonitor(){
@@ -410,13 +411,16 @@ function watchlistLabel(c){
   if(!m.quoteFresh)return "FUTURES QUOTE STALE"+(m.open?" · PAPER OPEN":"");
   return "FUT "+px(m.mark)+(m.open?" · PAPER OPEN":"");
  }
- if(c==="TON"&&model?.profiles?.TON?.enabled!==true)return "SPOT · SCANNER OFF";
+ if(c==="TON"&&model?.profiles?.TON?.enabled!==true)return "SPOT OBSERVATION · SCANNER OFF";
+ const q=model?.marketQuotes?.quotes?.[c];
+ const market=q?.fresh?"BID "+px(q.bid)+" / ASK "+px(q.ask):"QUOTE NOT VERIFIED";
  const list=(model?.paperMarks?.positions??[]).filter(p=>p.coin===c);
- if(!list.length)return model?.profiles?.[c]?.timeframe??"—";
+ if(!list.length)return market;
  const fresh=list.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
  const sum=fresh.reduce((total,p)=>total+(Number(p.netUnrealizedUSDT)||0),0);
  const covered=fresh.length===list.length;
- return list.length+" OPEN"+(covered?" · "+(sum>=0?"+":"")+num(sum,2):" · UNPRICED");
+ return list.length+" OPEN"+(covered?" · "+(sum>=0?"+":"")+num(sum,2)+" USDT":" · P&L UNVERIFIED")+
+   (q?.fresh?" · BID "+px(q.bid):" · QUOTE UNVERIFIED");
 }
 function renderCoins(){
  const input=el("coinSearch"),list=el("coinList");
@@ -702,6 +706,7 @@ async function refreshPaperFast(manual=false){
     if(lastFastDataAt&&Date.parse(data.at)<lastFastDataAt)throw Error("Older live snapshot ignored");
     lastFastDataAt=Date.parse(data.at);
     model.paperMarks=data.paperMarks;
+    model.marketQuotes=data.marketQuotes??null;
     model.systemAudit=data.systemAudit;
     model.riskRadar=data.riskRadar??null;
     model.stopGateAudit=data.stopGateAudit;
@@ -710,7 +715,7 @@ async function refreshPaperFast(manual=false){
     renderMonitor();
     updateWatchlistLive();
     void syncSavedClosedHistory();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
   }catch(e){
@@ -726,10 +731,10 @@ async function refreshPaper(manual=false){
   paperRefreshBusy=true;
   try{
     const latest=await request("/api/status");
-    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.systemAudit=latest.systemAudit;model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
+    model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.systemAudit=latest.systemAudit;model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.marketQuotes=latest.marketQuotes;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();updateWatchlistLive();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}
 }

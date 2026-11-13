@@ -26,6 +26,7 @@ import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {fetchMetalsChart,fetchMetalsStatus} from "./metals-terminal-feed.js";
+import {spotMarketQuoteSnapshot} from "./market-quote-snapshot.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
 import {alignedRange,requestedBars,cropToRange,validateDays} from "./research-window.js";
@@ -381,6 +382,7 @@ const server=http.createServer(async(req,res)=>{
         baselineRealizedNet:Object.values(st.paper??{}).filter(b=>b&&Number.isFinite(b.realizedEquity))
           .reduce((n,b)=>n+b.realizedEquity-(Number.isFinite(b.capital)?b.capital:1000),0),
         paperMarks,systemAudit,stopGateAudit,
+        marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         pendingEntryGates:pendingEntryGates(st,when)});
     }
@@ -414,6 +416,7 @@ const server=http.createServer(async(req,res)=>{
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         strategyHealth:perCoinStrategyHealth(st,challengers.state),
         systemAudit,paperMarks,stopGateAudit,
+        marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),

@@ -297,13 +297,24 @@ function zoom(factor){
  const middle=(range.from+range.to)/2,span=(range.to-range.from)*factor;
  return {from:middle-span/2,to:middle+span/2};
 }
-function updateLiveQuote(marks){
- if(!state.initialized||!state.candles||!marks?.positions)return;
- const p=marks.positions.find(x=>x.coin===state.coin&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+function updateLiveQuote(marks,marketQuotes,metals){
+ if(!state.initialized||!state.candles)return;
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
- if(!p||!(p.observedExitQuote>0))return;
- state.quoteLine=state.candles.createPriceLine({price:p.observedExitQuote,color:"#70a7df",lineWidth:1,
-   lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,title:p.side+" EXIT QUOTE"});
+ const metal=(state.coin==="XAU"||state.coin==="XAG")?metals?.metals?.[state.coin]:null;
+ if(metal){
+  if(!metal.quoteFresh||!(metal.mark>0))return;
+  state.quoteLine=state.candles.createPriceLine({price:metal.mark,color:"#b8a4ff",lineWidth:1,
+   lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,title:"FUTURES MARK · PAPER"});
+  return;
+ }
+ const position=marks?.positions?.find(x=>x.coin===state.coin&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+ const q=marketQuotes?.quotes?.[state.coin];
+ const price=position?.observedExitQuote>0?position.observedExitQuote:
+   q?.fresh&&q.bid>0&&q.ask>=q.bid?(q.bid+q.ask)/2:null;
+ if(!(price>0))return;
+ state.quoteLine=state.candles.createPriceLine({price,color:"#70a7df",lineWidth:1,
+   lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,
+   title:position?position.side+" EXIT BID/ASK":"SPOT INDICATIVE MID · NO FILL"});
 }
 window.BasitTradeChart={init,refresh,setCoin,focusTrade,updateLiveQuote,getStatus:()=>({
  coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,

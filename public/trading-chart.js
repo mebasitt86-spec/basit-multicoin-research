@@ -12,7 +12,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,liveMarks:null,liveMetals:null};
+ lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,liveMarks:null,liveMetals:null,onCoinChanged:null};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
 function notice(message,warning=false){
@@ -304,9 +304,10 @@ function setCoin(coin){
  applyMarketCapabilities(coin);renderLivePositions();
  if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
 }
-function init(fetcher,coins,preferredCoin=null){
+function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
  if(typeof fetcher!=="function"||!Array.isArray(coins))return;
  state.fetcher=fetcher;
+ state.onCoinChanged=typeof onCoinChanged==="function"?onCoinChanged:null;
  const unique=[...new Set(coins)].filter(isValidCoin);
  const select=byId("chartCoin");
  if(select&&!select.dataset.ready){
@@ -317,7 +318,10 @@ function init(fetcher,coins,preferredCoin=null){
   state.coin=preferred;select.value=preferred;select.dataset.ready="true";
   applyMarketCapabilities(preferred);
   select.addEventListener("change",()=>{state.coin=select.value;state.lastKey=null;
-   applyMarketCapabilities(state.coin);renderLivePositions();refresh(true);});
+   applyMarketCapabilities(state.coin);renderLivePositions();
+   // A chart coin change must update ALL selected-coin evidence, not only candles.
+   // The parent callback calls setCoin -> refresh; avoid duplicate overlapping requests.
+   if(state.onCoinChanged)state.onCoinChanged(state.coin);else refresh(true);});
   byId("chartTimeframe")?.addEventListener("change",e=>{
     state.timeframe=e.target.value;applyMarketCapabilities(state.coin);
     state.lastKey=null;refresh(true);});

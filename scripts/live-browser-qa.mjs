@@ -62,3 +62,11 @@ await writeFile("reports/live-browser/results.json",JSON.stringify({
   results},null,2));
 if(results.some(r=>!r.validDocument||r.errors.some(e=>e.type==="js")))
  process.exitCode=1;
+for(const r of results.filter(x=>x.site==="paper")){
+ if(!r.mainLoginLinkVisible||r.authWarningVisible||!r.journalTabWithinViewport||!r.advancedResearchCollapsed){
+   console.error("LIVE_PAPER_LOGIN_LAYOUT_REGRESSION "+JSON.stringify({
+    device:r.device,mainLogin:r.mainLoginLinkVisible,tokenError:r.authWarningVisible,
+    journalVisible:r.journalTabWithinViewport,advancedCollapsed:r.advancedResearchCollapsed}));
+   process.exitCode=1;
+ }
+}

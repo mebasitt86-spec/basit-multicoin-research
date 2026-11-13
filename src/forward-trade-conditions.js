@@ -65,7 +65,11 @@ function groupBy(trades,select){
 }
 export function forwardTradeConditions(trades=[]){
  // Caller supplies validated, distinct saved trades in exit-time order.
- const ordered=[...trades].sort((a,b)=>finiteTime(a.exitTime)-finiteTime(b.exitTime));
+ const ordered=[...trades].filter(t=>{
+  const p=t?.pnl??t?.netPnl;
+  return p!=null&&(typeof p!=="string"||p.trim()!=="")&&
+    Number.isFinite(Number(p))&&finiteTime(t?.exitTime)!==null;
+ }).sort((a,b)=>finiteTime(a.exitTime)-finiteTime(b.exitTime));
  const split=Math.floor(ordered.length/2);
  const earlier=metrics(ordered.slice(0,split)),later=metrics(ordered.slice(split));
  const verifiedRoundTrips=ordered.filter(t=>

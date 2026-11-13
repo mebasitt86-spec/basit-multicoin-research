@@ -64,7 +64,19 @@ try{
   });
   await page.goto(base+"/desk/",{waitUntil:"domcontentloaded",timeout:25000});
   await page.waitForFunction(()=>document.querySelector(".portal-session-label")?.textContent.includes("SIGNED IN"),null,{timeout:12000});
-  await page.waitForFunction(()=>document.getElementById("serverState")?.textContent==="CONNECTED",null,{timeout:14000});
+  await page.waitForTimeout(2500);
+  const debug=await page.evaluate(()=>({
+    serverState:document.getElementById("serverState")?.textContent,
+    monitorStatus:document.getElementById("monitorStatus")?.textContent,
+    pageUrl:location.pathname,
+    signedUI:document.querySelector(".portal-session-label")?.textContent,
+    chart:window.BasitTradeChart?.getStatus(),
+    toast:document.getElementById("toast")?.textContent,
+    accessBanner:document.getElementById("authHelp")?.textContent,
+  }));
+  console.log("SAME_LOGIN_DEBUG "+JSON.stringify({device,debug,errors,
+    bridge:bridgeCalls.slice(-12),serverLog:stderr.slice(-500)}));
+  await page.waitForFunction(()=>document.getElementById("serverState")?.textContent==="CONNECTED",null,{timeout:7000});
   const controls=await page.evaluate(()=>({
    mainTab:document.querySelector(".tab.active")?.textContent,
    tokenHidden:document.querySelector(".advanced-access")===null,

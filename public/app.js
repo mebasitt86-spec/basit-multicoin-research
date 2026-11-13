@@ -487,7 +487,7 @@ function configureSignedInPortal(){
  if(!PORTAL_SESSION_DESK)return;
  // The server checks an HttpOnly signed session and forwards approved requests.
  // Never ask for a separate ADMIN_TOKEN or put the backend secret in the DOM.
- document.querySelector(".advanced-access")?.remove();
+ document.querySelector(".advanced-access")?.classList.add("hidden");
  const loginLink=document.querySelector(".portal-link");
  if(loginLink){loginLink.href="/legacy";loginLink.textContent="Classic dashboard";}
  const actions=document.querySelector(".top-actions");

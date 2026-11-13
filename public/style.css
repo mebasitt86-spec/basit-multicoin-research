@@ -30,3 +30,11 @@
 .access-banner{flex-direction:column;align-items:stretch;padding:18px}
 .access-banner .btn{width:100%;text-align:center;white-space:normal}
 }
+
+/* Keep all three trading workspace tabs visible on narrow phones.
+   Prior horizontal overflow hid the most important Paper Journal tab. */
+@media(max-width:760px){
+  .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;overflow:visible}
+  .tabs .tab{min-width:0;min-height:52px;padding:10px 3px;white-space:normal;text-align:center;line-height:1.35;font-size:10px;letter-spacing:0}
+  .tabs .tab.active{border-bottom-width:3px}
+}

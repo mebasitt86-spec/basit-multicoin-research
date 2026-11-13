@@ -79,8 +79,8 @@ async function browserlessBridgeProbe(base){
  const api=await get("/desk/api/status");
  let redirectPath=null;
  try{redirectPath=redirect.location?new URL(redirect.location,base).pathname:null;}catch{}
- return {redirectStatus:redirect.status,redirectPath,apiStatus:api.status,
-  protected:Boolean(api.status===401)};
+ return {redirectStatus:redirect.status,redirectPath,redirectBody:redirect.body,
+  apiStatus:api.status,apiBody:api.body,protected:Boolean(api.status===401)};
 }
 await writeFile("reports/live-browser/results.json",JSON.stringify({
   at:new Date().toISOString(),

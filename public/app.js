@@ -376,6 +376,8 @@ function renderLossDiagnostics(){
      worstC?worstC.trades+" saved exits · "+worstC.losses+" losses":"No losses inferred",worstC?.net<0)+
    cell("Unfilled closed signals",String(b.unfilledSignals??0)+" / "+String(c.unfilledSignals??0),
      "Original / challenger; only retained saved events. Not proof trades were executable")+
+   cell("Forward sample review",String(c.closed??0)+" challenger exits",
+     c.closed<30?"Too few forward exits to review coin strategies":"Review fixed chronological halves; not profit proof",c.closed<30)+
    cell("Fill evidence limitations",String((b.fallback??0)+(c.fallback??0))+" FALLBACK",
      "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0);
 }
@@ -645,6 +647,27 @@ function renderCoinEvidence(){
  };
  const research=record.latestResearch,old=record.historical;
  const loss=model?.lossDiagnostics?.perCoin?.[coin];
+ const conditionLines=(x)=>{
+  const evidence=x?.conditions;if(!evidence)return "";
+  const split=evidence.chronologicalHalves??{};
+  const fmt=x=>x?.trades?x.trades+" exits · "+num(x.net,2)+" USDT · PF "+
+    (x.profitFactor==null?"N/A":num(x.profitFactor,2))+" · "+x.days+" UTC days":"No exits";
+  const worst=(groups)=>{
+   const rows=Object.entries(groups??{}).filter(([,value])=>value.trades>=3)
+    .sort((a,b)=>a[1].net-b[1].net);
+   if(!rows.length)return "Too few records in each group";
+   const [key,value]=rows[0];
+   return key.replaceAll("_"," ")+" · "+value.trades+" exits, "+num(value.net,2)+
+     " USDT (review-only, selected AFTER results)";
+  };
+  return row("Earlier saved forward half",fmt(split.earlier))+
+   row("Latest saved forward half",fmt(split.later))+
+   row("Forward sample quality",String(split.status??"NOT AVAILABLE").replaceAll("_"," ")+
+    " · No automatic promotion")+
+   row("Worst saved UTC entry bin",worst(evidence.byEntryUTCSession))+
+   row("Worst saved holding-time bin",worst(evidence.byHoldingDuration))+
+   row("Worst saved exit-reason bin",worst(evidence.byExitReason));
+ };
  const lossRow=(label,x)=>row(label,x?.trades?num(x.net,2)+" USDT · "+x.trades+" exits":"NO SAVED EXITS",
   x?.trades?"Last "+x.last10.trades+" exits: "+num(x.last10.net,2)+" USDT; "+x.exits.stops+" stops, "+x.exits.targets+" targets; "+x.recentLosingStreak+" straight losses; LONG "+num(x.bySide.LONG.net,2)+" / SHORT "+num(x.bySide.SHORT.net,2)+" · "+x.unfilledSignals+" unfilled signals in retained journal":
     (x?.unfilledSignals??0)+" unfilled signals in retained journal; no verified forward fills");
@@ -658,7 +681,8 @@ function renderCoinEvidence(){
     sample+" challenger exits · "+(reasons||"No verified strategy qualification"))+
   perf("Original paper",record.originalPaper,record.current)+
   perf("Coin challenger",record.challengerPaper,record.challenger)+
-  (loss?lossRow("Original loss diagnosis",loss.baseline)+lossRow("Challenger loss diagnosis",loss.challenger):"")+
+  (loss?lossRow("Original loss diagnosis",loss.baseline)+lossRow("Challenger loss diagnosis",loss.challenger)+
+   conditionLines(loss.challenger):"")+
   row("Nov 13 train selection",research?research.strategy.replaceAll("_"," ")+" · "+research.timeframe:"Unavailable",
    research?"Holdout "+num(research.holdoutNet,2)+" USDT · PF "+num(research.holdoutProfitFactor,2):"No valid market history")+
   row("Previous holdout",old?num(old.holdoutNet,2)+" USDT":"Unavailable",

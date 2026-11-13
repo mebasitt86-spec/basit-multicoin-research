@@ -1,5 +1,6 @@
 // Read-only diagnostics from SAVED, completed paper exits. Never changes strategy or ledger.
 import {COINS,NON_BINANCE} from "./config.js";
+import {forwardTradeConditions} from "./forward-trade-conditions.js";
 const round=(v,p=3)=>Number.isFinite(v)?Math.round(v*10**p)/10**p:null;
 function summarize(book){
  const raw=Array.isArray(book?.trades)?book.trades:[];
@@ -33,7 +34,9 @@ function summarize(book){
   if(t.executionSource==="BINANCE_SPOT_BEST_BID_ASK")observed++;
   else if(t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"||reason.includes("FALLBACK"))fallback++;
   else unknownSource++;
-  const d=side[t.side]??side.UNKNOWN;
+  const k=t.side===1||t.side==="1"?"LONG":t.side===-1||t.side==="-1"?"SHORT":
+   String(t.side??"").toUpperCase();
+  const d=side[k]??side.UNKNOWN;
   d.trades++;d.net+=pnl;if(pnl>0)d.wins++;else if(pnl<0)d.losses++;
  }
  const last10=trades.slice(-10),last10Net=last10.reduce((a,t)=>a+t.pnl,0);
@@ -49,6 +52,8 @@ function summarize(book){
   maxLosingStreak,recentLosingStreak,last10:{trades:last10.length,net:round(last10Net),
    wins:last10.filter(t=>t.pnl>0).length,losses:last10.filter(t=>t.pnl<0).length,stopExits:last10Stops},
   bySide:Object.fromEntries(Object.entries(side).map(([k,v])=>[k,{...v,net:round(v.net)}])),
+  conditions:forwardTradeConditions(trades),
+  sampleTruncated:raw.length>=300,
   lastExitAt:trades.at(-1)?.exitTime??null,insufficientSample:trades.length<30};
 }
 export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now()){
@@ -77,6 +82,9 @@ export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now())
    "An unfilled saved signal is NOT proof an executable trade was missed. Counts cover only retained ledger events.",
    "Stopped trades alone do not prove a bad stop distance; compare direction, regime and sample size.",
    "Quote-driven synthetic exits are not verified broker fills. Legacy and fallback records may lack fill evidence.",
+   "Fixed entry UTC and holding-time bins are retrospective descriptive evidence, not trading-hour recommendations.",
+   "Early/latest saved halves are reused observations, NOT a truly untouched future holdout.",
+   "All net P&L figures include saved paper execution-cost assumptions; actual exchange fees, borrow and funding are unknown.",
    "No strategy is changed and no historical winner is automatically promoted."],
   totals,topLosingCoins:{baseline:lists.baseline.slice(0,5),challenger:lists.challenger.slice(0,5)},
   perCoin};

@@ -21,6 +21,8 @@ test("diagnostics isolate original and challenger, categorize loss reasons and s
  assert.equal(result.perCoin.BTC.baseline.maxLosingStreak,2);
  assert.equal(result.perCoin.BTC.baseline.recentLosingStreak,1);
  assert.equal(result.perCoin.BTC.baseline.bySide.SHORT.net,5);
+ assert.equal(result.perCoin.BTC.baseline.conditions.byDirection.SHORT.net,5);
+ assert.equal(result.perCoin.BTC.baseline.conditions.chronologicalHalves.status,"TOO_FEW_SAVED_FORWARD_EXITS");
  assert.equal(result.topLosingCoins.baseline[0].coin,"ETH");
  assert.equal(result.perCoin.XAU,undefined,"separate metals lab is never combined");
  assert.equal(result.liveOrders,false);
@@ -59,4 +61,13 @@ test("retained unfilled closed-candle signals are counted without claiming misse
  assert.equal(a.perCoin.BTC.baseline.trades,0);
  assert.equal(a.perCoin.BTC.baseline.unfilledSignals,2);
  assert.ok(a.notes.some(x=>x.includes("NOT proof")));
+});
+
+test("numeric saved sides 1 and -1 are credited to actual long and short cohorts",()=>{
+ const state=defaultState();
+ state.paper.BTC={trades:[{...trade(1,-3),side:-1},{...trade(2,7),side:1}]};
+ const result=buildForwardLossDiagnostics(state,{coins:{}});
+ assert.equal(result.perCoin.BTC.baseline.bySide.SHORT.net,-3);
+ assert.equal(result.perCoin.BTC.baseline.bySide.LONG.net,7);
+ assert.equal(result.perCoin.BTC.baseline.bySide.UNKNOWN.trades,0);
 });

@@ -188,3 +188,11 @@ test("published-daily BTC, gold and silver US10Y research is visibly non-tradabl
  assert.match(app,/NOT 5s/);
  assert.match(app,/DXY.*NO LIVE FEED/);
 });
+
+test("fixed forward condition breakdown is visible beside selected market and does not auto-promote",()=>{
+ assert.match(app,/function renderCoinEvidence/);
+ assert.match(app,/Worst saved UTC entry bin/);
+ assert.match(app,/Worst saved holding-time bin/);
+ assert.match(app,/Latest saved forward half/);
+ assert.match(app,/No automatic promotion/);
+});

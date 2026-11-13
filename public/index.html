@@ -10,18 +10,18 @@
   <script src="/trading-chart.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
-<body>
+<body data-workspace="overview" data-mobile-view="chart">
   <div class="shell">
     <aside class="sidebar">
       <div class="brand"><span class="brand-icon">B<span class="brand-orbit">◌</span></span><div><strong>BASIT<span class="muted-brand">/LAB</span></strong><small>STRATEGY RESEARCH OS</small></div></div>
-      <div class="side-label">ASSET UNIVERSE <span class="count">30</span></div>
+      <div class="side-label">MARKETS <span class="count">30</span></div>
       <input id="coinSearch" class="coin-search" placeholder="Search assets..." aria-label="Search coins">
       <div id="coinList" class="coin-list"><div class="empty">Loading profiles...</div></div>
       <div class="sidebar-foot"><span class="live-dot"></span> <span>Research server</span><strong id="serverState">OFFLINE</strong></div>
     </aside>
     <main class="main">
       <header class="topbar">
-        <div class="crumb">Research workspace <span class="sep">/</span> <span id="crumbCoin">BTC</span><span id="mainCoin" class="sr-only">BTC</span></div>
+        <div class="crumb">TRADING TERMINAL <span class="sep">/</span> <span id="crumbCoin">BTC</span><span id="mainCoin" class="sr-only">BTC</span></div>
         <div class="top-actions"><span class="readonly-pill">● PAPER ONLY · NO LIVE ORDERS</span>
           <a class="btn primary portal-link" href="https://basit-login-dashboard-production.up.railway.app/" rel="noopener noreferrer">Open Trading Login →</a>
           <details class="advanced-access"><summary>Advanced research access</summary>
@@ -70,17 +70,17 @@
             <div><button id="monitorNewTradeChart" type="button" class="btn primary">View chart</button>
               <button id="monitorNewTradeDismiss" type="button" class="btn subtle">Dismiss</button></div>
           </div>
-          <div id="monitorKpis" class="monitor-kpis" aria-live="polite">
-            <div class="monitor-kpi"><small>Original · realized</small><strong>—</strong><span>Saved paper exits</span></div>
-            <div class="monitor-kpi"><small>Challengers · realized</small><strong>—</strong><span>Independent paper ledgers</span></div>
-            <div class="monitor-kpi"><small>Open positions</small><strong>—</strong><span>Original + challenger, not netted</span></div>
-            <div class="monitor-kpi"><small>Fresh mark coverage</small><strong>—</strong><span>Unknown is not zero</span></div>
-          </div>
-<section class="monitor-chart-section" aria-labelledby="chartHeading">
+          <div class="terminal-frame" id="terminalFrame">
+            <div class="terminal-center" id="terminalCenter">
+              <section class="monitor-chart-section" id="terminalChart" aria-labelledby="chartHeading">
             <div class="monitor-head"><div><small>LIVE CANDLES · SAVED PAPER ENTRIES + EXITS</small>
               <h3 id="chartHeading">Interactive market chart</h3>
               <p>Scroll to zoom, drag to pan, hover for candle prices. Saved opening/closing trade arrows and current entry/stop/target lines appear on the chart.</p></div>
-              <span class="monitor-count" id="chartConnection">NOT CONNECTED</span>
+              <div class="terminal-chart-actions">
+                <button type="button" id="chartActivityToggle" class="btn subtle" aria-pressed="false" title="Show saved entries and exits next to chart">Trade details</button>
+                <button type="button" id="chartExpand" class="btn subtle" aria-pressed="false" title="Expand chart to full screen">Full screen</button>
+                <span class="monitor-count" id="chartConnection">NOT CONNECTED</span>
+              </div>
             </div>
             <div class="chart-controls">
               <label>Coin<select id="chartCoin" aria-label="Chart coin"><option value="BTC">BTC/USDT</option></select></label>
@@ -118,15 +118,30 @@
             </div>
             <div id="chartError" class="chart-error" role="status" aria-live="polite"></div>
           </section>
-          <div class="monitor-columns">
-            <section class="monitor-surface"><div class="monitor-head"><div><small>SAFETY MONITOR</small><h3>Risk and execution checks</h3></div><span id="monitorRiskCount" class="monitor-count">—</span></div>
-              <div id="monitorRisk"><p class="monitor-empty">Protected risk diagnostics appear after access is connected.</p></div>
-            </section>
-            <section class="monitor-surface"><div class="monitor-head"><div><small>ENTRY DECISIONS</small><h3>Why is a trade waiting?</h3></div><span id="monitorSetupCount" class="monitor-count">—</span></div>
-              <div id="monitorSetups"><p class="monitor-empty">Pending setup signals and their quote checks appear here.</p></div>
-            </section>
+
+              <section class="terminal-ledger-bar" aria-label="Independent paper account totals">
+                <div class="terminal-ledger-head"><span>ACCOUNT SNAPSHOT</span><span>Separate simulated ledgers · Never combined as one funded balance</span></div>
+                          <div id="monitorKpis" class="monitor-kpis" aria-live="polite">
+            <div class="monitor-kpi"><small>Original · realized</small><strong>—</strong><span>Saved paper exits</span></div>
+            <div class="monitor-kpi"><small>Challengers · realized</small><strong>—</strong><span>Independent paper ledgers</span></div>
+            <div class="monitor-kpi"><small>Open positions</small><strong>—</strong><span>Original + challenger, not netted</span></div>
+            <div class="monitor-kpi"><small>Fresh mark coverage</small><strong>—</strong><span>Unknown is not zero</span></div>
           </div>
-          <section class="monitor-surface"><div class="monitor-head"><div><small>TRADE-BY-TRADE</small><h3>Open paper positions</h3>
+
+              </section>
+            </div>
+            <aside class="terminal-right" id="terminalRight" aria-label="Paper position and trade activity">
+              <div class="terminal-right-head">
+                <span class="terminal-right-eyebrow">SAVED PAPER EXECUTION</span>
+                <strong>Positions &amp; History</strong>
+              </div>
+              <div class="terminal-right-tabs" role="group" aria-label="Trade activity view">
+                <button type="button" class="terminal-side-tab active" data-side-view="positions" aria-pressed="true">Open <span id="terminalOpenCount">—</span></button>
+                <button type="button" class="terminal-side-tab" data-side-view="history" aria-pressed="false">Closed <span id="terminalClosedCount">—</span></button>
+                <button type="button" class="terminal-side-tab" data-side-view="alerts" aria-pressed="false">Checks</button>
+              </div>
+              <div class="terminal-side-view" data-side-panel="positions">
+                          <section class="monitor-surface"><div class="monitor-head"><div><small>TRADE-BY-TRADE</small><h3>Open paper positions</h3>
              <p>Separate original/challenger ledgers. Fresh bid/ask required for estimated P&amp;L.</p></div><span id="monitorTradeCount" class="monitor-count">Waiting</span></div>
             <div class="monitor-filters">
               <label>Engine<select id="monitorEngine"><option value="all">Both</option><option value="baseline">Original</option><option value="challenger">Challenger</option></select></label>
@@ -137,17 +152,42 @@
             </div>
             <div id="monitorTrades" class="monitor-trades-grid"><p class="monitor-empty">Open paper positions will appear after sign-in.</p></div>
           </section>
-          <section class="monitor-surface"><div class="monitor-head"><div><small>VERIFIED SAVED PAPER HISTORY</small><h3>Latest exits</h3></div><span id="monitorExitsCount" class="monitor-count">—</span></div>
+
+              </div>
+              <div class="terminal-side-view hidden" data-side-panel="history">
+                          <section class="monitor-surface"><div class="monitor-head"><div><small>VERIFIED SAVED PAPER HISTORY</small><h3>Latest exits</h3></div><span id="monitorExitsCount" class="monitor-count">—</span></div>
             <div id="monitorExits" class="monitor-exits"><p class="monitor-empty">No saved exit history loaded.</p></div>
             <div class="monitor-full-actions"><button id="monitorAllClosed" type="button" class="btn subtle">View all saved closed trades</button>
              <span id="monitorFullCount" class="monitor-count">No full history loaded</span></div>
             <div id="monitorAllClosedList" class="monitor-full-list hidden" aria-live="polite"></div>
           </section>
-          <details class="monitor-guide"><summary>How to read profit/loss, stops, trailing and missing prices</summary>
+
+              </div>
+              <div class="terminal-side-view hidden" data-side-panel="alerts">
+                          <div class="monitor-columns">
+            <section class="monitor-surface"><div class="monitor-head"><div><small>SAFETY MONITOR</small><h3>Risk and execution checks</h3></div><span id="monitorRiskCount" class="monitor-count">—</span></div>
+              <div id="monitorRisk"><p class="monitor-empty">Protected risk diagnostics appear after access is connected.</p></div>
+            </section>
+            <section class="monitor-surface"><div class="monitor-head"><div><small>ENTRY DECISIONS</small><h3>Why is a trade waiting?</h3></div><span id="monitorSetupCount" class="monitor-count">—</span></div>
+              <div id="monitorSetups"><p class="monitor-empty">Pending setup signals and their quote checks appear here.</p></div>
+            </section>
+          </div>
+
+              </div>
+            </aside>
+          </div>
+                    <details class="monitor-guide"><summary>How to read profit/loss, stops, trailing and missing prices</summary>
             <p>Realized P&amp;L comes from closed simulated trades. Unrealized P&amp;L uses the best bid for longs or ask for shorts, less modeled exit fees/slippage and the saved entry fee. Stale or low-depth positions are excluded from aggregate figures, never assigned zero.</p>
             <p>Fixed take-profit levels can cause paper exits. ATR-trailing reference targets are not active fixed take-profits; trailing stops arm only after the qualifying closed-candle event. Entry gates report saved signals, not every hypothetical setup.</p>
             <p>Every coin uses an independent paper ledger. Spot-quote shorts are hypothetical derivative trades; funding, leverage, borrow costs, margin and real broker execution are not modeled. Nothing here places a real order.</p>
           </details>
+
+          <nav class="mobile-terminal-nav" aria-label="Mobile trading terminal">
+            <button type="button" data-terminal-view="markets" aria-pressed="false"><span aria-hidden="true">☷</span>Markets</button>
+            <button type="button" data-terminal-view="chart" aria-pressed="true" class="active"><span aria-hidden="true">▥</span>Chart</button>
+            <button type="button" data-terminal-view="positions" aria-pressed="false"><span aria-hidden="true">↗</span>Positions</button>
+            <button type="button" data-terminal-view="history" aria-pressed="false"><span aria-hidden="true">◷</span>History</button>
+          </nav>
         </section>
         <section class="panel tab-panel hidden" id="researchPanel">
           <div class="panel-top"><div><span class="section-index">01 — EVIDENCE FIRST</span><h2>Choose the right timeframe for <span class="accent" id="researchCoin">BTC</span></h2>

@@ -163,15 +163,22 @@ async function runDevice(browser,device){
  await page.locator("#monitorResetFilters").click();
  if(await page.locator(".monitor-trade-card").count()!==2)throw Error("Clear filters did not work");
  if(mobile){
-  const allTabs=await page.locator(".tabs .tab").evaluateAll(items=>items.map(e=>{
-   const b=e.getBoundingClientRect();return {text:e.innerText,x:b.x,right:b.right};
-  }));
-  if(allTabs.some(t=>t.x<0||t.right>viewport.width+1))throw Error("Mobile navigation clipped "+JSON.stringify(allTabs));
+  const nav=page.locator(".mobile-terminal-nav");
+  if(!await nav.isVisible())throw Error("Mobile terminal bottom navigation missing");
+  if(await nav.locator("[data-terminal-view]").count()!==4)throw Error("Expected four mobile navigation choices");
+  await nav.locator('[data-terminal-view="markets"]').click();
+  if(!await page.locator("#coinList").isVisible())throw Error("Mobile Markets does not show watchlist");
+  await page.locator('[data-coin="ETH"]').click();
+  if(!await page.locator("#terminalChart").isVisible())throw Error("Selecting mobile coin did not return to chart");
+  if(await page.locator("#chartCoin").inputValue()!=="ETH")
+   throw Error("Mobile coin selection failed to update chart");
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  if(overflow>2)throw Error("Mobile screen horizontally overflows viewport by "+overflow+"px");
  }
  await page.screenshot({path:"reports/live-browser/interactive-monitor-"+device+".png",
   fullPage:true,animations:"disabled"});
  if(errors.length)throw Error(device+" browser errors: "+errors.join(" | ").slice(0,900));
- const row={device,open,chart,canvas,history:2,livePnlChanged:true,firstMark:pnlBefore,nextMark:pnlAfter,pageStatus:response?.status(),errors};
+ const row={device,open,chart,canvas,history:2,terminalLayout:"3-pane",fullscreenChart:true,mobileNavigation:mobile?4:null,livePnlChanged:true,firstMark:pnlBefore,nextMark:pnlAfter,pageStatus:response?.status(),errors};
  console.log("LIVE_MONITOR_VISUAL_QA "+JSON.stringify(row));
  await ctx.close();return row;
 }

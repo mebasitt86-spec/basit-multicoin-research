@@ -106,3 +106,17 @@ test("selected-coin terminal shows original, challenger and holdout evidence wit
  assert.match(app,/Previous holdout/);
  assert.match(app,/no candidate automatically qualified or promoted/);
 });
+
+test("only the signed-in terminal presents market-money context and asset coverage",()=>{
+ assert.match(html,/id="macroContext"/);
+ assert.match(app,/async function refreshMacroContext/);
+ assert.match(app,/api\/markets\/macro-context/);
+ assert.match(app,/USDT dominance/);
+ assert.match(app,/U\.S\. 10-year yield/);
+ assert.match(app,/NO LIVE FEED/);
+ assert.match(app,/TON.*observation only/);
+ assert.match(app,/record\.forwardStatus/);
+ assert.match(app,/const sample=record\.challengerPaper/);
+ assert.match(app,/setInterval\(refreshMacroContext,300000\)/);
+ assert.match(style,/\.macro-context-grid/);
+});

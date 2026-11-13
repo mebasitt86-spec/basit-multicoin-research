@@ -555,3 +555,17 @@ body.chart-overlay-open{overflow:hidden}
 .evidence-row>span{font-size:11px;color:#e4f3fa;text-align:right;max-width:60%;overflow-wrap:anywhere}
 .evidence-row small{display:block;font-size:10px;color:#87aabd;line-height:1.4;margin-top:3px}
 .evidence-warning{font-size:10px;color:#edc788;line-height:1.5;margin:10px 0 0}
+
+/* Single signed-in Trading Terminal: compact macro CONTEXT, not a signal or second interface. */
+.macro-terminal-strip{margin:10px 0 12px;padding:10px 12px;border:1px solid #274e5d;border-radius:10px;background:#0b1e2b}
+.macro-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}
+.macro-head strong{font-size:12px;color:#e4f7ff}.macro-head span{font-size:10px;color:#a3b9c4}
+.macro-context-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.macro-cell{border:1px solid #285267;background:#122a3b;border-radius:8px;min-width:0;padding:9px}
+.macro-cell small{display:block;font-size:9px;letter-spacing:.02em;text-transform:uppercase;color:#a2c4d3}
+.macro-cell strong{display:block;margin:6px 0;font-size:15px;color:#e0f7f6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.macro-cell span{display:block;color:#a7c0c6;font-size:9px;line-height:1.35}
+.macro-uncertain strong{font-size:12px;color:#eebc8b}
+.macro-context-note{grid-column:1/-1;color:#a0b5be;font-size:10px;line-height:1.45;margin:4px 0 0}
+@media(max-width:900px){.macro-context-grid{display:flex;overflow-x:auto;gap:7px;scroll-snap-type:x mandatory;padding-bottom:7px}
+.macro-cell{flex:0 0 164px;scroll-snap-align:start}.macro-context-note{min-width:270px;flex:0 0 100%}}

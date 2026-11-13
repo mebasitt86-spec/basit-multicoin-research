@@ -207,6 +207,46 @@ function humanMonitorStatus(status){
  };
  return translations[status]??String(status??"Not verified").replaceAll("_"," ");
 }
+let macroFetchBusy=false;
+function renderMacroContext(){
+ const host=el("macroContext");if(!host)return;
+ const m=model?.macroContext??null,received=m?.asOf?Date.parse(m.asOf):null;
+ const old=!received||!Number.isFinite(received)||Date.now()-received>30*60000||
+   m?.sourceStatus==="STALE_PROVIDER_CACHE";
+ const pct=v=>Number.isFinite(v)?num(v,2)+"%":"NOT CONNECTED";
+ const cell=(title,value,note,warning=false)=>
+  '<div class="macro-cell'+(warning?' macro-uncertain':'')+'"><small>'+html(title)+'</small>'+
+  '<strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
+ host.innerHTML=cell("USDT dominance · USDT.D",old?"UNVERIFIED":pct(m.usdtDominancePct),
+    "Share of crypto market cap · not cash deposits",old)+
+   cell("Bitcoin dominance · BTC.D",old?"UNVERIFIED":pct(m.btcDominancePct),
+    "Relative market share; not immediate price direction",old)+
+   cell("Crypto market · 24h",old?"UNVERIFIED":
+      (Number.isFinite(m.marketCap24hChangePct)?(m.marketCap24hChangePct>=0?"+":"")+pct(m.marketCap24hChangePct):"UNVERIFIED"),
+    "Total market-cap change, not exchange net flows",old)+
+   cell("U.S. 10-year yield", "NO LIVE FEED",
+    "No proven 5-second lag without synchronized tests",true)+
+   cell("U.S. Dollar Index · DXY","NO LIVE FEED",
+    "Different from USDT.D; dollar index uses points",true);
+ const extra=document.createElement("p");extra.className="macro-context-note";
+ extra.textContent=old?
+  "CoinGecko market snapshot unavailable or stale. 30 assets: 27 active Spot paper, TON observation only, gold/silver separate Futures paper.":
+  "CoinGecko global snapshot "+new Date(received).toLocaleString()+
+  " · Higher USDT.D can happen when crypto prices fall, without new stablecoin inflows. 30 assets: 27 active Spot paper, TON observation only, gold/silver separate Futures.";
+ host.append(extra);
+}
+async function refreshMacroContext(force=false){
+ if(!model||macroFetchBusy||(!force&&document.hidden))return;
+ macroFetchBusy=true;
+ try{
+  const data=await request("/api/markets/macro-context");
+  if(data?.mode!=="READ_ONLY_COIN_DOMINANCE"||data.autoTradingSignal!==false)
+   throw Error("Invalid read-only macro data");
+  model.macroContext=data;
+ }catch(e){
+  model.macroContext={sourceStatus:"NOT_AVAILABLE",providerError:String(e?.message??e)};
+ }finally{macroFetchBusy=false;renderMacroContext();}
+}
 let metalsFetchBusy=false;
 function renderMetalsTerminal(){
  const host=el("metalsTerminal");if(!host)return;
@@ -304,7 +344,8 @@ function renderMonitor(){
   metric("Original paper · realized",Number.isFinite(model._baselineRealizedNet)||baselineActive.length?num(baselineNet)+" USDT":"Unknown",
     (a.ledgerSets?.baseline?.closed??"—")+" exits · "+baselineActive.length+" independent ledgers",baselineNet<0?"loss":""),
   metric("Challenger · realized",num(challenger.netPnl)+" USDT",
-    (challenger.count??0)+" exits · "+(challenger.wins??0)+" winners / "+(challenger.losses??0)+" losers","loss"),
+    (challenger.count??0)+" exits · "+(challenger.wins??0)+" winners / "+(challenger.losses??0)+" losers",
+    challenger.netPnl<0?"loss":""),
   metric("Crypto paper opens",totalOpen??"—",
     (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+" challenger · separate ledgers"),
   metric("Crypto quotes verified",marks+" / "+nMarked,
@@ -499,7 +540,15 @@ function renderCoinEvidence(){
    (n?' · win '+num(p.winRatePct,1)+'% · PF '+(p.profitFactor==null?"—":num(p.profitFactor,2)):' · not enough evidence'));
  };
  const research=record.latestResearch,old=record.historical;
- host.innerHTML=perf("Original paper",record.originalPaper,record.current)+
+ const dataStatus=coin==="TON"?"NO VERIFIED SPOT HISTORY · SCANNER OFF":
+    record.enabled?"COIN SCANNER ON · PAPER ONLY":"COIN SCANNER DISABLED";
+ const sample=record.challengerPaper?.trades??0;
+ const reasons=Array.isArray(record.reasons)?record.reasons.slice(0,3).join(" · "):"";
+ host.innerHTML=row("Market coverage",dataStatus,
+    coin==="TON"?"No invented historical candles or fills":"Spot quote stream and saved paper strategy evidence are separate")+
+  row("Forward approval",String(record.forwardStatus??"UNVERIFIED").replaceAll("_"," "),
+    sample+" challenger exits · "+(reasons||"No verified strategy qualification"))+
+  perf("Original paper",record.originalPaper,record.current)+
   perf("Coin challenger",record.challengerPaper,record.challenger)+
   row("Nov 13 train selection",research?research.strategy.replaceAll("_"," ")+" · "+research.timeframe:"Unavailable",
    research?"Holdout "+num(research.holdoutNet,2)+" USDT · PF "+num(research.holdoutProfitFactor,2):"No valid market history")+
@@ -716,6 +765,7 @@ async function load(){
       ??model.paperMarks?.positions?.[0]?.coin??"BTC";
     window.BasitTradeChart?.init(request,COINS,firstOpen);
     void refreshMetals(true);
+    void refreshMacroContext(true);
   }catch(e){
     el("serverState").textContent="SIGN IN";el("serverState").style.color="#f7b95e";
     if(help)help.classList.remove("hidden");
@@ -935,9 +985,10 @@ document.addEventListener("DOMContentLoaded",()=>{
   load();
   setInterval(refreshPaper,15000);
   setInterval(refreshMetals,15000);
+  setInterval(refreshMacroContext,300000);
   setInterval(refreshPaperFast,4000);
   setInterval(()=>window.BasitTradeChart?.refresh(),12000);
   document.addEventListener("visibilitychange",()=>{
-    if(!document.hidden&&model){refreshPaperFast(true);window.BasitTradeChart?.refresh(true);}
+    if(!document.hidden&&model){refreshPaperFast(true);refreshMacroContext(true);window.BasitTradeChart?.refresh(true);}
   });
 });

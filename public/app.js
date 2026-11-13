@@ -21,6 +21,62 @@ function setTab(value){
   for(const key of ["overview","research","profile","paper"])el(key+"Panel").classList.toggle("hidden",key!==value);
   if(value==="overview"&&model){renderMonitor();window.BasitTradeChart?.refresh(true);}
 }
+let priorOpenTradeKeys=null;
+let newlyDetectedTrade=null;
+let savedClosedHistory=null;
+const keyForOpen=p=>[p.engine,p.coin,p.side,p.entryAt??"",p.entry??""].join("|");
+function humanExitReason(reason){
+ const str=String(reason??"Unspecified");
+ if(/TRAIL.*STOP|STOP.*TRAIL/i.test(str))return "Trailing stop";
+ if(/STOP/i.test(str))return "Stop loss";
+ if(/TARGET|TAKE_PROFIT|TP_TOUCH/i.test(str))return "Take profit";
+ if(/TIME_EXIT|TIME_STOP/i.test(str))return "Time-based exit";
+ if(/OPPOSITE_SIGNAL/i.test(str))return "Opposite strategy signal";
+ return str.replaceAll("_"," ");
+}
+function trackNewPaperPositions(positions){
+ if(!Array.isArray(positions))return;
+ const keys=new Set(positions.map(keyForOpen));
+ if(priorOpenTradeKeys!==null){
+  const fresh=positions.find(p=>!priorOpenTradeKeys.has(keyForOpen(p)));
+  if(fresh){
+    newlyDetectedTrade=fresh;
+    const banner=el("monitorNewTrade");
+    banner.classList.remove("hidden");
+    el("monitorNewTradeTitle").textContent="New PAPER trade opened · "+fresh.coin+" "+fresh.side;
+    el("monitorNewTradeDetail").textContent=(fresh.engine==="baseline"?"Original":"Challenger")+
+      " simulated position saved at "+(fresh.entryAt?new Date(fresh.entryAt).toLocaleString():"unverified time")+
+      ". Entry "+px(fresh.entry)+" · SL "+px(fresh.stop)+". See actual entry and stop on the chart.";
+  }
+ }
+ priorOpenTradeKeys=keys;
+}
+function renderSavedClosedHistory(){
+ const host=el("monitorAllClosedList"),count=el("monitorFullCount");
+ if(!host||!savedClosedHistory)return;
+ count.textContent=savedClosedHistory.total+" saved exits";
+ const rows=savedClosedHistory.trades??[];
+ host.innerHTML='<p class="monitor-empty">Saved original and challenger paper exits, newest first. P&L is from simulated fills, not live broker results.</p>'+
+ '<div class="table-scroll"><table><thead><tr><th>Time</th><th>Coin</th><th>Paper engine</th><th>Side</th><th>Entry price</th><th>Exit price</th><th>Net P&L</th><th>Exit reason</th><th>Chart</th></tr></thead><tbody>'+
+ rows.map(t=>{
+   const profit=t.netPnl==null?null:Number(t.netPnl),time=t.exitAt&&Date.parse(t.exitAt)?new Date(t.exitAt).toLocaleString():"Unverified";
+   const pnl=profit==null?"—":(profit>=0?"+":"")+num(profit,3)+" USDT";
+   return '<tr><td>'+html(time)+'</td><td>'+html(t.coin)+'</td>'+
+   '<td>'+html(t.engine==="baseline"?"Original":"Challenger")+'</td>'+
+   '<td>'+html(t.side)+'</td><td>'+px(t.entryPrice)+'</td><td>'+px(t.exitPrice)+'</td>'+
+   '<td class="'+(profit==null?"":profit<0?"monitor-red":"monitor-green")+'">'+html(pnl)+'</td>'+
+   '<td>'+html(humanExitReason(t.reason))+'</td>'+
+   '<td><button type="button" class="btn subtle" data-closed-coin="'+html(t.coin)+
+   '" data-closed-at="'+html(t.exitAt??"")+'">View chart</button></td></tr>';
+ }).join("")+'</tbody></table></div>';
+ host.querySelectorAll("[data-closed-coin]").forEach(b=>b.addEventListener("click",()=>{
+  const c=b.dataset.closedCoin,at=Date.parse(b.dataset.closedAt);
+  if(!COINS.includes(c)||!Number.isFinite(at))return;
+  setTab("overview");
+  window.BasitTradeChart?.focusTrade(c,at);
+  el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+ }));
+}
 function humanMonitorStatus(status){
  const translations={
   FRESH_EXECUTABLE_SIDE_ESTIMATE:"Fresh bid/ask estimate",
@@ -46,6 +102,7 @@ function renderMonitor(){
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
  const asOf=m.at??a.asOf??null,ageMs=asOf?Date.now()-Date.parse(asOf):null;
  const freshData=Number.isFinite(ageMs)&&ageMs>=0&&ageMs<=45000;
+ trackNewPaperPositions(a.positions??[]);
  const blocked=g.blockedTouchCount??0,unconfirmed=g.quoteUncertain??0,invalid=(a.invalidPositions??[]).length;
  const totalOpen=a.open??m.overallOpen??null,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
  const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
@@ -153,7 +210,7 @@ function renderMonitor(){
    const pnl=Number(x.netPnl),n=Number.isFinite(pnl)?(pnl>=0?"+":"")+num(pnl,3)+" USDT":"—";
    const date=x.exitTime&&Number.isFinite(Date.parse(x.exitTime))?new Date(x.exitTime).toLocaleString():"Time unavailable";
    return '<div class="monitor-exit-row"><div><strong>'+html(x.coin)+' · '+html(x.side??"")+'</strong>'+
-      '<small>'+html(x.engine==="baseline"?"Original":"Challenger")+' · '+html(x.reason??"Unknown reason")+'</small></div>'+
+      '<small>'+html(x.engine==="baseline"?"Original":"Challenger")+' · '+html(humanExitReason(x.reason))+'</small></div>'+
       '<div><strong class="'+(pnl<0?"monitor-red":"monitor-green")+'">'+html(n)+'</strong><small>'+html(date)+'</small></div></div>';
  }).join(""):
  '<p class="monitor-empty">No saved exit record available in this snapshot.</p>';
@@ -341,7 +398,7 @@ async function selectCoin(next){
 }
 async function load(){
   const help=el("authHelp");
-  try{model=await request("/api/status");
+  try{model=await request("/api/status");priorOpenTradeKeys=null;savedClosedHistory=null;
     if(help)help.classList.add("hidden");
     el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
@@ -440,6 +497,26 @@ document.addEventListener("DOMContentLoaded",()=>{
     renderMonitor();
   });
   el("monitorOpenJournal").addEventListener("click",()=>setTab("paper"));
+  el("monitorNewTradeDismiss").addEventListener("click",()=>el("monitorNewTrade").classList.add("hidden"));
+  el("monitorNewTradeChart").addEventListener("click",()=>{
+    if(!newlyDetectedTrade)return;
+    window.BasitTradeChart?.setCoin(newlyDetectedTrade.coin);
+    el("tvChart")?.scrollIntoView({behavior:"smooth",block:"center"});
+    el("monitorNewTrade").classList.add("hidden");
+  });
+  el("monitorAllClosed").addEventListener("click",async()=>{
+    const host=el("monitorAllClosedList"),button=el("monitorAllClosed");
+    if(!host.classList.contains("hidden")){host.classList.add("hidden");button.textContent="View all saved closed trades";return;}
+    button.disabled=true;button.textContent="Loading saved exits...";
+    try{
+      const history=await request("/api/paper/all-trades");
+      if(history.mode!=="READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY"||!Array.isArray(history.trades))throw Error("Invalid trade history");
+      savedClosedHistory=history;renderSavedClosedHistory();
+      host.classList.remove("hidden");button.textContent="Hide saved closed trades";
+    }catch(err){notify("Could not load saved trade history: "+err.message,true);
+      button.textContent="View all saved closed trades";}
+    finally{button.disabled=false;}
+  });
   el("monitorRefresh").addEventListener("click",async()=>{
     if(!model)return load();
     const b=el("monitorRefresh");b.disabled=true;b.textContent="Refreshing...";

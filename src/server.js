@@ -683,6 +683,43 @@ server.listen(PORT,HOST,()=>{
   };
   setTimeout(printSystemAudit,15000).unref();
   setInterval(printSystemAudit,300000).unref();
+  // Actual recorded forward exits only. Aggregate cohorts; never change paper books.
+  const printForwardConditions=()=>{
+    try{
+      const d=buildForwardLossDiagnostics(store.state,challengers.state);
+      const dims=["byDirection","byExitReason","byQuoteEvidence",
+        "byEntryUTCSession","byHoldingDuration"];
+      const groups={};
+      for(const engine of ["baseline","challenger"]){
+        groups[engine]={};
+        for(const field of dims){
+          const sums={};
+          for(const row of Object.values(d.perCoin)){
+            for(const [kind,stat] of Object.entries(row?.[engine]?.conditions?.[field]??{})){
+              const x=sums[kind]??{trades:0,net:0,losses:0};
+              x.trades+=stat.trades;x.net+=stat.net??0;x.losses+=stat.losses;
+              sums[kind]=x;
+            }
+          }
+          groups[engine][field]=Object.fromEntries(
+            Object.entries(sums).map(([kind,x])=>[kind,{...x,
+              net:Math.round(x.net*1000)/1000}]));
+        }
+      }
+      const noProof=Object.values(d.perCoin).filter(r=>
+        r.challenger.conditions.chronologicalHalves.status!=="BOTH_HALVES_POSITIVE_DESCRIPTIVE_ONLY").length;
+      console.log("PAPER_FORWARD_CONDITION_AUDIT "+JSON.stringify({
+        at:d.at,source:"SAVED_SIMULATED_EXITS_ONLY",autoPromotion:false,liveOrders:false,
+        original:d.totals.baseline,challenger:d.totals.challenger,
+        groups,worstOriginal:d.topLosingCoins.baseline,
+        worstChallengers:d.topLosingCoins.challenger,
+        challengerWithoutPositiveDescriptiveHalves:noProof,
+        note:"Retrospective time/side/reason cohorts are NOT independently profitable signals."
+      }).slice(0,11000));
+    }catch(e){console.warn("PAPER_FORWARD_CONDITION_AUDIT_ERROR "+String(e?.message||e).slice(0,150));}
+  };
+  setTimeout(printForwardConditions,17000).unref();
+  setInterval(printForwardConditions,300000).unref();
   const printPortfolio=()=>{
     try{
       const report=paperPortfolioSnapshot(store.state);

@@ -77,7 +77,9 @@ function openCoinChartFromTrade(targetCoin,at=null){
    el("terminalChart")?.scrollIntoView({behavior:"smooth",block:"start"});
 }
 let priorOpenTradeKeys=null;
-let newlyDetectedTrade=null;
+let priorExitTradeKeys=null;
+let activePaperAlert=null;
+let queuedPaperAlerts=[];
 let savedClosedHistory=null;
 let historyRefreshing=false,lastHistorySyncAt=0;
 async function syncSavedClosedHistory(){
@@ -108,22 +110,57 @@ function humanExitReason(reason){
  if(/OPPOSITE_SIGNAL/i.test(str))return "Opposite strategy signal";
  return str.replaceAll("_"," ");
 }
-function trackNewPaperPositions(positions){
+// Do not drop paper trade notifications when multiple signals arrive in one refresh.
+// Position-open/closed events are detected only from actually SAVED paper ledgers.
+const savedExitKey=t=>[t.engine,t.coin,t.side,t.entryTime??"",t.exitTime??"",
+ t.entryPrice??"",t.exitPrice??"",t.reason??""].join("|");
+function renderCurrentPaperAlert(){
+ const banner=el("monitorNewTrade");
+ if(!banner)return;
+ if(!activePaperAlert)activePaperAlert=queuedPaperAlerts.shift()??null;
+ if(!activePaperAlert){banner.classList.add("hidden");return;}
+ const e=activePaperAlert,isExit=e.kind==="EXIT",remaining=queuedPaperAlerts.length;
+ banner.classList.remove("hidden");
+ el("monitorNewTradeTitle").textContent=(isExit?"Paper trade closed · ":"New PAPER trade opened · ")+
+    e.coin+" "+e.side+(remaining?" · "+remaining+" more":"");
+ const amount=e.netPnl;
+ const net=amount==null||!Number.isFinite(Number(amount))?"P&L unverified":
+   "Net "+(Number(amount)>=0?"+":"")+num(Number(amount),3)+" simulated USDT";
+ el("monitorNewTradeDetail").textContent=isExit?
+   (e.engine==="baseline"?"Original":"Challenger")+" position closed at "+
+   (e.at?new Date(e.at).toLocaleString():"unknown time")+" · "+humanExitReason(e.reason)+
+   " · "+net+" · saved paper exit, not a broker fill.":
+   (e.engine==="baseline"?"Original":"Challenger")+" position opened at "+
+   (e.at?new Date(e.at).toLocaleString():"unknown time")+
+   " · Entry "+px(e.entry)+" · SL "+px(e.stop)+
+   " · saved paper entry, not a broker order.";
+ el("monitorNewTradeDismiss").textContent=remaining?"Next ("+remaining+")":"Dismiss";
+}
+function acknowledgePaperAlert(){
+ activePaperAlert=null;renderCurrentPaperAlert();
+}
+function trackNewPaperPositions(positions,latestExits=[]){
  if(!Array.isArray(positions))return;
- const keys=new Set(positions.map(keyForOpen));
+ const openKeys=new Set(positions.map(keyForOpen));
+ const exitKeys=new Set((latestExits??[]).map(savedExitKey));
+ const added=[];
  if(priorOpenTradeKeys!==null){
-  const fresh=positions.find(p=>!priorOpenTradeKeys.has(keyForOpen(p)));
-  if(fresh){
-    newlyDetectedTrade=fresh;
-    const banner=el("monitorNewTrade");
-    banner.classList.remove("hidden");
-    el("monitorNewTradeTitle").textContent="New PAPER trade opened · "+fresh.coin+" "+fresh.side;
-    el("monitorNewTradeDetail").textContent=(fresh.engine==="baseline"?"Original":"Challenger")+
-      " simulated position saved at "+(fresh.entryAt?new Date(fresh.entryAt).toLocaleString():"unverified time")+
-      ". Entry "+px(fresh.entry)+" · SL "+px(fresh.stop)+". See actual entry and stop on the chart.";
+  for(const p of positions)if(!priorOpenTradeKeys.has(keyForOpen(p))){
+   added.push({kind:"ENTRY",coin:p.coin,engine:p.engine,side:p.side,
+    entry:p.entry,stop:p.stop,at:p.entryAt??null});
   }
  }
- priorOpenTradeKeys=keys;
+ if(priorExitTradeKeys!==null){
+  for(const t of latestExits??[])if(!priorExitTradeKeys.has(savedExitKey(t))){
+   added.push({kind:"EXIT",coin:t.coin,engine:t.engine,side:t.side,
+    at:t.exitTime??null,netPnl:t.netPnl,reason:t.reason});
+  }
+ }
+ priorOpenTradeKeys=openKeys;priorExitTradeKeys=exitKeys;
+ // Chronological queue: every observed new trade can be viewed individually.
+ added.sort((x,y)=>(Date.parse(x.at??"")||0)-(Date.parse(y.at??"")||0));
+ if(added.length)queuedPaperAlerts.push(...added);
+ renderCurrentPaperAlert();
 }
 function renderSavedClosedHistory(){
  const host=el("monitorAllClosedList"),count=el("monitorFullCount");
@@ -175,7 +212,7 @@ function renderMonitor(){
  const risk=model.riskRadar??null;
  const asOf=m.at??a.asOf??null,ageMs=asOf?Date.now()-Date.parse(asOf):null;
  const freshData=Number.isFinite(ageMs)&&ageMs>=0&&ageMs<=45000;
- trackNewPaperPositions(a.positions??[]);
+ trackNewPaperPositions(a.positions??[],a.latestExits??[]);
  const blocked=g.blockedTouchCount??0,unconfirmed=g.quoteUncertain??0,invalid=(a.invalidPositions??[]).length;
  const openBadge=el("terminalOpenCount"),closedBadge=el("terminalClosedCount");
  if(openBadge)openBadge.textContent=String(m.positions?.length??a.open??"—");
@@ -565,7 +602,9 @@ async function selectCoin(next){
 }
 async function load(){
   const help=el("authHelp");
-  try{model=await request("/api/status");priorOpenTradeKeys=null;savedClosedHistory=null;
+  try{model=await request("/api/status");priorOpenTradeKeys=null;priorExitTradeKeys=null;
+    activePaperAlert=null;queuedPaperAlerts=[];el("monitorNewTrade")?.classList.add("hidden");
+    savedClosedHistory=null;
     if(help)help.classList.add("hidden");
     el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
@@ -723,11 +762,12 @@ document.addEventListener("DOMContentLoaded",()=>{
     renderMonitor();
   });
   el("monitorOpenJournal").addEventListener("click",()=>setTab("paper"));
-  el("monitorNewTradeDismiss").addEventListener("click",()=>el("monitorNewTrade").classList.add("hidden"));
+  el("monitorNewTradeDismiss").addEventListener("click",acknowledgePaperAlert);
   el("monitorNewTradeChart").addEventListener("click",()=>{
-    if(!newlyDetectedTrade)return;
-    openCoinChartFromTrade(newlyDetectedTrade.coin);
-    el("monitorNewTrade").classList.add("hidden");
+    if(!activePaperAlert)return;
+    const at=Date.parse(activePaperAlert.at??"");
+    openCoinChartFromTrade(activePaperAlert.coin,Number.isFinite(at)?at:null);
+    acknowledgePaperAlert();
   });
   el("monitorAllClosed").addEventListener("click",async()=>{
     const host=el("monitorAllClosedList"),button=el("monitorAllClosed");
@@ -757,7 +797,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     catch(e){notify(e.message,true);}finally{el("runCompare").disabled=false;}
   });
   el("runAllResearch").addEventListener("click",async()=>{
-    if(!confirm("Run a real-data, 60-day 48-candidate audit for all 28 supported coins? This is paper research only and may take several minutes."))return;
+    if(!confirm("Run a real-data, 60-day 64-candidate audit for all 28 supported coins? This is paper research only and may take several minutes."))return;
     el("runAllResearch").disabled=true;
     try{const response=await request("/api/research/all","POST",{days:60,acknowledgePaperOnly:true});await watchJob(response.jobId);}
     catch(e){notify(e.message,true);}finally{el("runAllResearch").disabled=false;}

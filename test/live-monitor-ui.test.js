@@ -56,3 +56,15 @@ test("all-coin strategy health shows real separately saved forward evidence, nev
  assert.match(app,/regime_adaptive|All 16 variants/);
  assert.match(app,/forward\?\.trades/);
 });
+
+test("detected opens and exits are queued rather than dropping later same-tick events",()=>{
+ assert.match(app,/priorExitTradeKeys/);
+ assert.match(app,/savedExitKey/);
+ assert.match(app,/queuedPaperAlerts/);
+ assert.match(app,/queuedPaperAlerts\.push\(\.\.\.added\)/);
+ assert.match(app,/function acknowledgePaperAlert\(/);
+ assert.match(app,/trackNewPaperPositions\(a\.positions\?\?\[\],a\.latestExits\?\?\[\]\)/);
+ assert.match(app,/Paper trade closed/);
+ assert.match(app,/New PAPER trade opened/);
+ assert.match(app,/64-candidate audit/);
+});

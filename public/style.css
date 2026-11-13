@@ -248,3 +248,10 @@
  .monitor-full-actions{align-items:stretch}
  .monitor-full-actions .btn{width:100%}
 }
+/* One authenticated Trading OS session: the professional research screen does
+   not require a separate API token or expose backend credentials in the page. */
+.portal-session-label{display:inline-flex;align-items:center;gap:7px;border:1px solid #267a66;
+  background:#134238;color:#8ef5ce;font-size:10px;font-weight:850;letter-spacing:.65px;
+  border-radius:99px;padding:9px 12px;white-space:nowrap}
+@media(max-width:760px){.portal-session-label{justify-content:center;width:100%}
+  .top-actions .portal-session-label{order:-1}}

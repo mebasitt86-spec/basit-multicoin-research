@@ -26,7 +26,7 @@ import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
-import {fetchMetalsChart,fetchMetalsStatus} from "./metals-terminal-feed.js";
+import {fetchMetalsChart,fetchMetalsStatus,fetchYieldCorrelationEvidence} from "./metals-terminal-feed.js";
 import {readCryptoMarketContext} from "./macro-context.js";
 import {readDailyTreasuryYield} from "./daily-treasury-yield.js";
 import {spotMarketQuoteSnapshot} from "./market-quote-snapshot.js";
@@ -356,8 +356,10 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="GET"&&url.pathname==="/api/markets/metals")
       return json(res,200,await fetchMetalsStatus());
     if(req.method==="GET"&&url.pathname==="/api/markets/macro-context"){
-      const [macro,yieldDaily]=await Promise.all([readCryptoMarketContext(),readDailyTreasuryYield()]);
-      return json(res,200,{...macro,us10YearYield:yieldDaily});
+      const [macro,yieldDaily,yieldResearch]=await Promise.all([
+        readCryptoMarketContext(),readDailyTreasuryYield(),fetchYieldCorrelationEvidence()]);
+      return json(res,200,{...macro,us10YearYield:yieldDaily,
+        historicalYieldCorrelation:yieldResearch});
     }
     if(req.method==="GET"&&url.pathname==="/api/chart"){
       const coin=String(url.searchParams.get("coin")??"").toUpperCase();

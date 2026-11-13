@@ -143,3 +143,11 @@ test("verified per-coin forward loss diagnosis appears on the signed-in terminal
  assert.match(app,/Challenger loss diagnosis/);
  assert.match(html,/Saved completed exits/);
 });
+
+test("published-daily BTC, gold and silver US10Y research is visibly non-tradable",()=>{
+ assert.match(app,/historicalYieldCorrelation/);
+ assert.match(app,/US10Y → /);
+ assert.match(app,/next-day market correlations/);
+ assert.match(app,/NOT 5s/);
+ assert.match(app,/DXY.*NO LIVE FEED/);
+});

@@ -46,6 +46,55 @@ export function metalMarketStatus(raw){
 export async function fetchMetalsStatus(fetcher=fetch){
  return metalMarketStatus(await get("/metals/api/status",fetcher));
 }
+
+// Daily observational US10Y correlations ALREADY computed by the separate metals
+// research lab. Strictly no 5s causality inference, strategies or execution changes.
+export function interpretYieldCorrelationEvidence(raw,now=Date.now()){
+ if(raw?.state!=="PASS"||raw.source!=="FRED_DGS10_DAILY"||
+    !Number.isSafeInteger(now)||!raw.results||typeof raw.results!=="object")
+   throw Error("Unverified published-daily yield correlation report");
+ const updated=Date.parse(raw.updatedAt??"");
+ if(!Number.isFinite(updated)||updated>now+60000||now-updated>3*86400000)
+   throw Error("Published-daily yield research refresh is stale");
+ const assets={};
+ for(const coin of ["BTC","XAU","XAG"]){
+  const x=raw.results[coin],count=x?.sampleCount,cor=x?.correlation;
+  const first=String(x?.first??""),last=String(x?.last??"");
+  const firstAt=Date.parse(first+"T00:00:00Z"),lastAt=Date.parse(last+"T00:00:00Z");
+  if(!Number.isInteger(count)||count<55||count>5000||!Number.isFinite(cor)||Math.abs(cor)>1||
+     !/^\d{4}-\d{2}-\d{2}$/.test(first)||!/^\d{4}-\d{2}-\d{2}$/.test(last)||
+     !Number.isFinite(firstAt)||!Number.isFinite(lastAt)||firstAt>lastAt||lastAt>now||
+     now-lastAt>15*86400000)
+    throw Error("Unverified or expired "+coin+" historical correlation");
+  const groups={};
+  for(const [key,name] of [["upYield","up"],["downYield","down"],["flatYield","flat"]]){
+   const v=x[key];
+   if(!Number.isInteger(v?.n)||v.n<1||!Number.isFinite(v?.meanNextDayPct)||
+      !Number.isFinite(v?.pctUp)||v.pctUp<0||v.pctUp>100)throw Error("Invalid "+coin+" "+key+" observation");
+   groups[name]={samples:v.n,meanNextDayPct:v.meanNextDayPct,positiveDaysPct:v.pctUp};
+  }
+  if(Object.values(groups).reduce((n,v)=>n+v.samples,0)!==count)throw Error("Unaligned daily yield bucket counts");
+  assets[coin]={samples:count,correlation:cor,periodStart:first,periodEnd:last,groups,
+    scope:"NEXT_DAY_OBSERVATIONAL_NOT_INTRADAY"};
+ }
+ return {state:"PASS",source:raw.source,updatedAt:raw.updatedAt,
+  assets,paperOnly:true,canTrade:false,canMeasureFiveSecondLag:false,
+  caveat:"Daily published yield changes versus next-day Binance Futures closes. Observational, not a time-synchronized intraday signal; no fees, spread, or causal proof."};
+}
+let yieldEvidenceCache={at:0,value:null};
+export async function fetchYieldCorrelationEvidence(fetcher=fetch,now=Date.now()){
+ if(yieldEvidenceCache.value&&now-yieldEvidenceCache.at>=0&&now-yieldEvidenceCache.at<3600000)
+  return yieldEvidenceCache.value;
+ try{
+  const evidence=interpretYieldCorrelationEvidence(await get("/metals/api/yields",fetcher),now);
+  yieldEvidenceCache={at:now,value:evidence};
+  return evidence;
+ }catch(err){
+  return {state:"NOT_AVAILABLE",source:"FRED_DGS10_DAILY",assets:null,
+   paperOnly:true,canTrade:false,canMeasureFiveSecondLag:false,
+   error:String(err?.message??err).slice(0,130)};
+ }
+}
 export function metalChartPayload(coin,timeframe,engine,candlePayload,statusPayload){
  if(!METALS.includes(coin)||!["both","baseline","challenger"].includes(engine)||
     !METAL_TF[coin]?.includes(timeframe))throw Error("Unsupported metals chart selection");

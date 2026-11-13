@@ -234,13 +234,27 @@ function renderMacroContext(){
       "FRED H.15 "+m.us10YearYield.observationDate+" · NOT INTRADAY; cannot prove a 5-second lag":
       "No confirmed synchronized intraday Treasury feed",true)+
    cell("U.S. Dollar Index · DXY","NO LIVE FEED",
-    "Different from USDT.D; dollar index uses points",true);
+    "Different from USDT.D; dollar index uses points",true)+
+   (m?.historicalYieldCorrelation?.state==="PASS"?
+    ["BTC","XAU","XAG"].map(c=>{
+     const x=m.historicalYieldCorrelation.assets?.[c];
+     return cell("US10Y → "+(c==="XAU"?"Gold":c==="XAG"?"Silver":"Bitcoin")+" · daily study",
+       x&&Number.isFinite(x.correlation)?"r = "+num(x.correlation,3):"UNVERIFIED",
+       x?x.samples+" paired days · "+x.periodStart+" to "+x.periodEnd+" · next-day returns, NOT 5s":"No valid study",
+       true);
+    }).join(""):"");
  const extra=document.createElement("p");extra.className="macro-context-note";
  extra.textContent=old?
   "CoinGecko market snapshot unavailable or stale. 30 assets: 27 active Spot paper, TON observation only, gold/silver separate Futures paper.":
   "CoinGecko "+(delayed?"DELAYED ":"")+"global snapshot "+new Date(received).toLocaleString()+
   " · Higher USDT.D can happen when crypto prices fall, without new stablecoin inflows. 30 assets: 27 active Spot paper, TON observation only, gold/silver separate Futures.";
  host.append(extra);
+ const daily=m?.historicalYieldCorrelation;
+ if(daily?.state==="PASS"){
+  const note=document.createElement("p");note.className="macro-context-note";
+  note.textContent="Daily US10Y yield-to-next-day market correlations use historical matched dates, not 5-second changes. Near-zero r means weak linear relationship in this sample. Neither yield direction nor crypto dominance authorizes a new trade.";
+  host.append(note);
+ }
 }
 async function refreshMacroContext(force=false){
  if(!model||macroFetchBusy||(!force&&document.hidden))return;

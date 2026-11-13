@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {metalMarketStatus,metalChartPayload,METAL_TF} from "../src/metals-terminal-feed.js";
+import {metalMarketStatus,metalChartPayload,METAL_TF,interpretYieldCorrelationEvidence,fetchYieldCorrelationEvidence} from "../src/metals-terminal-feed.js";
 const now=Date.now(),base=Math.floor((now-300*1800000)/1800000)*1800000;
 const candles=(coin="XAU",tf="30m")=>({coin,tf,paperOnly:true,realOrders:false,
  source:"Binance USD-M TradFi Futures OHLC",bars:Array.from({length:100},(_,i)=>({
@@ -49,4 +49,41 @@ test("unknown or fabricated metals candles and nonpaper data fail closed",()=>{
  assert.throws(()=>metalMarketStatus({...data(),realOrders:true}));
  const bad=candles();bad.bars[2].high=0;
  assert.throws(()=>metalChartPayload("XAU","30m","both",bad,data()),/invalid/i);
+});
+
+const yieldTestAt=Date.UTC(2026,10,13,17);
+const exampleYieldStudy=()=>({
+ state:"PASS",source:"FRED_DGS10_DAILY",
+ updatedAt:new Date(yieldTestAt-60000).toISOString(),
+ results:Object.fromEntries(["BTC","XAU","XAG"].map(coin=>[coin,{
+  sampleCount:77,correlation:coin==="BTC"?-0.079:coin==="XAU"?0.075:0.007,
+  first:"2026-07-28",last:"2026-11-11",
+  upYield:{n:27,meanNextDayPct:0.3,pctUp:59.26},
+  downYield:{n:24,meanNextDayPct:-0.1,pctUp:45.83},
+  flatYield:{n:26,meanNextDayPct:0.01,pctUp:50}
+ }]))
+});
+test("import 77 real published-daily yield research observations separately for BTC, gold and silver",()=>{
+ const a=interpretYieldCorrelationEvidence(exampleYieldStudy(),yieldTestAt);
+ assert.equal(a.state,"PASS");assert.equal(a.paperOnly,true);
+ assert.equal(a.canTrade,false);assert.equal(a.canMeasureFiveSecondLag,false);
+ assert.equal(a.assets.BTC.samples,77);
+ assert.equal(a.assets.BTC.correlation,-0.079);
+ assert.equal(a.assets.XAU.correlation,0.075);
+ assert.equal(a.assets.XAG.correlation,0.007);
+ assert.equal(a.assets.XAU.periodEnd,"2026-11-11");
+});
+test("reject unsupported, stale, contradictory or implausible daily leadlag estimates",()=>{
+ const r=exampleYieldStudy();
+ assert.throws(()=>interpretYieldCorrelationEvidence({...r,source:"UNLICENSED_LIVE_TICKS"},yieldTestAt));
+ assert.throws(()=>interpretYieldCorrelationEvidence({...r,updatedAt:"2026-10-01T00:00:00Z"},yieldTestAt),/stale/);
+ assert.throws(()=>interpretYieldCorrelationEvidence({...r,results:{...r.results,BTC:{...r.results.BTC,correlation:1.5}}},yieldTestAt));
+ assert.throws(()=>interpretYieldCorrelationEvidence({...r,results:{...r.results,XAG:{...r.results.XAG,sampleCount:80}}},yieldTestAt),/bucket/);
+ assert.throws(()=>interpretYieldCorrelationEvidence({...r,results:{...r.results,XAU:{...r.results.XAU,last:"2026-12-01"}}},yieldTestAt));
+});
+test("if separate metals provider fails, return unavailable and never block paper trading",async()=>{
+ const fake=async()=>({ok:false,status:503});
+ const result=await fetchYieldCorrelationEvidence(fake,yieldTestAt+100000);
+ assert.equal(result.state,"NOT_AVAILABLE");
+ assert.equal(result.canTrade,false);
 });

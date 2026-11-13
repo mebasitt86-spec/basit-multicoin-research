@@ -10,7 +10,7 @@ test("professional monitor can open behind existing signed-in Trading OS /desk r
  assert.match(js,/"X-Basit-UI":"1"/);
 });
 test("portal mode never requires separate ADMIN_TOKEN and supports safe logout",()=>{
- assert.match(js,/document\.querySelector\(["']\.advanced-access["']\)\?\.remove\(\)/);
+ assert.match(js,/document\.querySelector\(["']\.advanced-access["']\)\?\.classList\.add\(["\x27]hidden["\x27]\)/);
  assert.match(js,/loginLink\.href=["']\/legacy["']/);
  assert.match(js,/fetch\(["']\/auth\/logout["']/);
  assert.match(js,/location\.assign\(["']\/["']\)/);

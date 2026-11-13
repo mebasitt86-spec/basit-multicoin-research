@@ -63,14 +63,17 @@ function tradeAudit(){
   latestExits:[{coin:"BTC",engine:"baseline",side:"LONG",reason:"TARGET_TOUCH",entryPrice:100,exitPrice:101,
    exitTime:new Date(now-400000).toISOString(),entryTime:new Date(now-800000).toISOString(),netPnl:1}]};
 }
+let fastTickNumber=0;
 function liveTicker(){
+ fastTickNumber++;
+ const changingLongNet=Number((1.50+fastTickNumber*0.08).toFixed(2));
  return {mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,at:new Date().toISOString(),baselineRealizedNet:6,
   systemAudit:tradeAudit(),stopGateAudit:{openPositions:2,quoteUncertain:0,blockedTouchCount:0},
   pendingEntryGates:[],
   paperMarks:{at:new Date().toISOString(),overallOpen:2,
-   byEngine:{baseline:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:1.5},
+   byEngine:{baseline:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:changingLongNet},
     challenger:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:-0.8}},
-   positions:[paperMark("baseline","BTC","LONG",1.5),paperMark("challenger","ETH","SHORT",-0.8)]}};
+   positions:[paperMark("baseline","BTC","LONG",changingLongNet),paperMark("challenger","ETH","SHORT",-0.8)]}};
 }
 async function runDevice(browser,device){
  const mobile=device==="mobile",viewport=mobile?{width:390,height:844}:{width:1440,height:900};
@@ -115,6 +118,11 @@ async function runDevice(browser,device){
  if(open!==2)throw Error(device+" should show two test-only saved positions, got "+open);
  if(await page.locator("#monitorTrades").innerText().then(s=>s.includes("NOT PRICED")))
   throw Error("Fresh fixture quotes incorrectly shown not priced");
+ const longCard=page.locator(".monitor-trade-card").filter({hasText:"BTC/USDT"});
+ const pnlBefore=await longCard.locator(".monitor-trade-pl strong").innerText();
+ await page.waitForTimeout(4500);
+ const pnlAfter=await longCard.locator(".monitor-trade-pl strong").innerText();
+ if(pnlBefore===pnlAfter)throw Error("Live P&L did not change after fresh 4-second market snapshot: "+pnlBefore);
  const table=await page.locator("#monitorTrades").innerText();
  if(!table.includes("BTC")||!table.includes("ETH")||!table.includes("STOP LOSS"))
   throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));
@@ -148,7 +156,7 @@ async function runDevice(browser,device){
  await page.screenshot({path:"reports/live-browser/interactive-monitor-"+device+".png",
   fullPage:true,animations:"disabled"});
  if(errors.length)throw Error(device+" browser errors: "+errors.join(" | ").slice(0,900));
- const row={device,open,chart,canvas,history:2,pageStatus:response?.status(),errors};
+ const row={device,open,chart,canvas,history:2,livePnlChanged:true,firstMark:pnlBefore,nextMark:pnlAfter,pageStatus:response?.status(),errors};
  console.log("LIVE_MONITOR_VISUAL_QA "+JSON.stringify(row));
  await ctx.close();return row;
 }

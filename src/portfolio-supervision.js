@@ -10,6 +10,9 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
   const trades=Array.isArray(book.trades)?book.trades:[];
   ledgerStats[engine].closed+=trades.length;
   for(const t of trades){
+   // Number(null) and Number("") are zero, NOT evidence of a completed flat exit.
+   if(t?.netPnl===null||t?.netPnl===undefined||
+      (typeof t.netPnl==="string"&&!t.netPnl.trim()))continue;
    const pnl=n(t.netPnl);
    if(!Number.isFinite(pnl)||!t.exitTime)continue;
    exits.push({engine,coin,side:t.side??null,entryTime:t.entryTime??null,

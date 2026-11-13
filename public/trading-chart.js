@@ -12,7 +12,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null};
+ lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,liveMarks:null,liveMetals:null};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
 function notice(message,warning=false){
@@ -118,6 +118,52 @@ function focusTrade(coin,at){
  state.pendingFocusAt=Number(at);
  setCoin(coin);
 }
+
+function renderLivePositions(){
+ const host=byId("chartLivePositions");if(!host)return;
+ const now=Date.now(),coin=state.coin,metal=coin==="XAU"||coin==="XAG";
+ const freshAt=(value,ms)=>{const t=typeof value==="number"?value:Date.parse(value??"");
+   return Number.isFinite(t)&&t>0&&now>=t&&now-t<=ms;};
+ const selected=engine=>state.engine==="both"||state.engine===engine;
+ if(metal){
+  const snapshot=state.liveMetals,m=snapshot?.metals?.[coin];
+  if(!m?.open){host.innerHTML='<div class="chart-live-empty">'+esc(coin)+' · No open saved metals paper trade.</div>';return;}
+  const valid=!!m.quoteFresh&&freshAt(snapshot?.asOf,12000)&&freshAt(m.quoteAt,15000)&&Number.isFinite(m.unrealizedNet);
+  const value=valid?(m.unrealizedNet>=0?"+":"")+m.unrealizedNet.toFixed(3)+" USDT":"NOT PRICED";
+  const price=valid?showPrice(m.side==="SHORT"?m.ask:m.bid):"UNVERIFIED";
+  const cls=!valid?"chart-live-pnl-unknown":m.unrealizedNet<0?"chart-live-pnl-down":"chart-live-pnl-up";
+  host.innerHTML='<div class="chart-live-position"><div class="chart-live-position-top"><b>METALS PAPER · '+esc(m.side??"OPEN")+
+   '</b><strong class="'+cls+'">'+esc(value)+'</strong></div><small>Entry '+esc(showPrice(m.entry))+
+   ' · Exit quote '+esc(price)+' · SL '+esc(showPrice(m.stop))+' · TP '+esc(showPrice(m.target))+
+   '</small><small>'+(valid?'FRESH FUTURES MARK ESTIMATE':'FUTURES QUOTE NOT VERIFIED')+
+   ' · Separate simulated ledger; funding and fills not modeled</small></div>';return;
+ }
+ const snapshot=state.liveMarks,live=freshAt(snapshot?.at,12000);
+ const livePositions=(snapshot?.positions??[]).filter(p=>p?.coin===coin&&selected(p.engine));
+ const fallback=state.lastData?.coin===coin?(state.lastData.positions??[]).filter(p=>selected(p.engine)):[];
+ const rows=live?livePositions:(livePositions.length?livePositions:fallback);
+ if(!rows.length){host.innerHTML='<div class="chart-live-empty">'+esc(coin)+'/USDT · '+
+  (live?'No open saved position in the selected paper engine.':'Quote snapshot unavailable: open P&L not verified.')+
+  ' Scanner runs independently of the browser.</div>';return;}
+ host.innerHTML=rows.map(p=>{
+   const reliable=live&&p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(p.netUnrealizedUSDT)&&
+     Number.isFinite(p.quoteAgeMs)&&p.quoteAgeMs>=0&&p.quoteAgeMs<=1500;
+   const value=reliable?(p.netUnrealizedUSDT>=0?"+":"")+p.netUnrealizedUSDT.toFixed(3)+" USDT":"NOT PRICED";
+   const cls=!reliable?"chart-live-pnl-unknown":p.netUnrealizedUSDT<0?"chart-live-pnl-down":"chart-live-pnl-up";
+   const engine=p.engine==="baseline"?"ORIGINAL":"CHALLENGER",entry=p.entry??p.entryPrice;
+   const quote=reliable?showPrice(p.observedExitQuote):"UNVERIFIED",target=p.target??p.targetReference;
+   const status=!live?"EXPIRED SNAPSHOT":!p.markStatus?"MARK NOT YET AVAILABLE":
+     p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?"FRESH EXIT-SIDE ESTIMATE":p.markStatus.replaceAll("_"," ");
+   return '<div class="chart-live-position '+(p.engine==="challenger"?"challenger":"")+'">'+
+    '<div class="chart-live-position-top"><b>'+engine+' · '+esc(p.side)+'</b>'+
+    '<strong class="'+cls+'">'+esc(value)+'</strong></div>'+
+    '<small>Entry '+esc(showPrice(entry))+' · '+esc(p.side==="SHORT"?"Ask to exit ":"Bid to exit ")+
+    esc(quote)+' · SL '+esc(showPrice(p.stop))+' · '+(p.target==null?"Trail ref ":"TP ")+esc(showPrice(target))+'</small>'+
+    '<small>'+esc(status)+' · '+(live&&Number.isFinite(p.quoteAgeMs)?
+      'Quote '+Math.round(p.quoteAgeMs)+' ms old at snapshot':"Price freshness unverified")+
+    ' · Simulated net after modeled fees/slippage</small></div>';
+ }).join("");
+}
 function renderActivities(data){
  const positions=data.positions??[],trades=data.trades??[],count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
@@ -186,6 +232,7 @@ function draw(data,key,reset){
  state.lastKey=key;state.lastData=data;state.currentBar=last;
  updateOHLC(last);
  renderActivities(data);
+ renderLivePositions();
  if(Number.isFinite(state.pendingFocusAt)){
   jumpTo(state.pendingFocusAt);state.pendingFocusAt=null;
  }
@@ -254,7 +301,7 @@ function setCoin(coin){
  const options=[...byId("chartCoin").options];
  if(!options.some(o=>o.value===coin))return;
  state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
- applyMarketCapabilities(coin);
+ applyMarketCapabilities(coin);renderLivePositions();
  if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
 }
 function init(fetcher,coins,preferredCoin=null){
@@ -270,11 +317,11 @@ function init(fetcher,coins,preferredCoin=null){
   state.coin=preferred;select.value=preferred;select.dataset.ready="true";
   applyMarketCapabilities(preferred);
   select.addEventListener("change",()=>{state.coin=select.value;state.lastKey=null;
-   applyMarketCapabilities(state.coin);refresh(true);});
+   applyMarketCapabilities(state.coin);renderLivePositions();refresh(true);});
   byId("chartTimeframe")?.addEventListener("change",e=>{
     state.timeframe=e.target.value;applyMarketCapabilities(state.coin);
     state.lastKey=null;refresh(true);});
-  byId("chartEngine")?.addEventListener("change",e=>{state.engine=e.target.value;state.lastKey=null;refresh(true);});
+  byId("chartEngine")?.addEventListener("change",e=>{state.engine=e.target.value;state.lastKey=null;renderLivePositions();refresh(true);});
   byId("chartRefresh")?.addEventListener("click",()=>refresh(true));
   byId("chartFit")?.addEventListener("click",()=>{
    state.chart?.timeScale().fitContent();state.chart?.timeScale().scrollToRealTime();
@@ -298,6 +345,8 @@ function zoom(factor){
  return {from:middle-span/2,to:middle+span/2};
 }
 function updateLiveQuote(marks,marketQuotes,metals){
+ state.liveMarks=marks??null;state.liveMetals=metals??null;
+ renderLivePositions();
  if(!state.initialized||!state.candles)return;
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
  const now=Date.now(),recent=(at,maxAgeMs=45000)=>{
@@ -312,7 +361,10 @@ function updateLiveQuote(marks,marketQuotes,metals){
   return;
  }
  if(!recent(marks?.at)||!recent(marketQuotes?.asOf))return;
- const position=marks?.positions?.find(x=>x.coin===state.coin&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+ const selectedMarks=marks?.positions?.filter(x=>x.coin===state.coin&&(state.engine==="both"||x.engine===state.engine)&&
+   x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")??[];
+ // Do not claim one exit-side quote represents opposing paper positions.
+ const position=selectedMarks.length===1?selectedMarks[0]:null;
  const q=marketQuotes?.quotes?.[state.coin];
  const price=position?.observedExitQuote>0?position.observedExitQuote:
    q?.fresh&&q.bid>0&&q.ask>=q.bid?(q.bid+q.ask)/2:null;
@@ -326,6 +378,6 @@ window.BasitTradeChart={init,refresh,setCoin,focusTrade,updateLiveQuote,getStatu
  initialized:state.initialized,lastFetchAt:state.lastFetchAt,
  candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,
  open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0,
- livePriceLineVisible:!!state.quoteLine
+ livePriceLineVisible:!!state.quoteLine,livePositionPanelVisible:!!byId("chartLivePositions")
 })};
 })();

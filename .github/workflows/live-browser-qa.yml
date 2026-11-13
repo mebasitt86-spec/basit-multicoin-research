@@ -4,6 +4,17 @@ on:
     paths:
       - "scripts/live-browser-qa.mjs"
       - ".github/workflows/live-browser-qa.yml"
+      - "public/index.html"
+      - "public/app.js"
+      - "public/style.css"
+  push:
+    branches: ["main"]
+    paths:
+      - "public/index.html"
+      - "public/app.js"
+      - "public/style.css"
+      - "scripts/live-browser-qa.mjs"
+      - ".github/workflows/live-browser-qa.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +31,9 @@ jobs:
         run: npm install --no-save --no-package-lock playwright
       - name: Verify Chrome runner
         run: google-chrome --version
+      - name: Allow Railway auto-deploy to become healthy (production merge)
+        if: github.event_name == 'push'
+        run: sleep 45
       - name: Browser screenshots + page checks
         run: node scripts/live-browser-qa.mjs
       - name: Upload live browser evidence

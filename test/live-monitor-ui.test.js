@@ -127,3 +127,10 @@ test("selected coin shows post-hoc per-coin alternatives without implying histor
  assert.match(app,/Selected after looking at holdout/);
  assert.match(app,/new forward testing required/);
 });
+
+test("Treasury 10-year rate appears only as dated daily data, never a five-second trading signal",()=>{
+ assert.match(app,/U\.S\. 10-year yield · daily/);
+ assert.match(app,/FRED H\.15/);
+ assert.match(app,/NOT INTRADAY/);
+ assert.match(app,/STALE_DAILY_REFERENCE/);
+});

@@ -226,8 +226,13 @@ function renderMacroContext(){
    cell("Crypto market · 24h",old?"UNVERIFIED":
       (Number.isFinite(m.marketCap24hChangePct)?(m.marketCap24hChangePct>=0?"+":"")+pct(m.marketCap24hChangePct):"UNVERIFIED"),
     "Total market-cap change, not exchange net flows",old||delayed)+
-   cell("U.S. 10-year yield", "NO LIVE FEED",
-    "No proven 5-second lag without synchronized tests",true)+
+   cell("U.S. 10-year yield · daily",
+    Number.isFinite(m?.us10YearYield?.value)?
+      ((m.us10YearYield.status==="STALE_DAILY_REFERENCE"||m.us10YearYield.status==="STALE_PROVIDER_CACHE"?"STALE ":"DAILY ")+pct(m.us10YearYield.value)):
+      "NOT AVAILABLE",
+    m?.us10YearYield?.observationDate?
+      "FRED H.15 "+m.us10YearYield.observationDate+" · NOT INTRADAY; cannot prove a 5-second lag":
+      "No confirmed synchronized intraday Treasury feed",true)+
    cell("U.S. Dollar Index · DXY","NO LIVE FEED",
     "Different from USDT.D; dollar index uses points",true);
  const extra=document.createElement("p");extra.className="macro-context-note";

@@ -27,6 +27,7 @@ import {ForwardChallengerStore} from "./challenger-engine.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {fetchMetalsChart,fetchMetalsStatus} from "./metals-terminal-feed.js";
 import {readCryptoMarketContext} from "./macro-context.js";
+import {readDailyTreasuryYield} from "./daily-treasury-yield.js";
 import {spotMarketQuoteSnapshot} from "./market-quote-snapshot.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
@@ -353,8 +354,10 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,savedTradeHistory(store.state,challengers.state));
     if(req.method==="GET"&&url.pathname==="/api/markets/metals")
       return json(res,200,await fetchMetalsStatus());
-    if(req.method==="GET"&&url.pathname==="/api/markets/macro-context")
-      return json(res,200,await readCryptoMarketContext());
+    if(req.method==="GET"&&url.pathname==="/api/markets/macro-context"){
+      const [macro,yieldDaily]=await Promise.all([readCryptoMarketContext(),readDailyTreasuryYield()]);
+      return json(res,200,{...macro,us10YearYield:yieldDaily});
+    }
     if(req.method==="GET"&&url.pathname==="/api/chart"){
       const coin=String(url.searchParams.get("coin")??"").toUpperCase();
       const timeframe=String(url.searchParams.get("tf")??"5m");

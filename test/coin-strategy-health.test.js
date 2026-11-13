@@ -37,10 +37,30 @@ test("forward score remains watch-only, never an authorization to trade",()=>{
  const shadow={coins:{AAVE:{...asset,book:{coin:"AAVE",timeframe:"1h",capital:1000,
   realizedEquity:1020,trades:profitable,position:null}}}};
  const a=perCoinStrategyHealth(base,shadow).coins.find(x=>x.coin==="AAVE");
- assert.equal(a.forwardStatus,"FORWARD_WATCH_ONLY");
+ assert.equal(a.forwardStatus,"INSUFFICIENT_FORWARD_DAYS",
+  "Thirty winners from one UTC day cannot justify an apparent forward edge");
+ assert.equal(a.forwardReview.earlier.days,1);
+ assert.equal(a.forwardReview.autoPromotion,false);
  assert.equal(a.autoStrategyPromotion,false);
  const losing={...shadow,coins:{AAVE:{...asset,book:{...shadow.coins.AAVE.book,
   trades:Array.from({length:30},(_,i)=>trade(-1,i))}}}};
  const b=perCoinStrategyHealth(base,losing).coins.find(x=>x.coin==="AAVE");
  assert.equal(b.forwardStatus,"FORWARD_NEGATIVE_OR_UNCERTAIN");
+});
+
+test("only saved spread-out chronological forward exits can receive descriptive watch status",()=>{
+ const base=defaultState(),profile=makeForwardChallenger("AAVE");
+ const sample=Array.from({length:40},(_,i)=>trade(i%4===0?-0.5:0.8,i*1440));
+ const shadow={coins:{AAVE:{...profile,book:{coin:"AAVE",timeframe:"1h",
+  capital:1000,realizedEquity:1019,trades:sample,position:null}}}};
+ const a=perCoinStrategyHealth(base,shadow).coins.find(x=>x.coin==="AAVE");
+ assert.equal(a.forwardReview.earlier.days,20);assert.equal(a.forwardReview.later.days,20);
+ assert.equal(a.forwardReview.status,"BOTH_HALVES_POSITIVE_DESCRIPTIVE_ONLY");
+ assert.equal(a.forwardStatus,"FORWARD_WATCH_ONLY");
+ assert.equal(a.forwardReview.forwardProof,false);
+ const rejected=sample.map((t,i)=>({...t,netPnl:i>=20?-0.2:i%4===0?-0.5:0.8}));
+ const b=perCoinStrategyHealth(base,{coins:{AAVE:{...profile,book:{
+  ...shadow.coins.AAVE.book,trades:rejected}}}}).coins.find(x=>x.coin==="AAVE");
+ assert.equal(b.forwardReview.status,"LATEST_SAVED_FORWARD_HALF_UNFAVORABLE");
+ assert.equal(b.forwardStatus,"FORWARD_LATEST_HALF_UNFAVORABLE");
 });

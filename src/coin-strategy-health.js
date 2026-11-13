@@ -4,6 +4,7 @@ import {TRAIN_SELECTED,AUDIT_DATE,AUDIT_SOURCE} from "./coin-challengers.js";
 import {LATEST_64_SELECTED,LATEST_64_AUDIT_DATE,LATEST_64_AUDIT_RUN} from "./coin-latest-research.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {retrospectiveCandidates} from "./retrospective-candidates.js";
+import {forwardTradeConditions} from "./forward-trade-conditions.js";
 const rounded=(x,places=3)=>Number.isFinite(x)?Math.round(x*10**places)/10**places:null;
 const compact=summary=>summary?{
  trades:summary.trades,wins:summary.wins,losses:summary.losses,
@@ -38,13 +39,25 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     holdoutProfitFactor:updated[10],status:"TRAIN_SELECTED_ONLY_UNQUALIFIED",
     automaticallyApplied:false
   }:null;
+  // Compare independently saved future exits, never a cherry-picked backtest.
+  // The halves are descriptive slices of one observed sample, NOT a new untouched test.
+  const saved=Array.isArray(challenger?.book?.trades)?challenger.book.trades.filter(t=>
+    t&&t.netPnl!=null&&Number.isFinite(Number(t.netPnl))&&
+    Number.isFinite(Date.parse(t.exitTime??""))):[];
+  const observation=forwardTradeConditions(saved);
   const recent=forward?.trades??0,net=forward?.netPnl??null,
     pf=forward?.profitFactor??null;
+  const splitState=observation.chronologicalHalves.status;
   const forwardStatus=NON_BINANCE.has(coin)?"SEPARATE_METALS_RESEARCH":
     !historical?"NO_COMPLETE_SPOT_HISTORY":
     recent<30?"INSUFFICIENT_FORWARD_SAMPLE":
     net<=0||pf===null||pf<1.2||forward.drawdownPct>10?
-      "FORWARD_NEGATIVE_OR_UNCERTAIN":"FORWARD_WATCH_ONLY";
+      "FORWARD_NEGATIVE_OR_UNCERTAIN":
+    splitState==="INSUFFICIENT_DISTINCT_FORWARD_DAYS"?"INSUFFICIENT_FORWARD_DAYS":
+    splitState==="LATEST_SAVED_FORWARD_HALF_UNFAVORABLE"?"FORWARD_LATEST_HALF_UNFAVORABLE":
+    splitState==="EARLIER_SAVED_FORWARD_HALF_UNFAVORABLE"?"FORWARD_EARLIER_HALF_UNFAVORABLE":
+    splitState==="BOTH_HALVES_POSITIVE_DESCRIPTIVE_ONLY"?"FORWARD_WATCH_ONLY":
+    "FORWARD_UNQUALIFIED";
   const reasons=[];
   if(!historical)reasons.push(NON_BINANCE.has(coin)?"Separate Binance Futures metals lab exists; not synchronized into this Spot paper ledger":
     "Insufficient Binance Spot candle history");
@@ -55,6 +68,11 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     if(recent<30)reasons.push("Only "+recent+" saved forward exits; 30 minimum for first review");
     if(recent>=10&&net<=0)reasons.push("Forward simulated net return negative");
     if(recent>=10&&pf!==null&&pf<1)reasons.push("Forward profit factor below 1");
+    if(recent>=30)reasons.push("Fixed saved forward split: "+splitState+
+      "; earlier "+observation.chronologicalHalves.earlier.trades+
+      " exits / "+observation.chronologicalHalves.earlier.days+" UTC days; later "+
+      observation.chronologicalHalves.later.trades+" exits / "+
+      observation.chronologicalHalves.later.days+" UTC days. Not untouched future proof.");
   }
   return {coin,enabled:!!current?.enabled,
     current:current?{timeframe:current.timeframe,strategy:current.strategy,
@@ -64,6 +82,10 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
       exitMode:challenger.profile.exitMode,riskPct:challenger.profile.riskPct}:null,
     historical,latestResearch,retrospectiveResearch:retrospectiveCandidates(coin),
     originalPaper:main,challengerPaper:forward,forwardStatus,
+    forwardReview:{status:splitState,earlier:observation.chronologicalHalves.earlier,
+      later:observation.chronologicalHalves.later,
+      minimumTotalExits:30,minimumDistinctUTCDaysPerHalf:5,
+      autoPromotion:false,forwardProof:false},
     reasons,autoStrategyPromotion:false};
  });
  return {mode:"READ_ONLY_PER_COIN_STRATEGY_HEALTH",asOf:new Date(now).toISOString(),
@@ -71,5 +93,5 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
    experimentalFamily:"regime_adaptive",experimentalFamilyApproved:false,
    latestResearchAsOf:LATEST_64_AUDIT_DATE,latestResearchRun:LATEST_64_AUDIT_RUN,
    separateLedgers:true,coins,
-   notice:"Historical choice was TRAIN ONLY; holdout results are diagnostic, not a license to optimize on holdout. Small forward samples, derivatives funding and broker execution remain unverified."};
+   notice:"Historical choice was TRAIN ONLY; holdout results are diagnostic, not a license to optimize on holdout. Review uses fixed earlier/later saved forward halves with at least 5 UTC exit days each; they are NOT an untouched new experiment. No strategy is ever auto-promoted, and derivatives funding and broker execution remain unverified."};
 }

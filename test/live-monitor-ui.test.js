@@ -206,3 +206,10 @@ test("quote-age coverage explains quiet markets, preserves strict trading quote 
  assert.match(app,/Observed Spot book receipt/);
  assert.match(app,/strict 1\.5s forward paper entry\/exit gate remains unchanged/);
 });
+
+test("forward reviewer enforces observations across multiple days and both chronological saved halves",()=>{
+ assert.match(app,/Forward validation gate/);
+ assert.match(app,/5 distinct UTC days per half/);
+ assert.match(app,/Latest half losing or weak/);
+ assert.match(app,/never auto-applies/);
+});

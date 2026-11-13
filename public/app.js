@@ -698,6 +698,8 @@ function renderCoinEvidence(){
      "No usable fresh quote timestamp; do not infer fill prices")+
   row("Forward approval",String(record.forwardStatus??"UNVERIFIED").replaceAll("_"," "),
     sample+" challenger exits · "+(reasons||"No verified strategy qualification"))+
+  row("Forward validation gate",String(record.forwardReview?.status??"UNKNOWN").replaceAll("_"," "),
+    "First and latest saved exit halves · requires 30 exits, 5 distinct UTC days per half · never auto-applies")+
   perf("Original paper",record.originalPaper,record.current)+
   perf("Coin challenger",record.challengerPaper,record.challenger)+
   (loss?lossRow("Original loss diagnosis",loss.baseline)+lossRow("Challenger loss diagnosis",loss.challenger)+
@@ -727,6 +729,9 @@ function renderStrategyHealth(){
    const sample=forward?.trades??0;
    const historicalStatus=hist?(hist.holdoutNet>0?"Positive holdout · still unqualified":"Losing holdout"):"No verified history";
    const caution=x.forwardStatus==="FORWARD_WATCH_ONLY"?"Forward watch only":
+    x.forwardStatus==="INSUFFICIENT_FORWARD_DAYS"?"Forward exits lack distinct days":
+    x.forwardStatus==="FORWARD_LATEST_HALF_UNFAVORABLE"?"Latest half losing or weak":
+    x.forwardStatus==="FORWARD_EARLIER_HALF_UNFAVORABLE"?"Earlier half losing or weak":
      x.forwardStatus==="FORWARD_NEGATIVE_OR_UNCERTAIN"?"Negative / uncertain":
      x.forwardStatus==="INSUFFICIENT_FORWARD_SAMPLE"?"Forward sample too small":
      x.forwardStatus==="SEPARATE_METALS_RESEARCH"?"Separate metals research lab":"No usable history";

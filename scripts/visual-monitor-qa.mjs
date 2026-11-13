@@ -63,14 +63,18 @@ function tradeAudit(){
   latestExits:[{coin:"BTC",engine:"baseline",side:"LONG",reason:"TARGET_TOUCH",entryPrice:100,exitPrice:101,
    exitTime:new Date(now-400000).toISOString(),entryTime:new Date(now-800000).toISOString(),netPnl:1}]};
 }
-let fastTickNumber=0;
+let fastTickNumber=0,injectStaleQuotes=false;
 function liveTicker(){
  fastTickNumber++;
  const changingLongNet=Number((1.50+fastTickNumber*0.08).toFixed(2));
+ const snapshotAt=new Date(Date.now()-(injectStaleQuotes?70000:0)).toISOString();
  return {mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,at:new Date().toISOString(),baselineRealizedNet:6,
+  marketQuotes:{mode:"READ_ONLY_SPOT_BEST_BID_ASK",asOf:snapshotAt,quotes:{
+   BTC:{fresh:true,bid:101,ask:101.02},ETH:{fresh:true,bid:99,ask:99.02}}},
+
   systemAudit:tradeAudit(),stopGateAudit:{openPositions:2,quoteUncertain:0,blockedTouchCount:0},
   pendingEntryGates:[],
-  paperMarks:{at:new Date().toISOString(),overallOpen:2,
+  paperMarks:{at:snapshotAt,overallOpen:2,
    byEngine:{baseline:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:changingLongNet},
     challenger:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:-0.8}},
    positions:[paperMark("baseline","BTC","LONG",changingLongNet),paperMark("challenger","ETH","SHORT",-0.8)]}};
@@ -123,6 +127,25 @@ async function runDevice(browser,device){
  await page.waitForTimeout(4500);
  const pnlAfter=await longCard.locator(".monitor-trade-pl strong").innerText();
  if(pnlBefore===pnlAfter)throw Error("Live P&L did not change after fresh 4-second market snapshot: "+pnlBefore);
+ if(!(await page.evaluate(()=>window.BasitTradeChart?.getStatus().livePriceLineVisible)))
+  throw Error(device+" fresh verified quote did not display a live chart price line");
+ // Real browser regression: the backend connection can be online but its saved
+ // mark-to-market calculation 70 seconds old. The UI must not display old P&L as live.
+ injectStaleQuotes=true;
+ try{
+  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+  await page.waitForFunction(()=>
+   document.getElementById("monitorTrades")?.innerText.includes("NOT PRICED"),null,{timeout:6500});
+  const expired=await page.locator("#monitorTrades").innerText();
+  const stats=await page.locator("#monitorKpis").innerText();
+  const line=await page.evaluate(()=>window.BasitTradeChart?.getStatus().livePriceLineVisible);
+  if(!expired.includes("EXPIRED SNAPSHOT")||!stats.includes("NOT PRICED")||line)
+   throw Error(device+" expired quotes still displayed as fresh: "+JSON.stringify({stats:stats.slice(0,330),line,expired:expired.slice(0,180)}));
+ }finally{injectStaleQuotes=false;}
+ await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+ await page.waitForFunction(()=>
+  !document.getElementById("monitorTrades")?.innerText.includes("NOT PRICED")&&
+  window.BasitTradeChart?.getStatus().livePriceLineVisible===true,null,{timeout:6500});
  const table=await page.locator("#monitorTrades").innerText();
  if(!table.includes("BTC")||!table.includes("ETH")||!table.includes("STOP LOSS"))
   throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));

@@ -15,6 +15,7 @@ import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {SpotLeadLagResearch} from "./leadlag-shadow.js";
 import {paperPortfolioSnapshot} from "./portfolio-observability.js";
+import {buildPaperSystemAudit} from "./portfolio-supervision.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
@@ -323,6 +324,8 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
+    if(req.method==="GET"&&url.pathname==="/api/paper/system-audit")
+      return json(res,200,buildPaperSystemAudit(store.snapshot(),challengers.state));
     if(req.method==="GET"&&url.pathname==="/api/paper/challengers")
       return json(res,200,{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()});
     if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
@@ -342,6 +345,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
+        systemAudit:buildPaperSystemAudit(st,challengers.state),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
@@ -483,6 +487,22 @@ server.listen(PORT,HOST,()=>{
     setTimeout(printQuoteHealth,12000).unref();
     setInterval(printQuoteHealth,300000).unref();
   }
+  const printSystemAudit=()=>{
+    try{
+      const a=buildPaperSystemAudit(store.state,challengers.state);
+      console.log("PAPER_SYSTEM_AUDIT "+JSON.stringify({
+        at:a.asOf,baselineClosed:a.ledgerSets.baseline.closed,
+        challengerClosed:a.challengerClosed,open:a.open,
+        sides:a.sides,crowding:a.crowding,opposite:a.oppositeSameCoin,
+        invalidPositions:a.invalidPositions,
+        notionalAcrossIndependentLedgers:a.totalNotionalAcrossIndependentLedgersUSDT,
+        stopLossAtRecordedStops:a.estimatedStopLossAcrossIndependentLedgersUSDT,
+        newestExits:a.latestExits.slice(0,16),warnings:a.warnings
+      }).slice(0,7800));
+    }catch(e){console.warn("PAPER_SYSTEM_AUDIT_ERROR "+String(e?.message||e).slice(0,150));}
+  };
+  setTimeout(printSystemAudit,15000).unref();
+  setInterval(printSystemAudit,300000).unref();
   const printPortfolio=()=>{
     try{
       const report=paperPortfolioSnapshot(store.state);

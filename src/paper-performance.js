@@ -2,7 +2,9 @@
 export function summarizePaperBook(book, profile={}){
   if(!book)return null;
   const items=Array.isArray(book.trades)?book.trades:[];
-  const trades=items.filter(t=>t&&Number.isFinite(Number(t.netPnl))&&t.netPnl!=null&&t.exitTime);
+  const trades=items.filter(t=>t&&t.netPnl!=null&&
+    (typeof t.netPnl!=="string"||t.netPnl.trim()!=="")&&
+    Number.isFinite(Number(t.netPnl))&&t.exitTime);
   const initialCapital=Number(book.capital);
   const seed=Number.isFinite(initialCapital)&&initialCapital>0?initialCapital:1000;
   let net=0,wins=0,losses=0,flat=0,grossWin=0,grossLoss=0,peak=seed,equity=seed,maxDD=0;

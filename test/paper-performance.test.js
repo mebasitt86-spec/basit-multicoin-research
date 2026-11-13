@@ -31,3 +31,13 @@ test("30 trade watch status is explicitly not strategy approval",()=>{
  const losing=summarizePaperBook({trades:[...wins,...Array.from({length:5},(_,i)=>trade(-20,25+i))],capital:1000});
  assert.equal(losing.status,"NEGATIVE_OR_UNCERTAIN");
 });
+
+test("missing realized equity is unknown, never silently displayed as zero capital",()=>{
+ for(const value of [undefined,null,"", "   "]) {
+   const b={capital:1000,trades:[]};
+   if(value!==undefined)b.realizedEquity=value;
+   assert.equal(summarizePaperBook(b).realizedEquity,null);
+ }
+ assert.equal(summarizePaperBook({capital:1000,trades:[],realizedEquity:0}).realizedEquity,0);
+ assert.equal(summarizePaperBook({capital:1000,trades:[],realizedEquity:"984.52"}).realizedEquity,984.52);
+});

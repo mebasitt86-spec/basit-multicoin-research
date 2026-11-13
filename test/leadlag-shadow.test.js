@@ -70,3 +70,34 @@ test("aggregated research survives restore, but pending signals cannot be backfi
   assert.equal(restored.restore({version:0,aggregates:{}}),false);
   assert.equal(JSON.stringify(persist).includes("ADMIN_TOKEN"),false);
 });
+
+test("one-second-late future quote is included instead of falsely declared missing",()=>{
+ const x=make(),q=new Map();
+ for(let i=0;i<=13;i++){
+  const at=START+i*1000;
+  q.set("BTC",quote("BTC",i<5?100:100.2,at));
+  // The 5-second future horizon is at t=10: ETH does not publish until t=11.
+  if(i!==10)q.set("ETH",quote("ETH",50,at));
+  q.set("SOL",quote("SOL",80,at));
+  x.tick(q,at);
+  if(i===10){assert.equal(x.snapshot(at).resolved,2);
+    assert.equal(x.snapshot(at).unavailable,0,"deadline has not expired");}
+ }
+ const s=x.snapshot(START+13000);
+ assert.equal(s.results.find(r=>r.coin==="ETH").windows[0].samples,1);
+ assert.equal(s.unavailable,0);
+ assert.equal(s.resolved,3);
+});
+test("a pre-horizon quote is never counted even if it remains fresh at horizon",()=>{
+ const x=make(),q=new Map();
+ for(let i=0;i<=13;i++){
+  const at=START+i*1000;
+  q.set("BTC",quote("BTC",i<5?100:100.2,at));
+  if(i<=9)q.set("ETH",quote("ETH",50,at));
+  q.set("SOL",quote("SOL",80,at));
+  x.tick(q,at);
+ }
+ const s=x.snapshot(START+13000);
+ assert.equal(s.results.find(r=>r.coin==="ETH").windows[0].samples,0);
+ assert.equal(s.unavailable,1);
+});

@@ -31,7 +31,12 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       exitTime:new Date(quoteDriven?b.time+intervalMs:b.time).toISOString(),
       entryPrice:p.entry,exitPrice:fill,qty:p.qty,netPnl:pnl,
       reason:quoteDriven?reason+"_BAR_CLOSE_FALLBACK":reason,exitMode:p.exitMode??"fixed",
-      ...(quoteDriven?{executionSource:"CLOSED_SPOT_OHLC_FALLBACK",simulated:true}:{} )};
+      ...(quoteDriven?{executionSource:"CLOSED_SPOT_OHLC_FALLBACK",simulated:true}:{} ),
+      feeAwareRiskSizing:p.feeAwareRiskSizing===true,
+      riskBudgetUSDT:p.feeAwareRiskSizing===true?Number(p.riskBudgetUSDT):null,
+      plannedStopLossAtEntryUSDT:p.feeAwareRiskSizing===true?Number(p.plannedStopLossAtEntryUSDT):null,
+      riskBudgetBreachedAtExit:p.feeAwareRiskSizing===true&&p.riskBudgetUSDT!=null?
+        (-pnl>Number(p.riskBudgetUSDT)+0.00000001):null};
     book.trades.push(trade);event(b,"PAPER_EXIT",{side:trade.side,netPnl:pnl,reason});book.position=null;
   };
   for(const b of newer) {

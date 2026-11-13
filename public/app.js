@@ -659,6 +659,23 @@ function renderCoinEvidence(){
    (n?' · win '+num(p.winRatePct,1)+'% · PF '+(p.profitFactor==null?"—":num(p.profitFactor,2)):' · not enough evidence'));
  };
  const research=record.latestResearch,old=record.historical;
+ const btcPilot=coin==="BTC"&&model.btcResearchPilot?.coin==="BTC"?
+   model.btcResearchPilot:null;
+ const btcPilotEvidence=btcPilot?
+   row("BTC CUSTOM 1H + CLOSED 4H · NOT ACTIVE",
+     btcPilot.model,btcPilot.status.replaceAll("_"," ")+" · study "+btcPilot.asOf.slice(0,10))+
+   row("BTC pilot · train",num(btcPilot.train.net,2)+" USDT · "+btcPilot.train.trades+
+     " trades · PF "+num(btcPilot.train.profitFactor,2),"Training selection only; not a live strategy")+
+   row("BTC pilot · review",num(btcPilot.review.net,2)+" USDT · "+btcPilot.review.trades+
+     " trades · PF "+num(btcPilot.review.profitFactor,2),"FAILED review — automatic promotion blocked")+
+   row("BTC pilot · later holdout",num(btcPilot.holdout.net,2)+" USDT · "+btcPilot.holdout.trades+
+     " trades · PF "+num(btcPilot.holdout.profitFactor,2),"Historical holdout already inspected, not untouched forward proof")+
+   row("BTC pilot · stress test",num(btcPilot.stressedHoldout.net,2)+
+     " USDT · PF "+num(btcPilot.stressedHoldout.profitFactor,2),
+     "Fees "+btcPilot.feeBpsPerSide+" bps and slippage "+btcPilot.stressSlippageBpsPerSide+
+     " bps PER SIDE · no broker fills")+
+   row("BTC pilot decision","KEEP CURRENT PAPER STRATEGY",
+     "Research has not passed review. Open trades and settings stay unchanged."):"";
  const loss=model?.lossDiagnostics?.perCoin?.[coin];
  const conditionLines=(x)=>{
   const evidence=x?.conditions;if(!evidence)return "";
@@ -710,6 +727,7 @@ function renderCoinEvidence(){
   perf("Coin challenger",record.challengerPaper,record.challenger)+
   (loss?lossRow("Original loss diagnosis",loss.baseline)+lossRow("Challenger loss diagnosis",loss.challenger)+
    conditionLines(loss.challenger):"")+
+  btcPilotEvidence+
   row("Nov 13 train selection",research?research.strategy.replaceAll("_"," ")+" · "+research.timeframe:"Unavailable",
    research?"Holdout "+num(research.holdoutNet,2)+" USDT · PF "+num(research.holdoutProfitFactor,2):"No valid market history")+
   row("Previous holdout",old?num(old.holdoutNet,2)+" USDT":"Unavailable",
@@ -1014,6 +1032,7 @@ async function refreshPaper(manual=false){
     model.realtimeLeadLag=latest.realtimeLeadLag;
     model.forwardChallengers=latest.forwardChallengers;
     model.strategyHealth=latest.strategyHealth;
+    model.btcResearchPilot=latest.btcResearchPilot??model.btcResearchPilot;
     model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
     model.scheduler=latest.scheduler;
     if(acceptQuoteUpdate){

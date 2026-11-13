@@ -67,6 +67,34 @@ for(const site of sites){
  }
 }
 await browser.close();
+// Verify the REAL public read-only Futures candles now integrated into the terminal.
+// The metals status belongs to independent PAPER-only ledgers and must never
+// be included in the crypto Spot P&L figures.
+async function liveMetalsSourceCheck(coin,tf){
+ const origin="https://basit-futures-research-lab-production.up.railway.app";
+ let result={coin,tf,valid:false,source:null,bars:0,mode:null,orders:null};
+ try{
+  const [barsRes,statusRes]=await Promise.all([
+   fetch(origin+"/metals/api/candles?coin="+coin+"&tf="+tf,{signal:AbortSignal.timeout(15000)}),
+   fetch(origin+"/metals/api/status",{signal:AbortSignal.timeout(15000)})
+  ]);
+  if(!barsRes.ok||!statusRes.ok)throw Error("Metals HTTP "+barsRes.status+"/"+statusRes.status);
+  const candles=await barsRes.json(),status=await statusRes.json(),rows=candles.bars??[];
+  const validBars=Array.isArray(rows)&&rows.length>=30&&rows.every((bar,i)=>
+   Number.isSafeInteger(bar.time)&&Number.isFinite(bar.close)&&bar.close>0&&
+   bar.low>0&&bar.high>=Math.max(bar.open,bar.close)&&
+   bar.low<=Math.min(bar.open,bar.close)&&
+   (i===0||bar.time>rows[i-1].time));
+  result={coin,tf,valid:validBars&&candles.coin===coin&&candles.tf===tf&&
+   candles.paperOnly===true&&candles.realOrders===false&&
+   status.mode==="PAPER_ONLY"&&status.realOrders===false&&!!status.assets?.[coin],
+   source:candles.source,bars:rows.length,mode:status.mode,orders:status.realOrders,
+   freshMark:Boolean(status.assets?.[coin]?.marketPriceFresh),totalSavedExits:status.assets?.[coin]?.tradeCount??null};
+ }catch(error){result.error=String(error?.message||error).slice(0,160);}
+ console.log("LIVE_METALS_TERMINAL_FEED_QA "+JSON.stringify(result));
+ if(!result.valid)process.exitCode=1;
+}
+await Promise.all([liveMetalsSourceCheck("XAU","30m"),liveMetalsSourceCheck("XAG","15m")]);
 // The unauthenticated route assertion uses only Node HTTPS requests;
 // it does NOT impersonate an authenticated user or access any private trade data.
 async function browserlessBridgeProbe(base){

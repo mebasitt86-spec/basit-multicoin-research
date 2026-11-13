@@ -117,7 +117,7 @@ test("paper trade alerts support numeric Binance quote entry timestamps and ISO 
 test("the signed-in terminal is the only main interface and lists 30 including metals",()=>{
  assert.match(app,/loginLink\?\.remove\(\)/);
  assert.doesNotMatch(app,/href="\/legacy"/);
- assert.match(app,/BasitTradeChart\?\.init\(request,COINS,firstOpen\)/);
+  assert.match(app,/BasitTradeChart\?\.init\(request,COINS,firstOpen,selected=>\{/);
  assert.match(chart,/Gold Futures/);
  assert.match(chart,/Silver Futures/);
  assert.match(html,/id="metalsTerminal"/);

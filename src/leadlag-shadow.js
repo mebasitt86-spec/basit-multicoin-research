@@ -23,7 +23,8 @@ export class SpotLeadLagResearch{
  constructor({coins=[],leader="BTC"}={}){
   this.leader=leader;
   this.coins=[...new Set(coins.filter(c=>typeof c==="string"&&/^[A-Z0-9]{2,16}$/.test(c)))];
-  this.samples=[];this.pending=[];this.aggregates={};this.recent=[];this.lastSignalAt=null;
+  this.samples=[];this.pending=[];this.aggregates={};this.directionalAggregates={};this.directionalStartedAt=null;
+  this.directionalSignals={UP:0,DOWN:0};this.recent=[];this.lastSignalAt=null;
   this.signals=0;this.resolved=0;this.unavailable=0;this.ticks=0;this.lastTickAt=null;this.dirty=false;
  }
  restore(raw){
@@ -36,6 +37,19 @@ export class SpotLeadLagResearch{
    safe[key]={n:a.n,gross:a.gross,net:a.net,netSq:a.netSq,wins:a.wins};
   }
   this.aggregates=safe;
+  const directed={};
+  for(const [key,a] of Object.entries(raw.directionalAggregates??{})){
+   if(!/^\d{4}-\d{2}-\d{2}\|[A-Z0-9]{2,16}\|(5000|10000|30000)\|(UP|DOWN)$/.test(key))continue;
+   if(!a||!Number.isSafeInteger(a.n)||a.n<0||a.n>2000000)continue;
+   if(![a.gross,a.net,a.netSq,a.wins].every(Number.isFinite))continue;
+   directed[key]={n:a.n,gross:a.gross,net:a.net,netSq:a.netSq,wins:a.wins};
+  }
+  this.directionalAggregates=directed;
+  this.directionalStartedAt=Number.isSafeInteger(raw.directionalStartedAt)?raw.directionalStartedAt:null;
+  this.directionalSignals={
+   UP:Number.isSafeInteger(raw.directionalSignals?.UP)&&raw.directionalSignals.UP>=0?raw.directionalSignals.UP:0,
+   DOWN:Number.isSafeInteger(raw.directionalSignals?.DOWN)&&raw.directionalSignals.DOWN>=0?raw.directionalSignals.DOWN:0
+  };
   this.recent=Array.isArray(raw.recent)?raw.recent.slice(-80):[];
   this.signals=Number.isSafeInteger(raw.signals)&&raw.signals>=0?raw.signals:0;
   this.resolved=Number.isSafeInteger(raw.resolved)&&raw.resolved>=0?raw.resolved:0;
@@ -46,7 +60,9 @@ export class SpotLeadLagResearch{
  serialize(){
   return {version:1,source:"BINANCE_SPOT_BOOK_TICKER_LOCAL_RECEIPT_TIME",
     signals:this.signals,resolved:this.resolved,unavailable:this.unavailable,
-    aggregates:this.aggregates,recent:this.recent.slice(-80)};
+    aggregates:this.aggregates,directionalAggregates:this.directionalAggregates,
+    directionalSignals:this.directionalSignals,directionalStartedAt:this.directionalStartedAt,
+    recent:this.recent.slice(-80)};
  }
  #record(event,coin,horizon,opening,closing){
   const outcome=completeTrade(event.side,opening,closing);
@@ -55,6 +71,11 @@ export class SpotLeadLagResearch{
   a.n++;a.gross+=outcome.gross;a.net+=outcome.net;a.netSq+=outcome.net*outcome.net;
   if(outcome.net>0)a.wins++;
   this.aggregates[key]=a;this.resolved++;this.dirty=true;
+  const direction=event.side===1?"UP":"DOWN",dk=key+"|"+direction;
+  const d=this.directionalAggregates[dk]??{n:0,gross:0,net:0,netSq:0,wins:0};
+  d.n++;d.gross+=outcome.gross;d.net+=outcome.net;d.netSq+=outcome.net*outcome.net;
+  if(outcome.net>0)d.wins++;
+  this.directionalAggregates[dk]=d;
   event.comparisons++;
   if(event.example.length<5)event.example.push({coin,horizonMs:horizon,receivedAfterHorizonMs:closing.receivedAt-(event.at+horizon),...outcome});
  }
@@ -110,6 +131,9 @@ export class SpotLeadLagResearch{
   if(open.size<2)return;
   const ev={at:now,side:Math.sign(movement),movement,open,done:new Set(),comparisons:0,example:[]};
   this.pending.push(ev);this.lastSignalAt=now;this.signals++;this.dirty=true;
+  const direction=ev.side===1?"UP":"DOWN";
+  this.directionalSignals[direction]++;
+  if(this.directionalStartedAt===null)this.directionalStartedAt=now;
  }
  snapshot(now=Date.now()){
   const earliest=utcDay(now-30*86400000),table={};
@@ -132,6 +156,29 @@ export class SpotLeadLagResearch{
       qualifiedForTrading:false};
    })
   }));
+  const directedTable={};
+  for(const [key,a] of Object.entries(this.directionalAggregates)){
+   const [day,coin,h,direction]=key.split("|");
+   if(day<earliest||day>utcDay(now))continue;
+   const dk=coin+"|"+h+"|"+direction,t=directedTable[dk]??{n:0,gross:0,net:0,netSq:0,wins:0};
+   t.n+=a.n;t.gross+=a.gross;t.net+=a.net;t.netSq+=a.netSq;t.wins+=a.wins;
+   directedTable[dk]=t;
+  }
+  const directionalResults=this.coins.map(coin=>({
+   coin,directions:["UP","DOWN"].map(direction=>({
+    direction,windows:LEAD_LAG_HORIZONS_MS.map(h=>{
+     const a=directedTable[coin+"|"+h+"|"+direction]??{n:0,gross:0,net:0,netSq:0,wins:0};
+     const mean=a.n?a.net/a.n:null;
+     const variance=a.n>1?Math.max(0,(a.netSq-a.net*a.net/a.n)/(a.n-1)):null;
+     return {horizonSeconds:h/1000,samples:a.n,
+      meanFollowerSignedGrossBps:a.n?round(a.gross/a.n):null,
+      meanHypotheticalNetBps:mean===null?null:round(mean),
+      estimated95PctIntervalBps:variance!==null?round(1.96*Math.sqrt(variance/a.n)):null,
+      hypotheticalNetPositivePct:a.n?round(100*a.wins/a.n,1):null,
+      qualifiedForTrading:false};
+    })
+   }))
+  }));
   return {mode:"READ_ONLY_FORWARD_SPOT_LEAD_LAG_RESEARCH",
    liveOrders:false,paperLedgerWrites:false,leveragedTrading:false,source:"Binance Spot best bid/ask; LOCAL receipt time, not exchange timestamp",
    leader:this.leader,leaderMoveThresholdBps:MIN_LEADER_MOVE_BPS,leaderLookbackSeconds:5,
@@ -139,12 +186,16 @@ export class SpotLeadLagResearch{
    windowsSeconds:LEAD_LAG_HORIZONS_MS.map(x=>x/1000),
    hypotheticalFeeBpsPerSide:FEE_BPS_PER_SIDE,hypotheticalSlippageBpsPerSide:SLIPPAGE_BPS_PER_SIDE,
    samplesPersistedSeparately:true,signals:this.signals,resolved:this.resolved,unavailable:this.unavailable,
-   active:this.pending.length,lastTickAt:this.lastTickAt,results,recent:this.recent.slice(-20).reverse(),
+   active:this.pending.length,lastTickAt:this.lastTickAt,results,
+   directionalSignals:this.directionalSignals,
+   directionalSinceAt:this.directionalStartedAt===null?null:new Date(this.directionalStartedAt).toISOString(),
+   directionalResults,recent:this.recent.slice(-20).reverse(),
    warnings:["There is NO real-time US10Y yield or CME ZN feed in this research engine.",
     "BTC/altcoin timing uses local server receipt timestamps. Exchange timestamps and network latency are unverified.",
     "BTC leader movement can be simultaneous with follower movement; these comparisons do not prove causality.",
     "Hypothetical shorts use Spot prices; borrow, funding, maker/taker market depth, taxes and liquidation are not modeled.",
     "Costs are approximated; no automatic signal-based entries or strategy promotion.",
+    "UP vs DOWN directional splits start collecting only after the new code is deployed; prior aggregate observations are NOT retrospectively assigned.",
     "Each horizon requires a quote observed at/after the exact horizon, with a maximum 1.8-second observation grace; it is NOT guaranteed execution."]};
  }
 }

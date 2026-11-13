@@ -101,3 +101,45 @@ test("a pre-horizon quote is never counted even if it remains fresh at horizon",
  assert.equal(s.results.find(r=>r.coin==="ETH").windows[0].samples,0);
  assert.equal(s.unavailable,1);
 });
+
+test("BTC upward and downward bursts produce independent non-backfilled cost-aware research",()=>{
+ const x=make(["BTC","ETH"]),q=new Map(),total=142;
+ for(let i=0;i<=total;i++){
+  const at=START+i*1000;
+  const btc=i<5?100:i<95?100.2:100;
+  q.set("BTC",quote("BTC",btc,at));
+  q.set("ETH",quote("ETH",50+(i>=101?0.05:0),at));
+  x.tick(q,at);
+ }
+ const study=x.snapshot(START+total*1000),btc=study.directionalResults.find(r=>r.coin==="BTC");
+ assert.equal(study.signals,2);
+ assert.deepEqual(study.directionalSignals,{UP:1,DOWN:1});
+ assert.equal(study.directionalSinceAt,new Date(START+5000).toISOString());
+ assert.equal(btc.directions.find(x=>x.direction==="UP").windows[0].samples,1);
+ assert.equal(btc.directions.find(x=>x.direction==="DOWN").windows[0].samples,1);
+ assert.equal(study.results.find(r=>r.coin==="ETH").windows[0].samples,2,"unsplit source preserved");
+ assert.equal(study.directionalResults.find(r=>r.coin==="ETH").directions.every(d=>d.windows[0].qualifiedForTrading===false),true);
+ const saved=x.serialize(),y=make(["BTC","ETH"]);
+ assert.equal(y.restore(saved),true);
+ assert.deepEqual(y.snapshot(START+total*1000).directionalSignals,{UP:1,DOWN:1});
+ assert.equal(y.snapshot(START+total*1000).directionalResults.find(r=>r.coin==="BTC").directions[0].windows[0].samples,1);
+});
+test("legacy saved 5/10/30-second aggregate research is preserved without invented directional labels",()=>{
+ const original=make(["BTC","ETH"]),q=new Map();
+ for(let i=0;i<=36;i++){
+  const at=START+i*1000;
+  q.set("BTC",quote("BTC",i<5?100:100.2,at));
+  q.set("ETH",quote("ETH",50,at));
+  original.tick(q,at);
+ }
+ const legacy=original.serialize();
+ delete legacy.directionalAggregates;
+ delete legacy.directionalStartedAt;
+ delete legacy.directionalSignals;
+ const recovered=make(["BTC","ETH"]);
+ assert.equal(recovered.restore(legacy),true);
+ const out=recovered.snapshot(START+36000);
+ assert.equal(out.results.find(r=>r.coin==="ETH").windows[0].samples,1);
+ assert.equal(out.directionalResults.find(r=>r.coin==="ETH").directions[0].windows[0].samples,0);
+ assert.equal(out.directionalSinceAt,null);
+});

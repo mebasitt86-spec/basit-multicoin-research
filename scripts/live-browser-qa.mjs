@@ -37,6 +37,13 @@ for(const site of sites){
      row.journalTabWithinViewport=!!(box&&box.x>=0&&box.x+box.width<=viewport.width+1);
      row.advancedResearchCollapsed=await page.locator("details.advanced-access").count()>0&&
        !(await page.locator("details.advanced-access").evaluate(el=>el.open));
+     row.liveMonitorVisible=await page.getByRole("tab",{name:/Live Monitor/i}).count()>0;
+     row.chartRuntimeLoaded=await page.evaluate(()=>typeof window.LightweightCharts?.createChart==="function");
+     row.chartBundleHttp=null;
+     try{
+       const asset=await page.request.get(new URL("/vendor/lightweight-charts.js",site.url).toString(),{timeout:10000});
+       row.chartBundleHttp=asset.status();
+     }catch(e){row.chartBundleHttp="unavailable";}
    }
    if(site.id==="login"){
      row.username=await page.locator('input[name="username"],input#username').count();
@@ -67,6 +74,14 @@ for(const r of results.filter(x=>x.site==="paper")){
    console.error("LIVE_PAPER_LOGIN_LAYOUT_REGRESSION "+JSON.stringify({
     device:r.device,mainLogin:r.mainLoginLinkVisible,tokenError:r.authWarningVisible,
     journalVisible:r.journalTabWithinViewport,advancedCollapsed:r.advancedResearchCollapsed}));
+   process.exitCode=1;
+ }
+}
+
+for(const r of results.filter(x=>x.site==="paper")){
+ if(r.liveMonitorVisible!==true||r.chartRuntimeLoaded!==true||r.chartBundleHttp!==200){
+   console.error("PRODUCTION_INTERACTIVE_CHART_MISSING "+JSON.stringify({
+    device:r.device,monitor:r.liveMonitorVisible,chartRuntime:r.chartRuntimeLoaded,chartBundle:r.chartBundleHttp}));
    process.exitCode=1;
  }
 }

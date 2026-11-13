@@ -118,7 +118,7 @@ function renderMonitor(){
   return '<div class="monitor-kpi"><small>'+html(title)+'</small><strong class="'+cls+'">'+html(value)+'</strong><span>'+html(sub)+'</span></div>';
  }
  kpis.innerHTML=[
-  metric("Original paper · realized",(baselineActive.length?num(baselineNet):"—")+" USDT",
+  metric("Original paper · realized",Number.isFinite(model._baselineRealizedNet)||baselineActive.length?num(baselineNet)+" USDT":"Unknown",
     (a.ledgerSets?.baseline?.closed??"—")+" exits · "+baselineActive.length+" independent ledgers",baselineNet<0?"loss":""),
   metric("Challenger · realized",num(challenger.netPnl)+" USDT",
     (challenger.count??0)+" exits · "+(challenger.wins??0)+" winners / "+(challenger.losses??0)+" losers","loss"),

@@ -59,3 +59,14 @@ test("invalid or cross-symbol snapshots never masquerade as fresh quotes",async(
  assert.equal(result.errors,1);assert.equal(study.report(now).comparedSymbols,0);
  assert.equal(study.report(now).failures,1);
 });
+
+test("REST quote freshness expires instead of remaining permanently true after a successful probe",async()=>{
+ let t=now;
+ const study=new RestQuoteShadow({clock:()=>t,fetcher:async()=>({
+  ok:true,status:200,json:async()=>valid("BTC")})});
+ await study.sweep(["BTC"],new Map());
+ assert.equal(study.report(t).rows[0].freshRestNow,true);
+ t+=1500;assert.equal(study.report(t).rows[0].freshRestNow,true);
+ t+=1;assert.equal(study.report(t).rows[0].freshRestNow,false);
+ assert.equal(study.report(t).rows[0].restAgeMs,1501);
+});

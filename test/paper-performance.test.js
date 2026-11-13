@@ -41,3 +41,12 @@ test("missing realized equity is unknown, never silently displayed as zero capit
  assert.equal(summarizePaperBook({capital:1000,trades:[],realizedEquity:0}).realizedEquity,0);
  assert.equal(summarizePaperBook({capital:1000,trades:[],realizedEquity:"984.52"}).realizedEquity,984.52);
 });
+
+test("blank P&L does not count as a breakeven exit",()=>{
+ const base=trade(2,0),blank={...trade(0,1),netPnl:" "},
+   missing={...trade(0,2),netPnl:null};
+ const r=summarizePaperBook({capital:1000,realizedEquity:1002,trades:[base,blank,missing]});
+ assert.equal(r.trades,1);
+ assert.equal(r.flat,0);
+ assert.equal(r.netPnl,2);
+});

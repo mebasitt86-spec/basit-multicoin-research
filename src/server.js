@@ -474,21 +474,29 @@ server.listen(PORT,HOST,()=>{
       try{
         const study=leadLagResearch.snapshot(),observations=study.results.flatMap(r=>
           (r.windows??[]).map(w=>({coin:r.coin,horizonSeconds:w.horizonSeconds,
-            n:w.samples,netBps:w.meanHypotheticalNetBps,
+            n:w.samples,grossBps:w.meanFollowerSignedGrossBps,netBps:w.meanHypotheticalNetBps,
             uncertaintyBps:w.estimated95PctIntervalBps,
             hypotheticalWinPct:w.hypotheticalNetPositivePct,
             approvedForTrading:false})));
         const nonempty=observations.filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
+        const directional=(study.directionalResults??[]).flatMap(r=>r.directions.flatMap(d=>
+          d.windows.map(w=>({coin:r.coin,direction:d.direction,horizon:w.horizonSeconds,
+            n:w.samples,grossBps:w.meanFollowerSignedGrossBps,
+            netBps:w.meanHypotheticalNetBps,ci95Bps:w.estimated95PctIntervalBps
+          })))).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
         console.log("LEAD_LAG_FORWARD_AUDIT "+JSON.stringify({
           at:new Date().toISOString(),source:study.source,leader:study.leader,
           observedBTCBursts:study.signals,validComparisons:study.resolved,
           unavailableObservations:study.unavailable,activeWindows:study.active,
           nonemptyCoinHorizons:nonempty.length,
           bestSampleSize:nonempty[0]?.n??0,
-          mostObserved:nonempty.slice(0,14),
+          mostObserved:nonempty.slice(0,8),
+          directionStudyStarted:study.directionalSinceAt,
+          btcBurstDirections:study.directionalSignals,
+          mostObservedDirectional:directional.slice(0,12),
           observationGraceMs:1800,
           conclusions:"RESEARCH_ONLY_NO_PROVEN_EDGE_NO_US10Y_TICK_DATA_NO_AUTO_ENTRIES"
-        }).slice(0,5800));
+        }).slice(0,6200));
       }catch(err){console.warn("LEAD_LAG_AUDIT_WARNING "+String(err?.message||err).slice(0,130));}
     };
     setTimeout(summarizeLeadLag,14000).unref();

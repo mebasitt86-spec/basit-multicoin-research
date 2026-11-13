@@ -4,6 +4,7 @@ import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {advancePaper} from "../src/paper.js";
+import {signalSeries} from "../src/strategy.js";
 import {defaultCoinConfig,defaultState} from "../src/config.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "../src/sui-volume-canary.js";
 const STEP=4*3600000,NOW=Date.UTC(2026,10,14,16,0,0);
@@ -14,13 +15,14 @@ const bars=n=>Array.from({length:n},(_,i)=>{
 test("external canary signal override never changes existing default paper engine",()=>{
  const h=bars(300),p={...defaultCoinConfig("SUI"),timeframe:"4h"};
  const baseline=advancePaper(null,h,p,{}, {quoteDrivenEntries:true});
- const same=advancePaper(null,h,p,{}, {quoteDrivenEntries:true,signals:[]});
+ const same=advancePaper(null,h,p,{}, {quoteDrivenEntries:true,signals:signalSeries(h,p).signals});
  // Invalid override must fail closed, not corrupt the book.
  assert.equal(baseline.newCandles,1);
  assert.ok(baseline.book);
  assert.throws(()=>advancePaper(null,h,p,{}, {quoteDrivenEntries:true,signals:[1]}),/Invalid independent/);
  assert.throws(()=>advancePaper(null,h,p,{}, {quoteDrivenEntries:true,signals:Array(h.length).fill(2)}),/Invalid independent/);
- assert.equal(same.book?.position??null,null);
+ assert.equal(same.book?.pendingSignal,baseline.book?.pendingSignal);
+ assert.deepEqual(same.book?.events,baseline.book?.events);
 });
 test("SUI 4h canary starts only on the last closed candle and preserves separate state across restart",async()=>{
  const dir=await mkdtemp(join(tmpdir(),"basit-sui-canary-"));

@@ -146,6 +146,9 @@ function draw(data,key,reset){
  const last=candles.at(-1),lastKey=state.lastKey;
  if(reset||lastKey!==key||state.lastData?.candles?.length!==points.length||
     state.lastData?.candles?.[0]?.time!==points[0].time){
+  const price=last.close;
+  const precision=price<0.00001?10:price<0.001?8:price<0.1?6:price<100?4:2;
+  state.candles.applyOptions({priceFormat:{type:"price",precision,minMove:10**(-precision)}});
   state.candles.setData(candles);
   state.volume.setData(points.map(c=>({time:c.time,value:c.volume,
     color:c.close>=c.open?"#255f53":"#633d4f"})));
@@ -157,6 +160,7 @@ function draw(data,key,reset){
   state.volume.update({time:last.time,value:points.at(-1).volume,
     color:last.close>=last.open?"#255f53":"#633d4f"});
  }
+ if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
  const markers=(data.markers??[]).slice(-120).map(m=>({
   time:m.time,position:m.position,shape:m.shape,color:m.color,text:m.label,size:1.2
  }));
@@ -203,13 +207,13 @@ function setCoin(coin){
  state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
  if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
 }
-function init(fetcher,coins){
+function init(fetcher,coins,preferredCoin=null){
  if(typeof fetcher!=="function"||!Array.isArray(coins))return;
  state.fetcher=fetcher;
  const unique=[...new Set(coins)].filter(isValidCoin);
  const select=byId("chartCoin");
  if(select&&!select.dataset.ready){
-  const preferred=unique.includes("BTC")?"BTC":unique[0];
+  const preferred=unique.includes(preferredCoin)?preferredCoin:unique.includes("BTC")?"BTC":unique[0];
   if(!preferred){notice("No enabled Binance Spot coins for charting.",true);return;}
   select.innerHTML=unique.map(c=>'<option value="'+c+'">'+c+'/USDT</option>').join("");
   state.coin=preferred;select.value=preferred;select.dataset.ready="true";

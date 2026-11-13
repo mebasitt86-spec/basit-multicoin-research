@@ -113,7 +113,7 @@ function humanExitReason(reason){
 // Quote-driven positions store numeric UTC epoch milliseconds; historical exits
 // can store ISO timestamps. Interpret both so "View chart" focuses correctly.
 const paperAlertTimestamp=v=>{
- const ms=typeof v==="number"?v:typeof v==="string"&&/^\\d{11,14}$/.test(v)?
+ const ms=typeof v==="number"?v:typeof v==="string"&&/^[0-9]{11,14}$/.test(v)?
     Number(v):Date.parse(v??"");
  return Number.isSafeInteger(ms)&&ms>0?ms:null;
 };

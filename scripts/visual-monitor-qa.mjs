@@ -229,15 +229,13 @@ async function runDevice(browser,device){
   if(overflow>2)throw Error("Mobile screen horizontally overflows viewport by "+overflow+"px");
  }
  // Test new saved paper trade notification fields without opening a broker order.
- await page.evaluate(()=>{
-  const prior=[
-   {engine:"baseline",coin:"BTC",side:"LONG",entryAt:new Date(Date.now()-4000000).toISOString(),entry:100,stop:98},
-   {engine:"challenger",coin:"ETH",side:"SHORT",entryAt:new Date(Date.now()-3000000).toISOString(),entry:100,stop:102}
-  ];
-  window.trackNewPaperPositions([...prior,{engine:"baseline",coin:"XRP",side:"LONG",
+ await page.evaluate(saved=>{
+  // Retain the exact saved fixture identities; changing timestamps would
+  // fabricate old trades as new browser alerts.
+  window.trackNewPaperPositions([...saved.positions,{engine:"baseline",coin:"XRP",side:"LONG",
    entryAt:Date.now(),entry:1.05,stop:1.0,target:1.12,targetActive:true,
-   notionalUSDT:120,timeframe:"30m",strategy:"trend_pullback"}],[]);
- });
+   notionalUSDT:120,timeframe:"30m",strategy:"trend_pullback"}],saved.latestExits);
+ },tradeAudit());
  const notice=await page.locator("#monitorNewTradeDetail").innerText();
  if(!notice.includes("Entry")||!notice.includes("SL")||!notice.includes("TP")||
     !notice.includes("Size")||!notice.includes("30m"))

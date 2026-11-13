@@ -1,5 +1,9 @@
 "use strict";
 
+// When displayed behind the existing signed-in Trading OS portal, all browser
+// API calls stay on the authenticated SAME origin. No backend token is exposed.
+const PORTAL_SESSION_DESK=location.pathname==="/desk"||location.pathname.startsWith("/desk/");
+const API_BASE=PORTAL_SESSION_DESK?"/desk":"";
 const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
 const el=id=>document.getElementById(id);
 const num=(v,d=2)=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
@@ -10,7 +14,7 @@ const px=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{
 function notify(message,error=false){const t=el("toast");t.textContent=message;t.className="toast show"+(error?" error":"");setTimeout(()=>t.classList.remove("show"),9000);}
 async function request(url,method="GET",body){
   const token=sessionStorage.getItem("basitAdminToken")??"";
-  const r=await fetch(url,{method,headers:{"Accept":"application/json",...(token?{"Authorization":`Bearer ${token}`}:{}) ,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+  const r=await fetch(API_BASE+url,{method,credentials:"same-origin",headers:{"Accept":"application/json",...(token?{"Authorization":`Bearer ${token}`}:{}) ,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
   let payload;try{payload=await r.json();}catch{throw Error(`Server returned HTTP ${r.status} without JSON`);}
   if(!r.ok)throw Error(payload.error??`HTTP ${r.status}`);return payload;
 }
@@ -479,7 +483,33 @@ async function watchJob(id){
   await poll();if(!el("jobStatus").classList.contains("hidden"))jobTimer=setInterval(poll,1700);
 }
 
+function configureSignedInPortal(){
+ if(!PORTAL_SESSION_DESK)return;
+ // The server checks an HttpOnly signed session and forwards approved requests.
+ // Never ask for a separate ADMIN_TOKEN or put the backend secret in the DOM.
+ document.querySelector(".advanced-access")?.remove();
+ const loginLink=document.querySelector(".portal-link");
+ if(loginLink){loginLink.href="/legacy";loginLink.textContent="Classic dashboard";}
+ const actions=document.querySelector(".top-actions");
+ if(!actions)return;
+ const badge=document.createElement("span");
+ badge.className="portal-session-label";
+ badge.textContent="SIGNED IN · PAPER ONLY";
+ const logout=document.createElement("button");
+ logout.type="button";logout.className="btn subtle";logout.textContent="Sign out";
+ logout.addEventListener("click",async()=>{
+  logout.disabled=true;
+  try{
+   const r=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",
+     headers:{"X-Basit-UI":"1","Accept":"application/json"}});
+   if(!r.ok)throw Error("Cannot end your session; retry");
+   location.assign("/");
+  }catch(err){logout.disabled=false;notify(String(err?.message||err),true);}
+ });
+ actions.append(badge,logout);
+}
 document.addEventListener("DOMContentLoaded",()=>{
+  configureSignedInPortal();
   // Keep research token in session memory; do not place a saved token back into the DOM.
   el("token").value="";
   el("connect").addEventListener("click",()=>{

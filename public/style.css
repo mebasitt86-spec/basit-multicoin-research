@@ -255,3 +255,247 @@
   border-radius:99px;padding:9px 12px;white-space:nowrap}
 @media(max-width:760px){.portal-session-label{justify-content:center;width:100%}
   .top-actions .portal-session-label{order:-1}}
+
+/* v0.4 PRO TERMINAL — watchlist / real chart / independent saved-paper positions.
+   The chart remains responsive and never depicts broker orders. */
+body[data-workspace="overview"] .headline,
+body[data-workspace="overview"] .stat-grid{display:none}
+body[data-workspace="overview"] .content{max-width:none;padding:12px 16px 28px}
+body[data-workspace="overview"] .topbar{height:58px;padding:0 18px}
+body[data-workspace="overview"] .tabs{margin-bottom:11px;gap:21px}
+body[data-workspace="overview"] .tabs .tab{padding-bottom:12px}
+body[data-workspace="overview"] .monitor-panel{gap:10px;margin-bottom:10px}
+body[data-workspace="overview"] .sidebar{width:206px;padding:17px 10px 12px}
+body[data-workspace="overview"] .brand{padding:0 4px 20px}
+body[data-workspace="overview"] .brand strong{font-size:16px}
+body[data-workspace="overview"] .coin-list{scrollbar-color:#366a73 transparent}
+body[data-workspace="overview"] .coin-item{padding:9px 10px;border-radius:6px;margin-bottom:1px}
+body[data-workspace="overview"] .coin-item.active{background:#1a5048;box-shadow:inset 3px 0 #58ebbc}
+body[data-workspace="overview"] .coin-symbol{font-size:12px}
+.terminal-ledger-bar{margin-top:11px;border:1px solid #294558;border-radius:10px;background:#0c1b29;padding:12px}
+.terminal-ledger-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:9px;align-items:center;
+ color:#86a5b7;font-size:10px;font-weight:800;letter-spacing:.8px}
+.terminal-ledger-head span:last-child{font-size:9px;text-transform:none;letter-spacing:0;font-weight:550}
+.terminal-ledger-bar .monitor-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.terminal-ledger-bar .monitor-kpi{padding:12px 13px;min-width:0;background:#132737;border-radius:8px;border-color:#29475a}
+.terminal-ledger-bar .monitor-kpi strong{font-size:clamp(15px,1.3vw,20px);margin:6px 0 4px;letter-spacing:-.2px}
+.terminal-ledger-bar .monitor-kpi small{font-size:10px}
+.terminal-ledger-bar .monitor-kpi span{font-size:9px}
+.terminal-frame{display:grid;grid-template-columns:minmax(0,1fr) minmax(305px,29%);align-items:start;gap:11px;min-width:0}
+.terminal-center{min-width:0;display:flex;flex-direction:column}
+.terminal-right{min-width:0;position:sticky;top:67px;height:calc(100dvh - 77px);display:flex;flex-direction:column;
+ border:1px solid #335469;border-radius:12px;background:#101e2e;overflow:hidden}
+.terminal-right-head{padding:13px 14px 8px;display:flex;flex-direction:column;gap:4px}
+.terminal-right-eyebrow{color:#54ddb5;letter-spacing:1.1px;font-size:9px;font-weight:850}
+.terminal-right-head strong{font-size:15px;letter-spacing:-.2px}
+.terminal-right-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;padding:0 9px 9px;border-bottom:1px solid #29495a}
+.terminal-side-tab{min-width:0;border:1px solid #244256;background:#14293a;color:#9ab7c8;font-size:11px;font-weight:800;
+ padding:10px 6px;border-radius:7px}
+.terminal-side-tab span{margin-left:4px;color:#7fa7b9}
+.terminal-side-tab.active{color:#adffe2;background:#1a4c41;border-color:#358774}
+.terminal-side-tab.active span{color:#e6fff7}
+.terminal-side-view{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px;
+ scrollbar-width:thin;scrollbar-color:#3e5d6e transparent}
+.terminal-side-view.hidden{display:none!important}
+.terminal-side-view .monitor-surface{padding:0;border:0;background:transparent;border-radius:0}
+.terminal-side-view .monitor-head{margin-bottom:12px}
+.terminal-side-view .monitor-head h3{font-size:15px}
+.terminal-side-view .monitor-head p{font-size:10px}
+.terminal-side-view .monitor-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.terminal-side-view .monitor-filters input,.terminal-side-view .monitor-filters select{height:35px;padding:7px;font-size:11px}
+.terminal-side-view .monitor-filters .btn{grid-column:1/-1;height:34px}
+.terminal-side-view .monitor-trades-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.terminal-side-view .monitor-trade-card{padding:12px;border-radius:10px}
+.terminal-side-view .monitor-trade-pl{margin:12px 0}
+.terminal-side-view .monitor-trade-pl strong{font-size:20px}
+.terminal-side-view .monitor-levels{padding:10px 0}
+.terminal-side-view .monitor-levels strong{font-size:11px}
+.terminal-side-view .monitor-mark{margin:9px 0}
+.terminal-side-view .monitor-exits{grid-template-columns:1fr}
+.terminal-side-view .monitor-exit-row{padding:11px}
+.terminal-side-view .monitor-full-list{width:100%}
+.terminal-side-view .monitor-columns{grid-template-columns:1fr;gap:11px}
+.terminal-side-view .monitor-columns .monitor-surface{padding:11px;border:1px solid #29475a;border-radius:10px;background:#122739}
+.terminal-side-view .monitor-count{font-size:9px}
+body[data-workspace="overview"] .monitor-hero{padding:11px 15px;gap:10px;border-radius:10px;min-height:56px;
+ background:#102a34;border-color:#2d6059;box-shadow:none}
+body[data-workspace="overview"] .monitor-hero h2{font-size:19px;margin:4px 0}
+body[data-workspace="overview"] .monitor-hero p{font-size:10px}
+body[data-workspace="overview"] .monitor-hero .monitor-updated{margin-top:4px;font-size:10px}
+body[data-workspace="overview"] .monitor-actions{flex-direction:row;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+body[data-workspace="overview"] .monitor-actions .btn{min-width:0;font-size:10px;padding:9px 10px}
+body[data-workspace="overview"] .monitor-actions .monitor-state{font-size:9px}
+body[data-workspace="overview"] .monitor-chart-section{padding:11px 12px 7px;border-radius:10px;box-shadow:none}
+body[data-workspace="overview"] .monitor-chart-section .monitor-head{margin-bottom:8px}
+body[data-workspace="overview"] .monitor-chart-section .monitor-head h3{font-size:16px;margin:3px 0}
+body[data-workspace="overview"] .monitor-chart-section .monitor-head p{font-size:10px}
+.terminal-chart-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.terminal-chart-actions .btn{padding:8px 10px;font-size:10px}
+.terminal-chart-actions #chartConnection{padding:7px;font-size:9px}
+body[data-workspace="overview"] .chart-controls{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.9fr);gap:7px}
+body[data-workspace="overview"] .chart-controls .chart-actions{grid-column:1/-1;gap:5px}
+body[data-workspace="overview"] .chart-actions .btn{font-size:10px;height:32px;padding:7px 9px}
+body[data-workspace="overview"] .chart-controls select{height:35px;padding:7px;font-size:11px}
+body[data-workspace="overview"] .chart-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+body[data-workspace="overview"] .tv-chart{height:min(66dvh,680px);min-height:420px}
+body[data-workspace="overview"] .chart-side{display:none}
+body[data-workspace="overview"] .chart-activity-open .chart-workspace{grid-template-columns:minmax(0,1fr) 225px}
+body[data-workspace="overview"] .chart-activity-open .chart-side{display:flex}
+body[data-workspace="overview"] .chart-quote-line{min-height:29px;font-size:11px}
+body[data-workspace="overview"] .chart-legend{margin:9px 0;gap:9px}
+body[data-workspace="overview"] .chart-source{padding:8px}
+body[data-workspace="overview"] .chart-maximized{position:fixed!important;inset:0;z-index:100;max-width:none;overflow:auto;
+ border:0;border-radius:0!important;background:#0b1826;padding:17px 19px 22px!important}
+body[data-workspace="overview"] .chart-maximized .tv-chart{height:calc(100dvh - 230px);min-height:310px}
+body[data-workspace="overview"] .chart-maximized .chart-workspace{grid-template-columns:minmax(0,1fr)}
+body[data-workspace="overview"] .chart-maximized.chart-activity-open .chart-workspace{grid-template-columns:minmax(0,1fr) 280px}
+body.chart-overlay-open{overflow:hidden}
+.mobile-terminal-nav{display:none}
+@media(max-width:1460px){
+ body[data-workspace="overview"] .sidebar{width:185px}
+ .terminal-frame{grid-template-columns:minmax(0,1fr) minmax(292px,30%)}
+ .terminal-ledger-bar .monitor-kpi{padding:10px}
+ .terminal-ledger-bar .monitor-kpi strong{font-size:17px}
+}
+@media(max-width:1100px) and (min-width:901px){
+ body[data-workspace="overview"] .sidebar{width:150px;padding:12px 6px}
+ body[data-workspace="overview"] .brand{gap:4px}
+ body[data-workspace="overview"] .brand strong{font-size:12px}
+ body[data-workspace="overview"] .content{padding:8px}
+ .terminal-frame{grid-template-columns:minmax(0,1fr) 285px;gap:7px}
+ .terminal-right-head{padding:9px}
+ .terminal-side-view{padding:8px}
+ body[data-workspace="overview"] .monitor-chart-section{padding:8px}
+ .terminal-ledger-bar .monitor-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:900px){
+ body[data-workspace="overview"] .content{padding:8px 9px 88px}
+ body[data-workspace="overview"] .topbar{padding:0 11px;height:48px}
+ body[data-workspace="overview"] .readonly-pill{font-size:9px}
+ body[data-workspace="overview"] .tabs{gap:10px;display:flex;flex-wrap:nowrap;overflow-x:auto;padding:1px 0 2px}
+ body[data-workspace="overview"] .tabs .tab{font-size:10px;padding:8px 5px 10px;min-height:39px}
+ body[data-workspace="overview"] .sidebar{display:none!important}
+ body[data-workspace="overview"][data-mobile-view="markets"] .sidebar{display:flex!important;position:fixed;top:50px;bottom:71px;left:0;right:0;
+  height:auto;z-index:16;width:100%;background:#0a1b2b;padding:14px 16px;box-shadow:0 0 0 100vmax #050e19d9}
+ body[data-workspace="overview"][data-mobile-view="markets"] .sidebar .brand{display:none}
+ body[data-workspace="overview"][data-mobile-view="markets"] .sidebar .coin-list{flex-direction:column;overflow-y:auto}
+ body[data-workspace="overview"][data-mobile-view="markets"] .sidebar .coin-item{padding:13px}
+ body[data-workspace="overview"][data-mobile-view="markets"] .sidebar .coin-item .coin-sub{font-size:11px}
+ body[data-workspace="overview"] .terminal-frame{display:block}
+ body[data-workspace="overview"] .terminal-right{position:static;height:auto;min-height:calc(100dvh - 160px)}
+ body[data-workspace="overview"] .terminal-side-view{max-height:none;overflow:visible;padding:11px}
+ body[data-workspace="overview"] .terminal-side-view .monitor-trades-grid{grid-template-columns:1fr}
+ body[data-workspace="overview"] .terminal-ledger-bar .monitor-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-workspace="overview"] .terminal-ledger-bar .monitor-kpi strong{font-size:20px}
+ body[data-workspace="overview"] .monitor-hero{padding:10px;gap:9px}
+ body[data-workspace="overview"] .monitor-hero h2{font-size:17px}
+ body[data-workspace="overview"] .monitor-hero p:not(.monitor-updated){display:none}
+ body[data-workspace="overview"] .monitor-actions{justify-content:space-between}
+ body[data-workspace="overview"] .monitor-actions .btn{padding:8px}
+ body[data-workspace="overview"] .monitor-chart-section{padding:9px 8px}
+ body[data-workspace="overview"] .monitor-chart-section .monitor-head{gap:8px}
+ body[data-workspace="overview"] .monitor-chart-section .monitor-head p{display:none}
+ body[data-workspace="overview"] .terminal-chart-actions{justify-content:flex-start}
+ body[data-workspace="overview"] .terminal-chart-actions .btn{font-size:10px}
+ body[data-workspace="overview"] .chart-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ body[data-workspace="overview"] .chart-controls label:nth-child(3){grid-column:1/-1}
+ body[data-workspace="overview"] .chart-controls .chart-actions{grid-column:1/-1}
+ body[data-workspace="overview"] .tv-chart{height:calc(100dvh - 335px);min-height:300px;max-height:640px}
+ body[data-workspace="overview"] .chart-quote-line{gap:4px}
+ body[data-workspace="overview"] .chart-activity-open .chart-workspace{grid-template-columns:minmax(0,1fr)}
+ body[data-workspace="overview"] .chart-maximized{padding:12px 8px 80px!important}
+ body[data-workspace="overview"] .chart-maximized .tv-chart{height:calc(100dvh - 235px);min-height:250px;max-height:none}
+ body[data-workspace="overview"] .chart-maximized.chart-activity-open .chart-workspace{grid-template-columns:minmax(0,1fr)}
+ body[data-workspace="overview"][data-mobile-view="chart"] .terminal-right,
+ body[data-workspace="overview"][data-mobile-view="markets"] .terminal-frame,
+ body[data-workspace="overview"][data-mobile-view="positions"] .terminal-center,
+ body[data-workspace="overview"][data-mobile-view="history"] .terminal-center{display:none}
+ body[data-workspace="overview"][data-mobile-view="positions"] .terminal-right,
+ body[data-workspace="overview"][data-mobile-view="history"] .terminal-right{display:flex}
+ body[data-workspace="overview"] .terminal-right-head{padding:13px}
+ body[data-workspace="overview"] .monitor-guide{display:none}
+ .mobile-terminal-nav{display:grid;position:fixed;left:0;right:0;bottom:0;z-index:30;
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:#0d1b29;
+  border-top:1px solid #355b69;padding:6px 5px max(7px,env(safe-area-inset-bottom));min-height:64px;box-shadow:0 -8px 23px #0008}
+ .mobile-terminal-nav button{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;
+  background:transparent;border:0;color:#91b1c3;font-size:10px;font-weight:850;border-radius:8px;min-width:0;padding:5px}
+ .mobile-terminal-nav button span{font-size:19px;line-height:1.1}
+ .mobile-terminal-nav button.active{background:#194638;color:#92ffda}
+ body[data-workspace="overview"] .monitor-panel{margin-bottom:0}
+ body[data-workspace="overview"][data-mobile-view="markets"] .monitor-hero,
+ body[data-workspace="overview"][data-mobile-view="markets"] .monitor-new-trade{display:none}
+}
+@media(max-width:390px){
+ body[data-workspace="overview"] .terminal-ledger-bar .monitor-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-workspace="overview"] .monitor-hero .monitor-actions .btn{flex-basis:auto;min-width:0}
+ body[data-workspace="overview"] .terminal-chart-actions #chartConnection{max-width:100%;font-size:8px}
+}
+@media(prefers-reduced-motion:reduce){.terminal-side-view,.mobile-terminal-nav{scroll-behavior:auto}}
+
+/* Mobile screenshot QA refinement: stop tall pre-chart login/research controls
+   from hiding market candles below the fold. Research settings remain accessible. */
+@media(max-width:900px){
+ body[data-workspace="overview"] .topbar{
+  display:flex;flex-direction:row;align-items:center;justify-content:space-between;
+  flex-wrap:nowrap;height:48px;min-height:48px;padding:0 9px;gap:6px;
+ }
+ body[data-workspace="overview"] .topbar .crumb{
+  min-width:0;flex:1;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ }
+ body[data-workspace="overview"] .topbar .sep{padding:0 4px}
+ body[data-workspace="overview"] .top-actions{
+  display:flex;flex-direction:row;align-items:center;gap:5px;
+  width:auto;min-width:0;flex:none;flex-wrap:nowrap
+ }
+ body[data-workspace="overview"] .top-actions .readonly-pill{display:none}
+ body[data-workspace="overview"] .top-actions .advanced-access{display:none}
+ body[data-workspace="overview"] .top-actions .portal-session-label{display:none!important}
+ body[data-workspace="overview"] .top-actions .portal-link{
+  display:inline-block;width:auto;flex:none;white-space:nowrap;
+  font-size:10px;padding:8px 10px;min-width:0
+ }
+ body[data-workspace="overview"] .top-actions button{font-size:10px;padding:8px}
+ body[data-workspace="overview"] .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-bottom:8px}
+ body[data-workspace="overview"] .tabs .tab{
+  min-height:32px;font-size:9px;letter-spacing:0;padding:8px 2px;
+  white-space:nowrap;text-align:center;overflow:hidden;text-overflow:ellipsis
+ }
+ body[data-workspace="overview"] .tabs .tab[data-tab="overview"]{display:none}
+ body[data-workspace="overview"] .tabs .tab-num{display:none}
+ body[data-workspace="overview"] .monitor-hero{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;
+  padding:10px 11px;min-height:0
+ }
+ body[data-workspace="overview"] .monitor-hero>div:first-child{min-width:0}
+ body[data-workspace="overview"] .monitor-hero .monitor-eyebrow{font-size:8px;letter-spacing:.6px}
+ body[data-workspace="overview"] .monitor-hero h2{font-size:17px;margin:4px 0}
+ body[data-workspace="overview"] .monitor-hero .monitor-updated{
+  margin:0;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px
+ }
+ body[data-workspace="overview"] .monitor-hero .monitor-actions{
+  display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:5px;min-width:112px
+ }
+ body[data-workspace="overview"] .monitor-hero .monitor-actions .monitor-state{
+  padding:6px;font-size:8px;text-align:center;white-space:nowrap
+ }
+ body[data-workspace="overview"] .monitor-hero .monitor-actions #monitorRefresh{
+  font-size:10px;padding:8px 6px;min-width:0
+ }
+ body[data-workspace="overview"] .monitor-hero .monitor-actions #monitorOpenJournal{display:none}
+ body[data-workspace="overview"] .monitor-new-trade{
+  padding:10px 11px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center
+ }
+ body[data-workspace="overview"] .monitor-new-trade strong{font-size:12px}
+ body[data-workspace="overview"] .monitor-new-trade p{
+  font-size:10px;line-height:1.25;max-width:215px;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
+ }
+ body[data-workspace="overview"] .monitor-new-trade>div:last-child{flex-direction:column;gap:5px}
+ body[data-workspace="overview"] .monitor-new-trade>div:last-child .btn{
+  padding:7px 9px;font-size:10px;min-width:72px
+ }
+ body[data-workspace="overview"] .terminal-chart-actions{gap:4px}
+ body[data-workspace="overview"] .terminal-chart-actions .btn{padding:7px 7px;font-size:9px}
+ body[data-workspace="overview"] .chart-controls .chart-actions{gap:4px}
+ body[data-workspace="overview"] .chart-controls .chart-actions .btn{padding:6px 5px;font-size:10px}
+}

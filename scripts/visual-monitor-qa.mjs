@@ -126,7 +126,11 @@ async function runDevice(browser,device){
  const table=await page.locator("#monitorTrades").innerText();
  if(!table.includes("BTC")||!table.includes("ETH")||!table.includes("STOP LOSS"))
   throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));
- await page.locator("#monitorAllClosed").click();
+ if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
+ else await page.locator('.terminal-side-tab[data-side-view="history"]').click();
+ // Navigating to History automatically opens the saved ledger; do not click its toggle twice.
+ await page.waitForFunction(()=>!document.getElementById("monitorAllClosedList")?.classList.contains("hidden"),
+   null,{timeout:9000});
  await page.locator("#monitorAllClosedList tbody tr").first().waitFor({timeout:6000});
  if(await page.locator("#monitorAllClosedList tbody tr").count()!==2)
   throw Error("Failed full closed-trade list");
@@ -134,29 +138,48 @@ async function runDevice(browser,device){
  await page.waitForTimeout(1600);
  const canvas=await page.locator("#tvChart canvas").count();
  if(canvas<1)throw Error("TradingView interactive canvas missing");
+ await page.locator("#chartActivityToggle").click();
  await page.locator("#chartClosedTab").click();
  if(!await page.locator("#chartClosedTab").evaluate(el=>el.classList.contains("selected")))
   throw Error("Closed-trade chart tab did not respond");
  await page.locator("#chartZoomIn").click();
  await page.locator("#chartZoomOut").click();
  await page.locator("#chartFit").click();
+ await page.locator("#chartExpand").click();
+ if(!await page.locator("#terminalChart").evaluate(e=>e.classList.contains("chart-maximized")))
+   throw Error("Full-screen chart did not expand");
+ const rect=await page.locator("#terminalChart").boundingBox();
+ if(!rect||rect.width<viewport.width*.90||rect.height<viewport.height*.80)
+   throw Error("Expanded chart does not cover viewport "+JSON.stringify(rect));
+ await page.keyboard.press("Escape");
+ if(await page.locator("#terminalChart").evaluate(e=>e.classList.contains("chart-maximized")))
+   throw Error("Escape did not exit expanded chart");
  const chart=await page.evaluate(()=>window.BasitTradeChart.getStatus());
  if(chart.candles!==320||chart.visibleTradeMarkers<2)
   throw Error("Candlestick chart missing verified saved arrows: "+JSON.stringify(chart));
+ if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="positions"]').click();
+ else await page.locator('.terminal-side-tab[data-side-view="positions"]').click();
  await page.locator("#monitorCoinSearch").fill("BTC");
  if(await page.locator(".monitor-trade-card").count()!==1)throw Error("Coin filter did not work");
  await page.locator("#monitorResetFilters").click();
  if(await page.locator(".monitor-trade-card").count()!==2)throw Error("Clear filters did not work");
  if(mobile){
-  const allTabs=await page.locator(".tabs .tab").evaluateAll(items=>items.map(e=>{
-   const b=e.getBoundingClientRect();return {text:e.innerText,x:b.x,right:b.right};
-  }));
-  if(allTabs.some(t=>t.x<0||t.right>viewport.width+1))throw Error("Mobile navigation clipped "+JSON.stringify(allTabs));
+  const nav=page.locator(".mobile-terminal-nav");
+  if(!await nav.isVisible())throw Error("Mobile terminal bottom navigation missing");
+  if(await nav.locator("[data-terminal-view]").count()!==4)throw Error("Expected four mobile navigation choices");
+  await nav.locator('[data-terminal-view="markets"]').click();
+  if(!await page.locator("#coinList").isVisible())throw Error("Mobile Markets does not show watchlist");
+  await page.locator('[data-coin="ETH"]').click();
+  if(!await page.locator("#terminalChart").isVisible())throw Error("Selecting mobile coin did not return to chart");
+  if(await page.locator("#chartCoin").inputValue()!=="ETH")
+   throw Error("Mobile coin selection failed to update chart");
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  if(overflow>2)throw Error("Mobile screen horizontally overflows viewport by "+overflow+"px");
  }
  await page.screenshot({path:"reports/live-browser/interactive-monitor-"+device+".png",
   fullPage:true,animations:"disabled"});
  if(errors.length)throw Error(device+" browser errors: "+errors.join(" | ").slice(0,900));
- const row={device,open,chart,canvas,history:2,livePnlChanged:true,firstMark:pnlBefore,nextMark:pnlAfter,pageStatus:response?.status(),errors};
+ const row={device,open,chart,canvas,history:2,terminalLayout:"3-pane",fullscreenChart:true,mobileNavigation:mobile?4:null,livePnlChanged:true,firstMark:pnlBefore,nextMark:pnlAfter,pageStatus:response?.status(),errors};
  console.log("LIVE_MONITOR_VISUAL_QA "+JSON.stringify(row));
  await ctx.close();return row;
 }

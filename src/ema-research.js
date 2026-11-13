@@ -99,3 +99,43 @@ export function evaluateEmaResearch(coin,timeframe,bars,profile,costs={}){
    "Historical performance is NOT forward profitability; do not replace incumbent paper trades automatically."
   ]};
 }
+
+/** Audit every simulated completed trade for one predeclared EMA candidate.
+    Independent train/review/holdout backtests with common warmup and no holdout tuning. */
+export function emaResearchTradeLedger(coin,timeframe,bars,profile,variant,costs={}){
+ validateCandles(bars,timeframe);
+ if(!EMA_VARIANTS.includes(variant)||bars.length<1100||
+    profile.coin!==coin||profile.timeframe!==timeframe)
+  throw Error("Invalid EMA trade-ledger audit scope");
+ const n=bars.length,a=Math.floor(n*.5),b=Math.floor(n*.75),warm=WARMUP_BARS+10;
+ const segments=[
+  {name:"TRAIN",bars:bars.slice(0,a),startAt:bars[0].time},
+  {name:"REVIEW",bars:bars.slice(a-warm,b),startAt:bars[a].time},
+  {name:"HOLDOUT",bars:bars.slice(b-warm),startAt:bars[b].time}
+ ];
+ const p={...profile,coin,timeframe,strategy:"trend_pullback",direction:"normal"};
+ const rows=[],summary={};
+ for(const seg of segments){
+  const signals=emaResearchSignals(seg.bars,timeframe,p,variant,seg.startAt);
+  const done=backtest(seg.bars,timeframe,p,costs,{signals})
+    .trades.filter(t=>t.entryTime>=seg.startAt);
+  summary[seg.name]={...metrics(done,validCosts(costs).startingCapital),
+    closedTrades:done.length};
+  for(const t of done){
+   rows.push({period:seg.name,coin,timeframe,variant,side:t.side,
+    entryTime:new Date(t.entryTime).toISOString(),
+    exitTime:new Date(t.exitTime).toISOString(),
+    entryPrice:round(t.entryPrice,10),exitPrice:round(t.exitPrice,10),
+    quantity:round(t.qty,10),grossPnlUSDT:round(t.grossPnl,5),
+    entryFeeUSDT:round(t.entryFee,5),exitFeeUSDT:round(t.exitFee,5),
+    netPnlUSDT:round(t.pnl,5),exitReason:t.reason,
+    notionalUSDT:round(t.notional,5),
+    simulated:true,execution:"HISTORICAL_OHLC_NEXT_BAR_MODEL_NOT_VERIFIED_FILLS"});
+  }
+ }
+ return {coin,timeframe,variant,rows,summary,mode:"READ_ONLY_HISTORICAL_TRADE_AUDIT",
+  startedAt:new Date(bars[0].time).toISOString(),
+  endedAt:new Date(bars.at(-1).time).toISOString(),
+  autoPromotion:false,existingPaperLedgersModified:false,
+  notice:"Hypothetical next-bar entries and modeled OHLC stops/targets; no real broker quotes, order book fills, funding or borrowing."};
+}

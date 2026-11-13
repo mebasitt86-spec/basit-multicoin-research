@@ -19,6 +19,11 @@ test("coin-by-coin research keeps all 30 separate and never promotes failed hold
  assert.equal(btc.challengerPaper.trades,1);
  assert.equal(btc.forwardStatus,"INSUFFICIENT_FORWARD_SAMPLE");
  assert.equal(btc.challenger.strategy,"channel_breakout");
+ assert.equal(btc.latestResearch.strategy,"channel_breakout");
+ assert.equal(btc.latestResearch.holdoutNet,-65.22);
+ assert.equal(btc.latestResearch.automaticallyApplied,false);
+ assert.equal(result.coins.find(x=>x.coin==="SOL").latestResearch.strategy,"regime_adaptive");
+ assert.equal(result.coins.find(x=>x.coin==="HBAR").latestResearch.reviewTrades,3);
  assert.ok(btc.reasons.some(x=>x.includes("holdout")));
  const xau=result.coins.find(x=>x.coin==="XAU");
  const ton=result.coins.find(x=>x.coin==="TON");

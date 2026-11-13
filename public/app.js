@@ -348,7 +348,7 @@ function renderStrategyHealth(){
  if(!Array.isArray(items)){host.innerHTML='<p class="small-note">Sign in to inspect saved paper exits.</p>';return;}
  const q=el("healthSearch")?.value.trim().toUpperCase()??"";
  const rows=items.filter(x=>x.coin.includes(q)).map(x=>{
-   const hist=x.historical,forward=x.challengerPaper,base=x.originalPaper;
+   const hist=x.historical,fresh=x.latestResearch,forward=x.challengerPaper,base=x.originalPaper;
    const pf=forward?.profitFactor==null?"—":num(forward.profitFactor,2);
    const pnl=!forward?.trades||forward.netPnl==null?"—":(forward.netPnl>=0?"+":"")+num(forward.netPnl,2);
    const sample=forward?.trades??0;
@@ -362,17 +362,22 @@ function renderStrategyHealth(){
      '<td>'+html(x.current?.strategy?.replaceAll("_"," ")??"—")+'</td>'+
      '<td>'+html(x.challenger?.strategy?.replaceAll("_"," ")??"—")+
      '<small class="health-minor">'+html(x.challenger?.timeframe??"—")+' · '+html(direction)+'</small></td>'+
+     '<td>'+html(fresh?.strategy?.replaceAll("_"," ")??"—")+
+       '<small class="health-minor">'+html(fresh?.timeframe??"—")+
+       ' · TRAIN ONLY · NOT ACTIVE</small></td>'+
      '<td class="'+(hist?.holdoutNet<0?"lose":"")+'">'+
         (hist?.holdoutNet==null?"—":num(hist.holdoutNet,2))+
         '<small class="health-minor">'+html(historicalStatus)+'</small></td>'+
+     '<td class="'+(fresh?.holdoutNet<0?"lose":"")+'">'+(fresh?.holdoutNet==null?"—":num(fresh.holdoutNet,2))+
+       '<small class="health-minor">64-test holdout · not qualified</small></td>'+
      '<td>'+sample+'<small class="health-minor">'+html(caution)+'</small></td>'+
      '<td class="'+(forward?.netPnl<0?"lose":"")+'">'+html(pnl)+'</td>'+
      '<td>'+html(pf)+'</td>'+
      '<td>'+html(base?.trades??0)+'<small class="health-minor">original exits</small></td></tr>';
  }).join("");
- host.innerHTML='<p class="small-note">30 separate assets · 27 researched challengers · 0 historically qualified in the Nov 12 audit · no automatic promotion. Values are simulated USDT. '+html(model.strategyHealth.notice)+'</p>'+
+ host.innerHTML='<p class="small-note">30 separate assets · 27 researched challengers · 0 historically qualified in either Nov 12 or Nov 13 audits · no automatic promotion. Values are simulated USDT. '+html(model.strategyHealth.notice)+'</p>'+
   '<p class="small-note">Gold and silver futures research is in a separate lab and does not share this Spot ledger. <a href="https://basit-futures-research-lab-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Open metals research lab</a></p>'+
-  '<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Original</th><th>Challenger / TF</th><th>Historical holdout net</th><th>Forward exits</th><th>Forward net</th><th>Forward PF</th><th>Original exits</th></tr></thead><tbody>'+
+  '<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Original</th><th>Challenger / TF</th><th>Nov 13 TRAIN idea (not active)</th><th>Nov 12 holdout</th><th>Nov 13 holdout</th><th>Forward exits</th><th>Forward net</th><th>Forward PF</th><th>Original exits</th></tr></thead><tbody>'+
   rows+'</tbody></table></div>';
  host.querySelectorAll("[data-health-coin]").forEach(button=>button.addEventListener("click",()=>{
    selectCoin(button.dataset.healthCoin);

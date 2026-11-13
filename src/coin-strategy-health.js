@@ -1,6 +1,7 @@
 // Read-only per-coin evidence. No profile changes, order routes or inferred fills.
 import {COINS,NON_BINANCE} from "./config.js";
 import {TRAIN_SELECTED,AUDIT_DATE,AUDIT_SOURCE} from "./coin-challengers.js";
+import {LATEST_64_SELECTED,LATEST_64_AUDIT_DATE,LATEST_64_AUDIT_RUN} from "./coin-latest-research.js";
 import {summarizePaperBook} from "./paper-performance.js";
 const rounded=(x,places=3)=>Number.isFinite(x)?Math.round(x*10**places)/10**places:null;
 const compact=summary=>summary?{
@@ -27,6 +28,15 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     holdoutNet:rounded(selected[9],2),
     status:"RESEARCH_ONLY_UNQUALIFIED"
   }:null;
+  const updated=LATEST_64_SELECTED[coin];
+  const latestResearch=updated?{
+    asOf:LATEST_64_AUDIT_DATE,source:LATEST_64_AUDIT_RUN,
+    timeframe:updated[0],strategy:updated[1],direction:updated[2],exitMode:updated[3],
+    trainTrades:updated[4],reviewTrades:updated[5],holdoutTrades:updated[6],
+    trainNet:updated[7],reviewNet:updated[8],holdoutNet:updated[9],
+    holdoutProfitFactor:updated[10],status:"TRAIN_SELECTED_ONLY_UNQUALIFIED",
+    automaticallyApplied:false
+  }:null;
   const recent=forward?.trades??0,net=forward?.netPnl??null,
     pf=forward?.profitFactor??null;
   const forwardStatus=NON_BINANCE.has(coin)?"SEPARATE_METALS_RESEARCH":
@@ -51,12 +61,13 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
     challenger:challenger?.profile?{timeframe:challenger.profile.timeframe,
       strategy:challenger.profile.strategy,direction:challenger.profile.direction,
       exitMode:challenger.profile.exitMode,riskPct:challenger.profile.riskPct}:null,
-    historical,originalPaper:main,challengerPaper:forward,forwardStatus,
+    historical,latestResearch,originalPaper:main,challengerPaper:forward,forwardStatus,
     reasons,autoStrategyPromotion:false};
  });
  return {mode:"READ_ONLY_PER_COIN_STRATEGY_HEALTH",asOf:new Date(now).toISOString(),
    paperOnly:true,liveOrders:false,autoStrategyPromotion:false,
    experimentalFamily:"regime_adaptive",experimentalFamilyApproved:false,
+   latestResearchAsOf:LATEST_64_AUDIT_DATE,latestResearchRun:LATEST_64_AUDIT_RUN,
    separateLedgers:true,coins,
    notice:"Historical choice was TRAIN ONLY; holdout results are diagnostic, not a license to optimize on holdout. Small forward samples, derivatives funding and broker execution remain unverified."};
 }

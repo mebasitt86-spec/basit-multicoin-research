@@ -11,7 +11,8 @@ test("professional monitor can open behind existing signed-in Trading OS /desk r
 });
 test("portal mode never requires separate ADMIN_TOKEN and supports safe logout",()=>{
  assert.match(js,/document\.querySelector\(["']\.advanced-access["']\)\?\.classList\.add\(["\x27]hidden["\x27]\)/);
- assert.match(js,/loginLink\.href=["']\/legacy["']/);
+ assert.match(js,/loginLink\?\.remove\(\)/);
+ assert.doesNotMatch(js,/loginLink\.href=["']\/legacy["']/);
  assert.match(js,/fetch\(["']\/auth\/logout["']/);
  assert.match(js,/location\.assign\(["']\/["']\)/);
  assert.doesNotMatch(js,/document\.cookie\s*=/);

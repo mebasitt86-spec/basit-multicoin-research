@@ -525,7 +525,7 @@ server.listen(PORT,HOST,()=>{
         at:a.asOf,baselineClosed:a.ledgerSets.baseline.closed,
         challengerClosed:a.challengerClosed,open:a.open,
         sides:a.sides,crowding:a.crowding,opposite:a.oppositeSameCoin,
-        invalidPositions:a.invalidPositions,
+        invalidPositions:a.invalidPositions,riskBudgetAudit:a.riskBudgetAudit,
         notionalAcrossIndependentLedgers:a.totalNotionalAcrossIndependentLedgersUSDT,
         stopLossAtRecordedStops:a.estimatedStopLossAcrossIndependentLedgersUSDT,
         newestExits:a.latestExits.slice(0,16),warnings:a.warnings

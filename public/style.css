@@ -545,3 +545,13 @@ body.chart-overlay-open{overflow:hidden}
 .metal-term-card p{font-size:11px;color:#b0c8d6;margin:6px 0;line-height:1.5}
 .metal-term-card b{color:#e9f7fd}.metal-term-card small{font-size:10px;color:#8dacc0}
 @media(max-width:710px){.metals-terminal{grid-template-columns:1fr}.metal-term-card{padding:10px}.metal-term-price{font-size:17px}}
+
+/* Selected-coin evidence, inside the terminal beside actual chart activity. */
+.chart-evidence{border-top:1px solid #33516a;padding-top:12px;margin-top:14px}
+.chart-evidence h4{font-size:12px;color:#c1dbe6;margin:0 0 10px}
+.evidence-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+  padding:9px 0;border-bottom:1px solid #274559}
+.evidence-row strong{font-size:11px;color:#accedb;font-weight:600}
+.evidence-row>span{font-size:11px;color:#e4f3fa;text-align:right;max-width:60%;overflow-wrap:anywhere}
+.evidence-row small{display:block;font-size:10px;color:#87aabd;line-height:1.4;margin-top:3px}
+.evidence-warning{font-size:10px;color:#edc788;line-height:1.5;margin:10px 0 0}

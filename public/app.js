@@ -246,7 +246,7 @@ async function refreshMetals(force=false){
   model.metals=null;
  }finally{
   metalsFetchBusy=false;
-  renderMetalsTerminal();updateWatchlistLive();renderCoins();
+  renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();renderCoins();
   window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals);
  }
 }
@@ -475,6 +475,38 @@ function renderAllCoinOverview(){
   el("allCoinOverview").querySelectorAll("[data-open-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.openCoin)));
   renderStrategyHealth();
 }
+function renderCoinEvidence(){
+ const host=el("chartStrategyEvidence");if(!host)return;
+ if(!model){host.innerHTML='<p class="monitor-empty">Sign in to inspect real saved paper records.</p>';return;}
+ const record=model.strategyHealth?.coins?.find(c=>c.coin===coin);
+ if(coin==="XAU"||coin==="XAG"){
+  const x=model.metals?.metals?.[coin];
+  host.innerHTML=x?'<div class="evidence-row"><strong>Independent Futures paper model</strong><span>'+
+   html(String(x.strategy??"Unknown").replaceAll("_"," "))+' · '+html(x.timeframe)+'</span></div>'+
+   '<div class="evidence-row"><strong>Saved closed exits</strong><span>'+html(x.closed)+'</span></div>'+
+   '<div class="evidence-row"><strong>Realized simulated capital</strong><span>'+num(x.realizedEquity,2)+' USDT</span></div>'+
+   '<p class="evidence-warning">Futures metals strategy is not qualified profitable. Funding and liquidation not modeled. Separate from crypto ledgers.</p>':
+   '<p class="monitor-empty">Futures research feed unavailable. No results invented.</p>';
+  return;
+ }
+ if(!record){host.innerHTML='<p class="monitor-empty">No saved paper evidence for this coin yet.</p>';return;}
+ const row=(label,value,sub)=>'<div class="evidence-row"><strong>'+html(label)+'</strong><span>'+html(value)+
+   (sub?'<small>'+html(sub)+'</small>':'')+'</span></div>';
+ const perf=(title,p,cfg)=>{
+  const n=p?.trades??0;
+  return row(title,n?num(p.netPnl,3)+' USDT · '+n+' exits':'NO SAVED EXITS',
+   (cfg?.strategy??"unknown").replaceAll("_"," ")+' · '+(cfg?.timeframe??"—")+
+   (n?' · win '+num(p.winRatePct,1)+'% · PF '+(p.profitFactor==null?"—":num(p.profitFactor,2)):' · not enough evidence'));
+ };
+ const research=record.latestResearch,old=record.historical;
+ host.innerHTML=perf("Original paper",record.originalPaper,record.current)+
+  perf("Coin challenger",record.challengerPaper,record.challenger)+
+  row("Nov 13 train selection",research?research.strategy.replaceAll("_"," ")+" · "+research.timeframe:"Unavailable",
+   research?"Holdout "+num(research.holdoutNet,2)+" USDT · PF "+num(research.holdoutProfitFactor,2):"No valid market history")+
+  row("Previous holdout",old?num(old.holdoutNet,2)+" USDT":"Unavailable",
+   "Saved historical test, not a live profit")+
+  '<p class="evidence-warning">RESEARCH ONLY · no candidate automatically qualified or promoted. Historical winners may lose in forward trades. Funds and real broker orders remain disabled.</p>';
+}
 function renderStrategyHealth(){
  const host=el("strategyHealth");if(!host)return;
  const items=model?.strategyHealth?.coins;
@@ -664,7 +696,7 @@ async function selectCoin(next){
   if(!COINS.includes(next))return;
   coin=next;if(model)model._fullResearch=null;
   for(const id of ["mainCoin","crumbCoin"])el(id).textContent=coin;
-  renderCoins();renderProfile();renderResearch();renderPaper();
+  renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   window.BasitTradeChart?.setCoin(coin);
   if(activeTab==="overview"&&window.matchMedia("(max-width:900px)").matches)
     setMobileTerminalView("chart");
@@ -679,7 +711,7 @@ async function load(){
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
       `Automatic paper scan every ${model.scheduler.intervalMinutes} minute(s). Position table refreshes every 15 seconds while this tab is visible. No live orders.`:
       "Automatic scans are disabled; use manual closed-candle scans to advance paper trades.";
-    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();renderMetalsTerminal();updateWatchlistLive();el("connect").textContent="Connected";
+    renderCoins();renderProfile();renderResearch();renderPaper();renderAllCoinOverview();renderAllPaperOverview();renderMonitor();renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();el("connect").textContent="Connected";
     const firstOpen=model.paperMarks?.positions?.find(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")?.coin
       ??model.paperMarks?.positions?.[0]?.coin??"BTC";
     window.BasitTradeChart?.init(request,COINS,firstOpen);
@@ -733,7 +765,7 @@ async function refreshPaper(manual=false){
     const latest=await request("/api/status");
     model.paper=latest.paper;model.performance=latest.performance??{};model.realtimeLeadLag=latest.realtimeLeadLag;model.forwardChallengers=latest.forwardChallengers;model.strategyHealth=latest.strategyHealth;model.systemAudit=latest.systemAudit;model.riskRadar=latest.riskRadar;model.stopGateAudit=latest.stopGateAudit;model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;model.paperMarks=latest.paperMarks;model.marketQuotes=latest.marketQuotes;model.scheduler=latest.scheduler;model.pendingEntryGates=latest.pendingEntryGates??[];
     el("serverState").textContent="CONNECTED";
-    renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();updateWatchlistLive();
+    renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();renderCoinEvidence();updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}

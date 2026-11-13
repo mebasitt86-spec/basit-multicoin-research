@@ -96,3 +96,13 @@ test("terminal shows live bid and ask for flat crypto markets without fabricated
  assert.match(chart,/SPOT INDICATIVE MID · NO FILL/);
  assert.match(chart,/FUTURES MARK · PAPER/);
 });
+
+test("selected-coin terminal shows original, challenger and holdout evidence without claims of profit",()=>{
+ assert.match(html,/id="chartStrategyEvidence"/);
+ assert.match(app,/function renderCoinEvidence\(/);
+ assert.match(app,/NO SAVED EXITS/);
+ assert.match(app,/Original paper/);
+ assert.match(app,/Coin challenger/);
+ assert.match(app,/Previous holdout/);
+ assert.match(app,/no candidate automatically qualified or promoted/);
+});

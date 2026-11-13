@@ -6,6 +6,14 @@ const PORTAL_SESSION_DESK=location.pathname==="/desk"||location.pathname.startsW
 const API_BASE=PORTAL_SESSION_DESK?"/desk":"";
 const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
 const el=id=>document.getElementById(id);
+// Expire simulated mark-to-market data as a whole, not only the headline
+// warning. A cached "FRESH" quote from 45+ seconds ago is no longer live.
+const isFreshObservedTime=(input,now=Date.now(),maxAgeMs=45000)=>{
+ const stamp=typeof input==="number"?input:Date.parse(input??"");
+ return Number.isFinite(stamp)&&stamp<=now&&now-stamp>=0&&now-stamp<=maxAgeMs;
+};
+const isFreshTerminalSnapshot=(paperMarks,now=Date.now())=>
+ isFreshObservedTime(paperMarks?.at,now);
 const num=(v,d=2)=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const html=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]);
 let model=null,coin="BTC",jobTimer=null,activeTab="overview",paperRefreshBusy=false,paperRequestVersion=0;
@@ -346,8 +354,8 @@ function renderMonitor(){
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
  const risk=model.riskRadar??null;
  renderLossDiagnostics();
- const asOf=m.at??a.asOf??null,ageMs=asOf?Date.now()-Date.parse(asOf):null;
- const freshData=Number.isFinite(ageMs)&&ageMs>=0&&ageMs<=45000;
+ const asOf=m.at??a.asOf??null;
+ const freshData=isFreshTerminalSnapshot(m);
  trackNewPaperPositions(a.positions??[],a.latestExits??[]);
  const blocked=g.blockedTouchCount??0,unconfirmed=g.quoteUncertain??0,invalid=(a.invalidPositions??[]).length;
  const openBadge=el("terminalOpenCount"),closedBadge=el("terminalClosedCount");
@@ -367,8 +375,10 @@ function renderMonitor(){
   radar.innerHTML=cell("Crypto paper opens",riskTotal+"","Across separate crypto paper ledgers")+
     cell("Crypto long / short",riskLong==null||riskShort==null?"Unverified":riskLong+" / "+riskShort,
       riskCrowding?"DIRECTION CROWDING · not hedged":"Each coin remains independent",riskCrowding)+
-    cell("Verified quote coverage",riskMarked+" / "+riskTotal,
-      riskOpenUnpriced>0?riskOpenUnpriced+" P&L marks excluded · not zero":"All observed positions priced",riskOpenUnpriced>0)+
+    cell("Verified quote coverage",(freshData?riskMarked:0)+" / "+riskTotal,
+      !freshData?"Last market snapshot EXPIRED · all unrealized P&L unverified":
+      riskOpenUnpriced>0?riskOpenUnpriced+" P&L marks excluded · not zero":
+      "All observed positions priced",!freshData||riskOpenUnpriced>0)+
     cell("Recorded-stop exposure",Number.isFinite(riskStop)?num(riskStop,2)+" USDT":"Not assessed",
       "Sum of separate modeled stop risks; excludes gaps, fees and funding")+
     cell("Stop-level gate",g.blockedTouchCount>0?g.blockedTouchCount+" BLOCKED":g.quoteUncertain>0?g.quoteUncertain+" UNKNOWN":"No blocked levels",
@@ -393,16 +403,21 @@ function renderMonitor(){
     challenger.netPnl<0?"loss":""),
   metric("Crypto paper opens",totalOpen??"—",
     (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+" challenger · separate ledgers"),
-  metric("Crypto quotes verified",marks+" / "+nMarked,
+  metric("Crypto quotes verified",(freshData?marks:0)+" / "+nMarked,
+    !freshData?"Last market snapshot expired; old quote marks are excluded":
     "Partial unrealized: "+(marks<nMarked?"some P&L cannot be priced":"all observed positions priced")),
-  metric("Original · unrealized",m.byEngine?.baseline?.netForMarkedOnlyUSDT==null?"Unknown":
+  metric("Original · unrealized",!freshData?"NOT PRICED":
+    m.byEngine?.baseline?.netForMarkedOnlyUSDT==null?"Unknown":
       num(m.byEngine.baseline.netForMarkedOnlyUSDT)+" USDT",
+    !freshData?"Expired quote snapshot — refresh required":
     "Fresh and sufficient-depth quotes only · "+(m.byEngine?.baseline?.unmarkedCount??"—")+" excluded",
-    m.byEngine?.baseline?.netForMarkedOnlyUSDT<0?"loss":""),
-  metric("Challengers · unrealized",m.byEngine?.challenger?.netForMarkedOnlyUSDT==null?"Unknown":
+    freshData&&m.byEngine?.baseline?.netForMarkedOnlyUSDT<0?"loss":""),
+  metric("Challengers · unrealized",!freshData?"NOT PRICED":
+    m.byEngine?.challenger?.netForMarkedOnlyUSDT==null?"Unknown":
       num(m.byEngine.challenger.netForMarkedOnlyUSDT)+" USDT",
+    !freshData?"Expired quote snapshot — refresh required":
     "Fresh and sufficient-depth quotes only · "+(m.byEngine?.challenger?.unmarkedCount??"—")+" excluded",
-    m.byEngine?.challenger?.netForMarkedOnlyUSDT<0?"loss":"")
+    freshData&&m.byEngine?.challenger?.netForMarkedOnlyUSDT<0?"loss":"")
  ].join("");
  const riskItems=[];
  const addRisk=(kind,title,desc)=>riskItems.push({kind,title,desc});
@@ -440,18 +455,22 @@ function renderMonitor(){
    sort=el("monitorSort").value,query=el("monitorCoinSearch").value.trim().toUpperCase();
  const positions=(m.positions??[]).filter(x=>(engine==="all"||x.engine===engine)&&
    (side==="all"||x.side===side)&&x.coin.includes(query)).slice();
- const isFresh=x=>x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE";
+ const isFresh=x=>freshData&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+   Number.isFinite(x.netUnrealizedUSDT);
+ const safePnL=x=>isFresh(x)?x.netUnrealizedUSDT:null;
  const priority=x=>isFresh(x)?2:!x.observedExitQuote?0:1;
  positions.sort((x,y)=>{
   if(sort==="coin")return x.coin.localeCompare(y.coin)||x.engine.localeCompare(y.engine);
-  if(sort==="loss")return (x.netUnrealizedUSDT??Infinity)-(y.netUnrealizedUSDT??Infinity);
-  if(sort==="profit")return (y.netUnrealizedUSDT??-Infinity)-(x.netUnrealizedUSDT??-Infinity);
-  return priority(x)-priority(y)||((x.netUnrealizedUSDT??0)-(y.netUnrealizedUSDT??0))||x.coin.localeCompare(y.coin);
+  if(sort==="loss")return (safePnL(x)??Infinity)-(safePnL(y)??Infinity)||x.coin.localeCompare(y.coin);
+  if(sort==="profit")return (safePnL(y)??-Infinity)-(safePnL(x)??-Infinity)||x.coin.localeCompare(y.coin);
+  return priority(x)-priority(y)||((safePnL(x)??0)-(safePnL(y)??0))||x.coin.localeCompare(y.coin);
  });
  el("monitorTradeCount").textContent=positions.length+" SHOWN / "+(m.positions??[]).length+" OPEN";
  el("monitorTrades").innerHTML=positions.length?positions.map(x=>{
-  const reliable=isFresh(x),pnl=x.netUnrealizedUSDT,markText=humanMonitorStatus(x.markStatus);
-  const sign=x.side==="LONG"?"long":"short",age=x.quoteAgeMs==null?"No quote":num(x.quoteAgeMs,0)+" ms";
+  const reliable=isFresh(x),pnl=safePnL(x);
+  const markText=!freshData?"EXPIRED SNAPSHOT · NOT LIVE":humanMonitorStatus(x.markStatus);
+  const sign=x.side==="LONG"?"long":"short",age=!freshData?"Expired":
+    x.quoteAgeMs==null?"No quote":num(x.quoteAgeMs,0)+" ms";
   const profit=pnl==null?"NOT PRICED":(pnl>=0?"+":"")+num(pnl,4)+" USDT";
   const target=x.target==null?"ATR trail (reference "+px(x.targetReference)+")":px(x.target);
   const classPnL=!reliable?"monitor-unknown":pnl<0?"monitor-red":"monitor-green";
@@ -494,19 +513,22 @@ function watchlistLabel(c){
  if(c==="XAU"||c==="XAG"){
   const m=model?.metals?.metals?.[c];
   if(!m)return "FUTURES · NOT VERIFIED";
-  if(!m.quoteFresh)return "FUTURES QUOTE STALE"+(m.open?" · PAPER OPEN":"");
+  const trusted=isFreshObservedTime(model?.metals?.asOf)&&isFreshObservedTime(m.quoteAt,Date.now(),15000);
+  if(!trusted||!m.quoteFresh)return "FUTURES QUOTE STALE"+(m.open?" · PAPER OPEN":"");
   return "FUT "+px(m.mark)+(m.open?" · PAPER OPEN":"");
  }
  if(c==="TON"&&model?.profiles?.TON?.enabled!==true)return "SPOT OBSERVATION · SCANNER OFF";
  const q=model?.marketQuotes?.quotes?.[c];
- const market=q?.fresh?"BID "+px(q.bid)+" / ASK "+px(q.ask):"QUOTE NOT VERIFIED";
+ const trusted=isFreshTerminalSnapshot(model?.paperMarks)&&isFreshObservedTime(model?.marketQuotes?.asOf);
+ const market=trusted&&q?.fresh?"BID "+px(q.bid)+" / ASK "+px(q.ask):"QUOTE NOT VERIFIED";
  const list=(model?.paperMarks?.positions??[]).filter(p=>p.coin===c);
  if(!list.length)return market;
- const fresh=list.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
- const sum=fresh.reduce((total,p)=>total+(Number(p.netUnrealizedUSDT)||0),0);
+ const fresh=trusted?list.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+    Number.isFinite(p.netUnrealizedUSDT)):[];
+ const sum=fresh.reduce((total,p)=>total+p.netUnrealizedUSDT,0);
  const covered=fresh.length===list.length;
  return list.length+" OPEN"+(covered?" · "+(sum>=0?"+":"")+num(sum,2)+" USDT":" · P&L UNVERIFIED")+
-   (q?.fresh?" · BID "+px(q.bid):" · QUOTE UNVERIFIED");
+   (trusted&&q?.fresh?" · BID "+px(q.bid):" · QUOTE UNVERIFIED");
 }
 function renderCoins(){
  const input=el("coinSearch"),list=el("coinList");
@@ -842,8 +864,11 @@ async function refreshPaperFast(manual=false){
     const data=await request("/api/paper/live-ticker");
     if(data?.mode!=="PAPER_ONLY_LIVE_SNAPSHOT"||data.liveOrders!==false||
        !Array.isArray(data.paperMarks?.positions)||!data.systemAudit)throw Error("Invalid live paper data");
-    if(lastFastDataAt&&Date.parse(data.at)<lastFastDataAt)throw Error("Older live snapshot ignored");
-    lastFastDataAt=Date.parse(data.at);
+    const receivedAt=Date.parse(data.at);
+    if(!Number.isFinite(receivedAt)||!isFreshObservedTime(receivedAt))
+      throw Error("Market snapshot timestamp invalid or expired");
+    if(lastFastDataAt&&receivedAt<lastFastDataAt)throw Error("Older live snapshot ignored");
+    lastFastDataAt=receivedAt;
     model.paperMarks=data.paperMarks;
     model.marketQuotes=data.marketQuotes??null;
     model.systemAudit=data.systemAudit;
@@ -859,9 +884,13 @@ async function refreshPaperFast(manual=false){
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
   }catch(e){
+    // Re-evaluate cached quote age even without a successful HTTP response.
+    // Do not keep displaying expired cached unrealized profit as CURRENT.
+    renderMonitor();updateWatchlistLive();
+    window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals);
     const update=el("monitorUpdated");if(update)update.textContent=
        "Live price update failed: "+String(e?.message||e).slice(0,110)+
-       ". Displayed prices may be old; use Refresh now.";
+       ". Cached position P&L expires after 45 seconds; use Refresh now.";
     el("monitorStatus").textContent="PRICE UPDATE ERROR";
     el("monitorStatus").className="monitor-state monitor-state-danger";
   }finally{fastPaperBusy=false;}

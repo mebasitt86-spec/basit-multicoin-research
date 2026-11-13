@@ -16,6 +16,17 @@ test("main navigation leads with interactive paper chart, open trade cards and c
  assert.match(html,/TradingView/);
  assert.match(style,/\.tv-chart\{height:480px/);
 });
+test("stale quote snapshots expire unrealized P&L, watchlist prices and live chart overlays together",()=>{
+ assert.match(app,/isFreshTerminalSnapshot/);
+ assert.match(app,/Last market snapshot EXPIRED/);
+ assert.match(app,/Expired quote snapshot — refresh required/);
+ assert.match(app,/EXPIRED SNAPSHOT · NOT LIVE/);
+ assert.match(app,/const profit=pnl==null\?"NOT PRICED"/);
+ assert.match(app,/const trusted=isFreshTerminalSnapshot/);
+ assert.match(chart,/!recent\(marks\?\.at\)\|\|!recent\(marketQuotes\?\.asOf\)/);
+ assert.match(chart,/livePriceLineVisible:!!state.quoteLine/);
+ assert.match(app,/Re-evaluate cached quote age/);
+});
 test("real TradingView library runs before chart controller and app, with safe self-hosted assets",()=>{
  const a=html.indexOf('src="/vendor/lightweight-charts.js"');
  const b=html.indexOf('src="/trading-chart.js"');

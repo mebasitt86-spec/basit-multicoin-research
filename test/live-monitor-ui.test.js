@@ -25,6 +25,14 @@ test("slower full status never regresses a newer 4-second market quote; stale me
  assert.match(app,/isFreshObservedTime\(m.quoteAt,Date.now\(\),15000\)/);
  assert.match(app,/renderMonitor\(\);renderMetalsTerminal\(\);updateWatchlistLive\(\)/);
 });
+test("single-replica transient gateway failures retry GET only and never mislabel outage as sign-in",()=>{
+ assert.match(app,/const safeRead=method==="GET"/);
+ assert.match(app,/const tries=safeRead\?3:1/);
+ assert.match(app,/\[502,503,504\]\.includes\(r.status\)/);
+ assert.match(app,/signInRequired\?"SIGN IN":"RECONNECTING"/);
+ assert.match(app,/bootstrapRetries<3/);
+ assert.match(app,/if\(!bootstrapAuthRequired\)void load\(\)/);
+});
 test("stale quote snapshots expire unrealized P&L, watchlist prices and live chart overlays together",()=>{
  assert.match(app,/isFreshTerminalSnapshot/);
  assert.match(app,/Last market snapshot EXPIRED/);

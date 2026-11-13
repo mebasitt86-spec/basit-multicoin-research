@@ -63,7 +63,8 @@ function tradeAudit(){
   latestExits:[{coin:"BTC",engine:"baseline",side:"LONG",reason:"TARGET_TOUCH",entryPrice:100,exitPrice:101,
    exitTime:new Date(now-400000).toISOString(),entryTime:new Date(now-800000).toISOString(),netPnl:1}]};
 }
-let fastTickNumber=0,injectStaleQuotes=false,injectStaleMetals=false;
+let fastTickNumber=0,injectStaleQuotes=false,injectStaleMetals=false,
+ injectOneGateway502=false,gateway502Count=0;
 function metalsSnapshot(){
  const at=Date.now()-(injectStaleMetals?70000:0);
  const x=(coin,open)=>({
@@ -103,8 +104,14 @@ async function runDevice(browser,device){
   const url=new URL(route.request().url());
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(chartData(url))});
  });
- await page.route("**/api/paper/live-ticker",route=>
-  route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(liveTicker())}));
+ await page.route("**/api/paper/live-ticker",route=>{
+  if(injectOneGateway502){
+   injectOneGateway502=false;gateway502Count++;
+   return route.fulfill({status:502,contentType:"application/json",
+    body:JSON.stringify({error:"PROXY_ROLLOUT_TEST_ONLY"})});
+  }
+  return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(liveTicker())});
+ });
  await page.route("**/api/markets/metals",route=>
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(metalsSnapshot())}));
  await page.route("**/api/paper/all-trades",route=>route.fulfill({status:200,
@@ -162,6 +169,15 @@ async function runDevice(browser,device){
  await page.waitForFunction(()=>
   !document.getElementById("monitorTrades")?.innerText.includes("NOT PRICED")&&
   window.BasitTradeChart?.getStatus().livePriceLineVisible===true,null,{timeout:6500});
+ // An upstream 502 during single-instance rollout must recover via a SAFE GET
+ // retry; it must never turn into a duplicate POST/PATCH or false sign-in.
+ const earlier502=gateway502Count;
+ injectOneGateway502=true;
+ await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+ if(gateway502Count!==earlier502+1||
+    await page.locator("#monitorStatus").innerText()!=="PAPER MODE RUNNING"||
+    (await page.locator("#monitorTrades").innerText()).includes("NOT PRICED"))
+  throw Error(device+" safe GET retry did not recover after a transient Railway 502");
  // Separate gold Futures mark and open-position equity must expire too.
  await page.evaluate(async()=>{await window.refreshMetals(true)});
  await page.waitForFunction(()=>document.getElementById("metalsTerminal")?.innerText.includes("FUTURES QUOTE FRESH"),null,{timeout:8000});

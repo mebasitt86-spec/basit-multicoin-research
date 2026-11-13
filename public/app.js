@@ -21,10 +21,34 @@ const px=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{
 
 function notify(message,error=false){const t=el("toast");t.textContent=message;t.className="toast show"+(error?" error":"");setTimeout(()=>t.classList.remove("show"),9000);}
 async function request(url,method="GET",body){
-  const token=sessionStorage.getItem("basitAdminToken")??"";
-  const r=await fetch(API_BASE+url,{method,credentials:"same-origin",headers:{"Accept":"application/json",...(PORTAL_SESSION_DESK?{"X-Basit-UI":"1"}:{}),...(token?{"Authorization":`Bearer ${token}`}:{}) ,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
-  let payload;try{payload=await r.json();}catch{throw Error(`Server returned HTTP ${r.status} without JSON`);}
-  if(!r.ok)throw Error(payload.error??`HTTP ${r.status}`);return payload;
+ const token=sessionStorage.getItem("basitAdminToken")??"";
+ const safeRead=method==="GET";
+ const tries=safeRead?3:1;
+ for(let attempt=0;attempt<tries;attempt++){
+  let r;
+  try{
+   r=await fetch(API_BASE+url,{method,credentials:"same-origin",
+    headers:{"Accept":"application/json",...(PORTAL_SESSION_DESK?{"X-Basit-UI":"1"}:{}),
+     ...(token?{"Authorization":`Bearer ${token}`}:{}),
+     ...(body?{"Content-Type":"application/json"}:{})},
+    body:body?JSON.stringify(body):undefined});
+  }catch(e){
+   if(safeRead&&attempt+1<tries){
+    await new Promise(resolve=>setTimeout(resolve,400+attempt*1000));continue;
+   }
+   throw Error("Paper service connection failed: "+String(e?.message||e).slice(0,90));
+  }
+  // Single-replica Railway deploys can briefly return gateway 502/503/504.
+  // Retry reads only; NEVER repeat PATCH/POST or simulate duplicate orders.
+  if(safeRead&&[502,503,504].includes(r.status)&&attempt+1<tries){
+   await new Promise(resolve=>setTimeout(resolve,400+attempt*1000));continue;
+  }
+  let payload;try{payload=await r.json();}
+  catch{throw Error(`Server returned HTTP ${r.status} without JSON`);}
+  if(!r.ok)throw Error(payload.error??`HTTP ${r.status}`);
+  return payload;
+ }
+ throw Error("Paper service temporarily unavailable");
 }
 
 function setTab(value){
@@ -842,9 +866,13 @@ async function selectCoin(next){
   if(activeTab==="overview"&&window.matchMedia("(max-width:900px)").matches)
     setMobileTerminalView("chart");
 }
+let bootstrapRetries=0,bootstrapAuthRequired=false,bootstrapBusy=false;
 async function load(){
+  if(bootstrapBusy)return;
+  bootstrapBusy=true;
   const help=el("authHelp");
-  try{model=await request("/api/status");priorOpenTradeKeys=null;priorExitTradeKeys=null;
+  try{model=await request("/api/status");bootstrapRetries=0;bootstrapAuthRequired=false;
+    priorOpenTradeKeys=null;priorExitTradeKeys=null;
     activePaperAlert=null;queuedPaperAlerts=[];el("monitorNewTrade")?.classList.add("hidden");
     savedClosedHistory=null;
     if(help)help.classList.add("hidden");
@@ -859,14 +887,22 @@ async function load(){
     void refreshMetals(true);
     void refreshMacroContext(true);
   }catch(e){
-    el("serverState").textContent="SIGN IN";el("serverState").style.color="#f7b95e";
-    if(help)help.classList.remove("hidden");
-    model=null;renderMonitor();
     const error=String(e?.message||"");
-    // A protected research API is expected to reject anonymous requests.
-    // Show the ordinary username/password route, not a scary ADMIN_TOKEN error.
-    if(!/auth|token|401|unauthorized/i.test(error))notify(error,true);
-  }
+    const signInRequired=/auth|token|401|403|unauthorized|sign in/i.test(error);
+    bootstrapAuthRequired=signInRequired;
+    el("serverState").textContent=signInRequired?"SIGN IN":"RECONNECTING";
+    el("serverState").style.color="#f7b95e";
+    if(help)help.classList.toggle("hidden",!signInRequired);
+    model=null;renderMonitor();
+    if(!signInRequired){
+      const status=el("monitorUpdated");
+      if(status)status.textContent="Paper service is restarting or unavailable. Retrying read-only connection; your saved paper trades are not changed.";
+      if(bootstrapRetries<3){
+        bootstrapRetries++;
+        setTimeout(()=>{if(!model&&!document.hidden&&!bootstrapAuthRequired)void load();},8000);
+      }
+    }
+  }finally{bootstrapBusy=false;}
 }
 let fastPaperBusy=false;
 let lastFastDataAt=null;
@@ -1106,13 +1142,16 @@ document.addEventListener("DOMContentLoaded",()=>{
   setInterval(refreshPaperFast,4000);
   setInterval(()=>window.BasitTradeChart?.refresh(),12000);
   document.addEventListener("visibilitychange",()=>{
-    if(!document.hidden&&model){
-      // A tab returning from the background must expire cached quote labels
-      // immediately, before the next successful provider update.
-      renderMonitor();renderMetalsTerminal();updateWatchlistLive();
-      window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
-      void refreshPaperFast(true);void refreshMetals(true);void refreshMacroContext(true);
-      window.BasitTradeChart?.refresh(true);
+    if(document.hidden)return;
+    if(!model){
+      if(!bootstrapAuthRequired)void load();
+      return;
     }
+    // A tab returning from the background must expire cached quote labels
+    // immediately, before the next successful provider update.
+    renderMonitor();renderMetalsTerminal();updateWatchlistLive();
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals);
+    void refreshPaperFast(true);void refreshMetals(true);void refreshMacroContext(true);
+    window.BasitTradeChart?.refresh(true);
   });
 });

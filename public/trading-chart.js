@@ -12,7 +12,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null};
+ lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
 function notice(message,warning=false){
@@ -95,6 +95,29 @@ function renderPositionLines(data){
   else if(p.target>0)line(p.target,label+" TRAIL REF ONLY","#a694cc",lib.LineStyle.Dotted,1);
  }
 }
+function jumpTo(at){
+ const interval={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[state.timeframe];
+ const t=Math.floor(at/1000/interval)*interval,first=state.lastData?.candles?.[0]?.time,
+ last=state.lastData?.candles?.at(-1)?.time;
+ if(!Number.isFinite(t)||t<first||t>last){
+  notice("Trade is outside these real candles. Choose a longer timeframe; no price bar is invented.",true);return false;
+ }
+ try{
+  state.chart.timeScale().setVisibleRange({from:t-interval*16,to:t+interval*12});
+  notice("Focused on saved simulated trade; exact time is in the trade list.");return true;
+ }catch{return false;}
+}
+function focusTrade(coin,at){
+ if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
+ const diff=Math.max(0,Date.now()-Number(at));
+ const options=[["1m",60000],["5m",300000],["15m",900000],["30m",1800000],
+  ["1h",3600000],["4h",14400000],["1d",86400000]];
+ const match=options.find(([tf,ms])=>diff<270*ms)??options.at(-1);
+ state.timeframe=match[0];
+ if(byId("chartTimeframe"))byId("chartTimeframe").value=match[0];
+ state.pendingFocusAt=Number(at);
+ setCoin(coin);
+}
 function renderActivities(data){
  const positions=data.positions??[],trades=data.trades??[],count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
@@ -123,13 +146,7 @@ function renderActivities(data){
     '<p class="monitor-empty">No saved closed paper trades for this coin/engine.</p>';
   }
   area.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
-   const at=Number(button.dataset.jump);
-   const interval={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[state.timeframe];
-   const t=Math.floor(at/1000/interval)*interval,first=state.lastData?.candles?.[0]?.time,last=state.lastData?.candles?.at(-1)?.time;
-   if(!Number.isFinite(t)||t<first||t>last){
-    notice("Saved trade is outside this chart window. Select a larger timeframe to view its candle; exact trade remains in the list.",true);return;
-   }
-   try{state.chart.timeScale().setVisibleRange({from:t-interval*16,to:t+interval*12});notice("Chart centered on the saved paper trade.");}catch{}
+   jumpTo(Number(button.dataset.jump));
   }));
  }
  if(unplaced){
@@ -169,6 +186,9 @@ function draw(data,key,reset){
  state.lastKey=key;state.lastData=data;state.currentBar=last;
  updateOHLC(last);
  renderActivities(data);
+ if(Number.isFinite(state.pendingFocusAt)){
+  jumpTo(state.pendingFocusAt);state.pendingFocusAt=null;
+ }
  const at=byId("chartUpdateTime"),link=byId("chartConnection");
  if(at)at.textContent="Exchange candle updated "+new Date().toLocaleTimeString()+" · "+
     (points.at(-1).provisional?"current candle is STILL FORMING":"last candle CLOSED");
@@ -177,7 +197,7 @@ function draw(data,key,reset){
 async function refresh(force=false){
  if(!state.connected||!state.fetcher)return;
  if(!force&&!isShown())return;
- if(state.loading)return;
+ if(state.loading){state.requestSeq++;state.queuedRefresh=true;return;}
  initialize();
  if(!state.initialized)return;
  state.loading=true;
@@ -198,7 +218,10 @@ async function refresh(force=false){
   if(link)link.textContent="CHART DATA UNAVAILABLE";
   notice("Chart could not refresh: "+String(error?.message||error).slice(0,160)+
     ". Existing chart (if any) is historic, not live.",true);
- }finally{state.loading=false;state.lastFetchAt=Date.now();}
+ }finally{
+  state.loading=false;state.lastFetchAt=Date.now();
+  if(state.queuedRefresh){state.queuedRefresh=false;setTimeout(()=>refresh(true),0);}
+ }
 }
 function setCoin(coin){
  if(!isValidCoin(coin)||!byId("chartCoin"))return;
@@ -250,7 +273,7 @@ function updateLiveQuote(marks){
  state.quoteLine=state.candles.createPriceLine({price:p.observedExitQuote,color:"#70a7df",lineWidth:1,
    lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,title:p.side+" EXIT QUOTE"});
 }
-window.BasitTradeChart={init,refresh,setCoin,updateLiveQuote,getStatus:()=>({
+window.BasitTradeChart={init,refresh,setCoin,focusTrade,updateLiveQuote,getStatus:()=>({
  coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,
  initialized:state.initialized,lastFetchAt:state.lastFetchAt,
  candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,

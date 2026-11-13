@@ -50,3 +50,20 @@ test("BTC train, review and holdout trade-by-trade audit reconciles with reporte
  }
  assert.equal(JSON.stringify({rows,profile}),before);
 });
+
+test("selected per-coin CSV report preserves stressed holdout net and profit factor",async()=>{
+ const {summaryRow}=await import("../scripts/ema-audit.mjs");
+ const model={variant:"EMA_9_21_CROSS",
+   train:{trades:12,netPnl:22,profitFactor:1.5},
+   review:{trades:11,netPnl:9,profitFactor:1.4},
+   holdout:{trades:10,netPnl:7,profitFactor:1.2,maxClosedDrawdownPct:2.1}};
+ const out=summaryRow("BTC","1h",{trainingSelected:"EMA_9_21_CROSS",historicalStatus:"UNQUALIFIED"},model,
+   {trades:10,netPnl:-4.33,profitFactor:.89});
+ assert.equal(out.stressHoldoutNet,-4.33);
+ assert.equal(out.stressHoldoutPF,.89);
+ assert.equal(out.trainingSelected,true);
+ assert.equal(out.historicalStatus,"UNQUALIFIED");
+ const notSelected=summaryRow("BTC","1h",{trainingSelected:"EMA_9_21_CROSS",historicalStatus:"UNQUALIFIED"},
+  {...model,variant:"EMA_20_50_CROSS"},null);
+ assert.equal(notSelected.stressHoldoutNet,null);
+});

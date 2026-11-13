@@ -50,3 +50,20 @@ test("quote exit is timestamped when observed, not at the earlier candle open",(
  assert.equal(res.trade.simulated,true);
  assert.equal(res.trade.executionSource,"BINANCE_SPOT_BEST_BID_ASK");
 });
+
+test("saved trade distinguishes observed entry+exit from legacy entry with observed exit",()=>{
+ const q=quote(98.9,99);
+ const old=applySpotPaperExit(make(),q,{feeBps:10,slippageBps:5},when);
+ assert.equal(old.trade.entryExecutionSource,"LEGACY_OR_UNVERIFIED_ENTRY");
+ assert.equal(old.trade.entryFee,0.1);
+ assert.ok(old.trade.exitFee>0);
+ const modern=make();modern.position.entryQuoteSource="OBSERVED_SPOT_BOOK";
+ modern.position.entrySpreadBps=2.5;modern.position.entryQuoteAgeMs=250;
+ const result=applySpotPaperExit(modern,q,{feeBps:10,slippageBps:5},when);
+ assert.equal(result.trade.entryExecutionSource,"OBSERVED_SPOT_BOOK");
+ assert.equal(result.trade.entrySpreadBps,2.5);
+ assert.equal(result.trade.entryQuoteAgeMs,250);
+ assert.equal(result.trade.exitQuoteAgeMs,0);
+ assert.equal(result.trade.executionSource,"BINANCE_SPOT_BEST_BID_ASK");
+ assert.equal(result.trade.netPnl,old.trade.netPnl,"metadata never alters simulated net");
+});

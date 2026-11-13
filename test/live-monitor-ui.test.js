@@ -213,3 +213,10 @@ test("forward reviewer enforces observations across multiple days and both chron
  assert.match(app,/Latest half losing or weak/);
  assert.match(app,/never auto-applies/);
 });
+
+test("historical positive exits are not mistaken for proven entry and exit quote records",()=>{
+ assert.match(app,/Both quote sides saved/);
+ assert.match(app,/Proven quote-to-quote paper exits/);
+ assert.match(app,/historical entry provenance remains unverified/);
+ assert.match(app,/Entry and exit evidence incomplete/);
+});

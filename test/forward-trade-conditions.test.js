@@ -44,3 +44,15 @@ test("even two positive saved chronological halves are NOT independent proof",()
  assert.equal(r.chronologicalHalves.status,"BOTH_HALVES_POSITIVE_DESCRIPTIVE_ONLY");
  assert.equal(r.eligibility,"DESCRIPTIVE_ONLY_NOT_A_FORWARD_TRADING_APPROVAL");
 });
+
+test("observed EXIT alone is not a saved quote-to-quote paper trade",()=>{
+ const legacy=trade(0,-3),modern={...trade(1,3),entryExecutionSource:"OBSERVED_SPOT_BOOK"};
+ const fallback={...trade(2,-1),entryExecutionSource:"OBSERVED_SPOT_BOOK",
+  executionSource:"CLOSED_SPOT_OHLC_FALLBACK"};
+ const x=forwardTradeConditions([legacy,modern,fallback]);
+ assert.equal(x.verifiedRoundTrips,1);
+ assert.equal(x.byExecutionRoundTrip.OBSERVED_EXIT_ENTRY_UNVERIFIED.trades,1);
+ assert.equal(x.byExecutionRoundTrip.ENTRY_AND_EXIT_OBSERVED_QUOTES.trades,1);
+ assert.equal(x.byExecutionRoundTrip.OBSERVED_ENTRY_CANDLE_EXIT.trades,1);
+ assert.equal(x.requireVerifiedBothEndsForWatch,true);
+});

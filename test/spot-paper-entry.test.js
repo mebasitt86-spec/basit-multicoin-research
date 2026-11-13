@@ -75,3 +75,13 @@ test("quote entry during a candle cannot be stopped by its pre-entry OHLC range"
  assert.equal(after.trades[0].reason,"STOP_BAR_CLOSE_FALLBACK");
  assert.equal(after.trades[0].exitTime,new Date(b[181].time+tf).toISOString());
 });
+
+test("forward paper entry saves quote source, spread and local receipt age for future audit",()=>{
+ const b=book(),quote=q(),at=quote.receivedAt+100;
+ const out=applySpotPaperEntry(b,quote,p,{feeBps:10,slippageBps:5},at);
+ assert.equal(out.changed,true);
+ assert.equal(out.position.entryQuoteSource,"OBSERVED_SPOT_BOOK");
+ assert.equal(out.position.entrySpreadBps,quote.spreadBps);
+ assert.equal(out.position.entryQuoteAgeMs,100);
+ assert.equal(b.position,null);
+});

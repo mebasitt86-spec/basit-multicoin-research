@@ -5,6 +5,10 @@ export function pineResearchDraft(coin, profile) {
   if(!COINS.includes(coin)||NON_BINANCE.has(coin))throw new Error("Pine export requires a supported crypto symbol");
   const {coin:_c,symbol:_s,...settings}=profile;
   const p=validateCoinConfig(coin,settings);
+  // Never misrepresent a 4th Node-only experiment as the 3rd RSI signal
+  // in an unrelated Pine implementation.
+  if(p.strategy==="regime_adaptive")
+    throw new Error("Experimental regime-adaptive research has no validated Pine signal parity. Use the Node 60-day audit; TradingView export is deliberately blocked.");
   const mode=p.strategy==="trend_pullback"?1:p.strategy==="channel_breakout"?2:3;
   const inverted=p.direction==="reverse"?"true":"false";
   // This Pine draft intentionally makes no claim of fill-by-fill parity with server OHLC execution.

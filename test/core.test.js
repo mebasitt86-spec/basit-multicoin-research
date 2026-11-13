@@ -136,4 +136,5 @@ test("Pine research drafts are coin-locked, timeframe-locked and never claim val
   assert.match(pine,/timeframe\.period == "30"/);
   assert.match(pine,/NOT validated/);
   assert.throws(()=>pineResearchDraft("XAU",defaultCoinConfig("XAU")),/supported crypto/);
+  assert.throws(()=>pineResearchDraft("BTC",{...defaultCoinConfig("BTC"),strategy:"regime_adaptive"}),/no validated Pine signal parity/);
 });

@@ -1,0 +1,48 @@
+name: Multi-Factor Coin-by-Coin Historical Test (Read Only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/multifactor-per-coin.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  multifactor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - batch: 00-btc
+            coins: BTC
+          - batch: 01-majors
+            coins: ETH,SOL,BNB,XRP,DOGE,ADA,LINK
+          - batch: 02-alt
+            coins: AVAX,SUI,NEAR,UNI,AAVE,PEPE,TRX
+          - batch: 03-established
+            coins: LTC,BCH,XLM,HBAR,ETC,DOT,ATOM
+          - batch: 04-small
+            coins: FIL,ICP,SHIB,OP,ARB
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Test closed-bar data integrity and factor causality
+        run: node --test test/multifactor-research.test.js
+      - name: Audit every coin and timeframe against seven predeclared market filters
+        run: node scripts/multifactor-audit.mjs --coins=${{ matrix.coins }} --timeframes=15m,30m,1h,4h --out=reports/multifactor-${{ matrix.batch }}
+      - name: Preserve every individual simulated trade and model comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: multifactor-${{ matrix.batch }}
+          path: |
+            reports/multifactor-${{ matrix.batch }}.json
+            reports/multifactor-${{ matrix.batch }}-summary.csv
+            reports/multifactor-${{ matrix.batch }}-trades.csv
+          if-no-files-found: warn
+          retention-days: 14

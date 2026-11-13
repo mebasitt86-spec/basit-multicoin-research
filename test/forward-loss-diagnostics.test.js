@@ -45,3 +45,18 @@ test("empty books do not invent trades, win rate or profitable strategies",()=>{
  assert.equal(result.totals.challenger.net,0);
  assert.equal(result.perCoin.TON.baseline.insufficientSample,true);
 });
+
+test("retained unfilled closed-candle signals are counted without claiming missed executable orders",()=>{
+ const base=defaultState();
+ base.paper.BTC={trades:[],events:[
+  {type:"CLOSED_SIGNAL_UNFILLED",time:"2026-11-13T11:00:00Z"},
+  {type:"CLOSED_BAR_SIGNAL",time:"2026-11-13T11:00:00Z"},
+  {type:"CLOSED_SIGNAL_UNFILLED",time:"2026-11-13T11:30:00Z"}]};
+ const shadow={coins:{BTC:{book:{trades:[],events:[{type:"CLOSED_SIGNAL_UNFILLED"}]}}}};
+ const a=buildForwardLossDiagnostics(base,shadow);
+ assert.equal(a.totals.baseline.unfilledSignals,2);
+ assert.equal(a.totals.challenger.unfilledSignals,1);
+ assert.equal(a.perCoin.BTC.baseline.trades,0);
+ assert.equal(a.perCoin.BTC.baseline.unfilledSignals,2);
+ assert.ok(a.notes.some(x=>x.includes("NOT proof")));
+});

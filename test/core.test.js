@@ -138,3 +138,30 @@ test("Pine research drafts are coin-locked, timeframe-locked and never claim val
   assert.throws(()=>pineResearchDraft("XAU",defaultCoinConfig("XAU")),/supported crypto/);
   assert.throws(()=>pineResearchDraft("BTC",{...defaultCoinConfig("BTC"),strategy:"regime_adaptive"}),/no validated Pine signal parity/);
 });
+
+test("quote-driven closed signal is recorded as unfilled only after its forward entry window, never backfilled",()=>{
+ const b=candles(260),p=defaultCoinConfig("BTC");
+ const start=advancePaper(null,b.slice(0,259),p,{}, {quoteDrivenEntries:true}).book;
+ start.pendingSignal=1;start.pendingSignalAtr=1;
+ start.pendingSignalTime=b[258].time;
+ const before=JSON.stringify(start),r=advancePaper(start,b,p,{}, {quoteDrivenEntries:true});
+ assert.equal(r.newCandles,1);
+ const unfilled=r.book.events.filter(x=>x.type==="CLOSED_SIGNAL_UNFILLED");
+ assert.equal(unfilled.length,1);
+ assert.equal(unfilled[0].reason,"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY");
+ assert.equal(unfilled[0].side,"LONG");
+ assert.equal(unfilled[0].signalCandleAt,new Date(b[258].time).toISOString());
+ assert.equal(r.book.position,null);
+ assert.equal(r.book.trades.length,0,"no retroactive trade or fabricated fill");
+ assert.equal(JSON.stringify(start),before,"source ledger is never mutated");
+ const repeat=advancePaper(r.book,b,p,{}, {quoteDrivenEntries:true});
+ assert.equal(repeat.book.events.filter(x=>x.type==="CLOSED_SIGNAL_UNFILLED").length,1,
+  "repeating a scan must not double-count the expired signal");
+});
+test("a saved observed entry clears the pending signal and never becomes an unfilled event",()=>{
+ const b=candles(260),p=defaultCoinConfig("BTC");
+ const start=advancePaper(null,b.slice(0,259),p,{}, {quoteDrivenEntries:true}).book;
+ start.pendingSignal=0;start.pendingSignalTime=null;start.pendingSignalAtr=null;
+ const r=advancePaper(start,b,p,{}, {quoteDrivenEntries:true});
+ assert.equal(r.book.events.filter(x=>x.type==="CLOSED_SIGNAL_UNFILLED").length,0);
+});

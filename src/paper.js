@@ -77,6 +77,20 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       }
       }
     }
+    // The prior signal's *entire next-candle entry window* has now passed.
+    // If no observed-quote paper entry was saved, retain an explicit audit event.
+    // This is NOT evidence that a real executable trade was missed; spread, depth
+    // and feed freshness were not persisted for every intervening quote.
+    if(quoteDriven&&!book.position&&[-1,1].includes(Number(book.pendingSignal))){
+      const oldTime=Number(book.pendingSignalTime);
+      if(Number.isSafeInteger(oldTime)&&oldTime>0&&b.time>=oldTime+intervalMs){
+        event(b,"CLOSED_SIGNAL_UNFILLED",{
+          side:Number(book.pendingSignal)===1?"LONG":"SHORT",
+          signalCandleAt:new Date(oldTime).toISOString(),
+          reason:"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY",
+          note:"No observed-quote paper entry was saved during this signal's next-candle window. This does not prove the quote was tradable."});
+      }
+    }
     book.pendingSignal=signals[i];
     if(quoteDriven){
       book.pendingSignalTime=signals[i]?b.time:null;

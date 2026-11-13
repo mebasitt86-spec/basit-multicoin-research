@@ -3,6 +3,8 @@ import {COINS,NON_BINANCE} from "./config.js";
 const round=(v,p=3)=>Number.isFinite(v)?Math.round(v*10**p)/10**p:null;
 function summarize(book){
  const raw=Array.isArray(book?.trades)?book.trades:[];
+ const retainedSignals=Array.isArray(book?.events)?book.events:[];
+ const unfilledSignals=retainedSignals.filter(e=>e?.type==="CLOSED_SIGNAL_UNFILLED").length;
  const unique=new Map();let invalid=0,duplicates=0;
  for(const t of raw){
   const pnl=t?.netPnl===null||t?.netPnl===undefined?NaN:Number(t.netPnl);
@@ -37,7 +39,8 @@ function summarize(book){
  const last10=trades.slice(-10),last10Net=last10.reduce((a,t)=>a+t.pnl,0);
  const last10Stops=last10.filter(t=>/STOP/i.test(t.reason??"")).length;
  const recentLosingStreak=(()=>{let n=0;for(let i=trades.length-1;i>=0&&trades[i].pnl<0;i--)n++;return n;})();
- return {trades:trades.length,invalid,duplicates,wins,losses,flat,net:round(gain-loss),
+ return {trades:trades.length,invalid,duplicates,unfilledSignals,retainedEventCount:retainedSignals.length,
+  wins,losses,flat,net:round(gain-loss),
   winRatePct:trades.length?round(100*wins/trades.length,1):null,
   profitFactor:loss>0?round(gain/loss):null,avgWin:wins?round(gain/wins):null,
   avgLoss:losses?round(-loss/losses):null,expectancy:trades.length?round((gain-loss)/trades.length):null,
@@ -49,8 +52,8 @@ function summarize(book){
   lastExitAt:trades.at(-1)?.exitTime??null,insufficientSample:trades.length<30};
 }
 export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now()){
- const perCoin={},totals={baseline:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0},
-  challenger:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0}};
+ const perCoin={},totals={baseline:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0,unfilledSignals:0},
+  challenger:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0,unfilledSignals:0}};
  const lists={baseline:[],challenger:[]};
  for(const coin of COINS){
   if(NON_BINANCE.has(coin))continue; // metals are separate futures paper accounts
@@ -59,6 +62,7 @@ export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now())
   for(const [engine,a] of [["baseline",b],["challenger",c]]){
    const t=totals[engine];t.closed+=a.trades;t.net+=a.net??0;t.stops+=a.exits.stops;
    t.targets+=a.exits.targets;t.losses+=a.losses;t.fallback+=a.evidence.candleFallback;
+   t.unfilledSignals+=a.unfilledSignals;
    if(a.trades)lists[engine].push({coin,net:a.net,trades:a.trades,losses:a.losses,
     recent10Net:a.last10.net,last10Stops:a.last10.stopExits});
   }
@@ -70,6 +74,7 @@ export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now())
  return {mode:"READ_ONLY_SAVED_PAPER_LOSS_DIAGNOSTICS",at:new Date(now).toISOString(),
   paperOnly:true,liveOrders:false,autoStrategyPromotion:false,
   notes:["Realized net is a sum of SEPARATE independent simulated ledgers, not one funded portfolio.",
+   "An unfilled saved signal is NOT proof an executable trade was missed. Counts cover only retained ledger events.",
    "Stopped trades alone do not prove a bad stop distance; compare direction, regime and sample size.",
    "Quote-driven synthetic exits are not verified broker fills. Legacy and fallback records may lack fill evidence.",
    "No strategy is changed and no historical winner is automatically promoted."],

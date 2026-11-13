@@ -63,10 +63,36 @@ for(const site of sites){
  }
 }
 await browser.close();
+// The unauthenticated route assertion uses only Node HTTPS requests;
+// it does NOT impersonate an authenticated user or access any private trade data.
+async function browserlessBridgeProbe(base){
+ const client=await import("node:https");
+ const get=path=>new Promise((resolve,reject)=>{
+  const request=client.get(base+path,res=>{
+   let b="";res.on("data",d=>{b+=d.toString();if(b.length>1800)request.destroy();});
+   res.on("end",()=>resolve({status:res.statusCode,location:res.headers.location||null,body:b.slice(0,250)}));
+  });
+  request.setTimeout(12000,()=>request.destroy(new Error("Bridge request timed out")));
+  request.on("error",reject);
+ });
+ const redirect=await get("/desk/");
+ const api=await get("/desk/api/status");
+ let redirectPath=null;
+ try{redirectPath=redirect.location?new URL(redirect.location,base).pathname:null;}catch{}
+ return {redirectStatus:redirect.status,redirectPath,apiStatus:api.status,
+  protected:Boolean(api.status===401)};
+}
 await writeFile("reports/live-browser/results.json",JSON.stringify({
   at:new Date().toISOString(),
   note:"Unauthenticated public-screen visual QA only. It cannot verify signed-in trading controls or confidential data.",
   results},null,2));
+// Real deployed normal-login bridge safety test, no passwords, tokens, or signed cookies.
+// Anonymous visitors MUST be returned to the login form, never sent paper data.
+const loginBase="https://basit-login-dashboard-production.up.railway.app";
+const guestPage=await browserlessBridgeProbe(loginBase);
+console.log("UNIFIED_LOGIN_PRODUCTION_GUEST_QA "+JSON.stringify(guestPage));
+if(guestPage.redirectStatus!==302||guestPage.redirectPath!=="/"||
+ guestPage.apiStatus!==401)process.exitCode=1;
 if(results.some(r=>!r.validDocument||r.errors.some(e=>e.type==="js")))
  process.exitCode=1;
 for(const r of results.filter(x=>x.site==="paper")){

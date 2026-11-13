@@ -141,5 +141,5 @@ test("verified per-coin forward loss diagnosis appears on the signed-in terminal
  assert.match(app,/lossDiagnostics=data\.lossDiagnostics/);
  assert.match(app,/Original loss diagnosis/);
  assert.match(app,/Challenger loss diagnosis/);
- assert.match(app,/Saved completed exits/);
+ assert.match(html,/Saved completed exits/);
 });

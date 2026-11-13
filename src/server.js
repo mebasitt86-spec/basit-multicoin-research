@@ -17,6 +17,7 @@ import {SpotLeadLagResearch} from "./leadlag-shadow.js";
 import {paperPortfolioSnapshot} from "./portfolio-observability.js";
 import {buildPaperSystemAudit} from "./portfolio-supervision.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
+import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {validateScanMinutes,hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {pineResearchDraft} from "./pine.js";
@@ -45,6 +46,7 @@ const quoteObserver=new SpotQuoteObserver({
   getPosition:coin=>store.state?.paper?.[coin]?.position??null
 });
 const leadLagResearch=new SpotLeadLagResearch({coins:quoteObserver.coins,leader:"BTC"});
+const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
 try{
   const saved=JSON.parse(await readFile(leadLagPath,"utf8"));
@@ -325,6 +327,8 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(store.snapshot()));
+    if(req.method==="GET"&&url.pathname==="/api/research/quote-rest-freshness")
+      return json(res,200,restQuoteShadow.report());
     if(req.method==="GET"&&url.pathname==="/api/paper/stop-gates")
       return json(res,200,auditPaperStopGates(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/system-audit")
@@ -350,6 +354,7 @@ const server=http.createServer(async(req,res)=>{
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
         systemAudit:buildPaperSystemAudit(st,challengers.state),
         stopGateAudit:auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS),
+        restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"No XAU/XAG feed; no authenticated/real trading; derivative shorts are hypothetical",assumptions:DEFAULT_COSTS,
@@ -511,6 +516,34 @@ server.listen(PORT,HOST,()=>{
       if(PAPER_SPOT_QUOTE_ENTRIES)console.log("Forward SPOT PAPER ENTRIES enabled: closed signal, fresh observed quote and no historical next-open fills");
       setInterval(sweepSpotPaperExits,250).unref();
     }
+    const probeRestShadow=async()=>{
+      try{
+        const watch=new Set();
+        for(const [coin,b] of Object.entries(store.state.paper??{}))
+          if((b?.position||b?.pendingSignal)&&quoteObserver.coins.includes(coin))watch.add(coin);
+        for(const [coin,x] of Object.entries(challengers.state.coins??{}))
+          if((x?.book?.position||x?.book?.pendingSignal)&&quoteObserver.coins.includes(coin))watch.add(coin);
+        await restQuoteShadow.sweep([...watch],quoteObserver.quotes);
+      }catch(e){console.warn("REST_QUOTE_SHADOW_WARNING "+String(e?.message||e).slice(0,140));}
+    };
+    const logRestShadow=()=>{
+      try{
+        const a=restQuoteShadow.report();
+        console.log("REST_QUOTE_FRESHNESS_SHADOW "+JSON.stringify({
+          attempts:a.attempts,successes:a.successes,failures:a.failures,
+          rateLimitEvents:a.rateLimitEvents,comparedSymbols:a.comparedSymbols,
+          lastError:a.lastError,pausedUntil:a.pausedUntil,
+          latest:a.rows.slice(0,18).map(x=>({coin:x.coin,restAgeMs:x.restAgeMs,
+            restLatencyMs:x.restLatencyMs,wsAgeMs:x.streamQuoteAgeMsAtComparison,
+            midDiffBps:x.midDifferenceFromLastStreamBps})),
+          noPaperFillsOrWebSocketWrites:true
+        }).slice(0,3700));
+      }catch(e){console.warn("REST_QUOTE_SHADOW_LOG_WARNING "+String(e?.message||e).slice(0,120));}
+    };
+    setTimeout(probeRestShadow,6000).unref();
+    setInterval(probeRestShadow,10000).unref();
+    setTimeout(logRestShadow,18000).unref();
+    setInterval(logRestShadow,300000).unref();
     const printQuoteHealth=()=>{
       const q=quoteObserver.report(),sample=q.touches.slice(-3).map(t=>({coin:t.coin,reason:t.reason}));
       console.log("SPOT_QUOTE_HEALTH "+JSON.stringify({

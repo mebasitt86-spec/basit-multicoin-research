@@ -15,8 +15,10 @@ test("production landing clearly offers username/password login, not a mandatory
  assert.match(html,/id="token"[^>]*type="password"/);
 });
 test("unauthorized research responses show portal sign-in, but valid advanced API token still works",()=>{
- assert.match(js,/help\.classList\.remove\("hidden"\)/);
- assert.match(js,/if\(!\/auth\|token\|401\|unauthorized\/i\.test\(error\)\)notify/);
+ assert.match(js,/const signInRequired=\/auth\|token\|401\|403\|unauthorized\|sign in\/i\.test\(error\)/);
+ assert.match(js,/help\.classList\.toggle\("hidden",!signInRequired\)/);
+ assert.match(js,/signInRequired\?"SIGN IN":"RECONNECTING"/);
+ assert.match(js,/bootstrapRetries<3/);
  assert.match(js,/sessionStorage\.setItem\("basitAdminToken",typed\)/);
  assert.match(js,/model=await request\("\/api\/status"\)/);
  assert.match(js,/help\.classList\.add\("hidden"\)/);

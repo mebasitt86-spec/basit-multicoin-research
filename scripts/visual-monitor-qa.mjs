@@ -128,8 +128,9 @@ async function runDevice(browser,device){
   throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
  else await page.locator('.terminal-side-tab[data-side-view="history"]').click();
- if(await page.locator("#monitorAllClosedList").evaluate(e=>e.classList.contains("hidden")))
-   await page.locator("#monitorAllClosed").click();
+ // Navigating to History automatically opens the saved ledger; do not click its toggle twice.
+ await page.waitForFunction(()=>!document.getElementById("monitorAllClosedList")?.classList.contains("hidden"),
+   null,{timeout:9000});
  await page.locator("#monitorAllClosedList tbody tr").first().waitFor({timeout:6000});
  if(await page.locator("#monitorAllClosedList tbody tr").count()!==2)
   throw Error("Failed full closed-trade list");

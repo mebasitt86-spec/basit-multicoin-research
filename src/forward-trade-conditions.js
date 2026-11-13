@@ -16,6 +16,15 @@ const reasonGroup=reason=>{
 const sourceGroup=t=>t.executionSource==="BINANCE_SPOT_BEST_BID_ASK"?"OBSERVED_QUOTE":
  t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"||/FALLBACK/i.test(String(t.reason??""))?
   "CANDLE_FALLBACK":"UNVERIFIED_SOURCE";
+const roundTripGroup=t=>{
+ const entry=t.entryExecutionSource==="OBSERVED_SPOT_BOOK";
+ const exit=t.executionSource==="BINANCE_SPOT_BEST_BID_ASK";
+ const fallback=t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"||
+    /FALLBACK/i.test(String(t.reason??""));
+ return entry&&exit?"ENTRY_AND_EXIT_OBSERVED_QUOTES":
+   entry&&fallback?"OBSERVED_ENTRY_CANDLE_EXIT":
+   exit?"OBSERVED_EXIT_ENTRY_UNVERIFIED":"LEGACY_OR_UNVERIFIED_BOTH";
+};
 const durationGroup=t=>{
  const entry=finiteTime(t.entryTime),exit=finiteTime(t.exitTime);
  if(entry===null||exit===null||exit<entry)return "UNKNOWN";
@@ -59,7 +68,8 @@ export function forwardTradeConditions(trades=[]){
  const ordered=[...trades].sort((a,b)=>finiteTime(a.exitTime)-finiteTime(b.exitTime));
  const split=Math.floor(ordered.length/2);
  const earlier=metrics(ordered.slice(0,split)),later=metrics(ordered.slice(split));
- const complete=metrics(ordered);
+ const verifiedRoundTrips=ordered.filter(t=>
+  roundTripGroup(t)==="ENTRY_AND_EXIT_OBSERVED_QUOTES").length;
  let status="TOO_FEW_SAVED_FORWARD_EXITS";
  if(ordered.length>=30){
   if(earlier.days<5||later.days<5)status="INSUFFICIENT_DISTINCT_FORWARD_DAYS";
@@ -73,10 +83,12 @@ export function forwardTradeConditions(trades=[]){
   byDirection:groupBy(ordered,t=>normalizeSide(t.side)),
   byExitReason:groupBy(ordered,t=>reasonGroup(t.reason)),
   byQuoteEvidence:groupBy(ordered,t=>sourceGroup(t)),
+  byExecutionRoundTrip:groupBy(ordered,roundTripGroup),
+  verifiedRoundTrips,requireVerifiedBothEndsForWatch:true,
   byEntryUTCSession:groupBy(ordered,entryUTCGroup),
   byHoldingDuration:groupBy(ordered,durationGroup),
   chronologicalHalves:{earlier,later,status},
   eligibility:"DESCRIPTIVE_ONLY_NOT_A_FORWARD_TRADING_APPROVAL",
   enoughToInspectBuckets:ordered.length>=30,
-  caution:"Entry time UTC and hold duration are recorded trade metadata only. Multiple inspected buckets are NOT separate forward experiments; there is no regime label unless it was saved at entry. No historical winner is approved."};
+  caution:"An observed EXIT quote does not verify the ENTRY. Old records without saved entry provenance remain unverified and cannot qualify as independently observed quote-to-quote results. Inspected cohorts are not independent tests; no winner is approved."};
 }

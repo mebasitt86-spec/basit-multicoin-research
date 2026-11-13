@@ -38,6 +38,13 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     side:side===1?"LONG":"SHORT",entryTime:new Date(p.entryTime).toISOString(),
     exitTime:eventTime,entryPrice:p.entry,exitPrice,qty:quantity,
     netPnl:pnl,reason,exitMode:p.exitMode??"fixed",exitFee,
+    // Observed exit does not prove the saved entry was quote-driven.
+    entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?
+      "OBSERVED_SPOT_BOOK":"LEGACY_OR_UNVERIFIED_ENTRY",
+    entryFee:p.entryFee!=null&&Number.isFinite(Number(p.entryFee))?Number(p.entryFee):null,
+    entrySpreadBps:Number.isFinite(p.entrySpreadBps)?p.entrySpreadBps:null,
+    entryQuoteAgeMs:Number.isFinite(p.entryQuoteAgeMs)?p.entryQuoteAgeMs:null,
+    exitSpreadBps:quote.spreadBps,exitQuoteAgeMs:now-quote.receivedAt,
     feeAwareRiskSizing:p.feeAwareRiskSizing===true,
     riskBudgetUSDT:Number.isFinite(Number(p.riskBudgetUSDT))&&p.riskBudgetUSDT!=null?Number(p.riskBudgetUSDT):null,
     plannedStopLossAtEntryUSDT:Number.isFinite(Number(p.plannedStopLossAtEntryUSDT))&&p.plannedStopLossAtEntryUSDT!=null?Number(p.plannedStopLossAtEntryUSDT):null,

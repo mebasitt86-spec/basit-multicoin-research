@@ -68,6 +68,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     trailActivateR:profile.trailActivateR??1.5,
     maxHoldingBars:profile.maxHoldingBars,
     entryQuoteSource:"OBSERVED_SPOT_BOOK",signalCandleStart:signalTime,
+    entrySpreadBps:quote.spreadBps,entryQuoteAgeMs:now-quote.receivedAt,
     simulated:true,leverageModeled:false,fundingModeled:false};
   const next={...book,position,pendingSignal:0,pendingSignalTime:null,pendingSignalAtr:null,
     lastQuoteEntryAt:time,events:[...(book.events??[]),{time,type:"PAPER_ENTRY",

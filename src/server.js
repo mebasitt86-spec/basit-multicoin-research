@@ -138,11 +138,28 @@ async function suiHistoricalBacktest(){
   trades:trades.slice().reverse().map(t=>({engine:"SUI_4H_HISTORICAL_BACKTEST",
    coin:"SUI",period:t.period,side:t.side,entryAt:t.entryAt,exitAt:t.exitAt,
    entryPrice:t.entryPrice,exitPrice:t.exitPrice,quantity:t.quantity,
+   initialStop:t.initialStop,stopAtExit:t.stopAtExit,
+   targetReference:t.targetReference,trailArmedAtExit:t.trailArmedAtExit,
+   grossPnl:t.grossPnL,entryFee:t.entryFee,exitFee:t.exitFee,
    netPnl:t.netPnL,reason:t.exitReason,simulated:true,
    source:"HISTORICAL_OHLC_NEXT_BAR_NOT_EXECUTABLE_FILLS"})),
   warning:"Historical OHLC simulations, not executable trades. 10 bps fees and 5 bps slippage per side; no funding/borrow. Previously inspected data and model selection are not forward profit proof."};
  suiHistoricalCache={calculatedAt:now,result};return result;
 }
+// Warm the READ-ONLY research dataset, so selecting SUI does not start an
+// unexpectedly long fetch. Never backfill the independent forward paper ledger.
+if(SUI_CANARY_ENABLED)void suiHistoricalBacktest()
+ .then(result=>console.log("SUI_4H_BACKTEST_AUDIT "+JSON.stringify({
+  model:result.activeModel,closedBars:result.studiedCandles,
+  start:result.firstCandle,end:result.lastClosedCandle,
+  historicalSimulatedExits:result.tradeCount,periods:result.periods,
+  latestHistoricalExit:result.trades[0]?.exitAt??null,
+  lastTradeStop:result.trades[0]?.initialStop??null,
+  forwardPaperTrades:suiCanary?.state?.book?.trades?.length??0,
+  backtestIsNotForwardPaper:true
+ })))
+ .catch(e=>console.warn("SUI_4H_BACKTEST_AUDIT_ERROR "+
+  String(e?.message??e).slice(0,220)));
 let nightHistoricalCache=null;
 async function nightHistoricalBacktest(){
  const now=Date.now();

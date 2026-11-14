@@ -83,8 +83,9 @@ test("audit separates legacy positions from fee-budgeted ones and exposes gap ov
  const result=buildPaperSystemAudit(base,shadow,at);
  assert.deepEqual(result.riskBudgetAudit,{
    feeAwareOpen:1,legacyOpen:1,assessedClosed:1,unassessedClosed:1,
-   riskBreaches:1,breachedExits:[{engine:"baseline",coin:"ETH",
-     exitTime:new Date(at-1000).toISOString(),netPnl:-3,riskBudgetUSDT:1.5,reason:"STOP"}]
+   riskBreaches:1,totalExceededUSDT:1.5,breachedExits:[{engine:"baseline",coin:"ETH",
+     exitTime:new Date(at-1000).toISOString(),netPnl:-3,riskBudgetUSDT:1.5,reason:"STOP",
+     exceededByUSDT:1.5,overBudgetPct:100}]
  });
  assert.equal(result.positions.find(p=>p.engine==="baseline").riskBudgetUSDT,1.5);
  assert.ok(result.warnings.some(x=>x.startsWith("MODELED_RISK_BUDGET_EXCEEDED")));
@@ -108,4 +109,35 @@ test("missing or blank paper exit P&L is not counted as a genuine flat trade",()
  assert.equal(out.challengerClosed.netPnl,-2);
  assert.equal(out.latestExits.length,2);
  assert.equal(JSON.stringify(shadow),before);
+});
+
+test("saved realized P&L determines risk overrun even if legacy saved breach flag is wrong",()=>{
+ const loss={...trade(-1.532148,at-3000,"BINANCE_SPOT_BEST_BID_ASK"),
+  feeAwareRiskSizing:true,riskBudgetUSDT:1.5,riskBudgetBreachedAtExit:false};
+ const base={coins:{XLM:{enabled:true}},paper:{XLM:{trades:[loss],position:null}}};
+ const before=JSON.stringify(base);
+ const a=buildPaperSystemAudit(base,{coins:{}},at);
+ assert.equal(a.riskBudgetAudit.riskBreaches,1);
+ assert.equal(a.riskBudgetAudit.totalExceededUSDT,0.0321);
+ assert.deepEqual(a.riskBudgetAudit.breachedExits[0],{
+  engine:"baseline",coin:"XLM",exitTime:loss.exitTime,
+  netPnl:-1.532148,riskBudgetUSDT:1.5,reason:"STOP",
+  exceededByUSDT:0.0321,overBudgetPct:2.14
+ });
+ assert.equal(a.latestExits[0].riskBudgetBreachedAtExit,true);
+ assert.equal(JSON.stringify(base),before);
+});
+test("unknown or zero saved risk budget is unassessed, not a fabricated breach",()=>{
+ const base={coins:{BTC:{enabled:true}},paper:{BTC:{position:null,trades:[
+  {...trade(-2,at-3000,"BINANCE_SPOT_BEST_BID_ASK"),
+   feeAwareRiskSizing:true,riskBudgetUSDT:null,riskBudgetBreachedAtExit:true},
+  {...trade(-2,at-2000,"BINANCE_SPOT_BEST_BID_ASK"),
+   feeAwareRiskSizing:true,riskBudgetUSDT:0,riskBudgetBreachedAtExit:true}
+ ]}}};
+ const a=buildPaperSystemAudit(base,{coins:{}},at);
+ assert.equal(a.riskBudgetAudit.assessedClosed,0);
+ assert.equal(a.riskBudgetAudit.unassessedClosed,2);
+ assert.equal(a.riskBudgetAudit.riskBreaches,0);
+ assert.equal(a.riskBudgetAudit.totalExceededUSDT,0);
+ assert.ok(a.latestExits.every(t=>t.riskBudgetUSDT===null&&t.riskBudgetBreachedAtExit===false));
 });

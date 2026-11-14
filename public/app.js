@@ -1018,12 +1018,23 @@ function resultTable(result){
   return `<div class="table-scroll"><table class="data-table"><thead><tr><th>Timeframe</th><th>Selected model</th><th>Direction</th><th>Exit</th><th>Train trades</th><th>Review</th><th>Holdout</th><th>Holdout net</th><th>Holdout PF</th><th>Validation</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function renderAllCoinOverview(){
-  const list=COINS.filter(c=>c!=="XAU"&&c!=="XAG"),research=model?.research??{},done=list.filter(c=>research[c]);
-  const rows=done.map(c=>{const r=research[c],s=r.suggested;
-    return `<tr><td><button class="btn subtle" data-open-coin="${html(c)}">${html(c)}</button></td><td>${html(s?.timeframe??"—")}</td><td>${html(s?.strategy??"No eligible candidate")}</td><td>${html(s?.direction??"—")}</td><td>${html(s?.exitMode??"—")}</td><td><span class="badge ${r.qualified?"green":"red"}">${r.qualified?"Historical candidate":"Research only"}</span></td><td>${html(r.date?.slice(0,10)??"")}</td></tr>`;}).join("");
-  el("allCoinOverview").innerHTML=`<h3 class="subheading">All-coin research status: ${done.length}/28 tested · ${done.filter(c=>research[c].qualified).length} historically qualified</h3><p class="small-note">These are train-selected suggestions, NOT profitable recommendations. Select a coin to view its review/holdout rejection reasons.</p>`+
-    (rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>TF</th><th>Strategy</th><th>Side</th><th>Exit</th><th>Result</th><th>Test date</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No multi-coin audit saved on this server yet.</p>");
-  el("allCoinOverview").querySelectorAll("[data-open-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.openCoin)));
+  // Do not omit a configured asset merely because its historical research
+  // results are absent. Show explicit unavailable or dedicated-engine states.
+  const list=COINS,research=model?.research??{},
+    done=list.filter(c=>research[c]&&c!=="SUI"&&c!=="NIGHT"&&c!=="XAU"&&c!=="XAG");
+  const rows=list.map(c=>{
+    const isMetal=c==="XAU"||c==="XAG",dedicated=c==="SUI"||c==="NIGHT";
+    const r=dedicated||isMetal?null:research[c],s=r?.suggested;
+    const status=isMetal?"SEPARATE FUTURES PAPER":
+      dedicated?"SEPARATE 4H STRATEGY":
+      !r?"NO SAVED RESEARCH":
+      r.qualified?"HISTORICAL CANDIDATE":"RESEARCH ONLY";
+    const statusClass=r?.qualified?"green":"red";
+    return `<tr><td><button class="btn subtle" data-open-coin="${html(c)}">${html(c)}</button></td><td>${html(s?.timeframe??(dedicated?"4h":"—"))}</td><td>${html(s?.strategy??(dedicated?"Independent volume + ATR":"No saved candidate"))}</td><td>${html(s?.direction??"—")}</td><td>${html(s?.exitMode??"—")}</td><td><span class="badge ${statusClass}">${html(status)}</span></td><td>${html(r?.date?.slice(0,10)??"—")}</td></tr>`;
+  }).join("");
+  el("allCoinOverview").innerHTML=`<h3 class="subheading">All-coin research coverage: ${list.length}/${COINS.length} assets visible · ${done.length} have saved standard research · ${done.filter(c=>research[c].qualified).length} historically qualified</h3><p class="small-note">No asset disappears if its scanner is disabled or it has no saved study. SUI/NIGHT research and XAU/XAG Futures results use separate engines. Missing historical research is never treated as a loss or a profitable result.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>TF</th><th>Strategy</th><th>Side</th><th>Exit</th><th>Research state</th><th>Test date</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  el("allCoinOverview").querySelectorAll("[data-open-coin]").forEach(button=>
+    button.addEventListener("click",()=>selectCoin(button.dataset.openCoin)));
   renderStrategyHealth();
 }
 function renderCoinEvidence(){
@@ -1592,7 +1603,7 @@ async function load(){
     window.BasitTradeChart?.init(request,COINS,firstOpen,selected=>{
       if(COINS.includes(selected)&&coin!==selected)void selectCoin(selected);
     });
-    window.BasitCoinLedger?.init(request,openCoinChartFromTrade,coin,model);
+    window.BasitCoinLedger?.init(request,openCoinChartFromTrade,coin,model,selectCoin);
     // Initial chart might prefer an open-position coin different from the old research selector.
     if(coin!==firstOpen&&COINS.includes(firstOpen))void selectCoin(firstOpen);
     void refreshMetals(true);

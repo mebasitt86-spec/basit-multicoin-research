@@ -122,3 +122,14 @@ test("unknown cumulative equity never becomes a fabricated zero PnL",()=>{
  assert.equal(r.engines[0].realizedNetFromEquityUSDT,null);
  assert.equal(r.engines[0].equityReconciliation,"NO_SAVED_EQUITY_OR_SEED");
 });
+
+test("unrelated SUI/NIGHT saved equity cannot appear under selected BTC, even if callers supply it",()=>{
+ const r=buildCoinHistory("BTC",[trade("BTC","baseline",1,0)],{
+  initialCapitalByEngine:{baseline:1000,sui_volume_4h:1000,night_volume_4h:1000},
+  realizedEquityByEngine:{baseline:1001,sui_volume_4h:950,night_volume_4h:970}
+ });
+ assert.equal(r.engines.length,1);
+ assert.equal(r.engines[0].engine,"baseline");
+ assert.equal(r.engines[0].realizedNetFromEquityUSDT,1);
+ assert.equal(r.engines.some(e=>e.engine==="sui_volume_4h"||e.engine==="night_volume_4h"),false);
+});

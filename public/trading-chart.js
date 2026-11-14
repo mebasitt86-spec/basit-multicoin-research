@@ -12,7 +12,8 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiArchive:true,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null};
+ lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiArchive:true,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null,
+ liquidityEnabled:true,liquidityZones:[]};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
 function notice(message,warning=false){
@@ -86,6 +87,79 @@ function line(price,title,color,style=0,width=1){
     lineStyle:style,axisLabelVisible:true,title}));
  }catch(error){notice("One chart price annotation could not be placed.",true);}
 }
+// Chart-based stop/liquidity PROXY, not verified order book depth or
+// executable resting stop orders. Only CLOSED real provider candles qualify.
+function inferLiquidityZones(points){
+ const closed=(Array.isArray(points)?points:[]).filter(c=>!c.provisional&&
+   Number.isFinite(c.high)&&Number.isFinite(c.low)&&Number.isFinite(c.close)&&
+   c.high>=c.low&&c.close>0).slice(-180);
+ if(closed.length<16)return [];
+ const latest=closed.at(-1).close;
+ const spans=closed.slice(-45).map(c=>c.high-c.low).filter(n=>n>0);
+ const typical=spans.length?spans.reduce((n,v)=>n+v,0)/spans.length:latest*0.001;
+ const tolerance=Math.max(latest*0.00065,typical*0.18);
+ const highs=[],lows=[],wing=3;
+ for(let i=wing;i<closed.length-wing;i++){
+  const cur=closed[i],neighborhood=closed.slice(i-wing,i+wing+1);
+  if(neighborhood.every((c,k)=>k===wing||cur.high>=c.high)&&
+      neighborhood.some((c,k)=>k!==wing&&cur.high>c.high))
+   highs.push({price:cur.high,index:i});
+  if(neighborhood.every((c,k)=>k===wing||cur.low<=c.low)&&
+      neighborhood.some((c,k)=>k!==wing&&cur.low<c.low))
+   lows.push({price:cur.low,index:i});
+ }
+ function best(points,kind){
+  const candidates=points.filter(p=>kind==="BSL"?
+     p.price>latest+tolerance*.35:p.price<latest-tolerance*.35);
+  if(!candidates.length)return null;
+  const grouped=[];
+  for(const p of candidates){
+   let found=grouped.find(g=>Math.abs(p.price-g.price)<=tolerance&&
+     g.members.every(member=>Math.abs(member.index-p.index)>=wing));
+   if(found){
+    found.members.push(p);found.price=found.members.reduce((n,x)=>n+x.price,0)/found.members.length;
+   }else grouped.push({price:p.price,members:[p]});
+  }
+  grouped.sort((a,b)=>{
+   const aRepeated=a.members.length>=2,bRepeated=b.members.length>=2;
+   if(aRepeated!==bRepeated)return aRepeated?-1:1;
+   return Math.abs(a.price-latest)-Math.abs(b.price-latest)||
+    b.members.length-a.members.length;
+  });
+  const top=grouped[0];
+  return {kind,price:top.price,touches:top.members.length,
+   evidence:top.members.length>=2?"REPEATED_SWING_CLUSTER":"SINGLE_SWING_REFERENCE",
+   width:tolerance,source:"CLOSED_OHLC_SWINGS_NOT_LIVE_ORDER_BOOK"};
+ }
+ return [best(highs,"BSL"),best(lows,"SSL")].filter(Boolean);
+}
+function renderLiquidityLines(data){
+ const host=byId("chartLiquidityStatus");
+ if(!state.liquidityEnabled){
+  state.liquidityZones=[];
+  if(host)host.textContent="Estimated liquidity OFF. Enable Show estimated liquidity to display swing-high and swing-low levels.";
+  return;
+ }
+ if(state.historyEndAt!==null||state.suiHistoricalFocus){
+  state.liquidityZones=[];
+  if(host)host.textContent="Historical trade view: current liquidity estimate hidden. Return to latest candles to inspect swing levels.";
+  return;
+ }
+ const zones=inferLiquidityZones(data?.candles);
+ state.liquidityZones=zones;
+ for(const z of zones){
+  const color=z.kind==="BSL"?"#f9bf70":"#bea0f6",
+    label=z.kind==="BSL"?"EST BSL · SWING HIGHS":"EST SSL · SWING LOWS";
+  line(z.price,label,color,L().LineStyle.Dashed,1);
+ }
+ if(host)host.innerHTML='<strong>Estimated liquidity · '+esc(data?.coin??"")+
+  ' · '+esc(state.timeframe)+'</strong> '+
+  zones.map(z=>'<span class="liquidity-'+z.kind.toLowerCase()+'">'+
+   esc(z.kind)+' '+showPrice(z.price)+' · '+z.touches+
+   ' OHLC swing touch'+(z.touches===1?"":"es")+'</span>').join("  ·  ")+
+  (zones.length<2?'<span> · No unbroken opposite-side swing found in this candle window</span>':'')+
+  '<small>Past candle swing highs/lows estimate possible stop pools; NOT live order-book liquidity, guaranteed fills or trade signals.</small>';
+}
 function renderPositionLines(data){
  const lib=L();removeLines();
  // Historical trade price levels are research annotations, never active orders.
@@ -122,6 +196,7 @@ function renderPositionLines(data){
     dedicated==="NIGHT"?"#dcbcff":"#f6c56c",lib.LineStyle.Solid,2);
   line(independent.stop,title+" STOP","#f28c8f",lib.LineStyle.Dashed,2);
  }
+ renderLiquidityLines(data);
 }
 function jumpTo(at){
  const interval={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[state.timeframe];
@@ -578,6 +653,10 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   byId("chartTimeframe")?.addEventListener("change",e=>{
     state.timeframe=e.target.value;applyMarketCapabilities(state.coin);
     state.lastKey=null;refresh(true);});
+  byId("chartShowLiquidity")?.addEventListener("change",e=>{
+   state.liquidityEnabled=e.target.checked;
+   if(state.lastData?.coin===state.coin)renderPositionLines(state.lastData);
+  });
   byId("chartEngine")?.addEventListener("change",e=>{
    state.engine=e.target.value;state.lastKey=null;
    // Original-only must also filter the selected coin's saved trade rows/P&L
@@ -748,6 +827,9 @@ window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,showSuiHis
  historicalCandleWindow:state.historyEndAt!==null,
  open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0,
  // A delayed historic line is visible, but it is NOT a live price line.
+ liquidityEnabled:state.liquidityEnabled,
+ liquidityZones:state.liquidityZones.map(z=>({kind:z.kind,price:z.price,
+  touches:z.touches,evidence:z.evidence,source:z.source})),
  chartPriceLineVisible:!!state.quoteLine,
  livePriceLineVisible:!!state.quoteLine&&state.quoteLineSource!==null&&
   state.quoteLineSource.startsWith("FRESH_INDICATIVE_"),

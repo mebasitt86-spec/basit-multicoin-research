@@ -71,3 +71,42 @@ test("numeric saved sides 1 and -1 are credited to actual long and short cohorts
  assert.equal(result.perCoin.BTC.baseline.bySide.LONG.net,7);
  assert.equal(result.perCoin.BTC.baseline.bySide.UNKNOWN.trades,0);
 });
+
+
+test("saved price movement is reconciled against modeled fees without double-counting slippage",()=>{
+ const state=defaultState();
+ const long={...trade(1,-4.396),qty:2,entryPrice:100,exitPrice:98,
+  entryFee:0.2,exitFee:0.196};
+ const short={...trade(2,3.604,"SHORT"),qty:2,entryPrice:100,exitPrice:98,
+  entryFee:0.2,exitFee:0.196};
+ const corrupt={...trade(3,5),qty:2,entryPrice:100,exitPrice:98,
+  entryFee:0.2,exitFee:0.196};
+ const missing={...trade(4,-1),qty:2,entryPrice:100,exitPrice:98,
+  entryFee:null,exitFee:0.196};
+ state.paper.BTC={trades:[long,short,corrupt,missing]};
+ const before=JSON.stringify(state.paper.BTC);
+ const d=buildForwardLossDiagnostics(state,{coins:{}});
+ const costs=d.perCoin.BTC.baseline.costAttribution;
+ assert.equal(costs.reconciledTrades,2);
+ assert.equal(costs.inconsistentTrades,1);
+ assert.equal(costs.missingFields,1);
+ assert.equal(costs.pricePnlAfterSlippage,0);
+ assert.equal(costs.modeledFeesUSDT,0.792);
+ assert.equal(costs.reconciledNetUSDT,-0.792);
+ assert.equal(d.totals.baseline.costAttribution.reconciledTrades,2);
+ assert.equal(d.totals.challenger.costAttribution.reconciledTrades,0);
+ assert.equal(d.perCoin.BTC.baseline.trades,4,"the original trade sample must stay complete");
+ assert.equal(d.perCoin.BTC.baseline.net,3.208,"saved PnL is not recomputed or overwritten");
+ assert.equal(JSON.stringify(state.paper.BTC),before);
+});
+
+test("unverified legacy fills do not invent modeled execution costs",()=>{
+ const state=defaultState();
+ state.paper.ETH={trades:[trade(1,-2),trade(2,1,"SHORT")]};
+ const r=buildForwardLossDiagnostics(state,{coins:{}}).perCoin.ETH.baseline;
+ assert.equal(r.costAttribution.reconciledTrades,0);
+ assert.equal(r.costAttribution.missingFields,2);
+ assert.equal(r.costAttribution.modeledFeesUSDT,0);
+ assert.equal(r.net,-1);
+ assert.equal(r.costAttribution.slippageIncludedInPrices,true);
+});

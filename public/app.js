@@ -564,6 +564,8 @@ function renderLossDiagnostics(){
  }
  const b=d.totals?.baseline??{},c=d.totals?.challenger??{};
  const worstB=d.topLosingCoins?.baseline?.[0],worstC=d.topLosingCoins?.challenger?.[0];
+ const ca=c.costAttribution??{};
+ const costCoverage=String(ca.reconciledTrades??0)+" / "+String(c.closed??0);
  const cell=(label,value,note,bad=false)=>
    '<div class="risk-radar-cell'+(bad?' risk-radar-watch':'')+'"><small>'+html(label)+'</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
  host.innerHTML=cell("Original paper stops",String(b.stops??0)+" / "+String(b.closed??0),
@@ -578,6 +580,15 @@ function renderLossDiagnostics(){
      "Original / challenger; only retained saved events. Not proof trades were executable")+
    cell("Forward sample review",String(c.closed??0)+" challenger exits",
      c.closed<30?"Too few forward exits to review coin strategies":"Review fixed chronological halves; not profit proof",c.closed<30)+
+   cell("Challenger price P&L",ca.reconciledTrades?
+     num(ca.pricePnlAfterSlippage,2)+" USDT":"NOT AUDITABLE",
+     "Only reconciled trades; entry/exit prices ALREADY include modeled slippage",ca.pricePnlAfterSlippage<0)+
+   cell("Challenger modeled fees",ca.reconciledTrades?
+     num(ca.modeledFeesUSDT,2)+" USDT":"NOT AUDITABLE",
+     "Entry + exit modeled fees on reconciled simulated trades; not broker charges")+
+   cell("Challenger cost evidence",costCoverage+" trades",
+     (ca.missingFields??0)+" missing fields · "+(ca.inconsistentTrades??0)+
+     " mismatched records. Cost components exclude these trades",!!((ca.missingFields??0)+(ca.inconsistentTrades??0)))+
    cell("Fill evidence limitations",String((b.fallback??0)+(c.fallback??0))+" FALLBACK",
      "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0);
 }
@@ -1068,7 +1079,12 @@ function renderCoinEvidence(){
  };
  const lossRow=(label,x)=>row(label,x?.trades?num(x.net,2)+" USDT · "+x.trades+" exits":"NO SAVED EXITS",
   x?.trades?"Last "+x.last10.trades+" exits: "+num(x.last10.net,2)+" USDT; "+x.exits.stops+" stops, "+x.exits.targets+" targets; "+x.recentLosingStreak+" straight losses; LONG "+num(x.bySide.LONG.net,2)+" / SHORT "+num(x.bySide.SHORT.net,2)+" · "+x.unfilledSignals+" unfilled signals in retained journal":
-    (x?.unfilledSignals??0)+" unfilled signals in retained journal; no verified forward fills");
+    (x?.unfilledSignals??0)+" unfilled signals in retained journal; no verified forward fills")+
+  (x?.costAttribution?.reconciledTrades?row(label+" · modeled fees",
+   num(x.costAttribution.modeledFeesUSDT,3)+" USDT on "+x.costAttribution.reconciledTrades+
+   " / "+x.trades+" reconciled trades",
+   "Price component "+num(x.costAttribution.pricePnlAfterSlippage,3)+
+   " USDT; modeled slippage already included in prices. Not broker fills."):"");
  const dataStatus=coin==="TON"?"NO VERIFIED SPOT HISTORY · SCANNER OFF":
     record.enabled?"COIN SCANNER ON · PAPER ONLY":"COIN SCANNER DISABLED";
  const sample=record.challengerPaper?.trades??0;

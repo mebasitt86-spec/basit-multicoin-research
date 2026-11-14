@@ -757,18 +757,42 @@ async function runDevice(browser,device){
  await page.locator("#coinCoverageSearch").fill("FIL");
  if(await page.locator("#coinCoverageList [data-coin-coverage]").count()!==1)
   throw Error(device+" all-coin coverage search failed to filter only FIL");
- await page.locator('[data-open-coverage-coin="FIL"]').click();
- await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="FIL",
+ await page.locator(mobile?'[data-open-coverage-card="FIL"]':
+  '[data-open-coverage-coin="FIL"]').click();
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="FIL"&&
+   window.BasitTradeChart?.getStatus().coin==="FIL",
    null,{timeout:10000});
  await page.locator("#coinCoverageSearch").fill("");
  if(await page.locator("#coinCoverageList [data-coin-coverage]").count()!==COINS.length)
   throw Error(device+" clearing all-coin coverage search lost records");
+ // Visually audit the ACTUAL on-screen mobile layout, not only hidden DOM
+ // table rows: the full Original/Challenger amounts must be legible in cards.
+ if(mobile){
+  const layout=await page.evaluate(()=>({
+   cards:document.querySelectorAll(".coin-coverage-mobile-card").length,
+   cardsVisible:getComputedStyle(document.querySelector(".coin-coverage-mobile-cards")).display,
+   tableVisible:getComputedStyle(document.querySelector(".coin-coverage-scroll")).display,
+   scrollClient:document.querySelector(".coin-coverage-mobile-cards")?.clientWidth,
+   scrollFull:document.querySelector(".coin-coverage-mobile-cards")?.scrollWidth}));
+  const first=await page.locator('.coin-coverage-mobile-card[data-coverage-card="BTC"]').innerText();
+  if(layout.cards!==COINS.length||layout.cardsVisible==="none"||
+    layout.tableVisible!=="none"||layout.scrollFull>layout.scrollClient+3||
+    !first.includes("ORIGINAL")||!first.includes("CHALLENGER")||
+    !first.includes("+3.25")||!first.includes("-2.50"))
+   throw Error("Mobile coverage visual clipping or missing PnL: "+
+    JSON.stringify({layout,first:first.slice(0,400)}));
+ }
  // The next tests interact with the actual chart; on mobile it must be visible.
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="chart"]').click();
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));
- await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="BTC"&&
-    window.BasitTradeChart?.getStatus().dataCoin==="BTC"&&
-   window.BasitTradeChart?.getStatus().candles===320,null,{timeout:10000});
+ await page.waitForFunction(()=>
+  window.BasitTradeChart?.getStatus().coin==="BTC"&&
+  window.BasitTradeChart?.getStatus().dataCoin==="BTC"&&
+  window.BasitTradeChart?.getStatus().candles===320&&
+  window.BasitCoinLedger?.getStatus().coin==="BTC"&&
+  document.getElementById("mainCoin")?.textContent==="BTC"&&
+  document.getElementById("coinLedgerHeading")?.textContent?.startsWith("BTC · "),
+   null,{timeout:12000});
  await page.locator("#chartActivityToggle").click();
  await page.locator("#chartClosedTab").click();
  if(!await page.locator("#chartClosedTab").evaluate(el=>el.classList.contains("selected")))

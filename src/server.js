@@ -595,7 +595,8 @@ const server=http.createServer(async(req,res)=>{
        return json(res,200,{...buildCoinHistory(coin,metals.trades,{
          source:metals.source,providerClosedCount:metals.providerClosedCount,
          historyComplete:metals.historyComplete,
-         initialCapitalByEngine:{metals_futures_paper:metals.initialCapitalUSDT}}),
+         initialCapitalByEngine:{metals_futures_paper:metals.initialCapitalUSDT},
+         realizedEquityByEngine:{metals_futures_paper:metals.realizedEquityUSDT}}),
         initialCapitalUSDT:metals.initialCapitalUSDT,
         realizedEquityUSDT:metals.realizedEquityUSDT,
         disclaimer:"Separate Futures research paper ledger; funding/liquidation and broker fills not verified."});
@@ -606,7 +607,12 @@ const server=http.createServer(async(req,res)=>{
         baseline:store.state.paper?.[coin]?.capital??null,
         challenger:challengers.state.coins?.[coin]?.book?.capital??null,
         sui_volume_4h:suiCanary?.state?.book?.capital??null,
-        night_volume_4h:nightPaper?.state?.book?.capital??null}}));
+        night_volume_4h:nightPaper?.state?.book?.capital??null},
+       realizedEquityByEngine:{
+        baseline:store.state.paper?.[coin]?.realizedEquity??null,
+        challenger:challengers.state.coins?.[coin]?.book?.realizedEquity??null,
+        sui_volume_4h:suiCanary?.state?.book?.realizedEquity??null,
+        night_volume_4h:nightPaper?.state?.book?.realizedEquity??null}}));
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)

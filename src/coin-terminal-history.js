@@ -18,8 +18,13 @@ export function buildCoinHistory(coin,rows,options={}){
  for(const t of filtered)(groups[t.engine]??=[]).push(t);
  // An active ledger with zero saved exits still has a real recorded equity.
  // Return it as zero closed trades rather than manufacturing a flat trade.
- for(const [engine,equity] of Object.entries(options.realizedEquityByEngine??{}))
+ for(const [engine,equity] of Object.entries(options.realizedEquityByEngine??{})){
+  // Extra defense against accidentally attaching SUI/NIGHT account equity to
+  // every other coin when building all-coin diagnostics.
+  if((engine==="sui_volume_4h"&&coin!=="SUI")||
+     (engine==="night_volume_4h"&&coin!=="NIGHT"))continue;
   if(finite(equity)!==null&&!(engine in groups))groups[engine]=[];
+ }
  const engines=Object.entries(groups).map(([engine,items])=>{
   const seen=new Set(),unique=[];let duplicateCandidates=0;
   for(const t of items){

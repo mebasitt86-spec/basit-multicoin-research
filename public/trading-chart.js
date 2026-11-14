@@ -409,7 +409,7 @@ function draw(data,key,reset){
  state.markers.setMarkers(markers);
  renderPositionLines(data);
  state.lastKey=key;state.lastData=data;state.currentBar=last;
- if(state.historyEndAt!==null)
+ if(state.historyEndAt!==null||state.suiHistoricalFocus)
   updateLiveQuote(state.liveMarks,null,state.liveMetals,state.liveCanary,state.liveNight);
  updateOHLC(last);
  renderActivities(data);
@@ -500,7 +500,13 @@ function setCoin(coin){
   state.timeframe="4h";
   if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
  }
- applyMarketCapabilities(coin);renderLivePositions();
+ if(coin==="SUI"&&changed&&state.suiHistorical?.trades?.length){
+  state.activity="closed";
+  state.suiHistoricalFocus=true;
+  state.selectedSuiBacktest=state.suiHistorical.trades[0];
+  state.pendingFocusAt=Date.parse(state.selectedSuiBacktest.exitAt);
+ }
+ applyMarketCapabilities(coin);updateSuiHistorySummary();renderLivePositions();
  if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
 }
 function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
@@ -629,18 +635,65 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=nul
    title:position?position.side+" EXIT BID/ASK":"SPOT INDICATIVE MID · NO FILL"});
  state.quoteLineSource=position?"FRESH_INDICATIVE_EXIT_SIDE":"FRESH_INDICATIVE_SPOT_MID";
 }
+function updateSuiHistorySummary(){
+ const host=byId("suiBacktestSummary");if(!host)return;
+ const study=state.suiHistorical,trades=Array.isArray(study?.trades)?study.trades:[];
+ if(!study){host.textContent="SUI new 4H historical records: select SUI to load.";return;}
+ const valid=trades.filter(t=>Number.isFinite(t.netPnl)),net=valid.reduce((n,t)=>n+t.netPnl,0);
+ const wins=valid.filter(t=>t.netPnl>0).length,losses=valid.filter(t=>t.netPnl<0).length;
+ host.textContent="NEW SUI 4H HISTORICAL · "+trades.length+" simulated closed trades · "+
+  wins+" wins / "+losses+" losses · Net "+(net>=0?"+":"")+net.toFixed(2)+
+  " USDT · "+String(study.firstCandle??"").slice(0,10)+" to "+
+  String(study.lastClosedCandle??"").slice(0,10)+
+  " · HISTORICAL ONLY, NOT FORWARD EXECUTIONS";
+}
+function showSuiHistoricalTrade(at=null){
+ if(state.coin!=="SUI"){notice("Select SUI to view new 4H historical trades.",true);return false;}
+ const trades=state.suiHistorical?.trades??[];
+ const t=trades.find(t=>Date.parse(t.exitAt)===at)??trades[0];
+ if(!t){notice("New SUI historical trade data is not yet available.",true);return false;}
+ const time=Date.parse(t.exitAt);if(!Number.isFinite(time))return false;
+ state.suiHistoricalFocus=true;state.selectedSuiBacktest=t;
+ state.showSuiBacktest=true;
+ if(byId("suiShowBacktest"))byId("suiShowBacktest").checked=true;
+ state.activity="closed";state.timeframe="4h";
+ if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
+ if(state.lastData?.coin==="SUI"&&state.initialized){
+  draw(state.lastData,state.lastKey,false);
+  jumpTo(time);
+ }else{
+  state.pendingFocusAt=time;
+  if(state.connected)void refresh(true);
+ }
+ return true;
+}
+function showLatestSuiHistoricalTrade(){return showSuiHistoricalTrade();}
+function returnToLiveSui(){
+ if(state.coin!=="SUI"){state.chart?.timeScale().scrollToRealTime();return;}
+ const hadHistory=state.suiHistoricalFocus||state.historyEndAt!==null;
+ state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;state.historyEndAt=null;state.pendingFocusAt=null;
+ if(hadHistory&&state.connected)void refresh(true);
+ else state.chart?.timeScale().scrollToRealTime();
+}
 function setSuiHistory(history){
  state.suiHistorical=history?.historicalBacktest?.trades&&Array.isArray(history.historicalBacktest.trades)?
    history.historicalBacktest:null;
- if(state.coin==="SUI"&&state.lastData&&state.initialized)draw(state.lastData,state.lastKey,false);
+ updateSuiHistorySummary();
+ if(state.coin==="SUI"&&state.suiHistorical?.trades?.length){
+  if(!state.suiHistoricalFocus)showLatestSuiHistoricalTrade();
+  else if(state.lastData&&state.initialized)draw(state.lastData,state.lastKey,false);
+ }else if(state.coin==="SUI"&&state.lastData&&state.initialized)
+  draw(state.lastData,state.lastKey,false);
 }
-window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,updateLiveQuote,getStatus:()=>({
+window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,showSuiHistoricalTrade,showLatestSuiHistoricalTrade,returnToLiveSui,updateLiveQuote,getStatus:()=>({
  coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,
  initialized:state.initialized,lastFetchAt:state.lastFetchAt,dataCoin:state.lastData?.coin??null,
  candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,
  archivedSuiTrades:state.lastData?.suiArchive?.trades?.length??0,
  archivedSuiMarkers:suiArchiveMarkers(state.lastData).length,
  newSuiHistoricalTrades:state.suiHistorical?.trades?.length??0,
+ suiHistoricalFocus:state.suiHistoricalFocus,
+ selectedSuiHistoricalExit:state.selectedSuiBacktest?.exitAt??null,
  visibleSuiBacktestMarkers:suiBacktestLayer(state.lastData).markers.length,
  historicalCandleWindow:state.historyEndAt!==null,
  open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0,

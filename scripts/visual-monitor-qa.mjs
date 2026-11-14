@@ -352,8 +352,11 @@ async function runDevice(browser,device){
  await page.waitForFunction(()=>!document.getElementById("monitorAllClosedList")?.classList.contains("hidden"),
    null,{timeout:9000});
  await page.locator("#monitorAllClosedList table").first().locator("tbody tr").first().waitFor({timeout:6000});
- if(await page.locator("#monitorAllClosedList table").first().locator("tbody tr").count()!==2)
-  throw Error("Failed forward closed-trade list");
+ // SUI's actual requested historical strategy records now appear FIRST.
+ if(await page.locator("#monitorAllClosedList table").first().locator("tbody tr").count()!==1)
+  throw Error("SUI new historical trades are not the first visible record table");
+ const allSuiTables=await page.locator("#monitorAllClosedList table").count();
+ if(allSuiTables<3)throw Error("Missing separate historical, forward, and archived paper record tables");
  await page.waitForFunction(()=>
    document.getElementById("monitorAllClosedList")?.innerText.includes("SUI NEW 4H STRATEGY")&&
    document.getElementById("monitorAllClosedList")?.innerText.includes("HISTORICAL BACKTEST RECORDS"),
@@ -396,11 +399,13 @@ async function runDevice(browser,device){
  // uses real-shaped bounded Binance candles, NEVER synthesizes a saved paper fill.
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
  else await page.locator('.terminal-side-tab[data-side-view="history"]').click();
- const btButton=page.locator("#monitorAllClosedList [data-sui-history-at]").last();
+ const btButton=page.locator("#monitorAllClosedList [data-sui-history-kind='backtest']").first();
  await btButton.click();
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
    window.BasitTradeChart?.getStatus().historicalCandleWindow===true&&
-   window.BasitTradeChart?.getStatus().visibleSuiBacktestMarkers===2,
+   window.BasitTradeChart?.getStatus().visibleSuiBacktestMarkers===2&&
+   window.BasitTradeChart?.getStatus().priceLineSource==="LAST_CLOSED_CANDLE_DELAYED"&&
+   document.getElementById("chartConnection")?.textContent==="HISTORICAL · NOT LIVE",
    null,{timeout:15000});
  const historical=await page.evaluate(()=>window.BasitTradeChart.getStatus());
  if(historical.livePriceLineVisible!==false||historical.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED"||

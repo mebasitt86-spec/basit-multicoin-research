@@ -105,6 +105,23 @@ function renderSummary(){
    engines.reduce((n,e)=>n+cumulative(e),0):null;
   const count=engines.reduce((n,e)=>n+e.closed,0);
   const known=engines.reduce((n,e)=>n+e.pricedClosed,0);
+  // Put the selected coin's ORIGINAL strategy front and center.
+  // Without this, the mixed research sum is visually dominant and users
+  // cannot distinguish original profit from challenger losses.
+  if(!["SUI","NIGHT","XAU","XAG"].includes(active)){
+   const original=engines.find(e=>e.engine==="baseline");
+   const challenger=engines.find(e=>e.engine==="challenger");
+   for(const [engine,e] of [["ORIGINAL",original],["CHALLENGER",challenger]]){
+    const profit=e?cumulative(e):null;
+    const source=e&&Number.isFinite(e.realizedNetFromEquityUSDT)?
+     "Saved realized equity − saved initial capital":"Retained exits only; lifetime equity not confirmed";
+    const sub=e?e.closed+" saved closed trades · "+e.wins+" wins / "+e.losses+
+     " losses · "+source:
+     "No verified saved "+engine.toLowerCase()+" paper ledger for this coin";
+    out+=card(active+" · "+engine+" NET REALIZED P&L",
+     e?signed(profit):"NO SAVED LEDGER",sub,profit<0);
+   }
+  }
   out+=card(active+" · Retained closed",String(count),
    known+" with valid recorded P&L · "+(count-known)+" incomplete records");
   out+=card(engines.length>1?"Research-only sum · separate ledgers":"Coin saved realized P&L",
@@ -197,11 +214,15 @@ function renderRecords(){
  const cached=latest.get(active),data=cached?.value,study=historical[active];
  const existing=[...dropdown.options].map(x=>x.value).join("|");
  const engines=data?.engines?.map(e=>e.engine)??[];
- const wanted=["all",...engines].join("|");
+ // Always allow selecting Original even if it has zero recorded exits.
+ // This is needed when the chart's "Original only" mode is selected.
+ const regular=!["SUI","NIGHT","XAU","XAG"].includes(active);
+ const choices=regular?[...new Set(["baseline","challenger",...engines])]:engines;
+ const wanted=["all",...choices].join("|");
  if(existing!==wanted){
   dropdown.innerHTML='<option value="all">All saved engines</option>'+
-   engines.map(e=>'<option value="'+esc(e)+'">'+esc(label(e))+'</option>').join("");
-  if(!engines.includes(selectedEngine))selectedEngine="all";
+   choices.map(e=>'<option value="'+esc(e)+'">'+esc(label(e))+'</option>').join("");
+  if(!choices.includes(selectedEngine))selectedEngine="all";
   dropdown.value=selectedEngine;
  }
  if(!data){
@@ -209,7 +230,7 @@ function renderRecords(){
    "Loading saved paper exits for "+active+"…")+'</p>';
  }else{
   const trades=(data.trades??[]).filter(t=>selectedEngine==="all"||t.engine===selectedEngine);
-  const detail=(data.engines??[]).map(e=>
+  const detail=(data.engines??[]).filter(e=>selectedEngine==="all"||e.engine===selectedEngine).map(e=>
    '<p class="coin-ledger-engine-status"><strong>'+esc(label(e.engine))+'</strong>'+
    ' · '+e.closed+' retained exits · retained net '+esc(signed(e.netPnl))+
    ' · saved equity P&L '+esc(signed(e.realizedNetFromEquityUSDT))+
@@ -294,9 +315,18 @@ function init(request,openChart,coin,model){
  }
  fetcher=request;navigate=openChart;setCoin(coin,model);
 }
+function setEngine(engine){
+ const next=engine==="baseline"||engine==="challenger"?engine:"all";
+ if(selectedEngine===next)return;
+ selectedEngine=next;
+ renderRecords();
+}
 function setCoin(coin,model){
  if(typeof coin!=="string")return;
- if(active!==coin)selectedEngine="all";
+ if(active!==coin){
+  const chosen=$("chartEngine")?.value;
+  selectedEngine=chosen==="baseline"||chosen==="challenger"?chosen:"all";
+ }
  active=coin;currentModel=model;render();void refresh();
 }
 function update(model){currentModel=model;if(active)renderSummary();}
@@ -315,8 +345,8 @@ function reset(){
  if(rows)rows.innerHTML='<p class="monitor-empty">Sign in to view saved coin trades.</p>';
  if(research)research.innerHTML="";
 }
-window.BasitCoinLedger={init,setCoin,refresh,update,setHistorical,reset,getStatus:()=>({
- coin:active,records:latest.get(active)?.value?.records??null,
+window.BasitCoinLedger={init,setCoin,setEngine,refresh,update,setHistorical,reset,getStatus:()=>({
+ coin:active,selectedEngine,records:latest.get(active)?.value?.records??null,
  engines:latest.get(active)?.value?.engines?.map(e=>({engine:e.engine,closed:e.closed,netPnl:e.netPnl}))??[],
  historyLoaded:!!latest.get(active)?.value,
  historyError:latest.get(active)?.error??null,

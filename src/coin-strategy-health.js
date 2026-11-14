@@ -27,7 +27,7 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now(),options={})
     exitMode:"atr_trail",riskPct:0.15},challenger:null,
    historical:null,latestResearch:null,retrospectiveResearch:null,
    originalPaper:null,challengerPaper:null,forwardStatus:"NIGHT_UNQUALIFIED_FORWARD_RESEARCH",
-   forwardReview:null,reasons:["All 24 studied NIGHT 4h models failed TRAIN selection",
+   forwardReview:null,reasons:["24 NIGHT 4h models: one training pass but negative holdout",
     "No broker orders. Actual forward fills are strictly observed Spot quotes"],
    autoStrategyPromotion:false};
   const suiPrimary=coin==="SUI"?options.suiPrimaryProfile:null;

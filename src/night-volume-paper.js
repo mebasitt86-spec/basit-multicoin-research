@@ -141,7 +141,7 @@ export class NightVolumePaper{
   return {mode:"INDEPENDENT_FORWARD_NIGHT_4H_MULTIFACTOR_PAPER_CANARY",
    experiment:VERSION,at:new Date(now).toISOString(),
    enabled:true,simulated:true,liveOrders:false,approved:false,trainingApproved:false,
-   historicalEvidence:"NIGHT_REAL_4H_AUDIT_NO_TRAIN_PROFITABILITY_PASS",
+   historicalEvidence:"NIGHT_24_MODELS_ONE_TRAIN_PASS_FAILED_HOLDOUT_ACTIVE_TRAIN_LOSING",
    model:{coin:"NIGHT",timeframe:"4h",strategy:"channel_breakout",
     filter:"RELATIVE_VOLUME",exitMode:"atr_trail",
     riskPct:NIGHT_PAPER_PROFILE.riskPct,maxExposurePct:NIGHT_PAPER_PROFILE.maxExposurePct},
@@ -163,6 +163,6 @@ export class NightVolumePaper{
     "Spot bid/ask are paper price references; shorting, borrow costs and futures funding are NOT modeled.",
     "Any closed-bar exit fallback is modeled OHLC rather than a confirmed executable fill.",
     "Low 0.15% intended risk per independent 1,000 USDT paper allocation, subject to gap/slippage breach.",
-    "NIGHT 4h backtests failed profitability thresholds in the TRAIN segment. Forward paper is an unqualified experiment, NOT an approved strategy."]};
+    "NIGHT active volume+ATR candidate lost training. One other training-selected model lost holdout. NOT a qualified profitable model."]};
  }
 }

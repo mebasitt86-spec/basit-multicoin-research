@@ -66,7 +66,8 @@ const suiCanary=SUI_CANARY_ENABLED?
 // never reset, never reused for new entries or promoted to real orders.
 const SUI_PRIMARY_VOLUME_PAPER=!!suiCanary;
 // NIGHT starts on the next completed 4h candle: independent research PAPER ONLY.
-// 24 historical models failed the training-profit screen; no real orders or promotion.
+// NIGHT exact audit: 24 hypotheses, 1 TRAIN pass but negative HOLDOUT.
+// Active volume/ATR model had negative TRAIN, no forward profitability proof.
 const NIGHT_PAPER_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES;
 const nightPaper=NIGHT_PAPER_ENABLED?
   await new NightVolumePaper(process.env.DATA_DIR??join(ROOT,"data")).init():null;
@@ -74,7 +75,7 @@ function nightStrategyRoute(){
  return {coin:"NIGHT",active:!!nightPaper,activeEngine:"night_volume_4h",
   timeframe:"4h",strategy:"channel_breakout + RELATIVE_VOLUME + atr_trail",
   simulated:true,liveOrders:false,qualified:false,trainingPassed:false,
-  reason:"No historically tested 4h candidate passed NIGHT training profit thresholds",
+  reason:"NIGHT 24 audited models: 1 TRAIN pass lost HOLDOUT; active volume+ATR model lost TRAIN. No qualification.",
   separateCapitalUSDT:1000,riskPct:0.15,maxExposurePct:8,
   originalEntryEngineDisabled:true,challengerDisabled:true,
   forwardOnly:true,backtestIsNotForwardTrades:true};
@@ -578,7 +579,7 @@ const server=http.createServer(async(req,res)=>{
         historicalBacktest:historical,historyError,
         forwardPaper:{tradeCount:forward.length,trades:forward,initialCapitalUSDT:1000,
           realizedEquityUSDT:nightPaper?.state?.book?.realizedEquity??1000},
-        warning:"NIGHT training FAILED. Backtest trades are NOT saved forward paper exits; real orders disabled."});
+        warning:"NIGHT active volume+ATR model lost TRAIN. Another candidate passed TRAIN but lost HOLDOUT. Backtests never counted as forward fills."});
     }
     if(req.method==="GET"&&url.pathname==="/api/markets/metals")
       return json(res,200,await fetchMetalsStatus());

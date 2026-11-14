@@ -808,7 +808,7 @@ function renderCoinEvidence(){
     row("NIGHT ACTIVE EXPERIMENT · 4H",p?.enabled?"PAPER SCANNER ON":"NOT ACTIVE",
       "20-bar channel breakout + relative volume at least 1.3× + ATR trailing stop")+
     row("Historical training verdict","FAILED · NOT QUALIFIED",
-      "24 model variations checked; no 4h model passed training profitability threshold")+
+      "24 models: one training pass failed holdout; active volume+ATR model lost training")+
     row("Historical 4h trades",b?b.tradeCount+" hypothetical exits":
       nightHistoryError?"DATA UNAVAILABLE":"LOADING",
       "TRAIN / REVIEW / HOLDOUT records under NIGHT full history")+
@@ -1023,7 +1023,7 @@ function renderResearch(){
   if(coin==="NIGHT"){
    const b=nightStrategyHistory?.historicalBacktest??null,periods=b?.periods??{};
    wrap.innerHTML='<h3 class="subheading">NIGHT 4H · VOLUME BREAKOUT + ATR TRAIL</h3>'+
-     '<p class="evidence-warning">TRAINING FAILED. None of 24 tested 4h models met minimum profitability. No strategy automatically promoted.</p>'+
+     '<p class="evidence-warning">NOT QUALIFIED: 1/24 passed TRAIN but lost HOLDOUT; active volume+ATR model lost TRAIN. No strategy promoted.</p>'+
      (b?'<p>'+b.tradeCount+' hypothetical closed trades · '+
        Object.entries(periods).map(([name,x])=>name+': '+x.trades+' trades · '+
          num(x.netPnl,3)+' USDT · PF '+(x.profitFactor==null?"N/A":num(x.profitFactor,2))).join(' · ')+

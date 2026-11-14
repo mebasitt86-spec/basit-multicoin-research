@@ -23,7 +23,9 @@ async function ready(){
 const now=Date.now(),allowed={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400};
 function chartData(url){
  const coin=url.searchParams.get("coin"),tf=url.searchParams.get("tf")||"5m",engine=url.searchParams.get("engine")||"both",dur=allowed[tf]??300;
- const last=Math.floor(Date.now()/1000/dur)*dur;
+ const requestedEnd=Number(url.searchParams.get("before"));
+ const last=url.searchParams.has("before")&&Number.isFinite(requestedEnd)&&requestedEnd>0?
+   Math.floor(requestedEnd/1000/dur)*dur:Math.floor(Date.now()/1000/dur)*dur;
  const candles=Array.from({length:320},(_,i)=>{
   const value=100+(i-160)*0.05,open=value,close=value+(i%3===0?.12:-.07);
   return {time:last-(319-i)*dur,open,high:Math.max(open,close)+.11,
@@ -38,8 +40,26 @@ function chartData(url){
   bars:320,source:"TEST_ONLY_SYNTHETIC_CHART_FIXTURE_NEVER_PRODUCTION",
   candles,positions:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[one],
   trades:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[trade],
-  suiCanary:coin==="SUI"?{engine:"sui_canary",positions:[],trades:[],markers:[],
-    trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]}:null,
+  suiCanary:coin==="SUI"?{engine:"sui_canary",positions:[],trades:[{
+    engine:"sui_canary",side:"SHORT",entryAt:candles[280].time*1000,
+    exitAt:candles[290].time*1000,entryPrice:100,exitPrice:98,
+    netPnl:0.65,reason:"TRAIL_STOP"}],markers:[
+    {time:candles[280].time,position:"aboveBar",shape:"arrowDown",color:"#f6c56c",
+     label:"S4 OPEN",exactTime:new Date(candles[280].time*1000).toISOString(),detail:"New forward paper"},
+    {time:candles[290].time,position:"belowBar",shape:"arrowUp",color:"#f6c56c",
+     label:"S4 CLOSE",exactTime:new Date(candles[290].time*1000).toISOString(),detail:"New forward paper exit"}
+  ],trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]}:null,
+  suiArchive:coin==="SUI"?{engine:"sui_archived_paper",archiveOnly:true,active:false,
+   positions:[],trades:[{engine:"sui_legacy_baseline",side:"LONG",
+     entryAt:candles[285].time*1000,exitAt:candles[289].time*1000,
+     entryPrice:100,exitPrice:101,netPnl:0.7,reason:"TARGET"}],
+   markers:[{time:candles[285].time,position:"belowBar",shape:"arrowUp",color:"#889eaf",
+     label:"OLD O IN",exactTime:new Date(candles[285].time*1000).toISOString(),
+     detail:"ARCHIVED old SUI original paper"},
+    {time:candles[289].time,position:"aboveBar",shape:"arrowDown",color:"#bd919e",
+     label:"OLD O OUT",exactTime:new Date(candles[289].time*1000).toISOString(),
+     detail:"ARCHIVED old SUI original exit"}],
+   unplacedMarkers:0,unplacedRecent:[]}:null,
   nightPaper:coin==="NIGHT"?{engine:"night_volume_4h",positions:[],trades:[],markers:[],
     trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]}:null,
   markers:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[
@@ -161,6 +181,12 @@ async function runDevice(browser,device){
  await page.route("**/api/paper/sui-strategy-history",route=>route.fulfill({
   status:200,contentType:"application/json",body:JSON.stringify({
    mode:"READ_ONLY_NEW_SUI_4H_PAPER_AND_HISTORICAL_HISTORY",paperOnly:true,
+   archivedPaper:{mode:"READ_ONLY_ARCHIVED_SUI_CLOSED_PAPER_EXITS",
+    total:1,original:1,challenger:0,archiveOnly:true,
+    trades:[{coin:"SUI",engine:"sui_legacy_baseline",
+     savedTimeframe:"30m",side:"LONG",entryAt:new Date(Date.now()-5*3600000).toISOString(),
+     exitAt:new Date(Date.now()-3600000).toISOString(),
+     entryPrice:100,exitPrice:101,netPnl:0.7,reason:"TARGET",archiveOnly:true}]},
    historicalBacktest:{mode:"SUI_4H_FIXED_MODEL_HISTORICAL_BACKTEST",studiedCandles:1800,
     firstCandle:"2026-01-01T00:00:00.000Z",lastClosedCandle:"2026-11-14T08:00:00.000Z",
     tradeCount:1,periods:{
@@ -333,10 +359,12 @@ async function runDevice(browser,device){
    document.getElementById("monitorAllClosedList")?.innerText.includes("HISTORICAL BACKTEST RECORDS"),
    null,{timeout:10000});
  const newSuiHistoryText=await page.locator("#monitorAllClosedList").innerText();
- if(!newSuiHistoryText.includes("TRAIN")||!newSuiHistoryText.includes("TRAIL_STOP")&&
+ if(!newSuiHistoryText.includes("TRAIN")||
     !newSuiHistoryText.includes("Trailing stop")||
-    /SUI OLD ORIGINAL|SUI OLD CHALLENGER|SHOW ONLY OLD SUI/i.test(newSuiHistoryText))
-  throw Error(device+" SUI new historical record missing or legacy visible");
+    !newSuiHistoryText.includes("OLD SUI ORIGINAL")||
+    !newSuiHistoryText.includes("ARCHIVED SAVED PAPER EXITS")||
+    (await page.locator("#monitorAllClosedList [data-sui-history-at]").count())<2)
+  throw Error(device+" SUI archives/new backtest records or View-chart links missing: "+newSuiHistoryText.slice(0,500));
  await page.locator("#monitorAllClosedList [data-closed-coin]").first().click();
  await page.waitForTimeout(1600);
  const canvas=await page.locator("#tvChart canvas").count();
@@ -353,8 +381,32 @@ async function runDevice(browser,device){
   label:document.querySelector("#chartEngine option[value='both']")?.textContent
  }));
  if(suiChart.engine!=="both"||suiChart.timeframe!=="4h"||!suiChart.disabled||
-   suiChart.closed!==0||!suiChart.label.includes("SUI 4H"))
-  throw Error(device+" SUI new-only chart failed: "+JSON.stringify(suiChart));
+   suiChart.closed!==0||!suiChart.label.includes("SUI 4H")||
+   suiChart.archivedSuiTrades!==1||suiChart.archivedSuiMarkers!==2||
+   suiChart.newSuiHistoricalTrades!==1||
+   await page.locator("#suiHistoryControls").evaluate(el=>el.classList.contains("hidden")))
+  throw Error(device+" SUI archive and new-strategy chart overlays failed: "+JSON.stringify(suiChart));
+ await page.locator("#suiShowArchive").uncheck({force:true});
+ if((await page.evaluate(()=>window.BasitTradeChart.getStatus())).archivedSuiMarkers!==0)
+  throw Error(device+" disabling archived SUI paper overlay did not remove old markers");
+ await page.locator("#suiShowArchive").check({force:true});
+ if((await page.evaluate(()=>window.BasitTradeChart.getStatus())).archivedSuiMarkers!==2)
+  throw Error(device+" archived SUI overlay did not return when enabled");
+ // Click an actual hypothetical historical trade's View-chart link. The fixture
+ // uses real-shaped bounded Binance candles, NEVER synthesizes a saved paper fill.
+ const btButton=page.locator("#monitorAllClosedList [data-sui-history-at]").last();
+ await btButton.click({force:true});
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
+   window.BasitTradeChart?.getStatus().historicalCandleWindow===true&&
+   window.BasitTradeChart?.getStatus().visibleSuiBacktestMarkers===2,
+   null,{timeout:15000});
+ const historical=await page.evaluate(()=>window.BasitTradeChart.getStatus());
+ if(historical.livePriceLineVisible!==false||historical.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED"||
+   (await page.locator("#chartConnection").innerText())!=="HISTORICAL · NOT LIVE")
+  throw Error(device+" past SUI chart incorrectly labeled as live: "+JSON.stringify(historical));
+ await page.locator("#chartLatest").click({force:true});
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().historicalCandleWindow===false,
+   null,{timeout:10000});
  // NIGHT also must show only its independent 4h ledger, never the old engines.
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("NIGHT"));
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().dataCoin==="NIGHT"&&

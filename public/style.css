@@ -679,3 +679,34 @@ body.chart-overlay-open{overflow:hidden}
  .coin-coverage-content{padding:9px}
  .coin-coverage-scroll{max-height:340px}
 }
+
+/* Desktop: full audit table. Mobile: each coin's two independent P&L
+   sources remain visible side by side without sideways table clipping. */
+.coin-coverage-mobile-cards{display:none}
+@media(max-width:650px){
+ .coin-coverage-scroll{display:none}
+ .coin-coverage-mobile-cards{display:grid;gap:10px;max-height:415px;
+   overflow-y:auto;overscroll-behavior:contain;padding-right:3px}
+ .coin-coverage-mobile-card{border:1px solid #36536a;border-radius:9px;
+   background:#122a3b;padding:11px;min-width:0}
+ .coin-coverage-mobile-card[data-current="true"]{
+   border-color:#42bba4;background:#14392f}
+ .coin-coverage-mobile-card header{display:flex;align-items:center;justify-content:space-between;
+   gap:12px;margin-bottom:11px;font-size:12px;color:#b7cad7}
+ .coin-coverage-mobile-card header button{font-size:15px;font-weight:800;
+   min-width:70px;min-height:40px}
+ .coin-coverage-mobile-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .coin-coverage-mobile-metric{min-width:0;border:1px solid #355068;border-radius:7px;
+   background:#0e2433;padding:10px}
+ .coin-coverage-mobile-metric small{font-size:10px;color:#a6bdcb;display:block;
+   line-height:1.4;margin-bottom:6px;min-height:28px}
+ .coin-coverage-mobile-metric span{font-size:13px;font-weight:800;display:block;
+   overflow-wrap:anywhere}
+ .coin-coverage-mobile-metric span.coin-coverage-na{font-size:10px;font-weight:500}
+ .coin-coverage-mobile-metric span.monitor-green{color:#8ddfb8}
+ .coin-coverage-mobile-metric span.monitor-red{color:#ffa9ad}
+ .coin-coverage-mobile-metric>small+span+small{font-size:10px;font-weight:400;
+   min-height:0;margin-top:4px;color:#a4bbc7}
+ .coin-coverage-mobile-card footer{margin-top:10px;padding-top:9px;
+   border-top:1px solid #345061;font-size:10px;color:#b2c8d4;line-height:1.5}
+}

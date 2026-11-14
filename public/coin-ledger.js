@@ -20,8 +20,9 @@ const label=e=>statusName[e]??e.replaceAll("_"," ");
 const valid=v=>v!==null&&v!==undefined&&Number.isFinite(v);
 const date=v=>{const ms=typeof v==="number"?v:Date.parse(v??"");
  return Number.isFinite(ms)&&ms>0?new Date(ms).toISOString().replace("T"," ").slice(0,16)+" UTC":"UNVERIFIED";};
-let active=null,fetcher=null,navigate=null,currentModel=null,selectedEngine="all",
+let active=null,fetcher=null,navigate=null,selectAsset=null,currentModel=null,selectedEngine="all",
  latest=new Map(),inflight=new Map(),historical={SUI:null,NIGHT:null};
+let coverage={data:null,loadedAt:0,error:null},coveragePromise=null;
 let initialized=false,sessionRevision=0;
 function showStatus(){
  const d=latest.get(active),labelEl=$("coinLedgerUpdated");
@@ -284,7 +285,98 @@ function renderRecords(){
   });
  }
 }
-function render(){renderSummary();renderRecords();}
+function coverageCell(e){
+ if(!e)return '<span class="coin-coverage-na">NO SAVED LEDGER</span>';
+ const value=e.realizedNetPnlUSDT;
+ return '<span class="'+(Number.isFinite(value)?value<0?"monitor-red":"monitor-green":"coin-coverage-na")+
+  '">'+esc(signed(value))+'</span><small>'+esc(e.closed??0)+
+  ' retained exit(s) · '+esc(e.pnlSource==="SAVED_EQUITY_DELTA"?"saved equity":
+    e.pnlSource==="RETAINED_COMPLETED_EXITS"?"retained exits ONLY":"unverified")+'</small>';
+}
+function renderCoverage(){
+ const host=$("coinCoverageList"),status=$("coinCoverageStatus");if(!host)return;
+ const report=coverage.data,query=String($("coinCoverageSearch")?.value??"").trim().toUpperCase();
+ if(status)status.textContent=coverage.error?
+  "CHECK FAILED · "+(report?"using last checked records":"NO VERIFIED COVERAGE"):
+  report?report.checked+"/"+report.configured+" checked · "+
+   (report.unavailable.length?report.unavailable.length+" unavailable":"no unavailable data sources"):
+  "Checking every configured asset…";
+ if(!report){
+  host.innerHTML='<p class="monitor-empty">'+esc(coverage.error??"Loading read-only trade data for all configured assets…")+'</p>';
+  return;
+ }
+ const results=report.rows.filter(r=>r.coin.includes(query));
+ const rowText=r=>{
+  const engine=r.engines??{};
+  const original=engine.baseline,challenger=engine.challenger,
+   dedicated=engine.sui_volume_4h??engine.night_volume_4h??engine.metals_futures_paper;
+  const special=r.kind==="DEDICATED_4H"?"4H forward paper":
+   r.kind==="FUTURES_PAPER"?"Futures paper":"Not applicable";
+  const statusText=r.state==="UNAVAILABLE"?
+   "DATA UNAVAILABLE · "+(r.error??"External feed could not be verified"):
+   r.state==="SAVED_LEDGER_EXISTS"?"SAVED PAPER LEDGER CHECKED":
+   r.state==="NO_SAVED_LEDGER"?"NO SAVED PAPER LEDGER":"NOT CHECKED";
+  return '<tr data-coin-coverage="'+esc(r.coin)+'"'+
+   (r.coin===active?' class="coin-coverage-current"':'')+'>'+
+   '<td><button type="button" class="btn subtle" data-open-coverage-coin="'+esc(r.coin)+'">'+
+   esc(r.coin)+'</button></td>'+
+   '<td>'+esc(r.kind==="FUTURES_PAPER"?"Separate Futures":r.kind==="DEDICATED_4H"?
+    "4H independent":r.scannerEnabled===true?"Scanner ON":"Scanner OFF")+'</td>'+
+   '<td>'+ (r.kind==="SPOT"?coverageCell(original):'<span class="coin-coverage-na">NOT AN ACTIVE ORIGINAL LEDGER</span>')+'</td>'+
+   '<td>'+ (r.kind==="SPOT"?coverageCell(challenger):'<span class="coin-coverage-na">NOT AN ACTIVE CHALLENGER LEDGER</span>')+'</td>'+
+   '<td><small>'+esc(special)+'</small>'+
+   (r.kind==="SPOT"?"":coverageCell(dedicated))+'</td>'+
+   '<td>'+esc(r.records===null?"NOT VERIFIED":r.records)+'</td>'+
+   '<td>'+esc(statusText)+
+   (r.kind==="DEDICATED_4H"?" · Historical backtests are separate":"")+'</td></tr>';
+ };
+ host.innerHTML=(coverage.error?'<p class="evidence-warning">'+
+  esc(coverage.error)+' · Prior coverage may be stale.</p>':'')+
+  '<p class="coin-coverage-overview">'+report.configured+
+  ' configured assets · '+report.withSavedLedgers+
+  ' with saved paper ledgers · '+report.unavailable.length+
+  ' unavailable checks · selected asset '+esc(active??"NONE")+
+  '. Figures are independent paper results, NOT portfolio returns.</p>'+
+  '<div class="coin-coverage-scroll"><table class="coin-coverage-table"><thead><tr>'+
+  '<th>Coin</th><th>Market / scanner</th><th>Original net P&amp;L</th>'+
+  '<th>Challenger net P&amp;L</th><th>Separate 4H / Futures</th>'+
+  '<th>Saved exits</th><th>Verification</th></tr></thead><tbody>'+
+  (results.map(rowText).join("")||'<tr><td colspan="7">No matching asset</td></tr>')+
+  '</tbody></table></div>';
+ host.querySelectorAll("[data-open-coverage-coin]").forEach(button=>button.addEventListener("click",()=>{
+  const wanted=button.dataset.openCoverageCoin;
+  if(!report.rows.some(r=>r.coin===wanted))return;
+  if(typeof selectAsset==="function")void selectAsset(wanted);
+  $("coinLedgerHeading")?.scrollIntoView({behavior:"smooth",block:"start"});
+ }));
+}
+async function refreshCoverage(force=false){
+ if(!fetcher||!currentModel)return;
+ const stamp=Date.now();
+ if(!force&&coverage.loadedAt&&stamp-coverage.loadedAt<60000)return;
+ if(coveragePromise)return coveragePromise;
+ const revision=sessionRevision,previous=coverage;
+ const pending=(async()=>{
+  try{
+   const response=await fetcher("/api/paper/coin-coverage");
+   const expected=currentModel?.coins??[];
+   if(response?.mode!=="READ_ONLY_ALL_COIN_PAPER_COVERAGE"||
+    response.liveOrders!==false||!Array.isArray(response.rows)||
+    !Array.isArray(response.unavailable)||response.configured!==expected.length||
+    response.rows.length!==expected.length||new Set(response.rows.map(x=>x.coin)).size!==expected.length||
+    response.rows.some((row,i)=>row.coin!==expected[i]))
+    throw Error("Not all configured coin data were returned; showing last verified coverage");
+   if(revision===sessionRevision)coverage={data:response,loadedAt:Date.now(),error:null};
+  }catch(e){
+   if(revision===sessionRevision)
+    coverage={data:previous.data,loadedAt:previous.loadedAt,error:String(e?.message??e).slice(0,180)};
+  }finally{
+   if(revision===sessionRevision){coveragePromise=null;renderCoverage();}
+  }
+ })();
+ coveragePromise=pending;return pending;
+}
+function render(){renderSummary();renderRecords();renderCoverage();}
 async function refresh(force=false){
  if(!fetcher||!active)return;
  const coin=active,cached=latest.get(coin),revision=sessionRevision;
@@ -304,16 +396,19 @@ async function refresh(force=false){
  })();
  inflight.set(coin,promise);return promise;
 }
-function init(request,openChart,coin,model){
+function init(request,openChart,coin,model,onSelectCoin=null){
  if(!initialized){
   $("coinLedgerJump")?.addEventListener("click",()=>
    $("coinLedgerRecords")?.scrollIntoView({behavior:"smooth",block:"start"}));
   $("coinLedgerReload")?.addEventListener("click",()=>void refresh(true));
+  $("coinCoverageReload")?.addEventListener("click",()=>void refreshCoverage(true));
+  $("coinCoverageSearch")?.addEventListener("input",renderCoverage);
   $("coinLedgerEngine")?.addEventListener("change",e=>{
    selectedEngine=e.target.value;renderRecords();});
   initialized=true;
  }
- fetcher=request;navigate=openChart;setCoin(coin,model);
+ fetcher=request;navigate=openChart;selectAsset=onSelectCoin;setCoin(coin,model);
+ void refreshCoverage();
 }
 function setEngine(engine){
  const next=engine==="baseline"||engine==="challenger"?engine:"all";
@@ -336,7 +431,7 @@ function update(model){
   // Coin realized P&L changes on exits, not just on page selection.
   // The read-only history endpoint has its own 15s TTL + in-flight dedupe,
   // so 4s quote/mark updates cannot overload the server with requests.
-  if(model&&fetcher)void refresh();
+  if(model&&fetcher){void refresh();void refreshCoverage();}
  }
 }
 function setHistorical(coin,data){
@@ -348,14 +443,21 @@ function reset(){
  sessionRevision++;
  active=null;currentModel=null;latest.clear();inflight.clear();
  historical={SUI:null,NIGHT:null};selectedEngine="all";
+ coverage={data:null,loadedAt:0,error:null};coveragePromise=null;
  const host=$("coinLedgerSummary"),rows=$("coinLedgerRecordList"),
   research=$("coinLedgerResearchHistory");
  if(host)host.innerHTML='<p class="monitor-empty">Sign in to view independent coin P&L.</p>';
  if(rows)rows.innerHTML='<p class="monitor-empty">Sign in to view saved coin trades.</p>';
  if(research)research.innerHTML="";
+ const panel=$("coinCoverageList"),status=$("coinCoverageStatus");
+ if(panel)panel.innerHTML='<p class="monitor-empty">Sign in to check all configured assets.</p>';
+ if(status)status.textContent="Sign in to inspect all assets";
 }
 window.BasitCoinLedger={init,setCoin,setEngine,refresh,update,setHistorical,reset,getStatus:()=>({
  coin:active,selectedEngine,records:latest.get(active)?.value?.records??null,
+ allAssetsLoaded:!!coverage.data,assetsTotal:coverage.data?.configured??null,
+ assetsChecked:coverage.data?.checked??null,assetsUnavailable:coverage.data?.unavailable??[],
+ coverageError:coverage.error,
  engines:latest.get(active)?.value?.engines?.map(e=>({engine:e.engine,closed:e.closed,netPnl:e.netPnl}))??[],
  historyLoaded:!!latest.get(active)?.value,
  historyError:latest.get(active)?.error??null,

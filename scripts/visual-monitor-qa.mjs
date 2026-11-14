@@ -404,6 +404,7 @@ async function runDevice(browser,device){
    null,{timeout:15000});
  const historical=await page.evaluate(()=>window.BasitTradeChart.getStatus());
  if(historical.livePriceLineVisible!==false||historical.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED"||
+   !(await page.locator("#chartLivePositions").innerText()).includes("Current forward paper positions and their live P&L are intentionally hidden")||
    (await page.locator("#chartConnection").innerText())!=="HISTORICAL · NOT LIVE")
   throw Error(device+" past SUI chart incorrectly labeled as live: "+JSON.stringify(historical));
  await page.locator("#chartLatest").click({force:true});

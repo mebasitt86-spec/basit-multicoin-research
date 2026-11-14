@@ -1571,9 +1571,13 @@ async function selectCoin(next){
   if(!COINS.includes(next))return;
   coin=next;if(model)model._fullResearch=null;
   for(const id of ["mainCoin","crumbCoin"])el(id).textContent=coin;
-  renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
-  window.BasitTradeChart?.setCoin(coin);
+  // The user's chart screenshot exposed DOGE candles above a BTC trade
+  // journal. Update the saved paper ledger IMMEDIATELY when a coin changes,
+  // before rendering the heavier research panels. No other coin's results
+  // may remain visible while this coin's independent history is loading.
   window.BasitCoinLedger?.setCoin(coin,model);
+  window.BasitTradeChart?.setCoin(coin);
+  renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   if(savedClosedHistory)renderSavedClosedHistory();
   if(coin==="SUI")void loadSuiStrategyHistory();
   if(coin==="NIGHT")void loadNightStrategyHistory();

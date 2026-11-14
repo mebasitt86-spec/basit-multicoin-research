@@ -1,0 +1,35 @@
+name: NIGHT Multi-Timeframe Historical Evidence (Read Only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/night-multitimeframe-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  night-timeframes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Verify independent NIGHT strategy and multifactor data integrity
+        run: node --test test/night-volume-paper.test.js test/multifactor-research.test.js
+      - name: Audit NIGHT 15m 30m 1h and 4h closed Binance OHLC with train-selected models
+        run: node scripts/multifactor-audit.mjs --coins=NIGHT --timeframes=15m,30m,1h,4h --out=reports/night-multitimeframe
+      - name: Save all NIGHT training review holdout records and cost-stressed results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NIGHT-four-timeframe-research-only
+          path: |
+            reports/night-multitimeframe.json
+            reports/night-multitimeframe-summary.csv
+            reports/night-multitimeframe-trades.csv
+          retention-days: 14
+          if-no-files-found: warn

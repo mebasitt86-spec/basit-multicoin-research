@@ -138,7 +138,7 @@ async function suiHistoricalBacktest(){
   trades:trades.slice().reverse().map(t=>({engine:"SUI_4H_HISTORICAL_BACKTEST",
    coin:"SUI",period:t.period,side:t.side,entryAt:t.entryAt,exitAt:t.exitAt,
    entryPrice:t.entryPrice,exitPrice:t.exitPrice,quantity:t.quantity,
-   initialStop:t.initialStop,stopAtExit:t.stopAtExit,
+   exitMode:t.exitMode,initialStop:t.initialStop,stopAtExit:t.stopAtExit,
    targetReference:t.targetReference,trailArmedAtExit:t.trailArmedAtExit,
    grossPnl:t.grossPnL,entryFee:t.entryFee,exitFee:t.exitFee,
    netPnl:t.netPnL,reason:t.exitReason,simulated:true,

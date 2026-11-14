@@ -87,22 +87,47 @@ function renderSummary(){
  let out="";
  if(data?.mode==="READ_ONLY_COIN_PAPER_HISTORY"){
   const engines=data.engines??[];
-  const available=engines.filter(e=>e.netPnl!==null&&e.pricedClosed===e.closed);
+  // The saved ledger realized equity is cumulative; retained rows may have
+  // rotated at 300. Prefer actual ledger equity delta when it was verified.
+  const cumulative=e=>Number.isFinite(e.realizedNetFromEquityUSDT)?
+   e.realizedNetFromEquityUSDT:e.netPnl;
+  const available=engines.filter(e=>Number.isFinite(cumulative(e))&&
+    (Number.isFinite(e.realizedNetFromEquityUSDT)||
+      e.pricedClosed===e.closed&&!e.duplicateCandidateExits));
   const combined=engines.length&&available.length===engines.length?
-   engines.reduce((n,e)=>n+e.netPnl,0):null;
+   engines.reduce((n,e)=>n+cumulative(e),0):null;
   const count=engines.reduce((n,e)=>n+e.closed,0);
   const known=engines.reduce((n,e)=>n+e.pricedClosed,0);
   out+=card(active+" · Retained closed",String(count),
    known+" with valid recorded P&L · "+(count-known)+" incomplete records");
-  out+=card("Total recorded net · research only",engines.length===1?
-    signed(engines[0].netPnl):combined!==null?signed(combined):"NOT VERIFIED",
+  out+=card(engines.length>1?"Research-only sum · separate ledgers":"Coin saved realized P&L",
+   engines.length===1?signed(cumulative(engines[0])):
+     combined!==null?signed(combined):"NOT VERIFIED",
    engines.length>1?"Arithmetic across "+engines.length+" INDEPENDENT paper ledgers · NOT a funded portfolio":
-    "Only retained completed paper exits, no historical backtest included",
-   combined!==null&&combined<0||engines.length===1&&engines[0].netPnl<0);
-  for(const e of engines)
-   out+=card(label(e.engine)+" · realized",signed(e.netPnl),
-    e.closed+" exits · "+e.wins+" W / "+e.losses+" L · PF "+
-    (e.profitFactor==null?"N/A":money(e.profitFactor,2)),e.netPnl<0);
+    "Use cumulative saved paper equity when available; historical backtests EXCLUDED",
+   (engines.length===1?cumulative(engines[0]):combined)<0);
+  for(const e of engines){
+   const official=cumulative(e),reconciled=e.equityReconciliation==="MATCHED";
+   out+=card(label(e.engine)+" · realized",signed(official),
+    e.closed+" retained exits · "+e.wins+" W / "+e.losses+" L · PF "+
+    (e.profitFactor==null?"N/A":money(e.profitFactor,2))+
+    (Number.isFinite(e.realizedNetFromEquityUSDT)?
+     " · Saved equity "+money(e.recordedRealizedEquityUSDT,2)+" USDT":" · Retained rows only"),
+    official<0);
+   if(e.equityReconciliation==="RETAINED_EXITS_DO_NOT_MATCH_LEDGER_EQUITY"||
+      e.equityReconciliation==="INCOMPLETE_OR_DUPLICATE_SAVED_EXITS"){
+    const diff=e.differenceAgainstRecordedEquityUSDT;
+    out+=card(label(e.engine)+" · reconciliation","REVIEW HISTORY",
+     e.equityReconciliation==="INCOMPLETE_OR_DUPLICATE_SAVED_EXITS"?
+      (e.duplicateCandidateExits??0)+" duplicate-looking exit(s); "+
+      (e.unpricedClosed??0)+" incomplete/duplicate row(s). Do not infer missing profit.":
+      "Saved cumulative paper equity differs from retained exit sum by "+
+      signed(diff)+". Could reflect rotated older records or a data issue.",true);
+   }else if(reconciled){
+    out+=card(label(e.engine)+" · equity check","MATCHED",
+     "Retained exit net reconciles to saved cumulative paper equity within tolerance.");
+   }
+  }
   if(data.providerClosedCount!==null&&data.historyComplete===false)
    out+=card("Provider history coverage","INCOMPLETE",
     data.records+" retained rows of "+data.providerClosedCount+
@@ -178,7 +203,10 @@ function renderRecords(){
   const trades=(data.trades??[]).filter(t=>selectedEngine==="all"||t.engine===selectedEngine);
   const detail=(data.engines??[]).map(e=>
    '<p class="coin-ledger-engine-status"><strong>'+esc(label(e.engine))+'</strong>'+
-   ' · '+e.closed+' exits · net '+esc(signed(e.netPnl))+
+   ' · '+e.closed+' retained exits · retained net '+esc(signed(e.netPnl))+
+   ' · saved equity P&L '+esc(signed(e.realizedNetFromEquityUSDT))+
+   ' · reconciliation '+esc(e.equityReconciliation??"NOT AVAILABLE")+
+   ' · possible duplicate exits '+(e.duplicateCandidateExits??0)+
    ' · expectancy '+esc(Number.isFinite(e.expectancy)?signed(e.expectancy):"—")+
    ' / exit · avg win '+esc(money(e.avgWin))+' · avg loss '+esc(money(e.avgLoss))+
    ' · maximum closed P&L drawdown '+esc(money(e.maxClosedDrawdownUSDT))+

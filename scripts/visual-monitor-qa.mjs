@@ -394,8 +394,10 @@ async function runDevice(browser,device){
   throw Error(device+" archived SUI overlay did not return when enabled");
  // Click an actual hypothetical historical trade's View-chart link. The fixture
  // uses real-shaped bounded Binance candles, NEVER synthesizes a saved paper fill.
+ if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
+ else await page.locator('.terminal-side-tab[data-side-view="history"]').click();
  const btButton=page.locator("#monitorAllClosedList [data-sui-history-at]").last();
- await btButton.click({force:true});
+ await btButton.click();
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
    window.BasitTradeChart?.getStatus().historicalCandleWindow===true&&
    window.BasitTradeChart?.getStatus().visibleSuiBacktestMarkers===2,

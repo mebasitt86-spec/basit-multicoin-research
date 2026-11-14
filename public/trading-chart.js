@@ -182,14 +182,14 @@ function renderLivePositions(){
      canary.performance.trades:exits.length;
    const capital=Number.isFinite(canary.realizedEquityUSDT)?
      canary.realizedEquityUSDT.toFixed(2)+" USDT":"NOT VERIFIED";
-   return '<div class="chart-live-position"><div class="chart-live-position-top"><b>'+esc(coin)+' · SEPARATE 4H PAPER'+
+   return '<div class="chart-live-position"><div class="chart-live-position-top"><b>'+esc(coin)+' · SEPARATE 4H '+(coin==="SUI"?"CANARY":"PAPER")+
      (p?' · '+esc(p.side):'')+'</b><strong class="'+cls+'">'+esc(val)+'</strong></div>'+
      (p?'<small>Entry '+esc(showPrice(p.entry))+' · SL '+esc(showPrice(p.stop))+
        ' · '+(valid?'Exit-side quote '+esc(showPrice(m.referencePrice)):'Quote not verified')+'</small>':
        '<small>Waiting for a fully closed 4h signal and fresh observed quote</small>')+
      '<small>Volume-confirmed breakout + ATR trail · 0.15% risk · '+esc(m?.status??"NO POSITION")+
      ' · Own simulated 1,000 USDT ledger · no real orders</small>'+
-     '<small>'+(coin==="NIGHT"?"UNQUALIFIED EXPERIMENT · ":"")+'FORWARD PAPER HISTORY · '+esc(closed)+' saved exits · Initial 1,000 USDT · Realized '+esc(capital)+'</small>'+
+     '<small>'+(coin==="NIGHT"?"UNQUALIFIED EXPERIMENT · FORWARD PAPER HISTORY":"FORWARD CANARY HISTORY")+' · '+esc(closed)+' saved exits · Initial 1,000 USDT · Realized '+esc(capital)+'</small>'+
      (history||'<small>No independent '+esc(coin)+' forward exits saved yet.</small>')+'</div>';
  })():"";
  const snapshot=state.liveMarks,live=freshAt(snapshot?.at,12000);

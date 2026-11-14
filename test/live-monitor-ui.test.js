@@ -233,7 +233,7 @@ test("SUI terminal exposes only the new 4h paper engine and separately labeled b
  assert.match(app,/SUI · ACTIVE 4H VOLUME/);
  assert.doesNotMatch(app,/historySuiOnly|ARCHIVED_SUI_LEGACY|SUI OLD ORIGINAL/);
  assert.match(chart,/engine.disabled=metals\|\|sui/);
- assert.match(chart,/if\(coin==="SUI"\)engine="both";/);
+ assert.match(chart,/if\(coin==="SUI"\|\|coin==="NIGHT"\)engine="both";/);
  assert.match(chart,/state.timeframe="4h"/);
  assert.match(app,/model\.suiStrategyRouting=data\.suiStrategyRouting/);
 });

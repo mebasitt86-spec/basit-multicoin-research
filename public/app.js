@@ -563,6 +563,10 @@ function renderLossDiagnostics(){
   host.innerHTML='<p class="monitor-risk-radar-empty">Verified saved loss diagnostics are not yet available.</p>';return;
  }
  const b=d.totals?.baseline??{},c=d.totals?.challenger??{};
+ const challengerSamples=Object.entries(d.perCoin??{}).map(([coin,record])=>
+  ({coin,count:record?.challenger?.trades??0})).sort((a,b)=>b.count-a.count);
+ const mostSampled=challengerSamples[0]??{coin:"NONE",count:0};
+ const reviewCoinCount=challengerSamples.filter(x=>x.count>=30).length;
  const worstB=d.topLosingCoins?.baseline?.[0],worstC=d.topLosingCoins?.challenger?.[0];
  const baselineCohort=d.aggregateCohorts?.baseline??null;
  const challengerCohort=d.aggregateCohorts?.challenger??null;
@@ -589,8 +593,10 @@ function renderLossDiagnostics(){
      worstC?worstC.trades+" saved exits · "+worstC.losses+" losses":"No losses inferred",worstC?.net<0)+
    cell("Unfilled closed signals",String(b.unfilledSignals??0)+" / "+String(c.unfilledSignals??0),
      "Original / challenger; only retained saved events. Not proof trades were executable")+
-   cell("Forward sample review",String(c.closed??0)+" challenger exits",
-     c.closed<30?"Too few forward exits to review coin strategies":"Review fixed chronological halves; not profit proof",c.closed<30)+
+   cell("Per-coin forward readiness",String(reviewCoinCount)+" / "+challengerSamples.length+" coins",
+     (c.closed??0)+" exits across separate ledgers · most sampled "+mostSampled.coin+
+     " "+mostSampled.count+"/30 exits · 5 distinct UTC days per half also required. No automatic promotion",
+     reviewCoinCount===0)+
    cell("Challenger price P&L",ca.reconciledTrades?
      num(ca.pricePnlAfterSlippage,2)+" USDT":"NOT AUDITABLE",
      "Only reconciled trades; entry/exit prices ALREADY include modeled slippage",ca.pricePnlAfterSlippage<0)+
@@ -710,6 +716,9 @@ function renderMonitor(){
  const riskOpenUnpriced=risk?.quoteUnmarked??Math.max(0,riskTotal-riskMarked);
  const riskCrowding=risk?.concentration??a.crowding??false;
  const riskStop=risk?.estimatedRecordedStopLossUSDT??a.estimatedStopLossAcrossIndependentLedgersUSDT;
+ const overrunAudit=a.riskBudgetAudit??{};
+ const overrunCount=Number(overrunAudit.riskBreaches)||0;
+ const overrunLatest=overrunAudit.breachedExits?.at(-1)??null;
  const radar=el("monitorRiskRadar");
  if(radar){
   const cell=(label,value,note,warning=false)=>
@@ -732,14 +741,21 @@ function renderMonitor(){
     cell("Recorded-stop exposure",Number.isFinite(riskStop)?num(riskStop,2)+" USDT":"Not assessed",
       "Original and challenger only; SUI/NIGHT independent paper stops excluded. Gaps, fees and funding unmodeled")+
     cell("Stop-level gate",g.blockedTouchCount>0?g.blockedTouchCount+" BLOCKED":g.quoteUncertain>0?g.quoteUncertain+" UNKNOWN":"No blocked levels",
-      "Observation only · no guaranteed stop execution",g.blockedTouchCount>0||g.quoteUncertain>0);
+      "Observation only · no guaranteed stop execution",g.blockedTouchCount>0||g.quoteUncertain>0)+
+    cell("Modeled stop-risk overruns",String(overrunCount)+" saved exits",
+      overrunCount?("Exceeded planned paper budgets by "+num(overrunAudit.totalExceededUSDT,4)+" USDT recorded total. "+
+      (overrunLatest?overrunLatest.engine.toUpperCase()+" "+overrunLatest.coin+
+      " latest +"+num(overrunLatest.exceededByUSDT,4)+" USDT ("+
+      num(overrunLatest.overBudgetPct,2)+"%)":"Inspect paper journal")):
+      "No recorded excess in assessed fee-aware exits; gaps and unassessed legacy exits remain uncertain",
+      overrunCount>0);
  }
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
  const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
  const mismatch=Number.isFinite(independentBaseOpen)&&Number.isFinite(m.overallOpen)&&
     independentBaseOpen!==m.overallOpen;
- status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid?"STOP / DATA ALERT":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
- status.className="monitor-state "+(!freshData||blocked||invalid?"monitor-state-danger":unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
+ status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid||overrunCount?"STOP / DATA ALERT":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
+ status.className="monitor-state "+(!freshData||blocked||invalid||overrunCount?"monitor-state-danger":unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
  updated.textContent=asOf&&Number.isFinite(Date.parse(asOf))?
    "Last market snapshot: "+new Date(asOf).toLocaleString()+" · "+(freshData?"Paper P&L updates about every 4 seconds":"Snapshot older than 45 seconds — refresh data"):
    "No reliable live data timestamp available.";
@@ -793,10 +809,17 @@ function renderMonitor(){
  if(mismatch)addRisk("critical","Ledger count mismatch","Saved open position count differs from the market-marking view. Treat the display as incomplete.");
  if(blocked)addRisk("critical",blocked+" stop/target touch(es) blocked","Market price touched a level, but order-book depth or spread prevented a valid simulated exit.");
  if(invalid)addRisk("critical",invalid+" invalid saved position(s)","Entry, stop, target or quantity failed integrity checks.");
+ if(overrunCount)addRisk("critical",overrunCount+" recorded stop-risk budget overrun(s)",
+   "Saved simulated losses exceeded planned model budgets by "+num(overrunAudit.totalExceededUSDT,4)+
+   " USDT total. "+(overrunLatest?overrunLatest.engine+" "+overrunLatest.coin+
+   " latest: "+num(-overrunLatest.netPnl,4)+" loss vs "+num(overrunLatest.riskBudgetUSDT,4)+
+   " planned (+"+num(overrunLatest.overBudgetPct,2)+"%). ":"")+
+   "Gaps, spread, quote liquidity and modeled fees can cause overruns; these are not broker fills.");
  if(unconfirmed)addRisk("watch",unconfirmed+" positions with stale/missing quotes",
     "A stale quote cannot confirm a stop was hit or missed. Unknown P&L is never zero.");
  for(const x of (a.warnings??[])){
   const parts=String(x).split(":");const key=parts.shift();
+  if(key==="MODELED_RISK_BUDGET_EXCEEDED"&&overrunCount)continue; // Detailed numeric warning above
   const friendly={
    DIRECTION_CROWDING:"One-sided market exposure",
    OPPOSITE_SAME_COIN:"Opposite positions in separate ledgers",

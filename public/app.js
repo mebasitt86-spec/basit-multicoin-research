@@ -1639,9 +1639,34 @@ function renderEssentialCoinLedger(){
    '</strong></div>').join(""):
    '<p class="chart-coin-no-exits">No saved completed '+html(kind)+
    ' exits for '+html(c)+'. Open P&L remains separate.</p>';
+ }else if((dedicated||metal)&&Number.isInteger(count)&&count===0){
+  rows.innerHTML='<p class="chart-coin-no-exits">No completed '+html(kind)+
+   ' exits saved for '+html(c)+'. The OHLC historical backtest is separate from forward paper.</p>';
  }else{
-  rows.innerHTML='<p class="chart-coin-no-exits">Checking '+html(c)+
-   ' recorded '+html(kind)+' closed trades…</p>';
+  rows.innerHTML='<p class="chart-coin-no-exits">'+(dedicated||metal?
+   'Completed exit rows not verified from this separate provider.':
+   'Checking '+html(c)+' recorded '+html(kind)+' closed trades…')+'</p>';
+ }
+ // The original journal is also useful when the independent coin-ledger
+ // controller did not load in an older Android tab. Never leave BTC records.
+ if(!window.BasitCoinLedger){
+  const journal=el("coinLedgerRecordList"),headline=el("coinLedgerUpdated");
+  if(headline)headline.textContent=c+" · saved Original paper ledger";
+  if(journal){
+   const history=item?.trades??[],allRows=history.slice(-50).reverse();
+   journal.innerHTML='<p class="coin-ledger-engine-status">'+html(c)+
+    ' · '+allRows.length+' latest retained ORIGINAL completed exits · '+
+    'saved ledger (no Challenger or backtest trades mixed)</p>'+
+    (allRows.length?'<div class="coin-ledger-table-scroll"><table class="coin-ledger-table">'+
+     '<thead><tr><th>Exit UTC</th><th>Side</th><th>Entry</th><th>Exit</th>'+
+     '<th>Net USDT</th><th>Reason</th></tr></thead><tbody>'+
+     allRows.map(t=>'<tr><td>'+html(essentialTime(t.exitTime))+'</td><td>'+
+      html(t.side??"—")+'</td><td>'+html(px(t.entryPrice))+'</td><td>'+
+      html(px(t.exitPrice))+'</td><td>'+html(pretty(t.netPnl))+'</td><td>'+
+      html(t.reason??"EXIT")+'</td></tr>').join("")+'</tbody></table></div>':
+     '<p class="monitor-empty">'+(item?'No saved completed Original trade exits.':
+      'Checking saved Original trade rows; realized total above comes from saved equity.')+'</p>');
+  }
  }
  if(!dedicated&&!metal&&!essentialInFlight.has(c)&&(!item||Date.now()-item.at>15000)){
   const selected=c;

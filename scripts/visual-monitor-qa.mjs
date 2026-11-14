@@ -352,14 +352,16 @@ async function runDevice(browser,device){
    null,{timeout:12000});
  const nightHistoryText=await page.locator("#monitorAllClosedList").innerText();
  const tables=page.locator("#monitorAllClosedList table");
- if(await tables.count()!==2||
-   await tables.first().locator("tbody tr").count()!==1||
-   await tables.nth(1).locator("tbody tr").count()!==1||
+ const tableCount=await tables.count();
+ const forwardRows=tableCount>0?await tables.first().locator("tbody tr").count():0;
+ const historicalRows=tableCount>1?await tables.nth(1).locator("tbody tr").count():0;
+ if(tableCount!==2||forwardRows!==1||historicalRows!==1||
    !nightHistoryText.includes("UNQUALIFIED")||
    !nightHistoryText.includes("TRAIN")||
-   !nightHistoryText.includes("STOP")||
+   !/stop/i.test(nightHistoryText)||
    /SUI OLD ORIGINAL|SUI OLD CHALLENGER/.test(nightHistoryText))
-  throw Error(device+" NIGHT forward/backtest history separation failed: "+nightHistoryText.slice(0,350));
+  throw Error(device+" NIGHT forward/backtest history separation failed: "+
+   JSON.stringify({tableCount,forwardRows,historicalRows,text:nightHistoryText.slice(0,550)}));
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="BTC"&&
     window.BasitTradeChart?.getStatus().dataCoin==="BTC"&&

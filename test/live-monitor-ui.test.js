@@ -102,7 +102,10 @@ test("detected opens and exits are queued rather than dropping later same-tick e
  assert.match(app,/queuedPaperAlerts/);
  assert.match(app,/queuedPaperAlerts\.push\(\.\.\.added\)/);
  assert.match(app,/function acknowledgePaperAlert\(/);
- assert.match(app,/trackNewPaperPositions\(a\.positions\?\?\[\],a\.latestExits\?\?\[\]\)/);
+ assert.match(app,/trackNewPaperPositions\(\[\.\.\.\(a\.positions\?\?\[\]\),\.\.\.dedicated\.positions\]/);
+ assert.match(app,/\.\.\.\(a\.latestExits\?\?\[\]\),\.\.\.dedicated\.exits/);
+ assert.match(app,/dedicatedPaperTerminal\(\)/);
+ assert.match(app,/engine===\"night_volume_4h\"|coin===\"NIGHT\"/);
  assert.match(app,/Paper trade closed/);
  assert.match(app,/New PAPER trade opened/);
  assert.match(app,/64-candidate audit/);

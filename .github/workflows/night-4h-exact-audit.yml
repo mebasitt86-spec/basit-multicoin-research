@@ -1,0 +1,30 @@
+name: NIGHT Independent 4h Exact Historical Audit (Read Only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/night-4h-audit.mjs"
+      - ".github/workflows/night-4h-exact-audit.yml"
+      - "src/night-volume-paper.js"
+      - "src/multifactor-research.js"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Audit verified closed Binance NIGHT/USDT 4h bars using exact engine
+        run: node scripts/night-4h-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NIGHT-4h-exact-research-trades
+          path: reports/night-4h-exact-audit.json
+          retention-days: 14
+          if-no-files-found: warn

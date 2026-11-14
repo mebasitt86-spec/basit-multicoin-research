@@ -13,7 +13,7 @@ export function parseOptions(args){
   const days=Number(values["--days"]??60),concurrency=Number(values["--concurrency"]??2);
   validateDays(days);
   if(!Number.isInteger(concurrency)||concurrency<1||concurrency>4)throw Error("--concurrency must be 1–4");
-  const symbols=values["--coins"]?values["--coins"].toUpperCase().split(","):COINS.filter(x=>!NON_BINANCE.has(x));
+  const symbols=values["--coins"]?values["--coins"].toUpperCase().split(","):COINS.filter(x=>!NON_BINANCE.has(x)&&x!=="NIGHT");
   if(!symbols.length||new Set(symbols).size!==symbols.length||symbols.some(x=>!COINS.includes(x)||NON_BINANCE.has(x)))
     throw Error("--coins must be unique supported Binance spot symbols");
   const out=resolve(values["--out"]??"reports/real-market-audit");

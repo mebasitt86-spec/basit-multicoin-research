@@ -754,8 +754,8 @@ function renderMonitor(){
  const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
  const mismatch=Number.isFinite(independentBaseOpen)&&Number.isFinite(m.overallOpen)&&
     independentBaseOpen!==m.overallOpen;
- status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid||overrunCount?"STOP / DATA ALERT":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
- status.className="monitor-state "+(!freshData||blocked||invalid||overrunCount?"monitor-state-danger":unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
+ status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid?"STOP / DATA ALERT":overrunCount?"PAPER RISK REVIEW":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
+ status.className="monitor-state "+(!freshData||blocked||invalid?"monitor-state-danger":overrunCount||unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
  updated.textContent=asOf&&Number.isFinite(Date.parse(asOf))?
    "Last market snapshot: "+new Date(asOf).toLocaleString()+" · "+(freshData?"Paper P&L updates about every 4 seconds":"Snapshot older than 45 seconds — refresh data"):
    "No reliable live data timestamp available.";
@@ -809,7 +809,7 @@ function renderMonitor(){
  if(mismatch)addRisk("critical","Ledger count mismatch","Saved open position count differs from the market-marking view. Treat the display as incomplete.");
  if(blocked)addRisk("critical",blocked+" stop/target touch(es) blocked","Market price touched a level, but order-book depth or spread prevented a valid simulated exit.");
  if(invalid)addRisk("critical",invalid+" invalid saved position(s)","Entry, stop, target or quantity failed integrity checks.");
- if(overrunCount)addRisk("critical",overrunCount+" recorded stop-risk budget overrun(s)",
+ if(overrunCount)addRisk("watch",overrunCount+" historical stop-risk budget overrun(s)",
    "Saved simulated losses exceeded planned model budgets by "+num(overrunAudit.totalExceededUSDT,4)+
    " USDT total. "+(overrunLatest?overrunLatest.engine+" "+overrunLatest.coin+
    " latest: "+num(-overrunLatest.netPnl,4)+" loss vs "+num(overrunLatest.riskBudgetUSDT,4)+

@@ -43,6 +43,37 @@ export function metalMarketStatus(raw){
   asOf:raw.asOf??null,metals:assets,
   disclaimer:"Separate 2x simulated Futures ledgers. Do not add metals capital/P&L to the Binance Spot paper ledgers. Funding, borrowing, liquidation and broker fills are not modeled."};
 }
+
+// Read-only historical records from the SAME verified independent metals lab.
+// Never replace missing individual trade rows with manufactured P&L entries.
+export async function fetchMetalsPaperTradeHistory(coin,fetcher=fetch){
+ if(!METALS.includes(coin))throw Error("Unsupported metals coin");
+ const raw=await get("/metals/api/status",fetcher);
+ if(raw?.mode!=="PAPER_ONLY"||raw.realOrders!==false||!raw.assets?.[coin])
+  throw Error("Invalid independent metals PAPER history source");
+ const a=raw.assets[coin],source=Array.isArray(a.trades)?a.trades:null;
+ const validNum=v=>v==null||(typeof v==="string"&&!v.trim())?null:
+   Number.isFinite(Number(v))?Number(v):null;
+ const rows=(source??[]).map(t=>({
+  coin,engine:"metals_futures_paper",side:t?.side??"UNVERIFIED",
+  entryAt:t?.entryTime??null,exitAt:t?.exitTime??null,
+  entryPrice:validNum(t?.entryPrice??t?.entry),
+  exitPrice:validNum(t?.exitPrice??t?.exit),
+  quantity:validNum(t?.qty),
+  netPnl:validNum(t?.netPnl),
+  reason:t?.reason??"UNVERIFIED",
+  executionSource:t?.executionSource??"METALS_FUTURES_PAPER_UNVERIFIED",
+  simulated:true
+ }));
+ const closed=Number.isSafeInteger(a.tradeCount)&&a.tradeCount>=0?a.tradeCount:null;
+ return {coin,source:"SEPARATE_VERIFIED_METALS_FUTURES_PAPER_LAB",
+  providerClosedCount:closed,
+  historyComplete:source!==null&&closed!==null&&source.length===closed,
+  initialCapitalUSDT:Number.isFinite(a.initialCapitalUSDT)?a.initialCapitalUSDT:null,
+  realizedEquityUSDT:Number.isFinite(a.realizedEquityUSDT)?a.realizedEquityUSDT:null,
+  trades:rows};
+}
+
 export async function fetchMetalsStatus(fetcher=fetch){
  return metalMarketStatus(await get("/metals/api/status",fetcher));
 }

@@ -310,6 +310,12 @@ function renderActivities(data){
     " exits ("+(archive?.markers?.length??0)+" visible markers) · NEW 4H BACKTEST "+
     (state.suiHistorical?.trades?.length??0)+" simulated exits ("+
     backtest.markers.length+" visible markers)":"");
+ if(data.coin==="SUI"&&count)count.textContent=
+  "NEW SUI 4H HISTORICAL: "+(state.suiHistorical?.trades?.length??0)+
+  " simulated closed trades · "+backtest.markers.length+
+  " arrows on currently loaded real candles · FORWARD: "+(data.suiCanary?.trades?.length??0)+
+  " saved closed paper trades · OLD ARCHIVE: "+(data.suiArchive?.trades?.length??0)+
+  " saved previous-strategy exits";
  if(summary)summary.innerHTML=positions.length?positions.map(p=>
   '<div class="chart-active-level"><strong>'+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
   ' '+esc(p.side)+'</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
@@ -317,7 +323,7 @@ function renderActivities(data){
   (p.targetActive?"Take profit: ":"ATR trailing reference: ")+esc(showPrice(p.target))+'</span>'+
   '<small>Trail: '+(p.trailArmed?"ARMED":"Not armed")+
   (p.riskBudgetUSDT!=null?" · Planned risk "+esc(p.riskBudgetUSDT)+" USDT":"")+'</small></div>').join(""):
-  '<p class="monitor-empty">No saved open trades in this selected engine.</p>';
+  '<p class="monitor-empty">'+(data.coin==="SUI"?"Historical trade levels are shown when you select a backtested entry/exit. New forward paper position: none saved.":"No saved open trades in this selected engine.")+'</p>';
  if(summary&&canary?.positions?.length){
   summary.innerHTML+=canary.positions.map(p=>
    '<div class="chart-active-level"><strong>'+esc(name)+' · '+esc(p.side)+
@@ -361,10 +367,13 @@ function renderActivities(data){
     '<small>Recorded '+esc(t.reason)+' · net '+
     esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"NOT VERIFIED")+
     ' · no longer active</small></button>').join("");
-   const btRows=backtest.trades.slice(0,35).map(t=>
+   const btRows=backtest.trades.map(t=>
     '<button class="chart-event" type="button" data-sui-backtest="1" data-jump="'+esc(Date.parse(t.exitAt))+'">'+
     '<strong>NEW SUI 4H · '+esc(t.period??"UNKNOWN")+' · '+esc(t.side)+
-    ' BACKTEST ONLY</strong><small>'+esc(t.reason??"EXIT")+' · hypothetical net '+
+    ' BACKTEST ONLY</strong><small>Entry '+esc(t.entryAt?.slice(0,16)??"UNKNOWN")+
+    ' @ '+esc(showPrice(t.entryPrice))+' · Initial SL '+esc(showPrice(t.initialStop))+
+    ' · Exit '+esc(t.exitAt?.slice(0,16)??"UNKNOWN")+' @ '+esc(showPrice(t.exitPrice))+
+    ' · '+esc(t.reason??"EXIT")+' · hypothetical net '+
     esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"UNKNOWN")+
     ' · not a saved forward fill</small></button>').join("");
    area.innerHTML='<div class="chart-canary-activity"><strong>OLD SUI PAPER · ARCHIVED RECORDS</strong>'+

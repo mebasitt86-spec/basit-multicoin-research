@@ -181,7 +181,7 @@ async function runDevice(browser,device){
      entryAt:new Date(now-2800000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
      entryPrice:100,exitPrice:97,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
    ETH:[{engine:"challenger",coin:"ETH",side:"SHORT",netPnl:-3.12,reason:"STOP",
-     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
+     entryAt:"2025-09-01T00:00:00.000Z",exitAt:"2025-09-01T04:00:00.000Z",
      entryPrice:99,exitPrice:101,quantity:2,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
    SUI:[],
    NIGHT:[{engine:"night_volume_4h",coin:"NIGHT",side:"SHORT",netPnl:.42,
@@ -317,6 +317,19 @@ async function runDevice(browser,device){
    ethRecords.includes("BTC")||await page.locator("#coinLedgerRecordList table tbody tr").count()!==1)
   throw Error(device+" selected ETH still showing another coin or wrong PnL: "+
    JSON.stringify({ethSummary,ethRecords}).slice(0,950));
+ // An older saved trade must load a provider-bounded historical chart
+ // instead of pretending the marker was on today's visible candles.
+ await page.locator("#coinLedgerRecordList [data-ledger-date]").first().click({force:true});
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="ETH"&&
+   window.BasitTradeChart?.getStatus().historicalCandleWindow===true&&
+   document.getElementById("chartConnection")?.textContent==="HISTORICAL · NOT LIVE",
+   null,{timeout:14000});
+ const oldETH=await page.evaluate(()=>window.BasitTradeChart.getStatus());
+ if(oldETH.livePriceLineVisible||oldETH.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED")
+  throw Error(device+" older ETH paper chart incorrectly showed a live price: "+JSON.stringify(oldETH));
+ await page.locator("#chartLatest").click({force:true});
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().historicalCandleWindow===false,
+   null,{timeout:9000});
  await page.locator("#chartCoin").selectOption("BTC");
  await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="BTC"&&
     window.BasitTradeChart?.getStatus().dataCoin==="BTC",null,{timeout:9000});
@@ -559,6 +572,28 @@ async function runDevice(browser,device){
    /SUI OLD ORIGINAL|SUI OLD CHALLENGER/.test(nightHistoryText))
   throw Error(device+" NIGHT forward/backtest history separation failed: "+
    JSON.stringify({tableCount,forwardRows,historicalRows,text:nightHistoryText.slice(0,550)}));
+ // Gold and silver use their own verified Futures paper history, NEVER a
+ // made-up share of Spot realized P&L. Check the same selected-coin screen.
+ await page.evaluate(()=>{
+  const select=document.getElementById("chartCoin");
+  select.value="XAU";select.dispatchEvent(new Event("change",{bubbles:true}));
+ });
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="XAU"&&
+  window.BasitCoinLedger?.getStatus().historyLoaded,null,{timeout:10000});
+ const goldText=await page.locator("#coinLedgerSummary").innerText();
+ if(!goldText.includes("Independent Futures paper")||
+   !goldText.includes("-5.00")||
+   !goldText.includes("Futures ledger realized P&L")||
+   (await page.locator("#coinLedgerRecordList table tbody tr").count())!==2)
+  throw Error(device+" gold separate Futures PnL/historical records broken: "+goldText.slice(0,700));
+ await page.evaluate(()=>{
+  const select=document.getElementById("chartCoin");
+  select.value="XAG";select.dispatchEvent(new Event("change",{bubbles:true}));
+ });
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="XAG"&&
+  window.BasitCoinLedger?.getStatus().historyLoaded,null,{timeout:9000});
+ if(!(await page.locator("#coinLedgerSummary").innerText()).includes("NO RETAINED EXITS"))
+  throw Error(device+" silver empty ledger claims fabricated results");
  // The next tests interact with the actual chart; on mobile it must be visible.
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="chart"]').click();
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));

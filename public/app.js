@@ -23,6 +23,21 @@ const NIGHT_FOUR_TIMEFRAME_AUDIT=Object.freeze({
    train:null,review:null,holdout:null,stress:null}
  ]});
 
+// Fixed REAL source audit run (not live alerts): Binance 1487 closed 4h
+// NIGHT bars + official FRED 10Y DGS10 / broad USD DTWEXBGS with 8-day lag.
+// 32 predeclared models, ZERO train qualifiers; no auto promotion.
+const NIGHT_MACRO_HYBRID_AUDIT=Object.freeze({
+ date:"2026-11-14",bars:1487,hypotheses:32,trainQualified:0,
+ data:{yieldDailyObservations:16201,dollarDailyObservations:5227},
+ name:"NIGHT custom regime ensemble · yield + broad US dollar + BTC",
+ status:"UNQUALIFIED",approved:false,live:false,
+ url:"https://github.com/mebasitt86-spec/basit-multicoin-research/actions/runs/43591844971",
+ pineUrl:"https://github.com/mebasitt86-spec/basit-multicoin-research/blob/main/tradingview/night-us10y-dxy-hybrid-v6.pine",
+ fixed:[
+ {period:"TRAIN",trades:6,net:-9.421054,stressNet:-9.602949,pf:0},
+ {period:"REVIEW",trades:5,net:-7.759210,stressNet:-7.871356,pf:0},
+ {period:"HOLDOUT",trades:2,net:-1.324611,stressNet:-1.387988,pf:0.15777}
+ ]});
 const el=id=>document.getElementById(id);
 // Expire simulated mark-to-market data as a whole, not only the headline
 // warning. A cached "FRESH" quote from 45+ seconds ago is no longer live.
@@ -1143,6 +1158,26 @@ function renderResearch(){
     '<p class="evidence-warning">All 100 tested variants remain UNQUALIFIED for automatic promotion. Some training gains reversed in review/holdout. These samples have already been examined and are NOT clean new out-of-sample proof.</p>'+
     '<p class="small-note"><a href="'+studies.source+
       '" target="_blank" rel="noopener noreferrer">Inspect dated GitHub research run</a></p>';
+   const audit=NIGHT_MACRO_HYBRID_AUDIT;
+   const macroTable='<h3 class="subheading">NIGHT CUSTOM HYBRID + US 10-YEAR YIELD + DOLLAR</h3>'+
+    '<p class="evidence-warning">AUDITED ON REAL DATA · NOT PROFITABLE / NOT APPROVED. '+
+     audit.hypotheses+' fixed variants combining breakout, trend pullback, liquidity sweep, regime mix, RSI, volume, ATR, BTC 4h confirmation, and daily delayed macro. '+
+     audit.trainQualified+' met training qualification; NO automatic strategy replacement.</p>'+
+    '<p class="small-note">'+audit.bars+' actual completed NIGHT 4h Binance candles. Yield from FRED DGS10, dollar from FRED DTWEXBGS (BROAD index, not TradingView DXY). '+
+     'Historical macro was delayed 8 calendar days to reduce lookahead; it is NOT a live 5-second signal. Past samples already inspected, NOT untouched out-of-sample proof.</p>'+
+    '<div class="table-scroll"><table class="data-table"><thead><tr><th>Period</th>'+
+    '<th>Trades</th><th>Net USDT</th><th>Stress net USDT</th><th>Profit factor</th><th>Result</th></tr></thead><tbody>'+
+    audit.fixed.map(x=>'<tr><td>'+html(x.period)+'</td><td>'+x.trades+'</td>'+
+     '<td>'+num(x.net,3)+'</td><td>'+num(x.stressNet,3)+'</td>'+
+     '<td>'+num(x.pf,3)+'</td><td>LOSS / INSUFFICIENT EDGE</td></tr>').join("")+
+    '</tbody></table></div>'+
+    '<p class="small-note">Selected by training only: NONE. Fixed REGIME_MIX + yield/dollar + BTC also lost in all three historical segments. '+
+     'Risk assumptions 0.15% of 1,000 USDT per position, maximum 8% notional, 10 bps fee and 5 bps slippage each side; stress uses 15 bps slippage. This is not real execution.</p>'+
+    '<p class="small-note"><a href="'+audit.url+
+      '" target="_blank" rel="noopener noreferrer">Open full 32-model Treasury/dollar research run and trade audit</a> · '+
+      '<a href="'+audit.pineUrl+
+      '" target="_blank" rel="noopener noreferrer">Open TradingView Pine v6 custom strategy (compilation/Strategy Tester not verified)</a></p>'+
+    '<p class="evidence-warning">TVC:US10Y and TVC:DXY on TradingView are different feeds from FRED DGS10 and DTWEXBGS, so the TradingView backtest cannot be assumed identical to this audit.</p>';
    wrap.innerHTML='<h3 class="subheading">NIGHT 4H · VOLUME BREAKOUT + ATR TRAIL</h3>'+
      '<p class="evidence-warning">NOT QUALIFIED: 1/24 passed TRAIN but lost HOLDOUT; active volume+ATR model lost TRAIN. No strategy promoted.</p>'+
      (b?'<p>'+b.tradeCount+' hypothetical closed trades · '+
@@ -1151,7 +1186,7 @@ function renderResearch(){
        '</p>':'<p class="small-note">'+html(nightHistoryError??"Historical NIGHT 4h candles loading…")+'</p>')+
      '<button type="button" class="btn primary" id="researchNightHistory">View NIGHT historical and forward records</button>'+
      '<p class="small-note">Historical next-bar OHLC simulation, no actual fills. Borrow and funding not modeled.</p>'+
-     multiTable;
+     multiTable+macroTable;
    el("researchNightHistory")?.addEventListener("click",()=>void openNightHistory());
    return;
   }

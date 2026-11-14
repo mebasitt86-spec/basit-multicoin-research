@@ -5,6 +5,24 @@
 const PORTAL_SESSION_DESK=location.pathname==="/desk"||location.pathname.startsWith("/desk/");
 const API_BASE=PORTAL_SESSION_DESK?"/desk":"";
 const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
+// Fixed, dated READ-ONLY NIGHT multiframe research. NOT live forward P&L.
+// Source: GitHub Actions run 43588967142, 2026-11-14 UTC.
+// 15m/30m/1h use 60 days; 4h uses 240 days and a different strategy
+// selection/cost exposure from the isolated NIGHT forward paper account.
+const NIGHT_FOUR_TIMEFRAME_AUDIT=Object.freeze({
+ at:"2026-11-14",hypotheses:100,autoPromoted:false,status:"UNQUALIFIED",
+ source:"https://github.com/mebasitt86-spec/basit-multicoin-research/actions/runs/43588967142",
+ rows:[
+  {tf:"15m",strategy:"Trend pullback · local trend + volume · fixed",
+   train:286.787,review:-71.058,holdout:21.195,stress:7.597},
+  {tf:"30m",strategy:"Channel breakout · local trend · ATR trail",
+   train:316.400,review:-205.906,holdout:-60.593,stress:-90.600},
+  {tf:"1h",strategy:"Channel breakout · unfiltered · ATR trail",
+   train:549.144,review:-8.947,holdout:-160.346,stress:-244.307},
+  {tf:"4h",strategy:"No training-approved selection",
+   train:null,review:null,holdout:null,stress:null}
+ ]});
+
 const el=id=>document.getElementById(id);
 // Expire simulated mark-to-market data as a whole, not only the headline
 // warning. A cached "FRESH" quote from 45+ seconds ago is no longer live.
@@ -1112,6 +1130,19 @@ function renderResearch(){
   const r=model?.research?.[coin];const wrap=el("researchResult");
   if(coin==="NIGHT"){
    const b=nightStrategyHistory?.historicalBacktest??null,periods=b?.periods??{};
+   const studies=NIGHT_FOUR_TIMEFRAME_AUDIT;
+   const multiTable='<h3 class="subheading">NIGHT · 4 timeframes, 100 historical models</h3>'+
+    '<p class="small-note">Independent read-only study dated 14 Nov 2026. 15m/30m/1h use 60 calendar days; 4h uses 240 days. Training-selected models and different research exposure; figures are NOT the live 4h paper account.</p>'+
+    '<div class="table-scroll"><table class="data-table"><thead><tr><th>TF</th>'+
+    '<th>Training choice</th><th>Train USDT</th><th>Review USDT</th>'+
+    '<th>Holdout USDT</th><th>Stressed holdout</th><th>Approved?</th></tr></thead><tbody>'+
+    studies.rows.map(x=>'<tr><td>'+html(x.tf)+'</td><td>'+html(x.strategy)+
+      '</td><td>'+num(x.train,2)+'</td><td>'+num(x.review,2)+
+      '</td><td>'+num(x.holdout,2)+'</td><td>'+num(x.stress,2)+
+      '</td><td>NO</td></tr>').join("")+'</tbody></table></div>'+
+    '<p class="evidence-warning">All 100 tested variants remain UNQUALIFIED for automatic promotion. Some training gains reversed in review/holdout. These samples have already been examined and are NOT clean new out-of-sample proof.</p>'+
+    '<p class="small-note"><a href="'+studies.source+
+      '" target="_blank" rel="noopener noreferrer">Inspect dated GitHub research run</a></p>';
    wrap.innerHTML='<h3 class="subheading">NIGHT 4H · VOLUME BREAKOUT + ATR TRAIL</h3>'+
      '<p class="evidence-warning">NOT QUALIFIED: 1/24 passed TRAIN but lost HOLDOUT; active volume+ATR model lost TRAIN. No strategy promoted.</p>'+
      (b?'<p>'+b.tradeCount+' hypothetical closed trades · '+
@@ -1119,7 +1150,8 @@ function renderResearch(){
          num(x.netPnl,3)+' USDT · PF '+(x.profitFactor==null?"N/A":num(x.profitFactor,2))).join(' · ')+
        '</p>':'<p class="small-note">'+html(nightHistoryError??"Historical NIGHT 4h candles loading…")+'</p>')+
      '<button type="button" class="btn primary" id="researchNightHistory">View NIGHT historical and forward records</button>'+
-     '<p class="small-note">Historical next-bar OHLC simulation, no actual fills. Borrow and funding not modeled.</p>';
+     '<p class="small-note">Historical next-bar OHLC simulation, no actual fills. Borrow and funding not modeled.</p>'+
+     multiTable;
    el("researchNightHistory")?.addEventListener("click",()=>void openNightHistory());
    return;
   }

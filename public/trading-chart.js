@@ -112,7 +112,17 @@ function jumpTo(at){
  const t=Math.floor(at/1000/interval)*interval,first=state.lastData?.candles?.[0]?.time,
  last=state.lastData?.candles?.at(-1)?.time;
  if(!Number.isFinite(t)||t<first||t>last){
-  notice("Trade is outside these real candles. Choose a longer timeframe; no price bar is invented.",true);return false;
+  if(state.coin==="SUI"&&Number.isFinite(at)&&at> Date.UTC(2020,0,1)&&at<=Date.now()){
+   const end=Math.min(Date.now(),at+interval*1000*45);
+   if(state.historyEndAt!==null&&Math.abs(state.historyEndAt-end)<interval*1000){
+    notice("No verified Binance candles cover this saved SUI trade. No price bar invented.",true);
+    return false;
+   }
+   state.historyEndAt=end;state.pendingFocusAt=at;
+   notice("Loading actual older SUI candles around this saved trade. History is NOT live.");
+   void refresh(true);return true;
+  }
+  notice("Trade is outside returned real candles; no price bar is invented.",true);return false;
  }
  try{
   state.chart.timeScale().setVisibleRange({from:t-interval*16,to:t+interval*12});
@@ -133,8 +143,8 @@ function focusTrade(coin,at,engine=null){
  const match=options.find(([tf,ms])=>diff<270*ms)??options.at(-1);
  state.timeframe=coin==="SUI"?"4h":match[0];
  if(byId("chartTimeframe"))byId("chartTimeframe").value=match[0];
- state.pendingFocusAt=Number(at);
  setCoin(coin);
+ state.pendingFocusAt=Number(at);
 }
 
 function renderLivePositions(){
@@ -353,7 +363,8 @@ function draw(data,key,reset){
  renderActivities(data);
  renderLivePositions();
  if(Number.isFinite(state.pendingFocusAt)){
-  jumpTo(state.pendingFocusAt);state.pendingFocusAt=null;
+  const focusAt=state.pendingFocusAt;state.pendingFocusAt=null;
+  jumpTo(focusAt);
  }
  const at=byId("chartUpdateTime"),link=byId("chartConnection");
  if(at)at.textContent=(data.assetClass==="METALS_FUTURES"?"Futures":"Spot")+
@@ -482,7 +493,7 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   byId("chartClosedTab")?.addEventListener("click",()=>{state.activity="closed";if(state.lastData)renderActivities(state.lastData);});
   byId("suiShowArchive")?.addEventListener("change",e=>{
    state.showSuiArchive=e.target.checked;
-   if(state.lastData&&state.coin==="SUI")draw(state.lastData,state.lastKey,true);
+   if(state.lastData&&state.coin==="SUI")draw(state.lastData,state.lastKey,false);
   });
   byId("suiShowBacktest")?.addEventListener("change",e=>{
    state.showSuiBacktest=e.target.checked;
@@ -568,7 +579,7 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=nul
 function setSuiHistory(history){
  state.suiHistorical=history?.historicalBacktest?.trades&&Array.isArray(history.historicalBacktest.trades)?
    history.historicalBacktest:null;
- if(state.coin==="SUI"&&state.lastData&&state.initialized)draw(state.lastData,state.lastKey,true);
+ if(state.coin==="SUI"&&state.lastData&&state.initialized)draw(state.lastData,state.lastKey,false);
 }
 window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,updateLiveQuote,getStatus:()=>({
  coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,

@@ -37,6 +37,21 @@ try{
    }));
    if(visible.editors>0){
     editorState="EDITOR_OPEN_GUEST_NO_STRATEGY_COMPILED";
+    const diag=await page.evaluate(()=>{
+      let models=[];
+      try{models=window.monaco?.editor?.getModels?.().map(m=>({
+        uri:String(m.uri),language:m.getLanguageId(),length:m.getValue().length,
+        head:m.getValue().slice(0,110)}))??[];}catch{}
+      return {monacoGlobal:!!window.monaco,models,
+       toolbars:[...document.querySelectorAll("button,[role=button]")]
+        .filter(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0)
+        .map(el=>({text:(el.textContent??"").trim().slice(0,60),
+          label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
+          dataName:el.getAttribute("data-name")})).filter(x=>
+          /add to chart|save|compile|update|publish|editor|strategy|indicator|run/i.test(
+            [x.text,x.label,x.title,x.dataName].join(" "))).slice(0,45)};
+    });
+    console.log("TRADINGVIEW_NIGHT_EDITOR_DIAGNOSTIC "+JSON.stringify(diag));
    }else if(/sign in|log in|create account/i.test(visible.body)){
     editorState="SIGN_IN_REQUIRED_TO_USE_PINE_EDITOR";
    }else editorState="EDITOR_CLICKED_BUT_NO_ACCESSIBLE_CODE_EDITOR";

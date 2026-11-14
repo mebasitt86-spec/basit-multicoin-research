@@ -118,16 +118,26 @@ function visibleChallengerSnapshot(){
 // partial tail is the full lifetime P&L or combine independent funded wallets.
 function coinPaperEvidence(coin){
  const saved=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper);
- const first=store.state.paper?.[coin],second=challengers.state.coins?.[coin]?.book;
+ const initialCapitalByEngine={},realizedEquityByEngine={};
+ // ONLY include active record-bearing engine balances belonging to THIS coin.
+ // Legacy SUI/NIGHT original/challenger books are archived, not active.
+ if(coin==="SUI"){
+  const b=suiCanary?.state?.book;
+  if(b){initialCapitalByEngine.sui_volume_4h=b.capital??null;
+   realizedEquityByEngine.sui_volume_4h=b.realizedEquity??null;}
+ }else if(coin==="NIGHT"){
+  const b=nightPaper?.state?.book;
+  if(b){initialCapitalByEngine.night_volume_4h=b.capital??null;
+   realizedEquityByEngine.night_volume_4h=b.realizedEquity??null;}
+ }else{
+  const first=store.state.paper?.[coin],second=challengers.state.coins?.[coin]?.book;
+  if(first){initialCapitalByEngine.baseline=first.capital??null;
+   realizedEquityByEngine.baseline=first.realizedEquity??null;}
+  if(second){initialCapitalByEngine.challenger=second.capital??null;
+   realizedEquityByEngine.challenger=second.realizedEquity??null;}
+ }
  return buildCoinHistory(coin,saved.trades,{
-  initialCapitalByEngine:{
-   baseline:first?.capital??null,challenger:second?.capital??null,
-   sui_volume_4h:suiCanary?.state?.book?.capital??null,
-   night_volume_4h:nightPaper?.state?.book?.capital??null},
-  realizedEquityByEngine:{
-   baseline:first?.realizedEquity??null,challenger:second?.realizedEquity??null,
-   sui_volume_4h:suiCanary?.state?.book?.realizedEquity??null,
-   night_volume_4h:nightPaper?.state?.book?.realizedEquity??null}});
+  initialCapitalByEngine,realizedEquityByEngine});
 }
 // Startup audit examines every supported Spot coin without altering ledger state.
 try{

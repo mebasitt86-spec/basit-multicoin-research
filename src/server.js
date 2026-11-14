@@ -602,8 +602,11 @@ const server=http.createServer(async(req,res)=>{
       }
       const saved=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper);
       return json(res,200,buildCoinHistory(coin,saved.trades,{
-       initialCapitalByEngine:{baseline:1000,challenger:1000,
-        sui_volume_4h:1000,night_volume_4h:1000}}));
+       initialCapitalByEngine:{
+        baseline:store.state.paper?.[coin]?.capital??null,
+        challenger:challengers.state.coins?.[coin]?.book?.capital??null,
+        sui_volume_4h:suiCanary?.state?.book?.capital??null,
+        night_volume_4h:nightPaper?.state?.book?.capital??null}}));
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)

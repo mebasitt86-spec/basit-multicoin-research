@@ -5,6 +5,9 @@ import {mkdtemp,mkdir,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {chromium} from "playwright";
+import {COINS,NON_BINANCE} from "../src/config.js";
+import {buildCoinHistory} from "../src/coin-terminal-history.js";
+import {paperCoinCoverageRow,paperCoinCoverageReport} from "../src/coin-coverage.js";
 const dir=await mkdtemp(join(tmpdir(),"basit-ui-chart-"));
 const port=43800+Math.floor(Math.random()*500),origin="http://127.0.0.1:"+port;
 const server=spawn(process.execPath,["src/server.js"],{cwd:process.cwd(),
@@ -144,6 +147,47 @@ function liveTicker(){
     ...(injectCoinDuplicateMark?[paperMark("baseline","BTC","LONG",changingLongNet)]:[]),
     paperMark("challenger","ETH","SHORT",-0.8)]}};
 }
+function fixtureCoinTrades(asset){
+ const records={
+   BTC:[{engine:"baseline",coin:"BTC",side:"SHORT",netPnl:3.25,reason:"TARGET",
+     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-3200000).toISOString(),
+     entryPrice:100,exitPrice:96,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"},
+    {engine:"challenger",coin:"BTC",side:"LONG",netPnl:-2.5,reason:"STOP",
+     entryAt:new Date(now-2800000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
+     entryPrice:100,exitPrice:97,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
+   ETH:[{engine:"challenger",coin:"ETH",side:"SHORT",netPnl:-3.12,reason:"STOP",
+     entryAt:"2025-09-01T00:00:00.000Z",exitAt:"2025-09-01T04:00:00.000Z",
+     entryPrice:99,exitPrice:101,quantity:2,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
+   SUI:[],
+   NIGHT:[{engine:"night_volume_4h",coin:"NIGHT",side:"SHORT",netPnl:.42,
+     reason:"TRAIL_STOP",entryAt:new Date(now-600000).toISOString(),
+     exitAt:new Date(now-300000).toISOString(),entryPrice:.05,exitPrice:.048,quantity:100,
+     executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
+   XAU:[{engine:"metals_futures_paper",coin:"XAU",side:"LONG",netPnl:2,reason:"TARGET",
+     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
+     entryPrice:3999,exitPrice:4002,quantity:1},
+    {engine:"metals_futures_paper",coin:"XAU",side:"SHORT",netPnl:-7,reason:"STOP",
+     entryAt:new Date(now-2200000).toISOString(),exitAt:new Date(now-1400000).toISOString(),
+     entryPrice:4001,exitPrice:4008,quantity:1}]
+  };
+
+ const saved=records[asset];
+ if(saved)return saved;
+ if(!COINS.includes(asset)||["TON","XAG"].includes(asset)||NON_BINANCE.has(asset))return [];
+ const index=COINS.indexOf(asset);
+ const positive=index%2===0,original=positive?1+index*.08:-.5-index*.06;
+ const challenger=-.15-index*.035;
+ return [
+  {engine:"baseline",coin:asset,side:positive?"LONG":"SHORT",netPnl:original,
+   reason:positive?"TARGET":"TRAIL_STOP",
+   entryAt:new Date(now-7600000).toISOString(),exitAt:new Date(now-6900000).toISOString(),
+   entryPrice:100,exitPrice:100+original,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"},
+  {engine:"challenger",coin:asset,side:"SHORT",netPnl:challenger,reason:"STOP",
+   entryAt:new Date(now-5200000).toISOString(),exitAt:new Date(now-4600000).toISOString(),
+   entryPrice:100,exitPrice:100-challenger,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}
+ ];
+}
+
 async function runDevice(browser,device){
  const mobile=device==="mobile",viewport=mobile?{width:390,height:844}:{width:1440,height:900};
  const ctx=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile});
@@ -173,31 +217,30 @@ async function runDevice(browser,device){
  });
  await page.route("**/api/markets/metals",route=>
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(metalsSnapshot())}));
+ await page.route("**/api/paper/coin-coverage",route=>{
+  const rows=COINS.map(coin=>{
+   const kind=NON_BINANCE.has(coin)?"FUTURES_PAPER":
+    ["SUI","NIGHT"].includes(coin)?"DEDICATED_4H":"SPOT";
+   const trades=fixtureCoinTrades(coin);
+   const engines=[...new Set(trades.map(x=>x.engine))];
+   const cap=Object.fromEntries(engines.map(x=>[x,1000]));
+   const equity=Object.fromEntries(engines.map(x=>[x,1000+
+    trades.filter(t=>t.engine===x).reduce((n,t)=>n+t.netPnl,0)]));
+   if(coin==="SUI"){cap.sui_volume_4h=1000;equity.sui_volume_4h=1000;}
+   const history=buildCoinHistory(coin,trades,{
+    initialCapitalByEngine:cap,realizedEquityByEngine:equity,
+    source:NON_BINANCE.has(coin)?"SEPARATE_VERIFIED_METALS_FUTURES_PAPER_LAB":
+      "RETAINED_SAVED_PAPER_LEDGER_EXITS"});
+   return paperCoinCoverageRow(coin,kind,history,{
+    scannerEnabled:!["TON","XAU","XAG"].includes(coin)});
+  });
+  return route.fulfill({status:200,contentType:"application/json",
+   body:JSON.stringify(paperCoinCoverageReport(COINS,rows))});
+ });
  await page.route("**/api/paper/coin-history?*",route=>{
   const asset=new URL(route.request().url()).searchParams.get("coin");
-  const records={
-   BTC:[{engine:"baseline",coin:"BTC",side:"SHORT",netPnl:3.25,reason:"TARGET",
-     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-3200000).toISOString(),
-     entryPrice:100,exitPrice:96,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"},
-    {engine:"challenger",coin:"BTC",side:"LONG",netPnl:-2.5,reason:"STOP",
-     entryAt:new Date(now-2800000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
-     entryPrice:100,exitPrice:97,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
-   ETH:[{engine:"challenger",coin:"ETH",side:"SHORT",netPnl:-3.12,reason:"STOP",
-     entryAt:"2025-09-01T00:00:00.000Z",exitAt:"2025-09-01T04:00:00.000Z",
-     entryPrice:99,exitPrice:101,quantity:2,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
-   SUI:[],
-   NIGHT:[{engine:"night_volume_4h",coin:"NIGHT",side:"SHORT",netPnl:.42,
-     reason:"TRAIL_STOP",entryAt:new Date(now-600000).toISOString(),
-     exitAt:new Date(now-300000).toISOString(),entryPrice:.05,exitPrice:.048,quantity:100,
-     executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
-   XAU:[{engine:"metals_futures_paper",coin:"XAU",side:"LONG",netPnl:2,reason:"TARGET",
-     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
-     entryPrice:3999,exitPrice:4002,quantity:1},
-    {engine:"metals_futures_paper",coin:"XAU",side:"SHORT",netPnl:-7,reason:"STOP",
-     entryAt:new Date(now-2200000).toISOString(),exitAt:new Date(now-1400000).toISOString(),
-     entryPrice:4001,exitPrice:4008,quantity:1}]
-  };
-  const rows=records[asset]??[];
+  const rows=fixtureCoinTrades(asset);
+
   const groups=[...new Set(rows.map(t=>t.engine))].map(engine=>{
    const list=rows.filter(x=>x.engine===engine),net=list.reduce((n,x)=>n+x.netPnl,0);
    return {engine,closed:list.length,pricedClosed:list.length,unpricedClosed:0,

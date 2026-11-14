@@ -443,6 +443,39 @@ async function runDevice(browser,device){
  await page.locator("#chartLatest").click({force:true});
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().historicalCandleWindow===false,
    null,{timeout:9000});
+ // Exact Android screenshot regression: DOGE candles and OPEN P&L previously
+ // appeared above a BTC closed-trade title. On Chart itself, insist that
+ // DOGE ORIGINAL total realized P&L, total closed exits, latest completed
+ // trades and the full trade-history heading ALL match DOGE immediately.
+ await page.locator("#chartCoin").selectOption("DOGE");
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="DOGE"&&
+   window.BasitTradeChart?.getStatus().dataCoin==="DOGE"&&
+   window.BasitCoinLedger?.getStatus().coin==="DOGE"&&
+   window.BasitCoinLedger?.getStatus().historyLoaded===true&&
+   window.BasitCoinLedger?.getStatus().chartSummaryCoin==="DOGE"&&
+   document.getElementById("coinLedgerRecordsTitle")?.textContent?.startsWith("DOGE · "),
+   null,{timeout:14000});
+ const dogeExpected=fixtureCoinTrades("DOGE").filter(t=>t.engine==="baseline");
+ const dogeNet=dogeExpected.reduce((n,t)=>n+t.netPnl,0);
+ const dogeText=await page.locator("#chartCoinDashboard").innerText();
+ const dogeRecordsTitle=await page.locator("#coinLedgerRecordsTitle").innerText();
+ if(!dogeText.includes("DOGE · ORIGINAL TOTAL PERFORMANCE")||
+    !dogeText.includes("ORIGINAL · TOTAL REALIZED P&L")||
+    !dogeText.includes((dogeNet>=0?"+":"")+dogeNet.toFixed(2)+" USDT")||
+    !dogeText.includes("ORIGINAL · CLOSED TRADES")||
+    !dogeText.includes("Latest completed ORIGINAL trades")||
+    !dogeText.includes("REALIZED + OPEN")||
+    dogeText.includes("BTC ·")||!dogeRecordsTitle.startsWith("DOGE · ")||
+    await page.locator("#chartCoinRecentTrades .chart-coin-recent-row").count()!==dogeExpected.length)
+   throw Error(device+" DOGE CHART vs ORIGINAL TOTAL PnL/trade-record mismatch: "+
+    JSON.stringify({dogeText,dogeRecordsTitle,dogeExpected}).slice(0,1350));
+ // Save the ACTUAL layout of this user's reported DOGE chart for manual review.
+ await page.locator("#chartCoinDashboard").screenshot({
+  path:"reports/live-browser/doge-original-pnl-"+device+".png"});
+ console.log("DOGE_ORIGINAL_CHART_VISIBLE_QA "+JSON.stringify({device,
+  coin:"DOGE",originalNet:dogeNet,closed:dogeExpected.length,
+  recentRows:await page.locator("#chartCoinRecentTrades .chart-coin-recent-row").count(),
+  ledgerTitle:dogeRecordsTitle}));
  await page.locator("#chartCoin").selectOption("BTC");
  await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="BTC"&&
     window.BasitTradeChart?.getStatus().dataCoin==="BTC",null,{timeout:9000});

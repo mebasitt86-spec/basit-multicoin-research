@@ -280,6 +280,7 @@ async function runDevice(browser,device){
      !totals.includes("NIGHT 4H EXPERIMENT")||openCount!=="3")
    throw Error(device+" NIGHT independent terminal card/capital broken: "+
      JSON.stringify({card:card.slice(0,340),totals:totals.slice(0,340),openCount}));
+  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="positions"]').click();
   await page.locator("#monitorEngine").selectOption("night_volume_4h");
   const filtered=await page.locator(".monitor-trade-card").count();
   if(filtered!==1)throw Error(device+" NIGHT engine filter failed: "+filtered);

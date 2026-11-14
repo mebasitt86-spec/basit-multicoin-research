@@ -23,7 +23,10 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
     riskBudgetUSDT:t.feeAwareRiskSizing===true&&t.riskBudgetUSDT!=null&&
       String(t.riskBudgetUSDT).trim()!==""&&Number.isFinite(Number(t.riskBudgetUSDT))&&
       Number(t.riskBudgetUSDT)>0?round(Number(t.riskBudgetUSDT),6):null,
-    riskBudgetBreachedAtExit:t.riskBudgetBreachedAtExit===true});
+    riskBudgetBreachedAtExit:t.feeAwareRiskSizing===true&&
+      t.riskBudgetUSDT!=null&&String(t.riskBudgetUSDT).trim()!==""&&
+      Number.isFinite(Number(t.riskBudgetUSDT))&&Number(t.riskBudgetUSDT)>0&&
+      -pnl>Number(t.riskBudgetUSDT)+0.00000001});
   }
   const p=book.position;
   if(!p)return;

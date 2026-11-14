@@ -48,7 +48,9 @@ export function backtest(bars, timeframe, profile, costs={}, options={}) {
     trades.push({side:position.side===1?"LONG":"SHORT",entryTime:position.entryTime,exitTime,
       entryPrice:position.entry,exitPrice:exit,qty:position.qty,entryFee:position.entryFee,exitFee,
       grossPnl:position.side*position.qty*(exit-position.entry),pnl,reason,
-      notional:position.qty*position.entry,exitMode:position.exitMode});
+      notional:position.qty*position.entry,exitMode:position.exitMode,
+      initialStop:position.initialStop,stopAtExit:position.stop,
+      targetReference:position.target,trailArmedAtExit:!!position.trailActive});
     position=null;
   };
   for(let i=0;i<bars.length;i++){
@@ -64,6 +66,7 @@ export function backtest(bars, timeframe, profile, costs={}, options={}) {
           if(qty>0 && cap>0.01 && stopDistance<entry){
             position={side,entry,entryTime:b.time,entryFee:cap*fee,qty,
               stop:entry-side*stopDistance,target:entry+side*profile.targetAtr*prevAtr,entryIndex:i,
+              initialStop:entry-side*stopDistance,
               riskDistance:stopDistance,exitMode:profile.exitMode??"fixed",trailActive:false,
               trailAtr:profile.trailAtr??2.2,trailActivateR:profile.trailActivateR??1.5};
           }else riskRejects++;

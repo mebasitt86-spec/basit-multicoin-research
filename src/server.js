@@ -802,7 +802,15 @@ const server=http.createServer(async(req,res)=>{
         performance:Object.fromEntries(COINS.map(c=>[c,summarizePaperBook(c==="SUI"?suiCanary?.state?.book:c==="NIGHT"?nightPaper?.state?.book:st.paper[c],st.coins[c])])),
         paper:Object.fromEntries(COINS.map(c=>[c,c==="SUI"||c==="NIGHT"?null:st.paper[c]?{
           lastScanAt:st.paper[c].lastScanAt,tradeCount:st.paper[c].trades.length,
-          realizedEquity:st.paper[c].realizedEquity,open:!!st.paper[c].position,
+          realizedEquity:st.paper[c].realizedEquity,
+          initialCapitalUSDT:Number.isFinite(Number(st.paper[c].capital))&&
+            Number(st.paper[c].capital)>0?Number(st.paper[c].capital):null,
+          realizedNetPnlUSDT:Number.isFinite(Number(st.paper[c].capital))&&
+            Number(st.paper[c].capital)>0&&
+            st.paper[c].realizedEquity!=null&&
+            Number.isFinite(Number(st.paper[c].realizedEquity))?
+            Number((Number(st.paper[c].realizedEquity)-Number(st.paper[c].capital)).toFixed(6)):null,
+          open:!!st.paper[c].position,
           position:st.paper[c].position?{
             side:st.paper[c].position.side===1?"LONG":"SHORT",
             entryPrice:st.paper[c].position.entry,

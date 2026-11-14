@@ -54,7 +54,7 @@ function initialize(){
   });
   state.chart.subscribeClick(p=>{
    if(!p?.time||!state.lastData)return;
-   const list=[...(state.lastData.markers??[]),...(state.lastData.suiCanary?.markers??[])]
+   const list=[...(state.lastData.markers??[]),...(state.lastData.suiCanary?.markers??[]),...(state.lastData.nightPaper?.markers??[])]
      .filter(m=>m.time===p.time);
    if(list.length)notice(list.slice(0,4).map(m=>m.label+" · "+m.exactTime+" · "+m.detail).join(" | "));
   });
@@ -95,12 +95,16 @@ function renderPositionLines(data){
   if(p.targetActive&&p.target>0)line(p.target,label+" TAKE PROFIT","#84dba6",lib.LineStyle.Dashed,1);
   else if(p.target>0)line(p.target,label+" TRAIL REF ONLY","#a694cc",lib.LineStyle.Dotted,1);
  }
- // Show the independent SUI 4h forward-paper canary levels without mixing its fills or balances.
- const independent=data.coin==="SUI"&&state.engine==="both"?
-   (data.suiCanary?.positions?.[0]??(state.liveCanary?.enabled?state.liveCanary.open:null)):null;
+ // Independent SUI and NIGHT paper ledgers: never mix their positions or markers.
+ const dedicated=data.coin==="NIGHT"?"NIGHT":data.coin==="SUI"?"SUI":null;
+ const independent=dedicated&&state.engine==="both"?
+   (data.nightPaper?.positions?.[0]??data.suiCanary?.positions?.[0]??
+     (dedicated==="NIGHT"?state.liveNight:state.liveCanary)?.open):null;
  if(independent){
-  line(independent.entryPrice??independent.entry,"SUI 4H CANARY ENTRY","#f6c56c",lib.LineStyle.Solid,2);
-  line(independent.stop,"SUI 4H CANARY STOP","#f28c8f",lib.LineStyle.Dashed,2);
+  const title=dedicated+" 4H PAPER";
+  line(independent.entryPrice??independent.entry,title+" ENTRY",
+    dedicated==="NIGHT"?"#dcbcff":"#f6c56c",lib.LineStyle.Solid,2);
+  line(independent.stop,title+" STOP","#f28c8f",lib.LineStyle.Dashed,2);
  }
 }
 function jumpTo(at){
@@ -119,7 +123,7 @@ function focusTrade(coin,at,engine=null){
  if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
  // Archived SUI exit links explicitly request the OLD saved ledger;
  // the SUI main chart (Both) displays only the new 4h volume ledger.
- if(coin==="SUI")engine="both";
+ if(coin==="SUI"||coin==="NIGHT")engine="both";
  if(["both","baseline","challenger"].includes(engine)){
   state.engine=engine;
   if(byId("chartEngine"))byId("chartEngine").value=engine;
@@ -154,7 +158,8 @@ function renderLivePositions(){
    ' · Separate simulated ledger; funding and fills not modeled</small></div>';return;
  }
  // Third independent forward-paper experiment never merged into the existing two ledgers.
- const canary=coin==="SUI"&&state.engine==="both"?state.liveCanary:null;
+ const canary=state.engine==="both"?
+   coin==="SUI"?state.liveCanary:coin==="NIGHT"?state.liveNight:null:null;
  const canaryCard=canary?.enabled?(()=>{
    const p=canary.open,m=canary.mark;
    const valid=!!p&&m?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
@@ -169,7 +174,7 @@ function renderLivePositions(){
     const net=pnl!==null&&Number.isFinite(pnl)?(pnl>=0?"+":"")+pnl.toFixed(3)+" USDT":"NET NOT VERIFIED";
     const side=t.side===1||t.side==="LONG"?"LONG":t.side===-1||t.side==="SHORT"?"SHORT":"UNKNOWN";
     const at=Date.parse(t.exitTime??"");
-    return '<small>SAVED CANARY EXIT · '+esc(side)+' · '+esc(t.reason??"REASON NOT VERIFIED")+
+    return '<small>SAVED '+esc(coin)+' FORWARD EXIT · '+esc(side)+' · '+esc(t.reason??"REASON NOT VERIFIED")+
       ' · '+esc(net)+' · '+esc(Number.isFinite(at)?new Date(at).toLocaleString():"TIME NOT VERIFIED")+
       ' · '+esc(t.executionSource??"SOURCE NOT VERIFIED")+'</small>';
    }).join("");
@@ -177,15 +182,15 @@ function renderLivePositions(){
      canary.performance.trades:exits.length;
    const capital=Number.isFinite(canary.realizedEquityUSDT)?
      canary.realizedEquityUSDT.toFixed(2)+" USDT":"NOT VERIFIED";
-   return '<div class="chart-live-position"><div class="chart-live-position-top"><b>SUI · SEPARATE 4H CANARY'+
+   return '<div class="chart-live-position"><div class="chart-live-position-top"><b>'+esc(coin)+' · SEPARATE 4H PAPER'+
      (p?' · '+esc(p.side):'')+'</b><strong class="'+cls+'">'+esc(val)+'</strong></div>'+
      (p?'<small>Entry '+esc(showPrice(p.entry))+' · SL '+esc(showPrice(p.stop))+
        ' · '+(valid?'Exit-side quote '+esc(showPrice(m.referencePrice)):'Quote not verified')+'</small>':
        '<small>Waiting for a fully closed 4h signal and fresh observed quote</small>')+
      '<small>Volume-confirmed breakout + ATR trail · 0.15% risk · '+esc(m?.status??"NO POSITION")+
      ' · Own simulated 1,000 USDT ledger · no real orders</small>'+
-     '<small>FORWARD CANARY HISTORY · '+esc(closed)+' saved exits · Initial 1,000 USDT · Realized '+esc(capital)+'</small>'+
-     (history||'<small>No independent SUI forward exits saved yet.</small>')+'</div>';
+     '<small>'+(coin==="NIGHT"?"UNQUALIFIED EXPERIMENT · ":"")+'FORWARD PAPER HISTORY · '+esc(closed)+' saved exits · Initial 1,000 USDT · Realized '+esc(capital)+'</small>'+
+     (history||'<small>No independent '+esc(coin)+' forward exits saved yet.</small>')+'</div>';
  })():"";
  const snapshot=state.liveMarks,live=freshAt(snapshot?.at,12000);
  const livePositions=(snapshot?.positions??[]).filter(p=>p?.coin===coin&&selected(p.engine));
@@ -215,12 +220,13 @@ function renderLivePositions(){
 }
 function renderActivities(data){
  const positions=data.positions??[],trades=data.trades??[],
-  canary=data.coin==="SUI"&&state.engine==="both"?data.suiCanary:null,
+  canary=state.engine==="both"?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
+  name=data.coin==="NIGHT"?"NIGHT 4H EXPERIMENT":"SUI 4H CANARY",
   count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
  if(count)count.textContent=positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+
   " original/challenger price-bar arrows"+
-  (canary?" · SUI 4h canary: "+canary.positions.length+" open, "+canary.trades.length+
+  (canary?" · "+name+": "+canary.positions.length+" open, "+canary.trades.length+
     " saved exits, "+canary.markers.length+" chart arrows (SEPARATE)":"");
  if(summary)summary.innerHTML=positions.length?positions.map(p=>
   '<div class="chart-active-level"><strong>'+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
@@ -232,7 +238,7 @@ function renderActivities(data){
   '<p class="monitor-empty">No saved open trades in this selected engine.</p>';
  if(summary&&canary?.positions?.length){
   summary.innerHTML+=canary.positions.map(p=>
-   '<div class="chart-active-level"><strong>SUI 4H CANARY · '+esc(p.side)+
+   '<div class="chart-active-level"><strong>'+esc(name)+' · '+esc(p.side)+
    ' · INDEPENDENT PAPER</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
    '</span><span>Stop loss: '+esc(showPrice(p.stop))+
    '</span><small>Separate 1,000 USDT simulated ledger; no real orders</small></div>').join("");
@@ -255,13 +261,13 @@ function renderActivities(data){
   if(canary){
    const items=state.activity==="open"?
     canary.positions.map(p=>'<button class="chart-event" type="button" data-jump="'+esc(p.entryAt)+
-     '"><strong>SUI 4H CANARY · '+esc(p.side)+' OPEN</strong><small>Saved forward-paper entry '+
+     '"><strong>'+esc(name)+' · '+esc(p.side)+' OPEN</strong><small>Saved forward-paper entry '+
      esc(showPrice(p.entryPrice))+' · separate ledger</small></button>'):
     canary.trades.slice(0,20).map(t=>'<button class="chart-event" type="button" data-jump="'+esc(t.exitAt)+
-     '"><strong>SUI 4H CANARY · '+esc(t.side)+' CLOSED</strong><small>'+
+     '"><strong>'+esc(name)+' · '+esc(t.side)+' CLOSED</strong><small>'+
      esc(t.reason)+' · net '+esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"NOT VERIFIED")+
      ' · separate saved forward-paper exit</small></button>');
-   area.innerHTML='<div class="chart-canary-activity"><strong>SUI 4H CANARY · SEPARATE PAPER HISTORY</strong>'+
+   area.innerHTML='<div class="chart-canary-activity"><strong>'+esc(name)+' · SEPARATE PAPER HISTORY</strong>'+
     (items.join("")||'<p class="monitor-empty">No independent canary '+(state.activity==="open"?"position":"exits")+
       ' saved yet.</p>')+'</div>'+area.innerHTML;
   }
@@ -272,7 +278,7 @@ function renderActivities(data){
  if(unplaced){
   const missing=(data.unplacedMarkers??0)+(canary?.unplacedMarkers??0);
   unplaced.textContent=missing?missing+
-    " saved paper markers (including independent SUI canary) are outside real returned candles. No synthetic price bar was created.":"";}
+    " saved paper markers (including independent 4h paper experiment) are outside real returned candles. No synthetic price bar was created.":"";}
  byId("chartOpenTab")?.classList.toggle("selected",state.activity==="open");
  byId("chartClosedTab")?.classList.toggle("selected",state.activity==="closed");
 }
@@ -299,7 +305,7 @@ function draw(data,key,reset){
     color:last.close>=last.open?"#255f53":"#633d4f"});
  }
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
- const markers=[...(data.markers??[]),...(data.suiCanary?.markers??[])]
+ const markers=[...(data.markers??[]),...(data.suiCanary?.markers??[]),...(data.nightPaper?.markers??[])]
    .sort((a,b)=>a.time-b.time||a.label.localeCompare(b.label)).slice(-120).map(m=>({
   time:m.time,position:m.position,shape:m.shape,color:m.color,text:m.label,size:1.2
  }));
@@ -322,6 +328,8 @@ function draw(data,key,reset){
    "Binance USD-M TradFi Futures OHLC · separate metals paper ledger · no real orders":
    data.coin==="SUI"?
    "SUI 4h volume-confirmed strategy · saved forward paper fills ONLY":
+   data.coin==="NIGHT"?
+   "NIGHT 4h unqualified volume breakout · saved forward paper ONLY":
    "Binance Spot public OHLC · separately simulated original/challenger paper fills";
  if(link){link.textContent=data.assetClass==="METALS_FUTURES"?
      (data.feedFresh?"METALS FUTURES · PAPER":"METALS · QUOTE STALE"):
@@ -358,7 +366,7 @@ async function refresh(force=false){
  }
 }
 function applyMarketCapabilities(coin){
- const metals=coin==="XAU"||coin==="XAG",sui=coin==="SUI";
+ const metals=coin==="XAU"||coin==="XAG",sui=coin==="SUI"||coin==="NIGHT";
  const tf=byId("chartTimeframe"),engine=byId("chartEngine");
  if(tf){
   const allowed=coin==="XAU"?new Set(["30m","1h","4h"]):
@@ -371,10 +379,10 @@ function applyMarketCapabilities(coin){
  if(engine){
   if(metals||sui){state.engine="both";engine.value="both";}
   engine.disabled=metals||sui;
-  engine.title=sui?"SUI runs only its 4h volume breakout + ATR trailing paper strategy":
+  engine.title=sui?coin+" runs only its 4h volume breakout + ATR trailing paper research strategy":
     metals?"Separate metals paper ledger":"Choose paper engine";
   const all=[...engine.options].find(x=>x.value==="both");
-  if(all)all.textContent=sui?"SUI 4H VOLUME PAPER":"Original + challenger";
+  if(all)all.textContent=sui?coin+" 4H VOLUME PAPER":"Original + challenger";
  }
 }
 function setCoin(coin){
@@ -383,7 +391,7 @@ function setCoin(coin){
  if(!options.some(o=>o.value===coin))return;
  const changed=state.coin!==coin;
  state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
- if(coin==="SUI"&&changed){
+ if((coin==="SUI"||coin==="NIGHT")&&changed){
   state.timeframe="4h";
   if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
  }
@@ -406,7 +414,7 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   select.addEventListener("change",()=>{
    const changed=state.coin!==select.value;
    state.coin=select.value;state.lastKey=null;
-   if(changed&&state.coin==="SUI"){
+   if(changed&&(state.coin==="SUI"||state.coin==="NIGHT")){
     state.timeframe="4h";
     if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
    }
@@ -440,14 +448,18 @@ function zoom(factor){
  const middle=(range.from+range.to)/2,span=(range.to-range.from)*factor;
  return {from:middle-span/2,to:middle+span/2};
 }
-function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null){
- const previous=state.liveCanary?.open;
+function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=null){
+ const previous=state.liveCanary?.open,priorNight=state.liveNight?.open;
  state.liveMarks=marks??null;state.liveMetals=metals??null;state.liveCanary=suiCanary;
+ state.liveNight=nightPaper;
  renderLivePositions();
  // Keep independent SUI chart entry/stop levels synchronized with new forward paper positions.
  const current=suiCanary?.open;
  if(state.coin==="SUI"&&state.lastData&&state.initialized&&state.candles&&
     (previous?.entry!==current?.entry||previous?.stop!==current?.stop))
+  renderPositionLines(state.lastData);
+ if(state.coin==="NIGHT"&&state.lastData&&state.initialized&&state.candles&&
+    (priorNight?.entry!==nightPaper?.open?.entry||priorNight?.stop!==nightPaper?.open?.stop))
   renderPositionLines(state.lastData);
  if(!state.initialized||!state.candles)return;
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}

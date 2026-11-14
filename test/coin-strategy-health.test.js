@@ -82,23 +82,17 @@ test("unverified ENTRY on otherwise positive quote-exit paper trades never quali
 });
 
 
-test("active SUI 4h strategy is shown as primary without rewriting archived original/challenger",()=>{
- const base=defaultState();
- const old={coins:{SUI:{...makeForwardChallenger("SUI"),
+test("SUI strategy health exposes no original/challenger results, even when saved old losses exist",()=>{
+ const base=defaultState(),old={coins:{SUI:{...makeForwardChallenger("SUI"),
   book:{coin:"SUI",timeframe:"1h",capital:1000,realizedEquity:998,
-   trades:[trade(-2,0)],events:[],position:null}}}};
- const prior=JSON.stringify({base,old});
+    trades:[trade(-2,0)],events:[],position:null}}}};
+ const before=JSON.stringify({base,old});
  const active={coin:"SUI",timeframe:"4h",strategy:"channel_breakout",direction:"normal",
-  exitMode:"atr_trail",riskPct:.15};
- const result=perCoinStrategyHealth(base,old,Date.UTC(2026,10,14),{suiPrimaryProfile:active});
- const sui=result.coins.find(r=>r.coin==="SUI"),btc=result.coins.find(r=>r.coin==="BTC");
- assert.equal(sui.current.timeframe,"4h");
- assert.equal(sui.current.strategy,"channel_breakout");
- assert.equal(sui.activePaperStrategy,"SUI_4H_VOLUME_CHANNEL_ATR_FORWARD_PAPER");
- assert.equal(sui.legacyOriginalProfile.timeframe,"30m");
- assert.equal(sui.challenger.strategy,"rsi_reversion");
- assert.equal(sui.challengerPaper.trades,1);
- assert.equal(sui.legacySuiHistoryOnly,true);
- assert.equal(btc.current.timeframe,"30m");
- assert.equal(JSON.stringify({base,old}),prior);
+   exitMode:"atr_trail",riskPct:.15};
+ const record=perCoinStrategyHealth(base,old,Date.UTC(2026,10,14),{suiPrimaryProfile:active}).coins.find(x=>x.coin==="SUI");
+ assert.equal(record.current.timeframe,"4h");
+ assert.equal(record.activePaperStrategy,"SUI_4H_VOLUME_CHANNEL_ATR_FORWARD_PAPER");
+ for(const name of ["challenger","originalPaper","challengerPaper","historical","latestResearch",
+   "retrospectiveResearch","forwardReview"]){assert.equal(record[name],null);}
+ assert.equal(JSON.stringify({base,old}),before);
 });

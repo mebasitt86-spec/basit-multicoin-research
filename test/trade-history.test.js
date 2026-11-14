@@ -37,24 +37,21 @@ test("missing, empty or disabled ledger records are never fabricated",()=>{
 });
 
 
-test("SUI old original and losing challenger exits remain archived while new 4h trades stay separate",()=>{
- const original={coins:{SUI:{enabled:true}},paper:{SUI:{coin:"SUI",timeframe:"30m",
+test("old SUI original and challenger records never appear even when their stored books contain losses",()=>{
+ const oldBase={coins:{SUI:{enabled:true}},paper:{SUI:{coin:"SUI",timeframe:"30m",
   trades:[t("LONG","2026-11-13T10:20:00.000Z",-2)]}}};
- const old={coins:{SUI:{book:{coin:"SUI",timeframe:"1h",
+ const oldChallenger={coins:{SUI:{book:{coin:"SUI",timeframe:"1h",
   trades:[t("SHORT","2026-11-13T10:30:00.000Z",-1)]}}}};
- const new4h={state:{book:{coin:"SUI",timeframe:"4h",
-  trades:[t("LONG","2026-11-14T08:00:00.000Z",1.25)]}}};
- const prior=JSON.stringify({original,old,new4h});
- const out=savedTradeHistory(original,old,new4h);
- assert.equal(out.total,3);assert.deepEqual(out.counts,{baseline:1,challenger:1,sui_volume_4h:1});
- assert.equal(out.suiStrategyHistory.legacyOriginal,1);
- assert.equal(out.suiStrategyHistory.legacyChallenger,1);
- assert.equal(out.suiStrategyHistory.activeVolume4h,1);
- assert.equal(out.trades[0].engine,"sui_volume_4h");
- assert.equal(out.trades[0].strategyEra,"ACTIVE_SUI_4H_VOLUME_PAPER");
- assert.equal(out.trades[0].savedTimeframe,"4h");
- assert.ok(out.trades.slice(1).every(x=>x.strategyEra==="ARCHIVED_SUI_LEGACY"));
- assert.equal(out.trades[1].savedTimeframe,"1h");
- assert.equal(out.trades[2].netPnl,-2);
- assert.equal(JSON.stringify({original,old,new4h}),prior);
+ const active={state:{book:{coin:"SUI",timeframe:"4h",trades:[
+  t("LONG","2026-11-14T08:00:00.000Z",1.25)]}}};
+ const before=JSON.stringify({oldBase,oldChallenger,active});
+ const result=savedTradeHistory(oldBase,oldChallenger,active);
+ assert.equal(result.total,1);
+ assert.equal(result.counts.baseline,0);
+ assert.equal(result.counts.challenger,0);
+ assert.equal(result.counts.sui_volume_4h,1);
+ assert.ok(result.trades.every(row=>row.engine==="sui_volume_4h"));
+ assert.equal(result.trades[0].netPnl,1.25);
+ assert.equal(result.suiStrategyHistory.activeModelOnly,true);
+ assert.equal(JSON.stringify({oldBase,oldChallenger,active}),before);
 });

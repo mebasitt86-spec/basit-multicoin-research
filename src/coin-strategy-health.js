@@ -20,6 +20,16 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now(),options={})
  const coins=COINS.map(coin=>{
   const current=original?.coins?.[coin],selected=TRAIN_SELECTED[coin];
   const suiPrimary=coin==="SUI"?options.suiPrimaryProfile:null;
+  if(suiPrimary)return {coin:"SUI",enabled:!!original?.coins?.SUI?.enabled,
+   activePaperStrategy:"SUI_4H_VOLUME_CHANNEL_ATR_FORWARD_PAPER",
+   current:{timeframe:"4h",strategy:"channel_breakout",direction:"normal",
+    exitMode:"atr_trail",riskPct:0.15},
+   challenger:null,historical:null,latestResearch:null,retrospectiveResearch:null,
+   originalPaper:null,challengerPaper:null,forwardStatus:"SUI_FORWARD_VOLUME_RESEARCH_ONLY",
+   forwardReview:null,reasons:["Only new SUI 4h volume strategy is shown",
+    "Backtest is historical and not proof of forward profitability"],
+   autoStrategyPromotion:false};
+
   const challenger=shadow?.coins?.[coin];
   const main=compact(summarizePaperBook(original?.paper?.[coin],current));
   const forward=compact(summarizePaperBook(challenger?.book,challenger?.profile));

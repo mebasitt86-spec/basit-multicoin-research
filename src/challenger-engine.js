@@ -65,18 +65,26 @@ export class ForwardChallengerStore{
   const v=this.state?.coins?.[coin];
   return !!v&&hasUnprocessedClosedBar(v.book?.lastProcessedTime??null,v.profile.timeframe,now);
  }
- async scan(coin,bars,costs,now=Date.now()){
+ async scan(coin,bars,costs,now=Date.now(),options={}){
   return this.updateCoin(coin,item=>{
+   if(options.exitOnly===true&&!item.book?.position)
+    return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
    if(!hasUnprocessedClosedBar(item.book?.lastProcessedTime??null,item.profile.timeframe,now))
     return {changed:false,reason:"ALREADY_PROCESSED"};
-   const result=advancePaper(item.book,bars,item.profile,costs,{quoteDrivenEntries:true});
+   // Zero every OLD SUI signal on closed bars; saved pre-switch positions
+   // still update trailing stops, time exits and original stop-loss rules.
+   const onlyExits=options.exitOnly===true;
+   const result=advancePaper(item.book,bars,item.profile,costs,{
+    quoteDrivenEntries:true,...(onlyExits?{signals:bars.map(()=>0)}:{})});
    item.book=result.book;
    return {changed:true,coin,newCandles:result.newCandles,
     pending:!!result.book.pendingSignal,open:!!result.book.position};
   });
  }
- async observedQuote(coin,quote,costs,now=Date.now()){
+ async observedQuote(coin,quote,costs,now=Date.now(),options={}){
   const item=this.state?.coins?.[coin],book=item?.book;
+  if(options.exitOnly===true&&!book?.position)
+   return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
   if(!book||!quote)return {changed:false,reason:"WAITING_FOR_CLOSED_CANDLE_OR_QUOTE"};
   const limits=limitsForEntry(book,quote,item.profile);
   const preview=book.position?
@@ -88,6 +96,8 @@ export class ForwardChallengerStore{
   }
   return this.updateCoin(coin,live=>{
    const before=live.book;if(!before)return {changed:false,reason:"NO_SAVED_BOOK"};
+   if(options.exitOnly===true&&!before.position)
+    return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
    const change=before.position?
      applySpotPaperExit(before,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
      applySpotPaperEntry(before,quote,live.profile,costs,now,limitsForEntry(before,quote,live.profile));

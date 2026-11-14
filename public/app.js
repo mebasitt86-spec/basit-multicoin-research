@@ -113,6 +113,7 @@ let priorExitTradeKeys=null;
 let activePaperAlert=null;
 let queuedPaperAlerts=[];
 let savedClosedHistory=null;
+let suiLegacyHistoryOnly=false;
 let historyRefreshing=false,lastHistorySyncAt=0;
 async function syncSavedClosedHistory(){
  // Keep an already-open full history current when a new simulated exit is saved.
@@ -213,21 +214,40 @@ function trackNewPaperPositions(positions,latestExits=[]){
 function renderSavedClosedHistory(){
  const host=el("monitorAllClosedList"),count=el("monitorFullCount");
  if(!host||!savedClosedHistory)return;
- count.textContent=savedClosedHistory.total+" saved exits";
- const rows=savedClosedHistory.trades??[];
- host.innerHTML='<p class="monitor-empty">Saved original and challenger paper exits, newest first. P&L is from simulated fills, not live broker results.</p>'+
- '<div class="table-scroll"><table><thead><tr><th>Time</th><th>Coin</th><th>Paper engine</th><th>Side</th><th>Entry price</th><th>Exit price</th><th>Net P&L</th><th>Exit reason</th><th>Chart</th></tr></thead><tbody>'+
+ const all=savedClosedHistory.trades??[];
+ const oldSui=all.filter(t=>t.coin==="SUI"&&t.strategyEra==="ARCHIVED_SUI_LEGACY");
+ const newSui=all.filter(t=>t.coin==="SUI"&&t.engine==="sui_volume_4h");
+ const rows=suiLegacyHistoryOnly?oldSui:all;
+ count.textContent=savedClosedHistory.total+" saved exits · SUI legacy archive: "+oldSui.length+
+  " · SUI new 4h: "+newSui.length;
+ const net=arr=>{const vals=arr.map(t=>t.netPnl).filter(Number.isFinite);
+   return vals.length?num(vals.reduce((a,b)=>a+b,0),3)+" USDT":"NO VERIFIED P&L";};
+ host.innerHTML='<p class="monitor-empty">Historical SUI old strategy trades are KEPT, not deleted or included as new 4h results. Original and challenger have their own saved ledgers. Price, reason and P&L are simulated.</p>'+
+ '<p class="monitor-empty"><strong>SUI OLD STRATEGY HISTORY · '+oldSui.length+' saved exits · '+html(net(oldSui))+
+ '</strong> · Original '+oldSui.filter(t=>t.engine==="baseline").length+
+ ' / Challenger '+oldSui.filter(t=>t.engine==="challenger").length+
+ ' · New active 4h exits '+newSui.length+' · '+html(net(newSui))+'</p>'+
+ '<button type="button" class="btn subtle" id="historySuiOnly">'+
+ (suiLegacyHistoryOnly?"Show all saved paper trades":"Show ONLY old SUI strategy trades")+'</button>'+
+ '<div class="table-scroll"><table><thead><tr><th>Time</th><th>Coin</th><th>Paper strategy / status</th><th>Side</th><th>Entry price</th><th>Exit price</th><th>Net P&L</th><th>Exit reason</th><th>Chart</th></tr></thead><tbody>'+
  rows.map(t=>{
    const profit=t.netPnl==null?null:Number(t.netPnl),time=t.exitAt&&Date.parse(t.exitAt)?new Date(t.exitAt).toLocaleString():"Unverified";
    const pnl=profit==null?"—":(profit>=0?"+":"")+num(profit,3)+" USDT";
+   const label=t.engine==="sui_volume_4h"?"SUI 4H VOLUME · NEW PAPER":
+     t.strategyEra==="ARCHIVED_SUI_LEGACY"?
+       (t.engine==="baseline"?"SUI OLD ORIGINAL · ARCHIVED":"SUI OLD CHALLENGER · ARCHIVED"):
+       t.engine==="baseline"?"Original":"Challenger";
    return '<tr><td>'+html(time)+'</td><td>'+html(t.coin)+'</td>'+
-   '<td>'+html(t.engine==="baseline"?"Original":"Challenger")+'</td>'+
+   '<td>'+html(label)+(t.savedTimeframe?'<small> · '+html(t.savedTimeframe)+'</small>':'')+'</td>'+
    '<td>'+html(t.side)+'</td><td>'+px(t.entryPrice)+'</td><td>'+px(t.exitPrice)+'</td>'+
    '<td class="'+(profit==null?"":profit<0?"monitor-red":"monitor-green")+'">'+html(pnl)+'</td>'+
    '<td>'+html(humanExitReason(t.reason))+'</td>'+
    '<td><button type="button" class="btn subtle" data-closed-coin="'+html(t.coin)+
    '" data-closed-at="'+html(t.exitAt??"")+'">View chart</button></td></tr>';
  }).join("")+'</tbody></table></div>';
+ el("historySuiOnly")?.addEventListener("click",()=>{
+   suiLegacyHistoryOnly=!suiLegacyHistoryOnly;renderSavedClosedHistory();
+ });
  host.querySelectorAll("[data-closed-coin]").forEach(b=>b.addEventListener("click",()=>{
   const c=b.dataset.closedCoin,at=Date.parse(b.dataset.closedAt);
   if(!COINS.includes(c)||!Number.isFinite(at))return;
@@ -678,9 +698,11 @@ function renderCoinEvidence(){
      "Research has not passed review. Open trades and settings stay unchanged."):"";
  const candidate=coin==="SUI"?model.suiFactorCanary:null;
  const candidateEvidence=candidate?.enabled?
-    row("SUI 4H VOLUME + CHANNEL + ATR · INDEPENDENT PAPER",
-      candidate.initialized?"FORWARD CANARY RUNNING":"WAITING FOR FIRST 4H CLOSED CANDLE",
-      "A separate 1,000 USDT simulated account · risk 0.15% · NOT an approved live strategy")+
+    row("SUI ACTIVE PAPER STRATEGY · 4H VOLUME + CHANNEL + ATR TRAIL",
+      candidate.initialized?"NEW SUI STRATEGY RUNNING":"WAITING FOR FIRST 4H CLOSED CANDLE",
+      "ONLY SUI strategy allowed new paper entries · separate 1,000 USDT simulated ledger · risk 0.15% · forward profit NOT verified")+
+    row("SUI OLD ORIGINAL / CHALLENGER","ARCHIVED · EXIT ONLY IF LEGACY POSITION OPEN",
+      "Historical trades saved under Paper Journal → Closed trades → Show ONLY old SUI strategy trades")+
     row("Canary completed forward trades",
       (candidate.performance?.trades??0)+" exits · realized equity "+
         num(candidate.realizedEquityUSDT,2)+" USDT",
@@ -797,9 +819,11 @@ function renderStrategyHealth(){
      x.forwardStatus==="SEPARATE_METALS_RESEARCH"?"Separate metals research lab":"No usable history";
    const direction=x.challenger?.direction==="reverse"?"Reversed":"Normal";
    return '<tr><td><button type="button" class="btn subtle" data-health-coin="'+html(x.coin)+'">'+html(x.coin)+'</button></td>'+
-     '<td>'+html(x.current?.strategy?.replaceAll("_"," ")??"—")+'</td>'+
+     '<td>'+html(x.current?.strategy?.replaceAll("_"," ")??"—")+
+       (x.legacySuiHistoryOnly?'<small class="health-minor">ACTIVE 4H VOLUME PAPER</small>':'')+'</td>'+
      '<td>'+html(x.challenger?.strategy?.replaceAll("_"," ")??"—")+
-     '<small class="health-minor">'+html(x.challenger?.timeframe??"—")+' · '+html(direction)+'</small></td>'+
+     '<small class="health-minor">'+html(x.challenger?.timeframe??"—")+' · '+html(direction)+
+       (x.legacySuiHistoryOnly?' · ARCHIVED SUI · NO NEW TRADES':'')+'</small></td>'+
      '<td>'+html(fresh?.strategy?.replaceAll("_"," ")??"—")+
        '<small class="health-minor">'+html(fresh?.timeframe??"—")+
        ' · TRAIN ONLY · NOT ACTIVE</small></td>'+
@@ -945,12 +969,14 @@ function renderSystemAuditOverview(){
 function renderChallengerOverview(){
  const x=model?.forwardChallengers;if(!x)return "";
  const rows=Object.values(x.coins||{}).map(c=>{
-  const p=c.open,a=c.performance||{},gate=c.currentGate?.reason??(c.pendingSignal?"WAITING_QUOTE":"WAITING_SIGNAL");
+  const p=c.open,a=c.performance||{},archived=c.coin==="SUI"&&model?.suiStrategyRouting?.active;
+  const gate=archived?"ARCHIVED_SUI_OLD_STRATEGY_EXIT_ONLY":
+    c.currentGate?.reason??(c.pendingSignal?"WAITING_QUOTE":"WAITING_SIGNAL");
   const label=p?(p.side+" "+px(p.entry)+" / SL "+px(p.stop)+(p.targetActive?" / TP "+px(p.target):" / TRAIL")+" · armed "+(p.trailArmed?"YES":"NO")):"—";
   const verdict=(c.holdout?.netPnl??0)>0&&(c.review?.netPnl??0)>0?"HOLDOUT POSITIVE (still unqualified)":"NO HISTORICAL QUALIFICATION";
   return `<tr><td><button class="btn subtle" data-paper-coin="${html(c.coin)}">${html(c.coin)}</button></td><td>${html(c.strategy)}</td><td>${html(c.direction)}</td><td>${html(c.timeframe)}</td><td>${html(c.exitMode)}</td><td>${num(c.riskPct,2)}%</td><td>${html(label)}</td><td>${a.trades??0}</td><td>${num(a.netPnl??0)} USDT</td><td>${html(gate.replaceAll("_"," "))}</td><td>${html(verdict)}</td></tr>`;
  }).join("");
- return `<h3 class="subheading">Per-coin forward challengers: ${x.markets??0} distinct paper strategies</h3><p class="small-note">${x.enabled?"Running independent forward quote-based tests":"Not running"} · ${x.initialized??0} initialized · ${x.openCount??0} challenger positions open · ${x.closedTrades??0} completed challenger exits. Baseline positions and settings are unchanged. Every candidate remains UNQUALIFIED; test using independent forward trades, never promote automatically.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Strategy</th><th>Direction</th><th>Timeframe</th><th>Exit</th><th>Research risk</th><th>Open position / stop / target</th><th>Closed</th><th>Net paper</th><th>Entry gate</th><th>Evidence</th></tr></thead><tbody>${rows||'<tr><td colspan="11">No researched forward challengers yet.</td></tr>'}</tbody></table></div><p class="small-note">Each challenger has a separate 1,000 USDT paper ledger and capped 0.15–0.30% position risk, maximum 8% notional exposure. Historical selections used training data only; none passed full review/holdout qualification. Simulated shorts are NOT executable Binance Spot short sales; funding and borrowing are unmodeled.</p>`;
+ return `<h3 class="subheading">Per-coin forward challengers: ${x.markets??0} saved strategy records (SUI legacy archived)</h3><p class="small-note">${x.enabled?"Running independent forward quote-based tests":"Not running"} · ${x.initialized??0} initialized · ${x.openCount??0} challenger positions open · ${x.closedTrades??0} completed challenger exits. Baseline positions and settings are unchanged. Every candidate remains UNQUALIFIED; test using independent forward trades, never promote automatically.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Strategy</th><th>Direction</th><th>Timeframe</th><th>Exit</th><th>Research risk</th><th>Open position / stop / target</th><th>Closed</th><th>Net paper</th><th>Entry gate</th><th>Evidence</th></tr></thead><tbody>${rows||'<tr><td colspan="11">No researched forward challengers yet.</td></tr>'}</tbody></table></div><p class="small-note">Each challenger has a separate 1,000 USDT paper ledger and capped 0.15–0.30% position risk, maximum 8% notional exposure. Historical selections used training data only; none passed full review/holdout qualification. Simulated shorts are NOT executable Binance Spot short sales; funding and borrowing are unmodeled.</p>`;
 }
 function renderAllPaperOverview(){
   const books=model?.paper??{},list=COINS.filter(c=>books[c]),open=list.filter(c=>books[c].position);
@@ -1037,6 +1063,7 @@ async function refreshPaperFast(manual=false){
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.stopGateAudit=data.stopGateAudit;
     model.suiFactorCanary=data.suiFactorCanary??model.suiFactorCanary;
+    model.suiStrategyRouting=data.suiStrategyRouting??model.suiStrategyRouting;
     model.pendingEntryGates=data.pendingEntryGates??[];
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();

@@ -89,3 +89,25 @@ test("SUI canary refuses old, shallow or missing quote and does not treat missin
  chart.updateLiveQuote({at:t,positions:[]},null,null,canary);
  assert.doesNotMatch(host.innerHTML, /500\.000 USDT/);
 });
+
+test("SUI canary chart card lists ONLY independently saved forward exits, preserving missing PnL",()=>{
+ const {host,chart}=setup();chart.setCoin("SUI");
+ const t=new Date().toISOString();
+ chart.updateLiveQuote({at:t,positions:[]},null,null,{
+  enabled:true,open:null,mark:{status:"NO_OPEN_POSITION"},
+  performance:{trades:2},realizedEquityUSDT:998.75,
+  lastExits:[
+   {side:1,reason:"TRAIL_STOP",netPnl:0.75,exitTime:t,
+    executionSource:"BINANCE_SPOT_BEST_BID_ASK"},
+   {side:-1,reason:"STOP",netPnl:null,exitTime:t,executionSource:"UNKNOWN"}
+  ]
+ });
+ assert.match(host.innerHTML,/FORWARD CANARY HISTORY · 2 saved exits/);
+ assert.match(host.innerHTML,/Realized 998\.75 USDT/);
+ assert.match(host.innerHTML,/SAVED CANARY EXIT · LONG/);
+ assert.match(host.innerHTML,/SAVED CANARY EXIT · SHORT/);
+ assert.match(host.innerHTML,/\+0\.750 USDT/);
+ assert.match(host.innerHTML,/NET NOT VERIFIED/);
+ assert.doesNotMatch(host.innerHTML,/0\.000 USDT/);
+ assert.match(host.innerHTML,/No open saved position in the selected paper engine/);
+});

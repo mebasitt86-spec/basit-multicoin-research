@@ -94,6 +94,13 @@ function renderPositionLines(data){
   if(p.targetActive&&p.target>0)line(p.target,label+" TAKE PROFIT","#84dba6",lib.LineStyle.Dashed,1);
   else if(p.target>0)line(p.target,label+" TRAIL REF ONLY","#a694cc",lib.LineStyle.Dotted,1);
  }
+ // Show the independent SUI 4h forward-paper canary levels without mixing its fills or balances.
+ const independent=data.coin==="SUI"&&state.engine==="both"&&state.liveCanary?.enabled?
+   state.liveCanary.open:null;
+ if(independent){
+  line(independent.entry,"SUI 4H CANARY ENTRY","#f6c56c",lib.LineStyle.Solid,2);
+  line(independent.stop,"SUI 4H CANARY STOP","#f28c8f",lib.LineStyle.Dashed,2);
+ }
 }
 function jumpTo(at){
  const interval={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[state.timeframe];
@@ -147,13 +154,30 @@ function renderLivePositions(){
    const val=!p?"NO OPEN TRADE":valid?
      (m.estimatedNetPnlUSDT>=0?"+":"")+m.estimatedNetPnlUSDT.toFixed(3)+" USDT":"NOT PRICED";
    const cls=!valid?"chart-live-pnl-unknown":m.estimatedNetPnlUSDT<0?"chart-live-pnl-down":"chart-live-pnl-up";
+   // Only saved independent forward exits; never infer a trade from a candle/backtest.
+   const exits=Array.isArray(canary.lastExits)?canary.lastExits.slice(-3).reverse():[];
+   const history=exits.map(t=>{
+    const raw=t?.netPnl,pnl=raw==null||typeof raw==="string"&&!raw.trim()?null:Number(raw);
+    const net=pnl!==null&&Number.isFinite(pnl)?(pnl>=0?"+":"")+pnl.toFixed(3)+" USDT":"NET NOT VERIFIED";
+    const side=t.side===1||t.side==="LONG"?"LONG":t.side===-1||t.side==="SHORT"?"SHORT":"UNKNOWN";
+    const at=Date.parse(t.exitTime??"");
+    return '<small>SAVED CANARY EXIT · '+esc(side)+' · '+esc(t.reason??"REASON NOT VERIFIED")+
+      ' · '+esc(net)+' · '+esc(Number.isFinite(at)?new Date(at).toLocaleString():"TIME NOT VERIFIED")+
+      ' · '+esc(t.executionSource??"SOURCE NOT VERIFIED")+'</small>';
+   }).join("");
+   const closed=Number.isSafeInteger(canary.performance?.trades)&&canary.performance.trades>=0?
+     canary.performance.trades:exits.length;
+   const capital=Number.isFinite(canary.realizedEquityUSDT)?
+     canary.realizedEquityUSDT.toFixed(2)+" USDT":"NOT VERIFIED";
    return '<div class="chart-live-position"><div class="chart-live-position-top"><b>SUI · SEPARATE 4H CANARY'+
      (p?' · '+esc(p.side):'')+'</b><strong class="'+cls+'">'+esc(val)+'</strong></div>'+
      (p?'<small>Entry '+esc(showPrice(p.entry))+' · SL '+esc(showPrice(p.stop))+
        ' · '+(valid?'Exit-side quote '+esc(showPrice(m.referencePrice)):'Quote not verified')+'</small>':
        '<small>Waiting for a fully closed 4h signal and fresh observed quote</small>')+
      '<small>Volume-confirmed breakout + ATR trail · 0.15% risk · '+esc(m?.status??"NO POSITION")+
-     ' · Own simulated 1,000 USDT ledger · no real orders</small></div>';
+     ' · Own simulated 1,000 USDT ledger · no real orders</small>'+
+     '<small>FORWARD CANARY HISTORY · '+esc(closed)+' saved exits · Initial 1,000 USDT · Realized '+esc(capital)+'</small>'+
+     (history||'<small>No independent SUI forward exits saved yet.</small>')+'</div>';
  })():"";
  const snapshot=state.liveMarks,live=freshAt(snapshot?.at,12000);
  const livePositions=(snapshot?.positions??[]).filter(p=>p?.coin===coin&&selected(p.engine));
@@ -366,8 +390,14 @@ function zoom(factor){
  return {from:middle-span/2,to:middle+span/2};
 }
 function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null){
+ const previous=state.liveCanary?.open;
  state.liveMarks=marks??null;state.liveMetals=metals??null;state.liveCanary=suiCanary;
  renderLivePositions();
+ // Keep independent SUI chart entry/stop levels synchronized with new forward paper positions.
+ const current=suiCanary?.open;
+ if(state.coin==="SUI"&&state.lastData&&state.initialized&&state.candles&&
+    (previous?.entry!==current?.entry||previous?.stop!==current?.stop))
+  renderPositionLines(state.lastData);
  if(!state.initialized||!state.candles)return;
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
  const now=Date.now(),recent=(at,maxAgeMs=45000)=>{

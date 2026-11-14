@@ -609,9 +609,9 @@ const server=http.createServer(async(req,res)=>{
         return json(res,400,{error:"Invalid historical chart window"});
       const priceBars=await fetchChartCandles(coin,timeframe,bars,
         before===null?{}:{endTime:before});
-      // No URL parameter can access the old SUI engines.
+      // Previous SUI engines cannot be selected as active; their closed exits are a read-only archive.
       if((coin==="SUI"||coin==="NIGHT")&&engine!=="both")
-        return json(res,409,{error:"Only this coin independent 4h strategy is displayed."});
+        return json(res,409,{error:"Only the independent 4h ACTIVE strategy is selectable; old paper exits are archive-only."});
       const activeSui=coin==="SUI"||coin==="NIGHT";
       const data=chartTradingData(coin,timeframe,priceBars,
         activeSui?null:store.state.paper[coin],

@@ -1,0 +1,166 @@
+//@version=6
+// NIGHT research companion, dated 2026-11-14.
+// TradingView strategy tester requires the user's own TradingView Pine Editor.
+// NOT COMPILED IN TRADINGVIEW by GitHub tests. Do not claim broker-fill parity.
+// TVC:US10Y (vendor bond feed) != official FRED DGS10.
+// TVC:DXY != official FED broad dollar index DTWEXBGS.
+// Uses 8 PRIOR CONFIRMED DAILY BARS as a cautious lag; the JS FRED audit uses
+// 8 CALENDAR DAYS of publication embargo. These models are NOT numerically identical.
+strategy("NIGHT | Custom Hybrid + US10Y + DXY | Research Only v1",
+     overlay=true,initial_capital=1000,currency=currency.USD,
+     pyramiding=0,commission_type=strategy.commission.percent,
+     commission_value=0.10,process_orders_on_close=false,
+     calc_on_every_tick=false)
+setupMode=input.string("REGIME_MIX","Strategy component",options=
+     ["REGIME_MIX","BREAKOUT","PULLBACK","SWEEP"])
+macroMode=input.string("BOTH","Slow macro filter",options=
+     ["NONE","YIELD","DXY","BOTH"])
+btcConfirm=input.bool(true,"Require BTC 4H trend confirmation")
+yieldSymbol=input.symbol("TVC:US10Y","10-year yield series")
+dxySymbol=input.symbol("TVC:DXY","Dollar index series")
+btcSymbol=input.symbol("BINANCE:BTCUSDT","BTC spot reference")
+plannedRisk=input.float(0.15,"Risk % of separate 1000 USDT paper equity",minval=0.1,maxval=1,step=0.05)
+maxExposure=input.float(8.0,"Max simulated exposure %",minval=1,maxval=15,step=1)
+stopMult=input.float(1.8,"Initial stop ATR",minval=0.5,maxval=4)
+trailingMult=input.float(2.2,"Trailing stop ATR",minval=0.5,maxval=5)
+activateR=input.float(1.5,"Trail activation risk multiples",minval=0.5,maxval=4)
+maxHold=input.int(32,"Maximum 4H bars held",minval=2,maxval=300)
+if barstate.isfirst and timeframe.in_seconds(timeframe.period)!=14400
+    runtime.error("This study is for BINANCE:NIGHTUSDT on a 4-hour chart only.")
+emaFast=ta.ema(close,21)
+emaSlow=ta.ema(close,55)
+osc=ta.rsi(close,14)
+vol=ta.atr(14)
+priorVol=ta.sma(volume[1],20)
+ratio=priorVol>0?volume/priorVol:0.0
+strength=vol>0?math.abs(emaFast-emaSlow)/vol:0.0
+pastHigh=ta.highest(high[1],20)
+pastLow=ta.lowest(low[1],20)
+sweepHigh=ta.highest(high[1],10)
+sweepLow=ta.lowest(low[1],10)
+trendLong=emaFast>emaSlow and emaSlow>emaSlow[3]
+trendShort=emaFast<emaSlow and emaSlow<emaSlow[3]
+breakLong=close>pastHigh and close>emaSlow and osc<80
+breakShort=close<pastLow and close<emaSlow and osc>20
+pullLong=emaFast>emaSlow and low[1]<=emaFast[1] and close>emaFast and close>close[1] and osc<75
+pullShort=emaFast<emaSlow and high[1]>=emaFast[1] and close<emaFast and close<close[1] and osc>25
+sweepLong=low<sweepLow and close>sweepLow and close>open and close>emaFast and osc>=45
+sweepShort=high>sweepHigh and close<sweepHigh and close<open and close<emaFast and osc<=55
+adaptLong=(strength>=0.7 and trendLong and close>emaFast and close>close[1] and osc<75 and
+    (close[1]<=emaFast[1] or (osc[1]<52 and osc>=52))) or
+    (strength<0.35 and osc[1]<32 and osc>=32 and close>close[1])
+adaptShort=(strength>=0.7 and trendShort and close<emaFast and close<close[1] and osc>25 and
+    (close[1]>=emaFast[1] or (osc[1]>48 and osc<=48))) or
+    (strength<0.35 and osc[1]>68 and osc<=68 and close<close[1])
+breakSide=breakLong?1:breakShort?-1:0
+pullSide=pullLong?1:pullShort?-1:0
+sweepSide=sweepLong?1:sweepShort?-1:0
+adaptSide=adaptLong?1:adaptShort?-1:0
+int side=0
+float minRelVolume=0.9
+if setupMode=="BREAKOUT"
+    side:=breakSide
+    minRelVolume:=1.3
+else if setupMode=="PULLBACK"
+    side:=pullSide
+    minRelVolume:=0.9
+else if setupMode=="SWEEP"
+    side:=sweepSide
+    minRelVolume:=1.1
+else
+    side:=strength>=0.35?(breakSide!=0?breakSide:pullSide!=0?pullSide:adaptSide):sweepSide
+    minRelVolume:=side!=0 and side==breakSide?1.2:side!=0 and side==sweepSide?1.1:0.9
+// NON-REPAINTING higher-timeframe requests: every expression is offset.
+// 8 TRADING-SESSION BAR lag, rather than same-day/unconfirmed yield changes.
+// Since data feeds differ from FRED, TradingView outcomes are not JS parity.
+y10Now=request.security(yieldSymbol,"D",close[8],lookahead=barmerge.lookahead_on,ignore_invalid_symbol=true)
+y10Prev=request.security(yieldSymbol,"D",close[13],lookahead=barmerge.lookahead_on,ignore_invalid_symbol=true)
+dxyNow=request.security(dxySymbol,"D",close[8],lookahead=barmerge.lookahead_on,ignore_invalid_symbol=true)
+dxyPrev=request.security(dxySymbol,"D",close[13],lookahead=barmerge.lookahead_on,ignore_invalid_symbol=true)
+yieldFiveBp=not na(y10Now) and not na(y10Prev)?(y10Now-y10Prev)*100:na
+dxyFivePct=not na(dxyNow) and not na(dxyPrev) and dxyPrev!=0?(dxyNow/dxyPrev-1)*100:na
+[btcClose,btcFast,btcSlow]=request.security(btcSymbol,"240",
+    [close,ta.ema(close,21),ta.ema(close,55)],
+    lookahead=barmerge.lookahead_off,ignore_invalid_symbol=true)
+btcSide=btcFast>btcSlow and btcClose>btcSlow?1:
+    btcFast<btcSlow and btcClose<btcSlow?-1:0
+needsYield=macroMode=="YIELD" or macroMode=="BOTH"
+needsDxy=macroMode=="DXY" or macroMode=="BOTH"
+macroOk=(not needsYield or not na(yieldFiveBp)) and
+    (not needsDxy or not na(dxyFivePct))
+macroHeadwind=side==1 and ((needsYield and yieldFiveBp>12) or
+    (needsDxy and dxyFivePct>0.5)) or
+    side==-1 and ((needsYield and yieldFiveBp< -12) or
+    (needsDxy and dxyFivePct< -0.5))
+ready=barstate.isconfirmed and bar_index>=260 and vol>0 and
+    vol/close>=0.0008 and side!=0 and ratio>=minRelVolume and
+    (side==1 and trendLong and osc>=48 and osc<=77 or
+     side==-1 and trendShort and osc<=52 and osc>=23) and
+    macroOk and not macroHeadwind and
+    (not btcConfirm or btcSide==side)
+qtyRisk=vol>0?strategy.equity*(plannedRisk/100)/(stopMult*vol):0.0
+qtyCap=close>0?strategy.equity*(maxExposure/100)/close:0.0
+qty=math.min(qtyRisk,qtyCap)
+longEntry=ready and side==1 and strategy.position_size==0 and qty>0
+shortEntry=ready and side==-1 and strategy.position_size==0 and qty>0
+var float lockedAtr=na
+var float stopLine=na
+var int enteredBar=na
+if barstate.isconfirmed and longEntry
+    lockedAtr:=vol
+    enteredBar:=bar_index
+    stopLine:=na
+    strategy.entry("NIGHT-L",strategy.long,qty=qty,comment="NIGHT hybrid paper research")
+if barstate.isconfirmed and shortEntry
+    lockedAtr:=vol
+    enteredBar:=bar_index
+    stopLine:=na
+    strategy.entry("NIGHT-S",strategy.short,qty=qty,comment="NIGHT hybrid hypothetical short")
+if strategy.position_size!=0
+    direction=strategy.position_size>0?1:-1
+    riskDist=stopMult*nz(lockedAtr,vol)
+    if na(stopLine)
+        stopLine:=strategy.position_avg_price-direction*riskDist
+    if barstate.isconfirmed
+        profitable=direction*(close-strategy.position_avg_price)>=riskDist*activateR
+        if profitable
+            candidate=close-direction*trailingMult*vol
+            stopLine:=direction==1?math.max(stopLine,candidate):math.min(stopLine,candidate)
+    if direction==1
+        strategy.exit("NIGHT-L-SL","NIGHT-L",stop=stopLine)
+    else
+        strategy.exit("NIGHT-S-SL","NIGHT-S",stop=stopLine)
+    if barstate.isconfirmed and not na(enteredBar) and bar_index-enteredBar>=maxHold
+        if direction==1
+            strategy.close("NIGHT-L",comment="Time exit")
+        else
+            strategy.close("NIGHT-S",comment="Time exit")
+else if strategy.position_size[1]!=0
+    stopLine:=na
+    lockedAtr:=na
+    enteredBar:=na
+plot(emaFast,"EMA 21",color=color.new(color.aqua,0))
+plot(emaSlow,"EMA 55",color=color.new(color.orange,0))
+plot(stopLine,"Simulated trailing stop",color=color.red,linewidth=2,style=plot.style_linebr)
+plotshape(longEntry,title="NIGHT setup LONG",style=shape.labelup,text="N4 BUY",
+  location=location.belowbar,color=color.new(color.green,0),textcolor=color.white,size=size.tiny)
+plotshape(shortEntry,title="NIGHT setup SHORT",style=shape.labeldown,text="N4 SHORT",
+  location=location.abovebar,color=color.new(color.red,0),textcolor=color.white,size=size.tiny)
+// Read-only context table; price bars and risk estimates are not real broker fills.
+var table board=table.new(position.top_right,2,7,border_width=1)
+if barstate.islast
+    table.cell(board,0,0,"NIGHT HYBRID",text_color=color.white,bgcolor=color.new(color.blue,45))
+    table.cell(board,1,0,"RESEARCH ONLY",text_color=color.yellow,bgcolor=color.new(color.blue,45))
+    table.cell(board,0,1,"Component")
+    table.cell(board,1,1,setupMode)
+    table.cell(board,0,2,"Yield (delayed 8 D bars)")
+    table.cell(board,1,2,na(yieldFiveBp)?"NO DATA":str.tostring(yieldFiveBp,"#.##")+" bps")
+    table.cell(board,0,3,"DXY (delayed 8 D bars)")
+    table.cell(board,1,3,na(dxyFivePct)?"NO DATA":str.tostring(dxyFivePct,"#.##")+"%")
+    table.cell(board,0,4,"BTC 4H")
+    table.cell(board,1,4,btcSide==1?"UP":btcSide==-1?"DOWN":"NEUTRAL")
+    table.cell(board,0,5,"Entry / Stop")
+    table.cell(board,1,5,strategy.position_size==0?"NO OPEN POSITION":
+       str.tostring(strategy.position_avg_price,"#.########")+" / "+str.tostring(stopLine,"#.########"))
+    table.cell(board,0,6,"No profit proof")
+    table.cell(board,1,6,"COMPARE 3 PERIODS")

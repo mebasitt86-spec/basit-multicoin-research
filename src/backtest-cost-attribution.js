@@ -33,12 +33,15 @@ export function attributeBacktestCosts(trades,slippageBps){
   if(t.pnl>0)out.netProfitableTrades++;
   if(before>0&&t.pnl<=0)out.costFlippedTrades++;
  }
+ // Reconcile at full precision BEFORE rounding each display figure.
+ // Independently rounded monetary columns may differ by one micro-USDT.
+ const rawReconciliation=out.grossBeforeModeledCosts-
+   out.modeledSlippageCost-out.modeledFees-out.netAfterModeledCosts;
  for(const k of ["grossBeforeModeledCosts","modeledSlippageCost","modeledFees","netAfterModeledCosts"])
   out[k]=round(out[k]);
  for(const b of Object.values(out.breakdownByExitReason))
   for(const k of ["net","fees","slippage"])b[k]=round(b[k]);
- out.reconciliationError=round(out.grossBeforeModeledCosts-
-   out.modeledSlippageCost-out.modeledFees-out.netAfterModeledCosts);
+ out.reconciliationError=round(rawReconciliation);
  out.source="SIMULATED_BINANCE_SPOT_OHLC_BACKTEST_NOT_EXECUTABLE_BID_ASK";
  out.limits="No live spread, depth, funding, short borrow, liquidation, broker fills or future performance proof";
  return out;

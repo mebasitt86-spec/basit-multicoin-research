@@ -221,8 +221,10 @@ async function runDevice(browser,device){
  await page.waitForTimeout(4500);
  const pnlAfter=await longCard.locator(".monitor-trade-pl strong").innerText();
  if(pnlBefore===pnlAfter)throw Error("Live P&L did not change after fresh 4-second market snapshot: "+pnlBefore);
- if(!(await page.evaluate(()=>window.BasitTradeChart?.getStatus().livePriceLineVisible)))
-  throw Error(device+" fresh verified quote did not display a live chart price line");
+ const freshLine=await page.evaluate(()=>window.BasitTradeChart?.getStatus());
+ if(!freshLine?.livePriceLineVisible||
+   !["FRESH_INDICATIVE_EXIT_SIDE","FRESH_INDICATIVE_SPOT_MID"].includes(freshLine.priceLineSource))
+  throw Error(device+" fresh quote line not identified correctly: "+JSON.stringify(freshLine));
  // Real browser regression: the backend connection can be online but its saved
  // mark-to-market calculation 70 seconds old. The UI must not display old P&L as live.
  injectStaleQuotes=true;
@@ -232,9 +234,11 @@ async function runDevice(browser,device){
    document.getElementById("monitorTrades")?.innerText.includes("NOT PRICED"),null,{timeout:6500});
   const expired=await page.locator("#monitorTrades").innerText();
   const stats=await page.locator("#monitorKpis").innerText();
-  const line=await page.evaluate(()=>window.BasitTradeChart?.getStatus().livePriceLineVisible);
-  if(!expired.includes("EXPIRED SNAPSHOT")||!stats.includes("NOT PRICED")||line)
-   throw Error(device+" expired quotes still displayed as fresh: "+JSON.stringify({stats:stats.slice(0,330),line,expired:expired.slice(0,180)}));
+  const priceLine=await page.evaluate(()=>window.BasitTradeChart?.getStatus());
+  if(!expired.includes("EXPIRED SNAPSHOT")||!stats.includes("NOT PRICED")||
+     priceLine?.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED")
+   throw Error(device+" expired quotes falsely priced as live or delayed chart line mislabeled: "+
+    JSON.stringify({stats:stats.slice(0,330),priceLine,expired:expired.slice(0,180)}));
  }finally{injectStaleQuotes=false;}
  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
  await page.waitForFunction(()=>

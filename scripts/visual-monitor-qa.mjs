@@ -236,7 +236,8 @@ async function runDevice(browser,device){
   const stats=await page.locator("#monitorKpis").innerText();
   const priceLine=await page.evaluate(()=>window.BasitTradeChart?.getStatus());
   if(!expired.includes("EXPIRED SNAPSHOT")||!stats.includes("NOT PRICED")||
-     priceLine?.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED")
+     priceLine?.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED"||
+     priceLine?.livePriceLineVisible!==false||priceLine?.chartPriceLineVisible!==true)
    throw Error(device+" expired quotes falsely priced as live or delayed chart line mislabeled: "+
     JSON.stringify({stats:stats.slice(0,330),priceLine,expired:expired.slice(0,180)}));
  }finally{injectStaleQuotes=false;}

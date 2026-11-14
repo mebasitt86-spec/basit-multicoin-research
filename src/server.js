@@ -22,8 +22,8 @@ import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
-import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper} from "./trade-chart.js";
-import {savedTradeHistory} from "./paper-trade-history.js";
+import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartArchivedSuiPaper} from "./trade-chart.js";
+import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
 import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
@@ -563,10 +563,12 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{mode:"READ_ONLY_NEW_SUI_4H_PAPER_AND_HISTORICAL_HISTORY",
         active:suiStrategyRoute(),paperOnly:true,liveOrders:false,
         historicalBacktest:historical,historyError,
+        archivedPaper:archivedSuiTradeHistory(store.state.paper?.SUI,
+          challengers.state.coins?.SUI?.book),
         forwardPaper:{tradeCount:forward.length,trades:forward,
           initialCapitalUSDT:1000,
           realizedEquityUSDT:suiCanary?.state?.book?.realizedEquity??1000},
-        warning:"Only the new SUI strategy is returned. Historical backtest and saved forward paper trades are separate. Legacy ledgers remain untouched and hidden."});
+        warning:"New 4h paper, historical OHLC backtests and archived old SUI exits are separate labeled READ-ONLY records. Old ledgers remain inactive and unchanged."});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/night-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper)
@@ -600,7 +602,13 @@ const server=http.createServer(async(req,res)=>{
         return json(res,400,{error:"Invalid paper engine"});
       if(NON_BINANCE.has(coin))
         return json(res,200,await fetchMetalsChart(coin,timeframe,engine));
-      const priceBars=await fetchChartCandles(coin,timeframe,bars);
+      const beforeRaw=url.searchParams.get("before");
+      const before=beforeRaw===null?null:Number(beforeRaw);
+      if(beforeRaw!==null&&(!Number.isSafeInteger(before)||
+        before<Date.UTC(2020,0,1)||before>Date.now()+60000))
+        return json(res,400,{error:"Invalid historical chart window"});
+      const priceBars=await fetchChartCandles(coin,timeframe,bars,
+        before===null?{}:{endTime:before});
       // No URL parameter can access the old SUI engines.
       if((coin==="SUI"||coin==="NIGHT")&&engine!=="both")
         return json(res,409,{error:"Only this coin independent 4h strategy is displayed."});
@@ -610,10 +618,13 @@ const server=http.createServer(async(req,res)=>{
         activeSui?null:challengers.state.coins[coin]?.book,engine);
       const independentSui=coin==="SUI"&&engine==="both"&&suiCanary?.state?.book?
         chartIndependentSuiCanary(coin,timeframe,priceBars,suiCanary.state.book):null;
+      const archivedSui=coin==="SUI"&&engine==="both"?
+        chartArchivedSuiPaper("SUI",timeframe,priceBars,
+          store.state.paper?.SUI,challengers.state.coins?.SUI?.book):null;
       const independentNight=coin==="NIGHT"&&nightPaper?.state?.book?
         chartIndependentNightPaper(coin,timeframe,priceBars,nightPaper.state.book):null;
       const enabled=coin==="NIGHT"?!!nightPaper:store.state.coins[coin]?.enabled===true;
-      return json(res,200,{...data,suiCanary:independentSui,nightPaper:independentNight,
+      return json(res,200,{...data,suiCanary:independentSui,suiArchive:archivedSui,nightPaper:independentNight,
         nightStrategyRouting:coin==="NIGHT"?nightStrategyRoute():null,
         suiStrategyRouting:coin==="SUI"?suiStrategyRoute():null,
         paperScannerEnabled:enabled,

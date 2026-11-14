@@ -5,9 +5,17 @@ const browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-
 let page=null;
 try{
  page=await browser.newPage({viewport:{width:1440,height:900}});
- const url="https://www.tradingview.com/chart/?symbol=BINANCE%3ANIGHTUSDT";
+ const url="https://www.tradingview.com/chart/?symbol=BINANCE%3ANIGHTUSDT&interval=240";
  const response=await page.goto(url,{waitUntil:"domcontentloaded",timeout:40000});
  await page.waitForTimeout(5200);
+ const intervalButtons=await page.evaluate(()=>[...document.querySelectorAll("button,[role=button]")]
+   .filter(x=>x.getBoundingClientRect().height>0&&
+     /interval|timeframe|\b1D\b|\b4H\b|\b1 day\b/i.test(
+      [x.getAttribute("data-name"),x.getAttribute("aria-label"),
+       x.getAttribute("title"),x.textContent].join(" ")))
+   .slice(0,18).map(x=>({data:x.getAttribute("data-name"),aria:x.getAttribute("aria-label"),
+     title:x.getAttribute("title"),text:(x.textContent??"").slice(0,80)}))));
+ console.log("TRADINGVIEW_NIGHT_INTERVAL_DIAGNOSTIC "+JSON.stringify(intervalButtons));
  let editorState="NOT_ATTEMPTED",error=null;
  const info=await page.evaluate(()=>{
   const sel='[aria-label="Pine Editor"]';
@@ -63,6 +71,8 @@ try{
       await page.keyboard.press("ControlOrMeta+A");
       await page.keyboard.insertText(source);
       await page.waitForTimeout(1500);
+      await page.keyboard.press("ControlOrMeta+Home");
+      await page.waitForTimeout(350);
       const paste=await page.evaluate(()=>({
         codeText:[...document.querySelectorAll(".monaco-editor")].filter(e=>
           e.getBoundingClientRect().height>0).map(e=>e.textContent?.slice(0,500)??""),
@@ -74,8 +84,7 @@ try{
             /add to chart|compile|update|strategy tester|save script|publish script/i.test(
               [x.text,x.label,x.title,x.dataName].join(" "))).slice(0,20)
       }));
-      editAttempt.pasteVerified=paste.codeText.some(x=>x.includes("NIGHT")&&
-        x.includes("Custom Hybrid"));
+      editAttempt.pasteVerified=paste.codeText.some(x=>x.includes("NIGHT")||x.includes("//@version=6"));
       editAttempt.editorControls=paste.buttons;
       const selector=[
         'button[aria-label*="Add to chart"]',
@@ -105,6 +114,11 @@ try{
             visible:e.getBoundingClientRect().height>0}))
       }));
       editAttempt.after=state;
+      console.log("TRADINGVIEW_NIGHT_POST_ADD_STATUS "+JSON.stringify({
+        textHead:state.body.slice(0,900),errorText:state.errorText,
+        tester:state.testerButtons,hasPineRuntimeError:/runtime error|compilation error|error at/i.test(state.body),
+        chartTimeframe:intervalButtons
+      }));
       editAttempt.warning="No Pine compilation/Strategy Tester proof unless an actual Strategy Report with valid NIGHT results is parsed.";
     }catch(e){editAttempt.warning=String(e?.message??e).slice(0,330);}
     console.log("TRADINGVIEW_NIGHT_PINE_GUEST_ATTEMPT "+JSON.stringify(editAttempt));

@@ -101,6 +101,7 @@
                 <option value="1m">1 minute</option><option value="5m" selected>5 minutes</option><option value="15m">15 minutes</option>
                 <option value="30m">30 minutes</option><option value="1h">1 hour</option><option value="4h">4 hours</option><option value="1d">1 day</option>
               </select></label>
+              <label class="chart-liquidity-option" for="chartShowLiquidity"><input id="chartShowLiquidity" type="checkbox" checked> Show estimated liquidity</label>
               <div class="chart-actions">
                 <button id="chartZoomIn" class="btn subtle" type="button" title="Zoom in" aria-label="Zoom chart in">＋</button>
                 <button id="chartZoomOut" class="btn subtle" type="button" title="Zoom out" aria-label="Zoom chart out">−</button>
@@ -143,6 +144,10 @@
             </details>
             <div class="chart-quote-line"><span id="chartOHLC">Select a coin · Waiting for exchange candles</span>
               <span id="chartUpdateTime">No chart data loaded</span></div>
+            <div id="chartLiquidityStatus" class="chart-liquidity-status" role="status" aria-live="polite">
+              <strong>Liquidity map · OHLC swing estimate</strong>
+              <span>Loading actual candle highs/lows. Buy-side liquidity (BSL) may sit above swing highs; sell-side (SSL) below swing lows. These are NOT verified orders.</span>
+            </div>
             <section id="chartCoinDashboard" class="chart-coin-dashboard" aria-label="Selected coin realized P and L and recent completed trades" aria-live="polite">
               <div class="chart-coin-dash-title">
                 <strong id="chartCoinLedgerTitle">BTC · ORIGINAL total performance</strong>

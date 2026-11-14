@@ -21,6 +21,6 @@ test("NIGHT reports retained signals and observed paper entries without changing
 });
 test("empty or truncated NIGHT journal does not invent missing trade totals",()=>{
  assert.equal(nightSignalFunnel(null).closedSignals,0);
- assert.equal(nightSignalFunnel({events:Array(800).fill({type:"IGNORED"})}).historyTruncated,true);
+ assert.equal(nightSignalFunnel({events:Array(800).fill({type:"IGNORED"})}).historyAtCapacity,true);
  assert.equal(nightSignalFunnel({events:Array(800).fill({type:"IGNORED"})}).observedPaperEntries,0);
 });

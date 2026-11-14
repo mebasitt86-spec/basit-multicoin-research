@@ -20,7 +20,7 @@ function candles(n=1200){
 }
 
 test("30 coin profiles, four independent timeframes and unsupported metals protected",()=>{
-  assert.equal(COINS.length,30);assert.equal(new Set(COINS).size,30);assert.equal(TIMEFRAMES.length,4);
+  assert.equal(COINS.length,31);assert.equal(new Set(COINS).size,31);assert.equal(TIMEFRAMES.length,4);
   const btc=defaultCoinConfig("BTC"),eth=defaultCoinConfig("ETH");btc.stopAtr=4;assert.notEqual(eth.stopAtr,4);
   assert.equal(defaultCoinConfig("XAU").enabled,false);
   assert.throws(()=>validateCoinConfig("XAG",{enabled:true}),/no verified/);

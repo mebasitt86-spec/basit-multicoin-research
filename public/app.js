@@ -502,7 +502,7 @@ async function refreshMetals(force=false){
  }finally{
   metalsFetchBusy=false;
   renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();renderCoins();
-  window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary);
+  window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary,model?.nightFactorPaper);
  }
 }
 function renderLossDiagnostics(){
@@ -1328,19 +1328,21 @@ async function refreshPaperFast(manual=false){
     model.stopGateAudit=data.stopGateAudit;
     model.suiFactorCanary=data.suiFactorCanary??model.suiFactorCanary;
     model.suiStrategyRouting=data.suiStrategyRouting??model.suiStrategyRouting;
+    model.nightFactorPaper=data.nightFactorPaper??model.nightFactorPaper;
+    model.nightStrategyRouting=data.nightStrategyRouting??model.nightStrategyRouting;
     model.pendingEntryGates=data.pendingEntryGates??[];
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();
     updateWatchlistLive();
     void syncSavedClosedHistory();renderCoinEvidence();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
   }catch(e){
     // Re-evaluate cached quote age even without a successful HTTP response.
     // Do not keep displaying expired cached unrealized profit as CURRENT.
     renderMonitor();updateWatchlistLive();
-    window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary);
+    window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary,model?.nightFactorPaper);
     const update=el("monitorUpdated");if(update)update.textContent=
        "Live price update failed: "+String(e?.message||e).slice(0,110)+
        ". Cached position P&L expires after 45 seconds; use Refresh now.";
@@ -1365,6 +1367,8 @@ async function refreshPaper(manual=false){
     model.strategyHealth=latest.strategyHealth;
     model.btcResearchPilot=latest.btcResearchPilot??model.btcResearchPilot;
     model.suiFactorCanary=latest.suiFactorCanary??model.suiFactorCanary;
+    model.nightFactorPaper=latest.nightFactorPaper??model.nightFactorPaper;
+    model.nightStrategyRouting=latest.nightStrategyRouting??model.nightStrategyRouting;
     model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
     model.scheduler=latest.scheduler;
     if(acceptQuoteUpdate){
@@ -1375,7 +1379,7 @@ async function refreshPaper(manual=false){
     }
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();renderCoinEvidence();updateWatchlistLive();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}
 }
@@ -1558,7 +1562,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     // A tab returning from the background must expire cached quote labels
     // immediately, before the next successful provider update.
     renderMonitor();renderMetalsTerminal();updateWatchlistLive();
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
     void refreshPaperFast(true);void refreshMetals(true);void refreshMacroContext(true);
     window.BasitTradeChart?.refresh(true);
   });

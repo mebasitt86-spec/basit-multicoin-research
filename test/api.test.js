@@ -29,8 +29,8 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     assert.deepEqual(leadLag.windowsSeconds,[5,10,30]);
     assert.equal(leadLag.signals,0,"no fabricated past signals when observer is disabled");
     const status=await (await fetch(origin+"/api/status")).json();
-    assert.equal(status.coins.length,30);assert.equal(status.liveOrderIntegration,false);
-    assert.equal(status.strategyHealth.coins.length,30);
+    assert.equal(status.coins.length,31);assert.equal(status.liveOrderIntegration,false);
+    assert.equal(status.strategyHealth.coins.length,31);
     assert.equal(status.marketQuotes.mode,"READ_ONLY_SPOT_BEST_BID_ASK");
     assert.equal(status.marketQuotes.liveOrders,false);
     assert.equal(status.riskRadar.mode,"READ_ONLY_INDEPENDENT_PAPER_RISK_RADAR");

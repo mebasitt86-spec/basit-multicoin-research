@@ -12,7 +12,7 @@ test("coin-by-coin research keeps all 30 separate and never promotes failed hold
   book:{coin:"BTC",timeframe:"1h",capital:1000,realizedEquity:998,
    trades:[trade(-2,0)],events:[],position:null}}}};
  const result=perCoinStrategyHealth(base,shadow,Date.UTC(2026,10,13));
- assert.equal(result.coins.length,30);
+ assert.equal(result.coins.length,31);
  assert.equal(result.autoStrategyPromotion,false);
  const btc=result.coins.find(x=>x.coin==="BTC");
  assert.equal(btc.historical.holdoutNet,-52.8);

@@ -150,6 +150,7 @@ export function multifactorTradeAudit(coin,timeframe,bars,profile,candidate,btcB
    side:t.side,entryAt:new Date(t.entryTime).toISOString(),exitAt:new Date(t.exitTime).toISOString(),
    entryPrice:t.entryPrice,exitPrice:t.exitPrice,quantity:t.qty,
    grossPnL:t.grossPnl,entryFee:t.entryFee,exitFee:t.exitFee,
+   historicalExitMode:t.exitMode??candidate.exitMode,
    initialStop:t.initialStop??null,stopAtExit:t.stopAtExit??null,
    targetReference:t.targetReference??null,trailArmedAtExit:t.trailArmedAtExit===true,
    netPnL:t.pnl,exitReason:t.reason,simulated:true,

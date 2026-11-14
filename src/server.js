@@ -26,6 +26,7 @@ import {chartTradingData,chartIndependentSuiCanary} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
+import {multifactorTradeAudit} from "./multifactor-research.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
@@ -63,7 +64,59 @@ const suiCanary=SUI_CANARY_ENABLED?
 // volume/channel/ATR-trail ledger. Original and challenger SUI are archives,
 // never reset, never reused for new entries or promoted to real orders.
 const SUI_PRIMARY_VOLUME_PAPER=!!suiCanary;
-const legacySui=(coin)=>SUI_PRIMARY_VOLUME_PAPER&&coin==="SUI";
+const legacySui=coin=>coin==="SUI";
+function visibleBaseline(raw=store.state){
+ const paper={...(raw?.paper??{})};delete paper.SUI;
+ const research={...(raw?.research??{})};delete research.SUI;
+ return {...raw,paper,research,coins:{...(raw?.coins??{}),SUI:{
+  ...SUI_CANARY_PROFILE,enabled:!!suiCanary}}};
+}
+function visibleChallengers(raw=challengers.state){
+ const coins={...(raw?.coins??{})};delete coins.SUI;
+ return {...raw,coins};
+}
+function visibleChallengerSnapshot(){
+ const snap=challengers.snapshot(),old=snap.coins.SUI;
+ if(old){
+  delete snap.coins.SUI;snap.markets=Math.max(0,snap.markets-1);
+  snap.initialized=Math.max(0,snap.initialized-(old.initialized?1:0));
+  snap.openCount=Math.max(0,snap.openCount-(old.open?1:0));
+  snap.closedTrades=Math.max(0,snap.closedTrades-(old.performance?.trades??0));
+  snap.trailArmed=Math.max(0,snap.trailArmed-(old.open?.trailArmed?1:0));
+ }
+ return snap;
+}
+let suiHistoricalCache=null;
+async function suiHistoricalBacktest(){
+ const now=Date.now();
+ if(suiHistoricalCache&&now-suiHistoricalCache.calculatedAt<4*3600000)
+  return suiHistoricalCache.result;
+ const bars=await fetchCandles("SUI","4h",1800);
+ if(bars.length<1100)throw Error("Insufficient complete SUI 4h candles for historical backtest");
+ const trades=multifactorTradeAudit("SUI","4h",bars,SUI_CANARY_PROFILE,
+  {strategy:"channel_breakout",filter:"RELATIVE_VOLUME",exitMode:"atr_trail"},
+  null,{...DEFAULT_COSTS,startingCapital:1000});
+ const periods=Object.fromEntries(["TRAIN","REVIEW","HOLDOUT"].map(period=>{
+  const rows=trades.filter(t=>t.period===period),values=rows.map(t=>t.netPnL);
+  const gain=values.filter(x=>x>0).reduce((a,b)=>a+b,0);
+  const loss=-values.filter(x=>x<0).reduce((a,b)=>a+b,0);
+  return [period,{trades:rows.length,wins:values.filter(x=>x>0).length,
+   losses:values.filter(x=>x<0).length,netPnl:Number((gain-loss).toFixed(4)),
+   profitFactor:loss>0?Number((gain/loss).toFixed(3)):null}];
+ }));
+ const result={mode:"SUI_4H_FIXED_MODEL_HISTORICAL_BACKTEST",paperOnly:true,
+  historicalNotReal:true,activeModel:"4h CHANNEL_BREAKOUT + RELATIVE_VOLUME + ATR_TRAIL",
+  studiedCandles:bars.length,firstCandle:new Date(bars[0].time).toISOString(),
+  lastClosedCandle:new Date(bars.at(-1).time).toISOString(),
+  assumptions:{...DEFAULT_COSTS,startingCapital:1000},periods,tradeCount:trades.length,
+  trades:trades.slice().reverse().map(t=>({engine:"SUI_4H_HISTORICAL_BACKTEST",
+   coin:"SUI",period:t.period,side:t.side,entryAt:t.entryAt,exitAt:t.exitAt,
+   entryPrice:t.entryPrice,exitPrice:t.exitPrice,quantity:t.quantity,
+   netPnl:t.netPnL,reason:t.exitReason,simulated:true,
+   source:"HISTORICAL_OHLC_NEXT_BAR_NOT_EXECUTABLE_FILLS"})),
+  warning:"Historical OHLC simulations, not executable trades. 10 bps fees and 5 bps slippage per side; no funding/borrow. Previously inspected data and model selection are not forward profit proof."};
+ suiHistoricalCache={calculatedAt:now,result};return result;
+}
 function suiStrategyRoute(){
  return {coin:"SUI",active:SUI_PRIMARY_VOLUME_PAPER,activeEngine:SUI_PRIMARY_VOLUME_PAPER?
    "sui_volume_4h":"LEGACY_UNCHANGED",timeframe:SUI_PRIMARY_VOLUME_PAPER?"4h":null,
@@ -419,22 +472,26 @@ const server=http.createServer(async(req,res)=>{
     if(!url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
-      return json(res,200,buildNotifierSnapshot(store.snapshot()));
+      return json(res,200,buildNotifierSnapshot(visibleBaseline(store.snapshot())));
     if(req.method==="GET"&&url.pathname==="/api/paper/challenger-notifier-snapshot")
-      return json(res,200,buildChallengerNotifierSnapshot(challengers.state));
+      return json(res,200,buildChallengerNotifierSnapshot(visibleChallengers()));
     if(req.method==="GET"&&url.pathname==="/api/research/quote-rest-freshness")
       return json(res,200,restQuoteShadow.report());
     if(req.method==="GET"&&url.pathname==="/api/paper/all-trades")
-      return json(res,200,savedTradeHistory(store.state,challengers.state,suiCanary));
+      return json(res,200,savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary));
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
-      const all=savedTradeHistory(store.state,challengers.state,suiCanary);
-      const saved=all.trades.filter(t=>t.coin==="SUI");
-      return json(res,200,{mode:"READ_ONLY_SUI_PAPER_STRATEGY_HISTORY",
+      const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)
+        .trades.filter(t=>t.coin==="SUI"&&t.engine==="sui_volume_4h");
+      let historical=null,historyError=null;
+      try{historical=await suiHistoricalBacktest();}
+      catch(e){historyError=String(e?.message??e).slice(0,180);}
+      return json(res,200,{mode:"READ_ONLY_NEW_SUI_4H_PAPER_AND_HISTORICAL_HISTORY",
         active:suiStrategyRoute(),paperOnly:true,liveOrders:false,
-        archivedOldOriginal:saved.filter(t=>t.engine==="baseline").length,
-        archivedOldChallenger:saved.filter(t=>t.engine==="challenger").length,
-        new4hForward:saved.filter(t=>t.engine==="sui_volume_4h").length,
-        total:saved.length,trades:saved});
+        historicalBacktest:historical,historyError,
+        forwardPaper:{tradeCount:forward.length,trades:forward,
+          initialCapitalUSDT:1000,
+          realizedEquityUSDT:suiCanary?.state?.book?.realizedEquity??1000},
+        warning:"Only the new SUI strategy is returned. Historical backtest and saved forward paper trades are separate. Legacy ledgers remain untouched and hidden."});
     }
     if(req.method==="GET"&&url.pathname==="/api/markets/metals")
       return json(res,200,await fetchMetalsStatus());
@@ -456,9 +513,10 @@ const server=http.createServer(async(req,res)=>{
       if(NON_BINANCE.has(coin))
         return json(res,200,await fetchMetalsChart(coin,timeframe,engine));
       const priceBars=await fetchChartCandles(coin,timeframe,bars);
-      // SUI/BOTH means the ONE new active strategy. Old legacy arrows are
-      // available only by explicitly choosing Original or Challenger history.
-      const activeSui=legacySui(coin)&&engine==="both";
+      // No URL parameter can access the old SUI engines.
+      if(coin==="SUI"&&engine!=="both")
+        return json(res,409,{error:"Only the current SUI 4h volume strategy can be displayed."});
+      const activeSui=coin==="SUI";
       const data=chartTradingData(coin,timeframe,priceBars,
         activeSui?null:store.state.paper[coin],
         activeSui?null:challengers.state.coins[coin]?.book,engine);
@@ -474,10 +532,10 @@ const server=http.createServer(async(req,res)=>{
           "This coin's saved paper profile is disabled; market bars are observation-only and no new paper entries are created."]});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/live-ticker"){
-      const st=store.snapshot(),when=Date.now();
-      const systemAudit=buildPaperSystemAudit(st,challengers.state,when);
-      const paperMarks=paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
-      const stopGateAudit=auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
+      const st=visibleBaseline(store.snapshot()),cs=visibleChallengers(),when=Date.now();
+      const systemAudit=buildPaperSystemAudit(st,cs,when);
+      const paperMarks=paperMarkToMarket(st,cs,quoteObserver.quotes,DEFAULT_COSTS,when);
+      const stopGateAudit=auditPaperStopGates(st,cs,quoteObserver.quotes,DEFAULT_COSTS,when);
       return json(res,200,{mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,
         at:new Date(when).toISOString(),
         baselineRealizedNet:Object.values(st.paper??{}).filter(b=>b&&Number.isFinite(b.realizedEquity))
@@ -488,20 +546,20 @@ const server=http.createServer(async(req,res)=>{
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         pendingEntryGates:pendingEntryGates(st,when),
-        lossDiagnostics:buildForwardLossDiagnostics(st,challengers.state,when)});
+        lossDiagnostics:buildForwardLossDiagnostics(st,cs,when)});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
-      return json(res,200,paperMarkToMarket(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
+      return json(res,200,paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/stop-gates")
-      return json(res,200,auditPaperStopGates(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS));
+      return json(res,200,auditPaperStopGates(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/system-audit")
-      return json(res,200,buildPaperSystemAudit(store.snapshot(),challengers.state));
+      return json(res,200,buildPaperSystemAudit(visibleBaseline(),visibleChallengers()));
     if(req.method==="GET"&&url.pathname==="/api/paper/challengers")
-      return json(res,200,{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()});
+      return json(res,200,{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()});
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-factor-canary")
       return json(res,200,suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"});
     if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
-      return json(res,200,paperPortfolioSnapshot(store.snapshot()));
+      return json(res,200,paperPortfolioSnapshot(visibleBaseline()));
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
       return json(res,200,leadLagResearch.snapshot());
     if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
@@ -509,23 +567,23 @@ const server=http.createServer(async(req,res)=>{
       paperObservedEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
       note:"Only actual SPOT quote touches trigger synthetic exits; no market order is sent."});
     if(req.method==="GET"&&url.pathname==="/api/status"){
-      const st=store.snapshot(),when=Date.now();
-      const systemAudit=buildPaperSystemAudit(st,challengers.state,when);
-      const paperMarks=paperMarkToMarket(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
-      const stopGateAudit=auditPaperStopGates(st,challengers.state,quoteObserver.quotes,DEFAULT_COSTS,when);
+      const st=visibleBaseline(store.snapshot()),cs=visibleChallengers(),when=Date.now();
+      const systemAudit=buildPaperSystemAudit(st,cs,when);
+      const paperMarks=paperMarkToMarket(st,cs,quoteObserver.quotes,DEFAULT_COSTS,when);
+      const stopGateAudit=auditPaperStopGates(st,cs,quoteObserver.quotes,DEFAULT_COSTS,when);
       return json(res,200,{name:"Basit Multi-Coin Lab",mode:"PAPER_ONLY",liveOrderIntegration:false,
         coins:COINS,allowedTimeframes:TIMEFRAMES,exitModes:EXIT_MODES,
         scheduler:{autoPaperScan:AUTO_PAPER_SCAN,autoResearchOnce:AUTO_RESEARCH_ONCE,intervalMinutes:SCAN_INTERVAL_MINUTES},
         forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
-        forwardChallengers:{enabled:FORWARD_CHALLENGERS,...challengers.snapshot()},
+        forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         suiStrategyRouting:suiStrategyRoute(),
-        strategyHealth:perCoinStrategyHealth(st,challengers.state,when,
-          {suiPrimaryProfile:SUI_PRIMARY_VOLUME_PAPER?SUI_CANARY_PROFILE:null}),
+        strategyHealth:perCoinStrategyHealth(st,cs,when,
+          {suiPrimaryProfile:SUI_CANARY_PROFILE}),
         btcResearchPilot:BTC_PILOT_RESULTS,
-        lossDiagnostics:buildForwardLossDiagnostics(st,challengers.state,when),
+        lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
         systemAudit,paperMarks,stopGateAudit,
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
@@ -533,9 +591,9 @@ const server=http.createServer(async(req,res)=>{
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"Separate XAU/XAG paper Futures charts; crypto Spot equity independent; disabled TON is observation-only. No real trading.",assumptions:DEFAULT_COSTS,
-        profiles:st.coins,research:researchSummary(st),
-        performance:Object.fromEntries(COINS.map(c=>[c,summarizePaperBook(st.paper[c],st.coins[c])])),
-        paper:Object.fromEntries(COINS.map(c=>[c,st.paper[c]?{
+        profiles:st.coins,research:{...researchSummary(st),SUI:null},
+        performance:Object.fromEntries(COINS.map(c=>[c,summarizePaperBook(c==="SUI"?suiCanary?.state?.book:st.paper[c],st.coins[c])])),
+        paper:Object.fromEntries(COINS.map(c=>[c,c==="SUI"?null:st.paper[c]?{
           lastScanAt:st.paper[c].lastScanAt,tradeCount:st.paper[c].trades.length,
           realizedEquity:st.paper[c].realizedEquity,open:!!st.paper[c].position,
           position:st.paper[c].position?{
@@ -568,6 +626,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==="POST"&&url.pathname==="/api/research/compare"){
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
+      if(coin==="SUI")return json(res,409,{error:"SUI research uses its dedicated 4h volume strategy history."});
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))return json(res,400,{error:"Coin has no supported Binance spot research feed"});
       const days=validateDays(input.days??60);
       const id=spawnJob("COMPARE",update=>researchCoin(coin,days,update));
@@ -578,7 +637,7 @@ const server=http.createServer(async(req,res)=>{
       if(input.acknowledgePaperOnly!==true)throw new Error("Confirm paper-only multi-coin audit");
       const id=spawnJob("COMPARE_ALL",async update=>{
         const report={total:0,eligible:0,qualified:0,errors:[]};
-        for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
+        for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="SUI")){
           update(`Coin ${report.total+1}/28: ${coin}; ${STRATEGIES.length*2*EXIT_MODES.length*TIMEFRAMES.length} model variations`);
           try{const r=await researchCoin(coin,days,update);if(r.suggested)report.eligible++;if(r.qualified)report.qualified++;
             if(!r.validTimeframes)report.errors.push({coin,reason:"No complete timeframe returned"});}
@@ -590,7 +649,8 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==="GET"&&url.pathname==="/api/research"){
       const coin=url.searchParams.get("coin")?.toUpperCase();if(!COINS.includes(coin))throw new Error("Choose valid coin");
-      return json(res,200,{research:store.snapshot().research[coin]??null});
+      return json(res,200,{research:coin==="SUI"?null:store.snapshot().research[coin]??null,
+        suiDedicatedHistory:coin==="SUI"?"/api/paper/sui-strategy-history":null});
     }
     if(req.method==="POST"&&url.pathname==="/api/research/apply"){
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();

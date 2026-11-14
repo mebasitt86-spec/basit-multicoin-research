@@ -291,6 +291,35 @@ async function runDevice(browser,device){
  await page.waitForTimeout(4700);
  const open=await page.locator(".monitor-trade-card").count();
  if(open!==2)throw Error(device+" should show two test-only saved positions, got "+open);
+ // Main requirement: selecting a coin reveals THAT coin's complete saved
+ // history and independent realized paper P&L next to the SAME chart.
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="BTC"&&
+   window.BasitCoinLedger?.getStatus().historyLoaded===true,
+   null,{timeout:9000});
+ const btcCoinSummary=await page.locator("#coinLedgerSummary").innerText();
+ const btcRows=await page.locator("#coinLedgerRecordList table tbody tr").count();
+ if(btcRows!==2||!btcCoinSummary.includes("Original paper")||
+   !btcCoinSummary.includes("Challenger paper")||
+   !btcCoinSummary.includes("+3.25")||!btcCoinSummary.includes("-2.50")||
+   !btcCoinSummary.includes("+0.75")||
+   !btcCoinSummary.includes("INDEPENDENT paper ledgers"))
+  throw Error(device+" selected BTC ledger PnL or two separate trade histories are incorrect: "+
+   JSON.stringify({btcRows,btcCoinSummary}).slice(0,850));
+ // One click on the chart coin changes the ledger: ETH cannot inherit BTC totals.
+ await page.locator("#chartCoin").selectOption("ETH");
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="ETH"&&
+   window.BasitCoinLedger?.getStatus().historyLoaded===true,null,{timeout:9000});
+ const ethSummary=await page.locator("#coinLedgerSummary").innerText();
+ const ethRecords=await page.locator("#coinLedgerRecordList").innerText();
+ if(!ethSummary.includes("-3.12")||!ethSummary.includes("Challenger paper")||
+   !ethRecords.includes("ETH")&&
+   (await page.locator("#coinLedgerRecordsTitle").innerText())!=="ETH · Complete saved trade history"||
+   ethRecords.includes("BTC")||await page.locator("#coinLedgerRecordList table tbody tr").count()!==1)
+  throw Error(device+" selected ETH still showing another coin or wrong PnL: "+
+   JSON.stringify({ethSummary,ethRecords}).slice(0,950));
+ await page.locator("#chartCoin").selectOption("BTC");
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="BTC"&&
+    window.BasitTradeChart?.getStatus().dataCoin==="BTC",null,{timeout:9000});
  if(await page.locator("#monitorTrades").innerText().then(s=>s.includes("NOT PRICED")))
   throw Error("Fresh fixture quotes incorrectly shown not priced");
  const longCard=page.locator(".monitor-trade-card").filter({hasText:"BTC/USDT"});
@@ -432,6 +461,17 @@ async function runDevice(browser,device){
   label:document.querySelector("#chartEngine option[value='both']")?.textContent
  }));
  const suiSummary=await page.locator("#suiBacktestSummary").innerText();
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="SUI"&&
+   window.BasitCoinLedger?.getStatus().historyLoaded&&
+   window.BasitCoinLedger?.getStatus().historicalTrades===1,
+   null,{timeout:9000});
+ const suiCoinRecord=await page.locator("#coinLedgerResearchHistory").innerText();
+ const suiCoinSummary=await page.locator("#coinLedgerSummary").innerText();
+ if(!suiCoinRecord.includes("HISTORICAL STRATEGY BACKTEST")||
+   !suiCoinRecord.includes("0.70")||!suiCoinSummary.includes("1 SIMULATED")||
+   !suiCoinSummary.includes("NO RETAINED EXITS"))
+  throw Error(device+" SUI independent historical PnL got mixed with zero forward paper exits: "+
+   JSON.stringify({suiCoinRecord:suiCoinRecord.slice(0,450),suiCoinSummary:suiCoinSummary.slice(0,550)}));
  if(suiChart.engine!=="both"||suiChart.timeframe!=="4h"||!suiChart.disabled||
    suiChart.closed!==0||!suiChart.label.includes("SUI 4H")||
    suiChart.archivedSuiTrades!==1||suiChart.newSuiHistoricalTrades!==1||

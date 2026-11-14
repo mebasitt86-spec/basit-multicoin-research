@@ -953,12 +953,110 @@ async function runDevice(browser,device){
  console.log("LIVE_MONITOR_VISUAL_QA "+JSON.stringify(row));
  await ctx.close();return row;
 }
+// This reproduces the ACTUAL authenticated portal regression: a mobile tab
+// can have the new main app but fail to load /coin-ledger.js. The selected
+// DOGE chart MUST still show DOGE Original equity P&L and closed exit rows
+// by using the already verified /api/status + /api/paper/DOGE fallback.
+async function runMissingLedgerFallback(browser){
+ const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,
+  isMobile:true,hasTouch:true});
+ const page=await ctx.newPage(),errors=[];
+ page.on("pageerror",error=>errors.push(error.message));
+ await page.route("**/coin-ledger.js",route=>route.fulfill({
+  status:200,contentType:"text/javascript",
+  body:"// SIMULATED SCRIPT UNAVAILABLE: production login-gateway regression test"
+ }));
+ await page.route("**/api/chart?*",route=>route.fulfill({
+  status:200,contentType:"application/json",
+  body:JSON.stringify(chartData(new URL(route.request().url())))
+ }));
+ const exits=[
+  {side:"SHORT",entryPrice:.06,exitPrice:.059,netPnl:2.50,reason:"TRAIL_STOP",
+   entryTime:new Date(now-4000000).toISOString(),exitTime:new Date(now-3500000).toISOString()},
+  {side:"LONG",entryPrice:.056,exitPrice:.058,netPnl:1.75,reason:"TAKE_PROFIT",
+   entryTime:new Date(now-3200000).toISOString(),exitTime:new Date(now-2800000).toISOString()},
+  {side:"SHORT",entryPrice:.061,exitPrice:.059,netPnl:2.49,reason:"TRAIL_STOP",
+   entryTime:new Date(now-2000000).toISOString(),exitTime:new Date(now-1400000).toISOString()}
+ ];
+ const dogeMark=()=>({engine:"baseline",coin:"DOGE",side:"SHORT",entry:.05987,
+  stop:.061084,target:.057981,netUnrealizedUSDT:-1.942,
+  quoteAgeMs:35,markStatus:"FRESH_EXECUTABLE_SIDE_ESTIMATE"});
+ const status=await (await fetch(origin+"/api/status")).json();
+ const makeStatus=()=>{
+  const data=JSON.parse(JSON.stringify(status));
+  data.paper??={};
+  data.paper.DOGE={...(data.paper.DOGE??{}),tradeCount:3,
+   initialCapitalUSDT:1000,realizedEquity:1006.74,realizedNetPnlUSDT:6.74,
+   open:true,position:{side:"SHORT",entryPrice:.05987,stopPrice:.061084,
+    targetPrice:.057981,targetActive:true,qty:500,
+    entryTime:now-420000,exitMode:"fixed",trailActive:false}};
+  data.paperMarks={at:new Date().toISOString(),positions:[dogeMark()]};
+  data.systemAudit??={};
+  data.systemAudit.positions=[{coin:"DOGE",engine:"baseline",side:"SHORT",
+    entry:.05987,stop:.061084,entryAt:new Date(now-420000).toISOString()}];
+  return data;
+ };
+ await page.route("**/api/status",route=>route.fulfill({
+  status:200,contentType:"application/json",body:JSON.stringify(makeStatus())
+ }));
+ await page.route("**/api/paper/DOGE",route=>route.fulfill({
+  status:200,contentType:"application/json",
+  body:JSON.stringify({ledger:{coin:"DOGE",trades:exits,events:[]},paperOnly:true})
+ }));
+ await page.route("**/api/paper/live-ticker",route=>{
+  const d=makeStatus();
+  route.fulfill({status:200,contentType:"application/json",
+   body:JSON.stringify({mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,
+    at:new Date().toISOString(),paperMarks:d.paperMarks,
+    systemAudit:d.systemAudit,stopGateAudit:d.stopGateAudit??{},
+    marketQuotes:d.marketQuotes??null,baselineRealizedNet:6.74})});
+ });
+ await page.route("**/api/markets/metals",route=>route.fulfill({
+  status:200,contentType:"application/json",body:JSON.stringify(metalsSnapshot())
+ }));
+ const response=await page.goto(origin,{waitUntil:"domcontentloaded",timeout:25000});
+ if(!response?.ok())throw Error("Fallback test could not open Trading Terminal");
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().connected===true&&
+  document.querySelectorAll("#chartCoin option").length===COINS.length,
+  null,{timeout:12000});
+ await page.locator("#chartCoin").selectOption("DOGE");
+ await page.waitForFunction(()=>{
+  const name=document.getElementById("chartCoinLedgerTitle")?.textContent??"";
+  const kpi=document.getElementById("chartCoinLedgerKpis")?.innerText??"";
+  return name.startsWith("DOGE · ORIGINAL")&&
+   kpi.includes("+6.74 USDT")&&kpi.includes("-1.94 USDT")&&
+   document.getElementById("coinLedgerRecordsTitle")?.textContent?.startsWith("DOGE · ")&&
+   document.querySelectorAll("#chartCoinRecentTrades .chart-coin-recent-row").length===3;
+ },null,{timeout:16000});
+ const text=await page.locator("#chartCoinDashboard").innerText();
+ const list=await page.locator("#coinLedgerRecordList").innerText();
+ const actual=await page.evaluate(()=>({
+  title:document.getElementById("chartCoinLedgerTitle")?.textContent,
+  recordTitle:document.getElementById("coinLedgerRecordsTitle")?.textContent,
+  chartCoin:window.BasitTradeChart?.getStatus().coin,
+  liquidity:window.BasitTradeChart?.getStatus().liquidityZones,
+  hasScript:typeof window.BasitCoinLedger!=="undefined"}));
+ if(actual.hasScript||actual.chartCoin!=="DOGE"||
+   text.includes("Loading saved closed trades for BTC")||list.includes("BTC ·")||
+   !list.includes("DOGE")||!text.includes("ORIGINAL · CLOSED TRADES")||
+   !text.includes("REALIZED + OPEN")||errors.length)
+  throw Error("Android missing-ledger fallback failed: "+
+   JSON.stringify({actual,text:list.slice(0,700),errors}).slice(0,1700));
+ await page.screenshot({path:"reports/live-browser/doge-original-fallback-no-history-script-mobile.png",
+  fullPage:true,animations:"disabled"});
+ console.log("DOGE_ANDROID_LOGIN_MISSING_LEDGER_FALLBACK_QA "+
+  JSON.stringify({sameCoin:true,realizedNetUSDT:6.74,openUSDT:-1.942,
+   savedExits:3,scriptIntentionallyUnavailable:true,chartCoin:actual.chartCoin,
+   liquidityZones:actual.liquidity.length,errors:[]}));
+ await ctx.close();
+}
 let browser;
 try{
  await ready();await mkdir("reports/live-browser",{recursive:true});
  browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox"]});
  const results=[];
  for(const device of ["desktop","mobile"])results.push(await runDevice(browser,device));
+ await runMissingLedgerFallback(browser);
  await writeFile("reports/live-browser/interactive-monitor-results.json",
   JSON.stringify({source:"LOCAL_DEVELOPMENT_SERVER_SYNTHETIC_UI_FIXTURE",results},null,2));
 }finally{

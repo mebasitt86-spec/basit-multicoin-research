@@ -7,7 +7,9 @@ on:
       - "scripts/night-macro-hybrid-audit.mjs"
       - "src/night-macro-daily.js"
       - "src/night-hybrid-research.js"
+      - "src/backtest-cost-attribution.js"
       - "test/night-hybrid-macro.test.js"
+      - "test/backtest-cost-attribution.test.js"
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +23,7 @@ jobs:
         with:
           node-version: "24"
       - name: Validate no-lookahead daily macro and hybrid modules
-        run: node --test test/night-hybrid-macro.test.js
+        run: node --test test/night-hybrid-macro.test.js test/backtest-cost-attribution.test.js
       - name: Real Binance + official FRED macro research with strict 8-day delayed availability
         run: node scripts/night-macro-hybrid-audit.mjs
       - name: Preserve exact costs, train/review/holdout results and full hypothetical trades

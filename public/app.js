@@ -1593,13 +1593,15 @@ function renderEssentialCoinLedger(){
  const p=model.paper?.[c],special=dedicated?
    (c==="SUI"?model.suiFactorCanary:model.nightFactorPaper):null;
  const m=metal?model.metals?.metals?.[c]:null;
- const initial=metal?m?.initialCapitalUSDT:dedicated?1000:p?.initialCapitalUSDT;
- const equity=metal?m?.realizedEquityUSDT:dedicated?special?.realizedEquityUSDT:p?.realizedEquity;
+ const initial=metal?(m?.initialCapitalUSDT??m?.initialCapital):
+   dedicated?1000:p?.initialCapitalUSDT;
+ const equity=metal?(m?.realizedEquityUSDT??m?.realizedEquity):
+   dedicated?special?.realizedEquityUSDT:p?.realizedEquity;
  const authoritativeNet=!metal&&!dedicated&&typeof p?.realizedNetPnlUSDT==="number"?
    p.realizedNetPnlUSDT:
    Number.isFinite(initial)&&Number.isFinite(equity)?equity-initial:null;
  const count=!metal&&!dedicated?p?.tradeCount:dedicated?special?.performance?.trades:
-   m?.tradeCount;
+   (m?.tradeCount??m?.closed);
  const open=!metal&&!dedicated?!!p?.open:dedicated?!!special?.open:!!m?.open;
  const mark=(!metal&&!dedicated)?model.paperMarks?.positions?.filter(x=>
    x.coin===c&&x.engine==="baseline")??[]:[];

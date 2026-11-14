@@ -35,14 +35,23 @@ function chartData(url){
    low:Math.min(open,close)-.1,close,volume:10+i,provisional:i===319};
  });
  const at=candles[300].time,atClose=candles[313].time;
- const one={engine:"baseline",coin,side:"LONG",entryAt:at*1000+15000,entryPrice:107.1,
-  stop:105,target:109,targetActive:true,trailArmed:false,exitMode:"fixed"};
- const trade={engine:"baseline",coin,side:"LONG",entryAt:at*1000+15000,exitAt:atClose*1000+10000,
-  entryPrice:107,exitPrice:108,netPnl:0.7,reason:"TARGET_TOUCH",source:"BINANCE_SPOT_BEST_BID_ASK"};
+ const isEth=coin==="ETH",isDisabled=coin==="TON",
+  isDedicated=coin==="SUI"||coin==="NIGHT",
+  isEmpty=isDisabled||isDedicated||coin==="XAG",
+  recordEngine=isEth?"challenger":"baseline",
+  visible=!isEmpty&&(engine==="both"||engine===recordEngine);
+ const one={engine:recordEngine,coin,side:isEth?"SHORT":"LONG",
+  entryAt:at*1000+15000,entryPrice:107.1,
+  stop:isEth?109:105,target:isEth?105:109,
+  targetActive:true,trailArmed:false,exitMode:"fixed"};
+ const trade={engine:recordEngine,coin,side:isEth?"SHORT":"LONG",
+  entryAt:at*1000+15000,exitAt:atClose*1000+10000,
+  entryPrice:107,exitPrice:isEth?108:108,
+  netPnl:isEth?-3.12:0.7,reason:isEth?"STOP_TOUCH":"TARGET_TOUCH",
+  source:"BINANCE_SPOT_BEST_BID_ASK"};
  return {mode:"PAPER_ONLY_INTERACTIVE_CANDLE_CHART",coin,timeframe:tf,engine,
   bars:320,source:"TEST_ONLY_SYNTHETIC_CHART_FIXTURE_NEVER_PRODUCTION",
-  candles,positions:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[one],
-  trades:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[trade],
+  candles,positions:visible?[one]:[],trades:visible?[trade]:[],
   suiCanary:coin==="SUI"?{engine:"sui_canary",positions:[],trades:[{
     engine:"sui_canary",side:"SHORT",entryAt:candles[280].time*1000,
     exitAt:candles[290].time*1000,entryPrice:100,exitPrice:98,
@@ -65,11 +74,15 @@ function chartData(url){
    unplacedMarkers:0,unplacedRecent:[]}:null,
   nightPaper:coin==="NIGHT"?{engine:"night_volume_4h",positions:[],trades:[],markers:[],
     trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]}:null,
-  markers:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[
-   {time:at,position:"belowBar",shape:"arrowUp",color:"#53deb3",label:"O OPEN",
-    exactTime:new Date(at*1000+15000).toISOString(),detail:"Saved test entry"},
-   {time:atClose,position:"aboveBar",shape:"arrowDown",color:"#ffab87",label:"O CLOSE",
-    exactTime:new Date(atClose*1000+10000).toISOString(),detail:"Saved test exit"}],
+  markers:!visible?[]:[
+   {time:at,position:isEth?"aboveBar":"belowBar",shape:isEth?"arrowDown":"arrowUp",
+    color:"#53deb3",label:isEth?"C OPEN":"O OPEN",
+    exactTime:new Date(at*1000+15000).toISOString(),
+    detail:"SYNTHETIC "+recordEngine+" test entry"},
+   {time:atClose,position:isEth?"belowBar":"aboveBar",shape:isEth?"arrowUp":"arrowDown",
+    color:"#ffab87",label:isEth?"C CLOSE":"O CLOSE",
+    exactTime:new Date(atClose*1000+10000).toISOString(),
+    detail:"SYNTHETIC "+recordEngine+" test exit"}],
   trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]};
 }
 function paperMark(engine,coin,side,net){

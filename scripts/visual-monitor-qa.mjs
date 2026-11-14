@@ -339,7 +339,13 @@ async function runDevice(browser,device){
   throw Error(device+" NIGHT new-only chart failed: "+JSON.stringify(nightChart));
  // NIGHT must display its OWN backtest trades separate from saved forward
  // exits, never the old engines' records.
- await page.evaluate(()=>window.BasitTradeChart?.setCoin("NIGHT"));
+ // Use the real coin selection change; a programmatic chart setCoin changes
+ // candles only and intentionally does not change the selected journal coin.
+ await page.evaluate(()=>{
+  const select=document.getElementById("chartCoin");
+  select.value="BTC";select.dispatchEvent(new Event("change",{bubbles:true}));
+  select.value="NIGHT";select.dispatchEvent(new Event("change",{bubbles:true}));
+ });
  await page.waitForFunction(()=>
    document.getElementById("monitorAllClosedList")?.innerText.includes("NIGHT · FULL HISTORICAL 4H BACKTEST")&&
    document.getElementById("monitorAllClosedList")?.innerText.includes("NIGHT · SAVED FORWARD PAPER TRADES"),

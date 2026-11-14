@@ -145,7 +145,7 @@ function jumpTo(at){
   notice("Focused on saved simulated trade; exact time is in the trade list.");return true;
  }catch{return false;}
 }
-function focusTrade(coin,at,engine=null){
+function focusTrade(coin,at,engine=null,historyKind=null){
  if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
  // Archived SUI records are a view-only overlay; only its NEW 4h ledger is active.
  if(coin==="SUI"||coin==="NIGHT")engine="both";
@@ -160,6 +160,12 @@ function focusTrade(coin,at,engine=null){
  state.timeframe=coin==="SUI"?"4h":match[0];
  if(byId("chartTimeframe"))byId("chartTimeframe").value=state.timeframe;
  setCoin(coin);
+ if(coin==="SUI"&&(historyKind==="backtest"||historyKind==="archive")){
+  state.suiHistoricalFocus=true;state.activity="closed";
+  state.selectedSuiBacktest=historyKind==="backtest"?
+    (state.suiHistorical?.trades??[]).find(t=>Date.parse(t.exitAt)===Number(at))??null:null;
+  if(state.lastData?.coin==="SUI"&&state.initialized)draw(state.lastData,state.lastKey,false);
+ }
  state.pendingFocusAt=Number(at);
 }
 
@@ -349,14 +355,14 @@ function renderActivities(data){
   }
   if(data.coin==="SUI"&&state.activity==="closed"){
    const oldRows=(archive?.trades??[]).slice(0,35).map(t=>
-    '<button class="chart-event" type="button" data-jump="'+esc(t.exitAt)+'">'+
+    '<button class="chart-event" type="button" data-sui-archive="1" data-jump="'+esc(t.exitAt)+'">'+
     '<strong>OLD SUI '+(t.engine==="sui_legacy_baseline"?"ORIGINAL":"CHALLENGER")+
     ' · '+esc(t.side)+' CLOSED · ARCHIVED</strong>'+
     '<small>Recorded '+esc(t.reason)+' · net '+
     esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"NOT VERIFIED")+
     ' · no longer active</small></button>').join("");
    const btRows=backtest.trades.slice(0,35).map(t=>
-    '<button class="chart-event" type="button" data-jump="'+esc(Date.parse(t.exitAt))+'">'+
+    '<button class="chart-event" type="button" data-sui-backtest="1" data-jump="'+esc(Date.parse(t.exitAt))+'">'+
     '<strong>NEW SUI 4H · '+esc(t.period??"UNKNOWN")+' · '+esc(t.side)+
     ' BACKTEST ONLY</strong><small>'+esc(t.reason??"EXIT")+' · hypothetical net '+
     esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"UNKNOWN")+
@@ -368,7 +374,13 @@ function renderActivities(data){
      '</div>'+area.innerHTML;
   }
   area.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
-   jumpTo(Number(button.dataset.jump));
+   const at=Number(button.dataset.jump);
+   if(button.dataset.suiBacktest==="1")showSuiHistoricalTrade(at);
+   else if(button.dataset.suiArchive==="1"){
+    state.suiHistoricalFocus=true;state.selectedSuiBacktest=null;
+    if(state.lastData)draw(state.lastData,state.lastKey,false);
+    jumpTo(at);
+   }else jumpTo(at);
   }));
  }
  if(unplaced){

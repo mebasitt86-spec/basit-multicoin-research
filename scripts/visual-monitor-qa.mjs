@@ -94,7 +94,7 @@ function tradeAudit(){
    exitTime:new Date(now-400000).toISOString(),entryTime:new Date(now-800000).toISOString(),netPnl:1}]};
 }
 let fastTickNumber=0,injectStaleQuotes=false,injectStaleMetals=false,injectRiskBreach=false,
- injectOneGateway502=false,gateway502Count=0;
+ injectOneGateway502=false,gateway502Count=0,injectCoinMissingMark=false,injectCoinDuplicateMark=false;
 function metalsSnapshot(){
  const at=Date.now()-(injectStaleMetals?70000:0);
  const x=(coin,open)=>({
@@ -140,7 +140,9 @@ function liveTicker(){
   paperMarks:{at:snapshotAt,overallOpen:2,
    byEngine:{baseline:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:changingLongNet},
     challenger:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:-0.8}},
-   positions:[paperMark("baseline","BTC","LONG",changingLongNet),paperMark("challenger","ETH","SHORT",-0.8)]}};
+   positions:[...(injectCoinMissingMark?[]:[paperMark("baseline","BTC","LONG",changingLongNet)]),
+    ...(injectCoinDuplicateMark?[paperMark("baseline","BTC","LONG",changingLongNet)]:[]),
+    paperMark("challenger","ETH","SHORT",-0.8)]}};
 }
 async function runDevice(browser,device){
  const mobile=device==="mobile",viewport=mobile?{width:390,height:844}:{width:1440,height:900};
@@ -305,6 +307,30 @@ async function runDevice(browser,device){
    !btcCoinSummary.includes("INDEPENDENT paper ledgers"))
   throw Error(device+" selected BTC ledger PnL or two separate trade histories are incorrect: "+
    JSON.stringify({btcRows,btcCoinSummary}).slice(0,850));
+ // A saved open position must NOT disappear just because the indicative mark
+ // provider omitted a quote; duplicated marks must never count as two trades.
+ injectCoinMissingMark=true;
+ try{
+  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+  const text=await page.locator("#coinLedgerSummary").innerText();
+  if(!text.includes("MISSING QUOTE MARK")||!text.includes("NOT PRICED")||
+     !text.includes("Open paper positions\n1"))
+   throw Error(device+" selected BTC lost its saved position when quote mark was missing: "+text.slice(0,800));
+ }finally{
+  injectCoinMissingMark=false;
+  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+ }
+ injectCoinDuplicateMark=true;
+ try{
+  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+  const text=await page.locator("#coinLedgerSummary").innerText();
+  if(!text.includes("DUPLICATE QUOTE MARK")||!text.includes("NOT PRICED")||
+     !text.includes("Open paper positions\n1"))
+   throw Error(device+" duplicate quote mark was falsely counted as another position: "+text.slice(0,800));
+ }finally{
+  injectCoinDuplicateMark=false;
+  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+ }
  // One click on the chart coin changes the ledger: ETH cannot inherit BTC totals.
  await page.locator("#chartCoin").selectOption("ETH");
  await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="ETH"&&

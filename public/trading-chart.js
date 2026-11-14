@@ -388,6 +388,8 @@ function draw(data,key,reset){
  state.markers.setMarkers(markers);
  renderPositionLines(data);
  state.lastKey=key;state.lastData=data;state.currentBar=last;
+ if(state.historyEndAt!==null)
+  updateLiveQuote(state.liveMarks,null,state.liveMetals,state.liveCanary,state.liveNight);
  updateOHLC(last);
  renderActivities(data);
  renderLivePositions();

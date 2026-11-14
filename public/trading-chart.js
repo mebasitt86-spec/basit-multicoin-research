@@ -140,24 +140,28 @@ function renderLiquidityLines(data){
   if(host)host.textContent="Estimated liquidity OFF. Enable Show estimated liquidity to display swing-high and swing-low levels.";
   return;
  }
- if(state.historyEndAt!==null||state.suiHistoricalFocus){
+ // Historical chart windows use only their own past OHLC candles. Never
+ // overlay current levels onto an earlier saved trade.
+ if(state.suiHistoricalFocus&&state.historyEndAt===null){
   state.liquidityZones=[];
-  if(host)host.textContent="Historical trade view: current liquidity estimate hidden. Return to latest candles to inspect swing levels.";
+  if(host)host.textContent="SUI backtest focus: current swing levels hidden until matching historical candles load. Tap Latest for current liquidity.";
   return;
  }
+ const historical=state.historyEndAt!==null;
  const zones=inferLiquidityZones(data?.candles);
  state.liquidityZones=zones;
  for(const z of zones){
   const color=z.kind==="BSL"?"#f9bf70":"#bea0f6",
-    label=z.kind==="BSL"?"EST BSL · SWING HIGHS":"EST SSL · SWING LOWS";
+    label=(historical?"HIST ":"EST ")+z.kind+(z.kind==="BSL"?" · SWING HIGHS":" · SWING LOWS");
   line(z.price,label,color,L().LineStyle.Dashed,1);
  }
- if(host)host.innerHTML='<strong>Estimated liquidity · '+esc(data?.coin??"")+
+ if(host)host.innerHTML='<strong>'+(historical?'HISTORICAL':'CURRENT')+' estimated liquidity · '+esc(data?.coin??"")+
   ' · '+esc(state.timeframe)+'</strong> '+
   zones.map(z=>'<span class="liquidity-'+z.kind.toLowerCase()+'">'+
    esc(z.kind)+' '+showPrice(z.price)+' · '+z.touches+
    ' OHLC swing touch'+(z.touches===1?"":"es")+'</span>').join("  ·  ")+
-  (zones.length<2?'<span> · No unbroken opposite-side swing found in this candle window</span>':'')+
+  (!zones.length?'<span> · No qualifying swing levels in these closed candles</span>':
+    zones.length<2?'<span> · Opposite-side swing not found in this window</span>':'')+
   '<small>Past candle swing highs/lows estimate possible stop pools; NOT live order-book liquidity, guaranteed fills or trade signals.</small>';
 }
 function renderPositionLines(data){

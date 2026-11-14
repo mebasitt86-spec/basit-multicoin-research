@@ -1,0 +1,30 @@
+name: NIGHT TradingView Guest Pine Editor Access Check
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/tradingview-night-editor-access.yml"
+      - "scripts/tradingview-night-editor-guest.mjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editor-guest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install public site browser automation
+        run: npm install --no-save --no-package-lock playwright
+      - name: Check publicly visible Pine Editor without asking for or bypassing login
+        run: node scripts/tradingview-night-editor-guest.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NIGHT-TradingView-editor-access-guest
+          path: reports/tradingview-editor
+          if-no-files-found: warn
+          retention-days: 7

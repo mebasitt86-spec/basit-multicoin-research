@@ -535,6 +535,11 @@ function setCoin(coin){
   state.pendingFocusAt=Date.parse(state.selectedSuiBacktest.exitAt);
  }
  applyMarketCapabilities(coin);updateSuiHistorySummary();renderLivePositions();
+ // Programmatic setCoin() previously changed the chart but left the selected
+ // coin's independent P&L and journal on the PREVIOUS symbol.
+ // The parent callback is guarded (it acts only if its coin differs), so
+ // normal watchlist selections never recurse or change another ledger.
+ if(changed&&typeof state.onCoinChanged==="function")state.onCoinChanged(coin);
  if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
 }
 function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){

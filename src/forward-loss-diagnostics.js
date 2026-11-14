@@ -91,10 +91,25 @@ function summarize(book){
   sampleTruncated:raw.length>=300,
   lastExitAt:trades.at(-1)?.exitTime??null,insufficientSample:trades.length<30};
 }
+// Combine READ-ONLY completed exits for descriptive strategy diagnosis.
+ // Duplicate keys apply WITHIN each coin ledger; identical trades across coins are not duplicates.
+function collectEngineExits(book,coin,destination){
+ const seen=new Set();
+ for(const t of Array.isArray(book?.trades)?book.trades:[]){
+  const p=t?.netPnl;
+  if(p===null||p===undefined||(typeof p==="string"&&!p.trim())||
+    !Number.isFinite(Number(p))||!Number.isFinite(Date.parse(t?.exitTime??"")))continue;
+  const key=[t.entryTime,t.exitTime,t.side,t.entryPrice,t.exitPrice,t.reason].join("|");
+  if(seen.has(key))continue;
+  seen.add(key);
+  destination.push({...t,coin,pnl:Number(p)});
+ }
+}
 export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now()){
  const perCoin={},totals={baseline:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0,unfilledSignals:0},
   challenger:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0,unfilledSignals:0}};
  const lists={baseline:[],challenger:[]};
+ const pooled={baseline:[],challenger:[]};
  const feeTotals={baseline:{reconciledTrades:0,missingFields:0,inconsistentTrades:0,
    pricePnlAfterSlippage:0,modeledFeesUSDT:0,reconciledNetUSDT:0},
   challenger:{reconciledTrades:0,missingFields:0,inconsistentTrades:0,
@@ -102,6 +117,8 @@ export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now())
  for(const coin of COINS){
   if(NON_BINANCE.has(coin))continue; // metals are separate futures paper accounts
   const b=summarize(baseline?.paper?.[coin]),c=summarize(challengers?.coins?.[coin]?.book);
+  collectEngineExits(baseline?.paper?.[coin],coin,pooled.baseline);
+  collectEngineExits(challengers?.coins?.[coin]?.book,coin,pooled.challenger);
   perCoin[coin]={baseline:b,challenger:c};
   for(const [engine,a] of [["baseline",b],["challenger",c]]){
    const t=totals[engine];t.closed+=a.trades;t.net+=a.net??0;t.stops+=a.exits.stops;
@@ -128,11 +145,14 @@ export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now())
    "Quote-driven synthetic exits are not verified broker fills. Legacy and fallback records may lack fill evidence.",
    "An observed Spot EXIT alone does not prove an observed Spot ENTRY; count saved quote-to-quote paper round trips separately.",
    "Fixed entry UTC and holding-time bins are retrospective descriptive evidence, not trading-hour recommendations.",
+   "Engine-wide cohort stats pool separate saved paper exits for diagnostic grouping only; they are not one traded portfolio, and are not new strategy approval evidence.",
    "Early/latest saved halves are reused observations, NOT a truly untouched future holdout.",
    "Saved entry/exit prices already include modeled slippage. Cost attribution subtracts only separately saved modeled fees, and only for reconciled trades.",
    "Unreconciled or missing fee/quantity fields are excluded from cost attribution; their saved net P&L remains in overall realized results.",
    "All net P&L figures include saved paper execution-cost assumptions; actual exchange fees, borrow and funding are unknown.",
    "No strategy is changed and no historical winner is automatically promoted."],
-  totals,topLosingCoins:{baseline:lists.baseline.slice(0,5),challenger:lists.challenger.slice(0,5)},
+  totals,aggregateCohorts:{baseline:forwardTradeConditions(pooled.baseline),
+   challenger:forwardTradeConditions(pooled.challenger)},
+  topLosingCoins:{baseline:lists.baseline.slice(0,5),challenger:lists.challenger.slice(0,5)},
   perCoin};
 }

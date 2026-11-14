@@ -7,19 +7,39 @@ export function portfolioRiskRadar(audit,marks,gates,at=Date.now()){
  const open=positions.length;
  const long=positions.filter(p=>p.side==="LONG").length;
  const short=positions.filter(p=>p.side==="SHORT").length;
- const count=marked.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE").length;
- const missing=marked.filter(p=>p.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+ // Join saved positions and marks by BOTH engine and coin. A missing mark is
+ // unknown P&L, never implicitly zero. Duplicate or alien marks fail closed.
+ const key=p=>String(p?.engine??"")+"|"+String(p?.coin??"");
+ const grouped=new Map();
+ for(const mark of marked){
+  const id=key(mark),rows=grouped.get(id)??[];rows.push(mark);grouped.set(id,rows);
+ }
+ const known=new Set(positions.map(key));
+ const unexpectedMarks=marked.filter(p=>!known.has(key(p)));
+ const identities=positions.map(p=>{
+  const found=grouped.get(key(p))??[];
+  return found.length===1?found[0]:{engine:p.engine,coin:p.coin,
+   markStatus:found.length?"DUPLICATE_QUOTE_MARK":"MISSING_QUOTE_MARK"};
+ });
+ const count=identities.filter(p=>p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE").length;
+ const missing=identities.filter(p=>p.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE");
  const coverage=open?100*count/open:100;
  const topSide=open?Math.max(long,short)/open*100:null;
  const concentration=open>=6&&topSide>=65;
- const mismatch=!!(audit&&marks)&&positions.length!==marked.length;
+ const mismatch=!!(audit&&marks)&&(
+  positions.length!==marked.length||unexpectedMarks.length>0||
+  identities.some(p=>p.markStatus==="MISSING_QUOTE_MARK"||
+   p.markStatus==="DUPLICATE_QUOTE_MARK"));
  const engine={};
  for(const name of ["baseline","challenger"]){
   const list=positions.filter(p=>p.engine===name);
-  const qualified=marked.filter(p=>p.engine===name&&p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+  const qualified=identities.filter(p=>p.engine===name&&p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE");
+  const identityProblem=identities.some(p=>p.engine===name&&
+   (p.markStatus==="MISSING_QUOTE_MARK"||p.markStatus==="DUPLICATE_QUOTE_MARK"))||
+   unexpectedMarks.some(p=>p.engine===name);
   const net=marks?.byEngine?.[name]?.netForMarkedOnlyUSDT;
   engine[name]={open:list.length,marked:qualified.length,unmarked:list.length-qualified.length,
-    markedOnlyUnrealizedUSDT:qualified.length&&Number.isFinite(net)?clean(net):null,
+    markedOnlyUnrealizedUSDT:!identityProblem&&qualified.length&&Number.isFinite(net)?clean(net):null,
     grossNotionalAcrossLedgersUSDT:clean(list.reduce((a,p)=>a+(Number.isFinite(p.notionalUSDT)?p.notionalUSDT:0),0)),
     grossRecordedStopLossUSDT:clean(list.reduce((a,p)=>a+(Number.isFinite(p.estimatedRemainingStopLossUSDT)?p.estimatedRemainingStopLossUSDT:0),0)),
     openLong:list.filter(p=>p.side==="LONG").length,openShort:list.filter(p=>p.side==="SHORT").length};
@@ -41,6 +61,7 @@ export function portfolioRiskRadar(audit,marks,gates,at=Date.now()){
   majorityPct:clean(topSide,1),quoteMarked:count,quoteUnmarked:missing.length,
   quoteCoveragePct:clean(coverage,1),partialUnrealized:missing.length>0,
   quoteUnknownByReason:unknownReasons,
+  unmatchedProviderMarks:unexpectedMarks.length,
   blockedTouchCount:Number(gates?.blockedTouchCount)||0,
   stopGateUncertain:Number(gates?.quoteUncertain)||0,
   estimatedRecordedStopLossUSDT:clean(positions.reduce((n,p)=>n+(Number.isFinite(p.estimatedRemainingStopLossUSDT)?p.estimatedRemainingStopLossUSDT:0),0)),

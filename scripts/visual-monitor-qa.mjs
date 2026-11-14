@@ -196,6 +196,8 @@ async function runDevice(browser,device){
     trades:[{engine:"SUI_4H_HISTORICAL_BACKTEST",coin:"SUI",period:"TRAIN",
       side:"LONG",entryAt:"2026-04-01T00:00:00.000Z",exitAt:"2026-04-02T00:00:00.000Z",
       entryPrice:100,exitPrice:101,quantity:1,netPnl:0.7,
+      initialStop:98,stopAtExit:99.4,targetReference:104,
+      exitMode:"atr_trail",trailArmedAtExit:true,grossPnl:1.1,entryFee:.2,exitFee:.2,
       reason:"TRAIL_STOP",simulated:true,
       source:"HISTORICAL_OHLC_NEXT_BAR_NOT_EXECUTABLE_FILLS"}]},
    historyError:null,
@@ -377,18 +379,32 @@ async function runDevice(browser,device){
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("SUI"));
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
     window.BasitTradeChart?.getStatus().dataCoin==="SUI"&&
-    window.BasitTradeChart?.getStatus().candles===320,null,{timeout:10000});
+    window.BasitTradeChart?.getStatus().candles===320&&
+    window.BasitTradeChart?.getStatus().visibleSuiBacktestMarkers===2&&
+    window.BasitTradeChart?.getStatus().suiHistoricalFocus===true,
+    null,{timeout:15000});
  const suiChart=await page.evaluate(()=>({
   ...window.BasitTradeChart.getStatus(),
   disabled:document.getElementById("chartEngine")?.disabled,
   label:document.querySelector("#chartEngine option[value='both']")?.textContent
  }));
+ const suiSummary=await page.locator("#suiBacktestSummary").innerText();
  if(suiChart.engine!=="both"||suiChart.timeframe!=="4h"||!suiChart.disabled||
    suiChart.closed!==0||!suiChart.label.includes("SUI 4H")||
-   suiChart.archivedSuiTrades!==1||suiChart.archivedSuiMarkers!==2||
-   suiChart.newSuiHistoricalTrades!==1||
+   suiChart.archivedSuiTrades!==1||suiChart.newSuiHistoricalTrades!==1||
+   suiChart.visibleSuiBacktestMarkers!==2||suiChart.historicalModeledLevelLines<4||
+   !suiSummary.includes("1 simulated closed trades")||
+   !suiSummary.includes("HISTORICAL ONLY")||
    await page.locator("#suiHistoryControls").evaluate(el=>el.classList.contains("hidden")))
-  throw Error(device+" SUI archive and new-strategy chart overlays failed: "+JSON.stringify(suiChart));
+  throw Error(device+" new SUI 4H historical trades not automatically visible: "+
+   JSON.stringify({suiChart,suiSummary}));
+ // Return to current candles: archived SUI paper markers remain separately inspectable.
+ await page.locator("#suiReturnLive").click({force:true});
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
+   window.BasitTradeChart?.getStatus().suiHistoricalFocus===false&&
+   window.BasitTradeChart?.getStatus().historicalCandleWindow===false&&
+   window.BasitTradeChart?.getStatus().archivedSuiMarkers===2,
+   null,{timeout:12000});
  await page.locator("#suiShowArchive").uncheck({force:true});
  if((await page.evaluate(()=>window.BasitTradeChart.getStatus())).archivedSuiMarkers!==0)
   throw Error(device+" disabling archived SUI paper overlay did not remove old markers");
@@ -404,6 +420,7 @@ async function runDevice(browser,device){
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
    window.BasitTradeChart?.getStatus().historicalCandleWindow===true&&
    window.BasitTradeChart?.getStatus().visibleSuiBacktestMarkers===2&&
+   window.BasitTradeChart?.getStatus().historicalModeledLevelLines>=4&&
    window.BasitTradeChart?.getStatus().priceLineSource==="LAST_CLOSED_CANDLE_DELAYED"&&
    document.getElementById("chartConnection")?.textContent==="HISTORICAL · NOT LIVE",
    null,{timeout:15000});

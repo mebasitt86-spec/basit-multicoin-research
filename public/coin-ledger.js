@@ -89,7 +89,7 @@ function renderSummary(){
  const openNote=opened.length?opened.map(p=>
   label(p.engine)+" "+(p.side??"")+
   " · entry "+px(p.entry)+" · SL "+px(p.stop)+
-  " · "+(p.net===null?"NOT PRICED":signed(p.net))).join(" | "):
+  " · "+(p.net===null?"NOT PRICED ("+(p.reason??"QUOTE UNAVAILABLE")+")":signed(p.net))).join(" | "):
   "No saved open paper positions for this coin";
  let out="";
  if(data?.mode==="READ_ONLY_COIN_PAPER_HISTORY"){

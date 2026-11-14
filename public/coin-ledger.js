@@ -1,0 +1,266 @@
+/* One selected coin, many ISOLATED saved paper accounts. All reads only.
+ * Historical research, retained paper exits and fresh indicative unrealized
+ * returns are never silently added together or presented as broker fills. */
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=(n,d=2)=>Number.isFinite(n)?n.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+const signed=n=>Number.isFinite(n)?(n>0?"+":"")+money(n,2)+" USDT":"NOT VERIFIED";
+const px=v=>Number.isFinite(v)?v.toLocaleString(undefined,{maximumFractionDigits:v<.01?10:v<1?7:5}):"—";
+const fresh=(v,age=45000)=>{
+ const t=typeof v==="number"?v:Date.parse(v??"");
+ return Number.isFinite(t)&&t>0&&t<=Date.now()&&Date.now()-t<=age;
+};
+const statusName={baseline:"Original paper",challenger:"Challenger paper",
+ sui_volume_4h:"SUI active 4H forward paper",
+ night_volume_4h:"NIGHT experimental 4H forward paper",
+ metals_futures_paper:"Independent Futures paper"};
+const label=e=>statusName[e]??e.replaceAll("_"," ");
+const valid=v=>v!==null&&v!==undefined&&Number.isFinite(v);
+const date=v=>{const ms=typeof v==="number"?v:Date.parse(v??"");
+ return Number.isFinite(ms)&&ms>0?new Date(ms).toISOString().replace("T"," ").slice(0,16)+" UTC":"UNVERIFIED";};
+let active=null,fetcher=null,navigate=null,currentModel=null,selectedEngine="all",
+ latest=new Map(),inflight=new Map(),historical={SUI:null,NIGHT:null};
+let initialized=false;
+function showStatus(){
+ const d=latest.get(active),labelEl=$("coinLedgerUpdated");
+ if(labelEl)labelEl.textContent=d?.loadedAt?
+  "Saved records checked "+new Date(d.loadedAt).toLocaleTimeString():
+  d?.error?"HISTORY UNAVAILABLE":"LOADING HISTORY";
+ const title=$("coinLedgerHeading"),tableTitle=$("coinLedgerRecordsTitle");
+ if(title)title.textContent=active+" · Realized & open paper P&L";
+ if(tableTitle)tableTitle.textContent=active+" · Complete saved trade history";
+}
+function openState(){
+ const rows=[],source=currentModel?.paperMarks;
+ if(active==="XAU"||active==="XAG"){
+  const m=currentModel?.metals?.metals?.[active];
+  if(m?.open){
+   const ok=m.quoteFresh===true&&fresh(currentModel.metals.asOf)&&fresh(m.quoteAt,15000)
+    &&valid(m.unrealizedNet);
+   rows.push({engine:"metals_futures_paper",side:m.side,entry:m.entry,stop:m.stop,
+    net:ok?m.unrealizedNet:null,reason:ok?"FRESH INDICATIVE FUTURES MARK":"NOT PRICED"});
+  }
+  return rows;
+ }
+ if(active==="SUI"||active==="NIGHT"){
+  const a=active==="SUI"?currentModel?.suiFactorCanary:currentModel?.nightFactorPaper;
+  if(a?.open){
+   const mark=a.mark,ok=mark?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+    fresh(mark.asOf,15000)&&valid(mark.estimatedNetPnlUSDT);
+   rows.push({engine:active==="SUI"?"sui_volume_4h":"night_volume_4h",
+    side:a.open.side,entry:a.open.entry,stop:a.open.stop,
+    net:ok?mark.estimatedNetPnlUSDT:null,reason:ok?"FRESH INDICATIVE SPOT MARK":"NOT PRICED"});
+  }
+  return rows;
+ }
+ const list=Array.isArray(source?.positions)?source.positions.filter(p=>p.coin===active):[];
+ const okSnapshot=fresh(source?.at,45000);
+ const counts={};
+ for(const p of list)counts[p.engine]=(counts[p.engine]??0)+1;
+ for(const p of list){
+  const ok=okSnapshot&&counts[p.engine]===1&&p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+   Number.isFinite(p.netUnrealizedUSDT)&&Number.isFinite(p.quoteAgeMs)&&
+   p.quoteAgeMs>=0&&p.quoteAgeMs<=1500;
+  rows.push({engine:p.engine,side:p.side,entry:p.entry,stop:p.stop,
+   net:ok?p.netUnrealizedUSDT:null,reason:ok?"FRESH EXECUTABLE-SIDE ESTIMATE":
+    (counts[p.engine]>1?"DUPLICATE QUOTE MARK":"NOT PRICED")});
+ }
+ return rows;
+}
+const card=(title,value,note,bad=false)=>
+ '<div class="coin-ledger-kpi"><small>'+esc(title)+'</small><strong class="'+
+ (bad?"monitor-red":value.startsWith("+")?"monitor-green":"")+'">'+esc(value)+
+ '</strong><span>'+esc(note)+'</span></div>';
+function renderSummary(){
+ showStatus();
+ const host=$("coinLedgerSummary");if(!host)return;
+ if(!currentModel){host.innerHTML='<p class="monitor-empty">Sign in to load saved coin records.</p>';return;}
+ const cached=latest.get(active),data=cached?.value;
+ const opened=openState();
+ const openNote=opened.length?opened.map(p=>
+  label(p.engine)+" "+(p.side??"")+
+  " · entry "+px(p.entry)+" · SL "+px(p.stop)+
+  " · "+(p.net===null?"NOT PRICED":signed(p.net))).join(" | "):
+  "No saved open paper positions for this coin";
+ let out="";
+ if(data?.mode==="READ_ONLY_COIN_PAPER_HISTORY"){
+  const engines=data.engines??[];
+  const available=engines.filter(e=>e.netPnl!==null&&e.pricedClosed===e.closed);
+  const combined=engines.length&&available.length===engines.length?
+   engines.reduce((n,e)=>n+e.netPnl,0):null;
+  const count=engines.reduce((n,e)=>n+e.closed,0);
+  const known=engines.reduce((n,e)=>n+e.pricedClosed,0);
+  out+=card(active+" · Retained closed",String(count),
+   known+" with valid recorded P&L · "+(count-known)+" incomplete records");
+  out+=card("Total recorded net · research only",engines.length===1?
+    signed(engines[0].netPnl):combined!==null?signed(combined):"NOT VERIFIED",
+   engines.length>1?"Arithmetic across "+engines.length+" INDEPENDENT paper ledgers · NOT a funded portfolio":
+    "Only retained completed paper exits, no historical backtest included",
+   combined!==null&&combined<0||engines.length===1&&engines[0].netPnl<0);
+  for(const e of engines)
+   out+=card(label(e.engine)+" · realized",signed(e.netPnl),
+    e.closed+" exits · "+e.wins+" W / "+e.losses+" L · PF "+
+    (e.profitFactor==null?"N/A":money(e.profitFactor,2)),e.netPnl<0);
+  if(data.providerClosedCount!==null&&data.historyComplete===false)
+   out+=card("Provider history coverage","INCOMPLETE",
+    data.records+" retained rows of "+data.providerClosedCount+
+    " reported exits; full trade-by-trade net may differ",true);
+  if((active==="XAU"||active==="XAG")&&Number.isFinite(data.initialCapitalUSDT)&&
+    Number.isFinite(data.realizedEquityUSDT))
+   out+=card("Futures ledger realized P&L",
+    signed(data.realizedEquityUSDT-data.initialCapitalUSDT),
+    "From independent Futures ledger equity; NOT combined with crypto records",
+    data.realizedEquityUSDT<data.initialCapitalUSDT);
+  if(!engines.length)out+=card("Saved history",data.source==="NO_VERIFIED_PAPER_PROVIDER"?
+    "NOT SUPPORTED":"NO RETAINED EXITS",
+    "No trade rows verified from this selected coin's saved paper ledger");
+ }else out+=card("Saved trade history",cached?.error?"DATA UNAVAILABLE":"LOADING",
+  cached?.error??"Reading this coin's recorded paper exits; no fabricated historical fills");
+ const allKnown=opened.length>0&&opened.every(p=>p.net!==null);
+ out+=card("Open paper positions",String(opened.length),openNote);
+ out+=card("Open unrealized P&L",!opened.length?"NO OPEN TRADE":allKnown&&opened.length===1?
+   signed(opened[0].net):"NOT PRICED",
+   opened.length>1?"Multiple independent open ledgers: see per-engine marks above; no netting":
+   "Fresh executable-side indicative estimate ONLY, never a broker fill",
+   opened.length===1&&opened[0].net<0);
+ const study=historical[active]?.historicalBacktest;
+ if(study){
+  const rows=Array.isArray(study.trades)?study.trades:[];
+  const usable=rows.filter(t=>Number.isFinite(t.netPnl));
+  const pnl=usable.reduce((n,t)=>n+t.netPnl,0);
+  out+=card(active+" historical backtest",String(rows.length)+" SIMULATED",
+   usable.length===rows.length?"Separate historical net "+signed(pnl):
+    "Historical net not fully verified · never added to forward totals");
+ }
+ host.innerHTML=out;
+}
+function renderTable(rows,scope){
+ const body=rows.map(t=>{
+  const ms=Date.parse(t.exitAt??"");
+  const isBacktest=scope==="backtest",isArchive=scope==="archive";
+  const kind=isBacktest?"backtest":isArchive?"archive":null;
+  const canView=Number.isFinite(ms)&&ms>0;
+  return '<tr><td>'+esc(date(t.entryAt))+'</td><td>'+esc(date(t.exitAt))+
+   '</td><td>'+esc(label(t.engine))+'</td><td>'+esc(t.side)+
+   '</td><td>'+esc(px(t.entryPrice))+'</td><td>'+esc(px(t.exitPrice))+
+   '</td><td class="'+(t.netPnl<0?"monitor-red":t.netPnl>0?"monitor-green":"")+
+   '">'+esc(signed(t.netPnl))+'</td><td>'+esc(t.reason??"UNVERIFIED")+
+   '</td><td><button type="button" class="btn subtle" data-ledger-coin="'+
+   esc(active)+'" data-ledger-date="'+esc(t.exitAt??"")+'"'+
+   (kind?' data-ledger-kind="'+kind+'"':'')+
+   (canView?"":' disabled')+'>View chart</button></td></tr>';
+ }).join("");
+ return '<div class="coin-ledger-table-scroll"><table class="coin-ledger-table"><thead><tr>'+
+  '<th>Entry UTC</th><th>Exit UTC</th><th>Engine</th><th>Side</th><th>Entry</th>'+
+  '<th>Exit</th><th>Net P&L</th><th>Reason</th><th>Chart</th></tr></thead><tbody>'+
+  (body||'<tr><td colspan="9">No retained closed trades in this group.</td></tr>')+
+  '</tbody></table></div>';
+}
+function renderRecords(){
+ const host=$("coinLedgerRecordList"),research=$("coinLedgerResearchHistory"),dropdown=$("coinLedgerEngine");
+ if(!host||!research||!dropdown)return;
+ const cached=latest.get(active),data=cached?.value,study=historical[active];
+ const existing=[...dropdown.options].map(x=>x.value).join("|");
+ const engines=data?.engines?.map(e=>e.engine)??[];
+ const wanted=["all",...engines].join("|");
+ if(existing!==wanted){
+  dropdown.innerHTML='<option value="all">All saved engines</option>'+
+   engines.map(e=>'<option value="'+esc(e)+'">'+esc(label(e))+'</option>').join("");
+  if(!engines.includes(selectedEngine))selectedEngine="all";
+  dropdown.value=selectedEngine;
+ }
+ if(!data){
+  host.innerHTML='<p class="monitor-empty">'+esc(cached?.error??
+   "Loading saved paper exits for "+active+"…")+'</p>';
+ }else{
+  const trades=(data.trades??[]).filter(t=>selectedEngine==="all"||t.engine===selectedEngine);
+  host.innerHTML='<p class="coin-ledger-engine-status">'+trades.length+
+   " retained saved paper exits for "+esc(active)+
+   ' · '+(selectedEngine==="all"?"all independent engines":esc(label(selectedEngine)))+
+   ' · Source: '+esc(data.source)+
+   '. No historical backtests are mixed into these totals.</p>'+
+   renderTable(trades,"forward")+
+   (data.historyComplete===false?'<p class="evidence-warning">Provider reports more historical exits than retained individual rows. Missing trades are not invented.</p>':"");
+ }
+ let extra="";
+ if((active==="SUI"||active==="NIGHT")&&study?.historicalBacktest){
+  const b=study.historicalBacktest,rows=b.trades??[];
+  const known=rows.filter(t=>Number.isFinite(t.netPnl)),net=known.reduce((a,t)=>a+t.netPnl,0);
+  extra+='<div class="coin-ledger-extra"><strong>'+esc(active)+
+   " · HISTORICAL STRATEGY BACKTEST · "+rows.length+
+   ' hypothetical exits</strong><p class="small-note">Research-only OHLC simulation from '+
+   esc(b.firstCandle??"UNKNOWN")+' to '+esc(b.lastClosedCandle??"UNKNOWN")+
+   ' · Model-cost net '+esc(signed(net))+
+   ' · NOT a forward paper trade or broker fill. Training/review/holdout are previously examined data.</p>'+
+   renderTable(rows,"backtest")+'</div>';
+ }
+ if(active==="SUI"&&study?.archivedPaper){
+  const records=study.archivedPaper.trades??[];
+  extra+='<div class="coin-ledger-extra"><strong>SUI · OLD SAVED PAPER ARCHIVE · '+
+   records.length+' exits</strong><p class="small-note">Previous original/challenger models INACTIVE. Their P&L is not added to new 4H performance.</p>'+
+   renderTable(records,"archive")+'</div>';
+ }
+ if((active==="SUI"||active==="NIGHT")&&!study)
+  extra='<p class="monitor-empty">Loading the separate '+esc(active)+
+   ' historical strategy study; forward records remain available independently.</p>';
+ research.innerHTML=extra;
+ for(const button of [...host.querySelectorAll("[data-ledger-date]"),
+  ...research.querySelectorAll("[data-ledger-date]")]){
+  button.addEventListener("click",()=>{
+   const ms=Date.parse(button.dataset.ledgerDate);
+   if(Number.isFinite(ms)&&navigate)navigate(button.dataset.ledgerCoin,ms,
+    null,button.dataset.ledgerKind??null);
+  });
+ }
+}
+function render(){renderSummary();renderRecords();}
+async function refresh(force=false){
+ if(!fetcher||!active)return;
+ const coin=active,cached=latest.get(coin);
+ if(!force&&cached?.loadedAt&&Date.now()-cached.loadedAt<15000)return;
+ if(inflight.has(coin))return inflight.get(coin);
+ const promise=(async()=>{
+  try{
+   const data=await fetcher("/api/paper/coin-history?coin="+encodeURIComponent(coin));
+   if(data?.mode!=="READ_ONLY_COIN_PAPER_HISTORY"||data.coin!==coin||
+      data.liveOrders!==false||!Array.isArray(data.trades)||!Array.isArray(data.engines))
+    throw Error("Invalid saved coin paper history response");
+   latest.set(coin,{value:data,loadedAt:Date.now(),error:null});
+  }catch(e){latest.set(coin,{value:cached?.value??null,
+    loadedAt:cached?.loadedAt??0,error:String(e?.message??e).slice(0,140)});}
+  finally{inflight.delete(coin);if(active===coin)render();}
+ })();
+ inflight.set(coin,promise);return promise;
+}
+function init(request,openChart,coin,model){
+ if(!initialized){
+  $("coinLedgerJump")?.addEventListener("click",()=>
+   $("coinLedgerRecords")?.scrollIntoView({behavior:"smooth",block:"start"}));
+  $("coinLedgerReload")?.addEventListener("click",()=>void refresh(true));
+  $("coinLedgerEngine")?.addEventListener("change",e=>{
+   selectedEngine=e.target.value;renderRecords();});
+  initialized=true;
+ }
+ fetcher=request;navigate=openChart;setCoin(coin,model);
+}
+function setCoin(coin,model){
+ if(typeof coin!=="string")return;
+ if(active!==coin)selectedEngine="all";
+ active=coin;currentModel=model;render();void refresh();
+}
+function update(model){currentModel=model;if(active)renderSummary();}
+function setHistorical(coin,data){
+ if(!["SUI","NIGHT"].includes(coin))return;
+ historical[coin]=data??null;
+ if(active===coin)render();
+}
+window.BasitCoinLedger={init,setCoin,refresh,update,setHistorical,getStatus:()=>({
+ coin:active,records:latest.get(active)?.value?.records??null,
+ engines:latest.get(active)?.value?.engines?.map(e=>({engine:e.engine,closed:e.closed,netPnl:e.netPnl}))??[],
+ historyLoaded:!!latest.get(active)?.value,
+ historyError:latest.get(active)?.error??null,
+ historicalTrades:historical[active]?.historicalBacktest?.trades?.length??0
+})};
+})();

@@ -128,14 +128,15 @@ function jumpTo(at){
  const t=Math.floor(at/1000/interval)*interval,first=state.lastData?.candles?.[0]?.time,
  last=state.lastData?.candles?.at(-1)?.time;
  if(!Number.isFinite(t)||t<first||t>last){
-  if(state.coin==="SUI"&&Number.isFinite(at)&&at> Date.UTC(2020,0,1)&&at<=Date.now()){
+  if(!["XAU","XAG","TON"].includes(state.coin)&&Number.isFinite(at)&&
+     at>Date.UTC(2020,0,1)&&at<=Date.now()){
    const end=Math.min(Date.now(),at+interval*1000*45);
    if(state.historyEndAt!==null&&Math.abs(state.historyEndAt-end)<interval*1000){
-    notice("No verified Binance candles cover this saved SUI trade. No price bar invented.",true);
+    notice("No verified Binance candles cover this saved trade. No price bar invented.",true);
     return false;
    }
    state.historyEndAt=end;state.pendingFocusAt=at;
-   notice("Loading actual older SUI candles around this saved trade. History is NOT live.");
+   notice("Loading actual older Binance candles around this saved trade. History is NOT live.");
    void refresh(true);return true;
   }
   notice("Trade is outside returned real candles; no price bar is invented.",true);return false;
@@ -175,9 +176,9 @@ function renderLivePositions(){
  const freshAt=(value,ms)=>{const t=typeof value==="number"?value:Date.parse(value??"");
    return Number.isFinite(t)&&t>0&&now>=t&&now-t<=ms;};
  const selected=engine=>state.engine==="both"||state.engine===engine;
- if(coin==="SUI"&&(state.historyEndAt!==null||state.suiHistoricalFocus)){
+ if(state.historyEndAt!==null||coin==="SUI"&&state.suiHistoricalFocus){
   host.innerHTML='<div class="chart-live-empty">HISTORICAL SUI CANDLE WINDOW · NOT LIVE. '+
-   'Archived old paper exits and hypothetical 4h backtest annotations are historical. '+
+   'Saved entries/exits and hypothetical backtests (where available) are historical. '+
    'Current forward paper positions and their live P&L are intentionally hidden on this older date. '+
    'Tap Latest or Return to live SUI chart to view today\'s paper marks.</div>';
   return;
@@ -295,7 +296,7 @@ function suiBacktestLayer(data){
 }
 
 function renderActivities(data){
- const positions=data.positions??[],trades=data.trades??[],
+ const positions=state.historyEndAt!==null?[]:(data.positions??[]),trades=data.trades??[],
   archive=data.coin==="SUI"&&state.showSuiArchive?data.suiArchive:null,
   backtest=suiBacktestLayer(data),
   canary=state.engine==="both"&&state.historyEndAt===null&&!state.suiHistoricalFocus?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
@@ -396,7 +397,7 @@ function renderActivities(data){
   const missing=(data.unplacedMarkers??0)+(canary?.unplacedMarkers??0)+
    (archive?.unplacedMarkers??0)+backtest.unplacedMarkers;
   unplaced.textContent=missing?missing+
-    " entry/exit annotations are outside the returned real Binance candle window (including archived paper and hypothetical backtest). Select a historical trade or use Latest to change the window; no price bar was invented.":"";}
+    " recorded entry/exit annotations are outside this verified candle window. Select an older trade to load its genuine Binance candles (except metals); no synthetic price bar was created.":"";}
  byId("chartOpenTab")?.classList.toggle("selected",state.activity==="open");
  byId("chartClosedTab")?.classList.toggle("selected",state.activity==="closed");
 }

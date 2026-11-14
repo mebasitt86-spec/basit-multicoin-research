@@ -765,3 +765,25 @@ body.chart-overlay-open{overflow:hidden}
     analysis; the smaller chart-specific paper totals are placed next to
     the live candle/position and are always visible on this Chart page. */
 }
+
+/* Clearly separated OHLC swing-liquidity ESTIMATES on the same trade chart.
+   BSL = highs (potential buy-stop pools); SSL = lows (potential sell-stop pools).
+   Neither is an order-book feed, actual resting orders or a trade signal. */
+.chart-liquidity-option{display:flex!important;flex-direction:row!important;align-items:center;
+ gap:7px;padding:7px 10px;border:1px solid #5d5360;border-radius:8px;
+ background:#252a37;color:#eed7c0!important;cursor:pointer;font-size:11px!important;
+ line-height:1.4;white-space:normal}
+.chart-liquidity-option input{accent-color:#eab676;width:17px;height:17px;flex-shrink:0}
+.chart-liquidity-status{margin:6px 0 9px;padding:9px 11px;
+ border:1px solid #4d5264;border-radius:8px;background:#182535;
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:#bed0d7;line-height:1.4}
+.chart-liquidity-status strong{font-size:11px;color:#e6f0f4}
+.chart-liquidity-status span.liquidity-bsl{color:#f9bf70;font-weight:750}
+.chart-liquidity-status span.liquidity-ssl{color:#cdb0fc;font-weight:750}
+.chart-liquidity-status small{font-size:10px;color:#9ab6c7;flex-basis:100%;
+ line-height:1.45}
+@media(max-width:650px){
+ .chart-liquidity-option{min-height:36px;padding:8px;flex:1 1 45%}
+ .chart-liquidity-status{font-size:10px;padding:8px;gap:5px}
+ .chart-liquidity-status strong{flex-basis:100%}
+}

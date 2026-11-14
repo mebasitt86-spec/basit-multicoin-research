@@ -101,7 +101,7 @@
                 <option value="1m">1 minute</option><option value="5m" selected>5 minutes</option><option value="15m">15 minutes</option>
                 <option value="30m">30 minutes</option><option value="1h">1 hour</option><option value="4h">4 hours</option><option value="1d">1 day</option>
               </select></label>
-              <label class="chart-liquidity-option" for="chartShowLiquidity"><input id="chartShowLiquidity" type="checkbox" checked> Show estimated liquidity</label>
+              <label class="chart-liquidity-option" for="chartShowLiquidity"><input id="chartShowLiquidity" type="checkbox" checked> Show liquidity swing zones</label>
               <div class="chart-actions">
                 <button id="chartZoomIn" class="btn subtle" type="button" title="Zoom in" aria-label="Zoom chart in">＋</button>
                 <button id="chartZoomOut" class="btn subtle" type="button" title="Zoom out" aria-label="Zoom chart out">−</button>
@@ -110,6 +110,17 @@
                 <button id="chartRefresh" class="btn primary" type="button">Update</button>
               </div>
             </div>
+            <details id="chartLiquiditySettings" class="chart-liquidity-settings">
+ <summary>Liquidity swing settings · follows selected chart timeframe</summary>
+ <div class="chart-liquidity-settings-grid">
+  <label>Pivot lookback<select id="chartSwingLookback"><option value="5">5 · detailed</option><option value="8">8</option><option value="14" selected>14 · standard</option><option value="20">20 · major</option></select></label>
+  <label>Zone width<select id="chartSwingArea"><option value="wick">Wick extremity</option><option value="full">Full candle range</option></select></label>
+  <label>Filter zones<select id="chartLiquidityFilter"><option value="all">All confirmed</option><option value="count">Min revisits</option><option value="volume">Min touched volume</option></select></label>
+  <label>Filter threshold<input id="chartLiquidityThreshold" type="number" min="0" step="1" value="2" inputmode="decimal"></label>
+  <label class="chart-liquidity-broken-option"><input id="chartLiquidityBroken" type="checkbox" checked> Broken zones (dashed)</label>
+ </div>
+ <small>Pivots confirm only after the chosen number of CLOSED candles. Volume is counted from whole candles overlapping a swing area, not intrabar volume or actual resting orders.</small>
+</details>
             <div id="suiHistoryControls" class="sui-history-controls hidden" aria-label="SUI historical chart overlays">
               <strong>SUI chart history</strong>
               <label><input id="suiShowArchive" type="checkbox" checked> Old saved paper trades (archived)</label>

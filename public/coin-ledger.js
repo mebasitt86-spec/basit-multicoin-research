@@ -189,7 +189,50 @@ function renderSummary(){
 }
 // The compact Chart-page ledger sits next to candles and the ongoing paper
 // trade: show realized (saved equity delta), CLOSED trades and OPEN separately.
+
+function renderChartOpenDetails(){
+ const host=$("chartCoinOpenDetails");if(!host)return;
+ if(!active||!currentModel){
+  host.innerHTML='<p class="chart-open-empty">Sign in to check selected coin open positions.</p>';return;
+ }
+ const entries=openState().sort((a,b)=>a.engine==="baseline"?-1:b.engine==="baseline"?1:0);
+ const chart=window.BasitTradeChart?.getStatus?.();
+ const historical=chart?.coin===active&&(chart.historicalCandleWindow||chart.suiHistoricalFocus);
+ const heading='<div class="chart-open-heading"><strong>'+esc(active)+
+  ' · OPEN PAPER POSITIONS ('+entries.length+')</strong><small>'+
+  (historical?'CURRENT saved positions · not drawn over old candles':
+   'Original, Challenger and independent accounts are kept separate')+'</small></div>';
+ if(!entries.length){
+  host.innerHTML=heading+'<div class="chart-open-empty">'+esc(active)+
+   ' · NO OPEN SAVED PAPER POSITION · Completed trade P&L is shown above.</div>';return;
+ }
+ host.innerHTML=heading+'<div class="chart-open-grid">'+entries.map(p=>{
+  const audit=currentModel?.systemAudit?.positions?.find(x=>x.coin===active&&x.engine===p.engine);
+  const mark=currentModel?.paperMarks?.positions?.find(x=>x.coin===active&&x.engine===p.engine);
+  const special=active==="SUI"?currentModel?.suiFactorCanary?.open:
+   active==="NIGHT"?currentModel?.nightFactorPaper?.open:
+   (active==="XAU"||active==="XAG")?currentModel?.metals?.metals?.[active]:null;
+  const trail=!!(audit?.trailArmed??mark?.trailArmed??special?.trailActive);
+  const fixed=!(audit?.targetActive===false||mark?.exitMode==="atr_trail"||
+   active==="SUI"||active==="NIGHT");
+  const target=audit?.target??mark?.target??mark?.targetReference??special?.target??null;
+  const tp=fixed?px(target):'ATR TRAIL'+(target>0?' · ref '+px(target):'');
+  const net=Number.isFinite(p.net)?signed(p.net):"NOT PRICED";
+  const name=p.engine==="baseline"?"ORIGINAL":p.engine==="challenger"?"CHALLENGER":label(p.engine);
+  return '<article class="chart-open-card"><div class="chart-open-card-title"><b>'+
+   esc(name)+' · '+esc(p.side??"UNKNOWN")+'</b><strong class="'+
+   (p.net===null?'chart-live-pnl-unknown':p.net<0?'monitor-red':'monitor-green')+
+   '">'+esc(net)+'</strong></div><div class="chart-open-prices">'+
+   '<span>ENTRY<b>'+esc(px(p.entry))+'</b></span>'+
+   '<span>STOP LOSS<b>'+esc(px(p.stop))+'</b></span>'+
+   '<span>TP / TRAIL<b>'+esc(tp)+'</b></span></div>'+
+   '<small>'+esc(p.net===null?(p.reason??"QUOTE NOT VERIFIED"):
+    'Estimated open P&L · NOT realized')+(trail?' · TRAILING ACTIVE':'')+
+   '</small></article>';
+ }).join("")+'</div>';
+}
 function renderChartCoinDashboard(){
+ renderChartOpenDetails();
  const title=$("chartCoinLedgerTitle"),status=$("chartCoinLedgerStatus"),
   kpis=$("chartCoinLedgerKpis"),tradesHost=$("chartCoinRecentTrades"),
   recentTitle=$("chartCoinTradesTitle"),all=$("chartCoinAllTrades");

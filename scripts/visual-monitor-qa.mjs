@@ -36,9 +36,11 @@ function chartData(url){
   entryPrice:107,exitPrice:108,netPnl:0.7,reason:"TARGET_TOUCH",source:"BINANCE_SPOT_BEST_BID_ASK"};
  return {mode:"PAPER_ONLY_INTERACTIVE_CANDLE_CHART",coin,timeframe:tf,engine,
   bars:320,source:"TEST_ONLY_SYNTHETIC_CHART_FIXTURE_NEVER_PRODUCTION",
-  candles,positions:engine==="challenger"?[]:[one],
-  trades:engine==="challenger"?[]:[trade],
-  markers:engine==="challenger"?[]:[
+  candles,positions:coin==="SUI"||engine==="challenger"?[]:[one],
+  trades:coin==="SUI"||engine==="challenger"?[]:[trade],
+  suiCanary:coin==="SUI"?{engine:"sui_canary",positions:[],trades:[],markers:[],
+    trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]}:null,
+  markers:coin==="SUI"||engine==="challenger"?[]:[
    {time:at,position:"belowBar",shape:"arrowUp",color:"#53deb3",label:"O OPEN",
     exactTime:new Date(at*1000+15000).toISOString(),detail:"Saved test entry"},
    {time:atClose,position:"aboveBar",shape:"arrowDown",color:"#ffab87",label:"O CLOSE",
@@ -133,6 +135,22 @@ async function runDevice(browser,device){
      exitAt:new Date(now-400000).toISOString(),entryAt:new Date(now-800000).toISOString()},
     {engine:"challenger",coin:"ETH",side:"SHORT",entryPrice:101,exitPrice:102,netPnl:-1,reason:"STOP_TOUCH",
      exitAt:new Date(now-200000).toISOString(),entryAt:new Date(now-700000).toISOString()}]})}));
+ await page.route("**/api/paper/sui-strategy-history",route=>route.fulfill({
+  status:200,contentType:"application/json",body:JSON.stringify({
+   mode:"READ_ONLY_NEW_SUI_4H_PAPER_AND_HISTORICAL_HISTORY",paperOnly:true,
+   historicalBacktest:{mode:"SUI_4H_FIXED_MODEL_HISTORICAL_BACKTEST",studiedCandles:1800,
+    firstCandle:"2026-01-01T00:00:00.000Z",lastClosedCandle:"2026-11-14T08:00:00.000Z",
+    tradeCount:1,periods:{
+     TRAIN:{trades:1,wins:1,losses:0,netPnl:0.7,profitFactor:null},
+     REVIEW:{trades:0,wins:0,losses:0,netPnl:0,profitFactor:null},
+     HOLDOUT:{trades:0,wins:0,losses:0,netPnl:0,profitFactor:null}},
+    trades:[{engine:"SUI_4H_HISTORICAL_BACKTEST",coin:"SUI",period:"TRAIN",
+      side:"LONG",entryAt:"2026-04-01T00:00:00.000Z",exitAt:"2026-04-02T00:00:00.000Z",
+      entryPrice:100,exitPrice:101,quantity:1,netPnl:0.7,
+      reason:"TRAIL_STOP",simulated:true,
+      source:"HISTORICAL_OHLC_NEXT_BAR_NOT_EXECUTABLE_FILLS"}]},
+   historyError:null,
+   forwardPaper:{tradeCount:0,trades:[],initialCapitalUSDT:1000,realizedEquityUSDT:1000}})}));
  const response=await page.goto(origin,{waitUntil:"domcontentloaded",timeout:30000});
  await page.waitForTimeout(1200);
  const debug=await page.evaluate(()=>({
@@ -211,13 +229,38 @@ async function runDevice(browser,device){
  // Navigating to History automatically opens the saved ledger; do not click its toggle twice.
  await page.waitForFunction(()=>!document.getElementById("monitorAllClosedList")?.classList.contains("hidden"),
    null,{timeout:9000});
- await page.locator("#monitorAllClosedList tbody tr").first().waitFor({timeout:6000});
- if(await page.locator("#monitorAllClosedList tbody tr").count()!==2)
-  throw Error("Failed full closed-trade list");
+ await page.locator("#monitorAllClosedList table").first().locator("tbody tr").first().waitFor({timeout:6000});
+ if(await page.locator("#monitorAllClosedList table").first().locator("tbody tr").count()!==2)
+  throw Error("Failed forward closed-trade list");
+ await page.waitForFunction(()=>
+   document.getElementById("monitorAllClosedList")?.innerText.includes("SUI NEW 4H STRATEGY")&&
+   document.getElementById("monitorAllClosedList")?.innerText.includes("HISTORICAL BACKTEST RECORDS"),
+   null,{timeout:10000});
+ const newSuiHistoryText=await page.locator("#monitorAllClosedList").innerText();
+ if(!newSuiHistoryText.includes("TRAIN")||!newSuiHistoryText.includes("TRAIL_STOP")&&
+    !newSuiHistoryText.includes("Trailing stop")||
+    /SUI OLD ORIGINAL|SUI OLD CHALLENGER|SHOW ONLY OLD SUI/i.test(newSuiHistoryText))
+  throw Error(device+" SUI new historical record missing or legacy visible");
  await page.locator("#monitorAllClosedList [data-closed-coin]").first().click();
  await page.waitForTimeout(1600);
  const canvas=await page.locator("#tvChart canvas").count();
  if(canvas<1)throw Error("TradingView interactive canvas missing");
+ // New SUI must not expose the old baseline/challenger chart engine even when
+ // a stale chart-engine selection is attempted from a previous coin.
+ await page.evaluate(()=>window.BasitTradeChart?.setCoin("SUI"));
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
+    window.BasitTradeChart?.getStatus().candles===320,null,{timeout:10000});
+ const suiChart=await page.evaluate(()=>({
+  ...window.BasitTradeChart.getStatus(),
+  disabled:document.getElementById("chartEngine")?.disabled,
+  label:document.querySelector("#chartEngine option[value='both']")?.textContent
+ }));
+ if(suiChart.engine!=="both"||suiChart.timeframe!=="4h"||!suiChart.disabled||
+   suiChart.closed!==0||!suiChart.label.includes("SUI 4H"))
+  throw Error(device+" SUI new-only chart failed: "+JSON.stringify(suiChart));
+ await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="BTC"&&
+   window.BasitTradeChart?.getStatus().candles===320,null,{timeout:10000});
  await page.locator("#chartActivityToggle").click();
  await page.locator("#chartClosedTab").click();
  if(!await page.locator("#chartClosedTab").evaluate(el=>el.classList.contains("selected")))

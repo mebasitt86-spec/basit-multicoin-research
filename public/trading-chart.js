@@ -706,6 +706,7 @@ window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,showSuiHis
  newSuiHistoricalTrades:state.suiHistorical?.trades?.length??0,
  suiHistoricalFocus:state.suiHistoricalFocus,
  selectedSuiHistoricalExit:state.selectedSuiBacktest?.exitAt??null,
+ historicalModeledLevelLines:state.suiHistoricalFocus&&state.selectedSuiBacktest?state.lines.length:0,
  visibleSuiBacktestMarkers:suiBacktestLayer(state.lastData).markers.length,
  historicalCandleWindow:state.historyEndAt!==null,
  open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0,

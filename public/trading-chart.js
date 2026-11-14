@@ -136,6 +136,12 @@ function jumpTo(at){
     return false;
    }
    state.historyEndAt=end;state.pendingFocusAt=at;
+   // Fail closed IMMEDIATELY when switching from current to old candles.
+   // A previous fresh-quote label must never survive the history transition,
+   // even briefly while the bounded provider-candle request is in flight.
+   updateLiveQuote(state.liveMarks,null,state.liveMetals,state.liveCanary,state.liveNight);
+   const connection=byId("chartConnection");
+   if(connection)connection.textContent="LOADING HISTORICAL CANDLES · NOT LIVE";
    notice("Loading actual older Binance candles around this saved trade. History is NOT live.");
    void refresh(true);return true;
   }

@@ -140,6 +140,55 @@ function coinPaperEvidence(coin){
  return buildCoinHistory(coin,saved.trades,{
   initialCapitalByEngine,realizedEquityByEngine});
 }
+async function allCoinPaperCoverage(){
+      const rows=await Promise.all(COINS.map(async coin=>{
+       const futures=NON_BINANCE.has(coin);
+       const kind=futures?"FUTURES_PAPER":
+        coin==="SUI"||coin==="NIGHT"?"DEDICATED_4H":"SPOT";
+       const scannerEnabled=futures?null:
+        coin==="SUI"?SUI_CANARY_ENABLED:
+        coin==="NIGHT"?NIGHT_PAPER_ENABLED:
+        store.state.coins?.[coin]?.enabled===true;
+       try{
+        if(futures){
+         const m=await fetchMetalsPaperTradeHistory(coin);
+         const history=buildCoinHistory(coin,m.trades,{
+          source:m.source,providerClosedCount:m.providerClosedCount,
+          historyComplete:m.historyComplete,
+          initialCapitalByEngine:{metals_futures_paper:m.initialCapitalUSDT},
+          realizedEquityByEngine:{metals_futures_paper:m.realizedEquityUSDT}});
+         return paperCoinCoverageRow(coin,kind,history,{scannerEnabled});
+        }
+        return paperCoinCoverageRow(coin,kind,coinPaperEvidence(coin),
+          {scannerEnabled});
+       }catch(e){
+        return paperCoinCoverageRow(coin,kind,null,{
+         scannerEnabled,error:String(e?.message??e).slice(0,150)});
+       }
+      }));
+      return paperCoinCoverageReport(COINS,rows);
+}
+// One-time FULL 31-asset read-only audit also verifies independent XAU/XAG
+// Futures paper sources. External failures stay explicit, never false zero.
+if(PROD)void allCoinPaperCoverage().then(report=>{
+ console.log("PAPER_ALL_ASSET_COVERAGE_AUDIT "+JSON.stringify({
+  at:report.asOf,configured:report.configured,checked:report.checked,
+  unavailable:report.unavailable,
+  assetsWithSavedPaperLedgers:report.withSavedLedgers,
+  checkedCrypto:report.rows.filter(r=>r.kind!=="FUTURES_PAPER"&&r.historyVerified).length,
+  futures:report.rows.filter(r=>r.kind==="FUTURES_PAPER").map(r=>({
+   coin:r.coin,state:r.state,retainedExits:r.records,
+   savedRealizedNet:r.engines.metals_futures_paper?.realizedNetPnlUSDT??null,
+   error:r.error
+  })),
+  originalByCoin:report.rows.filter(r=>r.kind==="SPOT").map(r=>({
+   coin:r.coin,realizedNetUSDT:r.engines.baseline?.realizedNetPnlUSDT??null,
+   closed:r.engines.baseline?.closed??null
+  })),
+  noRealBrokerOrders:true,ledgerDataChanged:false
+ }));
+}).catch(e=>console.warn("PAPER_ALL_ASSET_COVERAGE_AUDIT_ERROR "+
+ String(e?.message??e).slice(0,180)));
 // Startup audit examines every supported Spot coin without altering ledger state.
 try{
  const coins=COINS.filter(c=>!NON_BINANCE.has(c));
@@ -656,37 +705,8 @@ const server=http.createServer(async(req,res)=>{
       }
       return json(res,200,coinPaperEvidence(coin));
     }
-    if(req.method==="GET"&&url.pathname==="/api/paper/coin-coverage"){
-      // Every configured symbol gets exactly one row. External Futures errors
-      // affect ONLY the corresponding XAU/XAG row, never the other 29 coins.
-      // This is a read-only portfolio audit, not a funded aggregate P&L.
-      const rows=await Promise.all(COINS.map(async coin=>{
-       const futures=NON_BINANCE.has(coin);
-       const kind=futures?"FUTURES_PAPER":
-        coin==="SUI"||coin==="NIGHT"?"DEDICATED_4H":"SPOT";
-       const scannerEnabled=futures?null:
-        coin==="SUI"?SUI_CANARY_ENABLED:
-        coin==="NIGHT"?NIGHT_PAPER_ENABLED:
-        store.state.coins?.[coin]?.enabled===true;
-       try{
-        if(futures){
-         const m=await fetchMetalsPaperTradeHistory(coin);
-         const history=buildCoinHistory(coin,m.trades,{
-          source:m.source,providerClosedCount:m.providerClosedCount,
-          historyComplete:m.historyComplete,
-          initialCapitalByEngine:{metals_futures_paper:m.initialCapitalUSDT},
-          realizedEquityByEngine:{metals_futures_paper:m.realizedEquityUSDT}});
-         return paperCoinCoverageRow(coin,kind,history,{scannerEnabled});
-        }
-        return paperCoinCoverageRow(coin,kind,coinPaperEvidence(coin),
-          {scannerEnabled});
-       }catch(e){
-        return paperCoinCoverageRow(coin,kind,null,{
-         scannerEnabled,error:String(e?.message??e).slice(0,150)});
-       }
-      }));
-      return json(res,200,paperCoinCoverageReport(COINS,rows));
-    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/coin-coverage")
+      return json(res,200,await allCoinPaperCoverage());
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)
         .trades.filter(t=>t.coin==="SUI"&&t.engine==="sui_volume_4h");

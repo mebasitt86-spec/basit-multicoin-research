@@ -79,7 +79,7 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
  // Independently compare saved realized loss with the recorded entry budget.
  // Avoid blindly trusting old/missing precomputed breach flags.
  const riskBudgetBreaches=riskAssessedExits.filter(t=>
-  -t.netPnl>t.riskBudgetUSDT+0.00000001);
+  -t.netPnl>t.riskBudgetUSDT+0.00000001).sort((a,b)=>time(a.exitTime)-time(b.exitTime));
  const feeAwareOpen=positions.filter(p=>p.feeAwareRiskSizing).length;
  const legacyOpen=positions.length-feeAwareOpen;
  const grossStopRisk=positions.reduce((a,p)=>a+(p.estimatedRemainingStopLossUSDT??0),0);

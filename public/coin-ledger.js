@@ -25,9 +25,11 @@ let active=null,fetcher=null,navigate=null,currentModel=null,selectedEngine="all
 let initialized=false,sessionRevision=0;
 function showStatus(){
  const d=latest.get(active),labelEl=$("coinLedgerUpdated");
- if(labelEl)labelEl.textContent=d?.loadedAt?
-  "Saved records checked "+new Date(d.loadedAt).toLocaleTimeString():
-  d?.error?"HISTORY UNAVAILABLE":"LOADING HISTORY";
+ if(labelEl)labelEl.textContent=d?.error?
+  "HISTORY REFRESH FAILED · "+(d.loadedAt?
+   "last saved records "+new Date(d.loadedAt).toLocaleTimeString():"NOT AVAILABLE"):
+  d?.loadedAt?"Saved records checked "+new Date(d.loadedAt).toLocaleTimeString():
+  "LOADING HISTORY";
  const title=$("coinLedgerHeading"),tableTitle=$("coinLedgerRecordsTitle");
  if(title)title.textContent=active+" · Realized & open paper P&L";
  if(tableTitle)tableTitle.textContent=active+" · Complete saved trade history";
@@ -55,17 +57,22 @@ function openState(){
   }
   return rows;
  }
- const list=Array.isArray(source?.positions)?source.positions.filter(p=>p.coin===active):[];
- const okSnapshot=fresh(source?.at,45000);
- const counts={};
- for(const p of list)counts[p.engine]=(counts[p.engine]??0)+1;
- for(const p of list){
-  const ok=okSnapshot&&counts[p.engine]===1&&p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
-   Number.isFinite(p.netUnrealizedUSDT)&&Number.isFinite(p.quoteAgeMs)&&
-   p.quoteAgeMs>=0&&p.quoteAgeMs<=1500;
+ // The saved audit tracks actual open paper positions even when there is
+ // NO usable quote. Missing or duplicate marks must not hide positions.
+ const marked=Array.isArray(source?.positions)?source.positions.filter(p=>p.coin===active):[];
+ const saved=Array.isArray(currentModel?.systemAudit?.positions)?
+   currentModel.systemAudit.positions.filter(p=>p.coin===active):null;
+ const base=saved??marked,okSnapshot=fresh(source?.at,45000);
+ for(const p of base){
+  const matches=marked.filter(q=>q.engine===p.engine&&q.coin===active);
+  const mark=matches.length===1?matches[0]:null;
+  const ok=okSnapshot&&mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+   Number.isFinite(mark.netUnrealizedUSDT)&&Number.isFinite(mark.quoteAgeMs)&&
+   mark.quoteAgeMs>=0&&mark.quoteAgeMs<=1500;
   rows.push({engine:p.engine,side:p.side,entry:p.entry,stop:p.stop,
-   net:ok?p.netUnrealizedUSDT:null,reason:ok?"FRESH EXECUTABLE-SIDE ESTIMATE":
-    (counts[p.engine]>1?"DUPLICATE QUOTE MARK":"NOT PRICED")});
+   net:ok?mark.netUnrealizedUSDT:null,reason:ok?"FRESH EXECUTABLE-SIDE ESTIMATE":
+    matches.length===0?"MISSING QUOTE MARK":matches.length>1?
+    "DUPLICATE QUOTE MARK":"NOT PRICED"});
  }
  return rows;
 }
@@ -145,9 +152,10 @@ function renderSummary(){
   cached?.error??"Reading this coin's recorded paper exits; no fabricated historical fills");
  const allKnown=opened.length>0&&opened.every(p=>p.net!==null);
  out+=card("Open paper positions",String(opened.length),openNote);
- out+=card("Open unrealized P&L",!opened.length?"NO OPEN TRADE":allKnown&&opened.length===1?
-   signed(opened[0].net):"NOT PRICED",
-   opened.length>1?"Multiple independent open ledgers: see per-engine marks above; no netting":
+ out+=card("Open unrealized P&L",!opened.length?"NO OPEN TRADE":opened.length>1?
+   (allKnown?"SEPARATE MARKS":"PARTLY NOT PRICED"):
+   allKnown?signed(opened[0].net):"NOT PRICED",
+   opened.length>1?"Multiple independent open ledgers: per-engine estimates above; never netted":
    "Fresh executable-side indicative estimate ONLY, never a broker fill",
    opened.length===1&&opened[0].net<0);
  const study=historical[active]?.historicalBacktest;
@@ -213,7 +221,10 @@ function renderRecords(){
    ' USDT · '+e.stops+' stop exits'+
    (e.closed<30?' · LIMITED SAMPLE; no proven profitable edge':" · Forward out-of-sample review still required")+
    '</p>').join("");
-  host.innerHTML='<p class="coin-ledger-engine-status">'+trades.length+
+  host.innerHTML=(cached?.error?
+   '<p class="evidence-warning">Could not refresh saved paper history: '+
+    esc(cached.error)+'. Previously loaded rows below may be stale.</p>':"")+
+   '<p class="coin-ledger-engine-status">'+trades.length+
    " retained saved paper exits for "+esc(active)+
    ' · '+(selectedEngine==="all"?"all independent engines":esc(label(selectedEngine)))+
    ' · Source: '+esc(data.source)+

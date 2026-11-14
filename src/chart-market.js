@@ -30,12 +30,18 @@ export function parseChartBars(rows,timeframe,now=Date.now()){
 const cache=new Map();
 export async function fetchChartCandles(coin,timeframe,bars=400,opts={}){
  validateChartQuery(coin,timeframe,bars);
- const now=opts.now??Date.now(),key=coin+"|"+timeframe+"|"+bars;
+ const now=opts.now??Date.now();
+ const endTime=opts.endTime??null;
+ if(endTime!==null&&(!Number.isSafeInteger(endTime)||
+   endTime<Date.UTC(2020,0,1)||endTime>now+60000))
+  throw Error("Invalid bounded chart end time");
+ const key=coin+"|"+timeframe+"|"+bars+"|"+(endTime??"LATEST");
  const cached=cache.get(key);
  if(!opts.noCache&&cached&&now-cached.stamp<8000)return cached.data;
  const url=new URL("https://data-api.binance.vision/api/v3/klines");
  url.searchParams.set("symbol",coin+"USDT");url.searchParams.set("interval",timeframe);
  url.searchParams.set("limit",String(bars));
+ if(endTime!==null)url.searchParams.set("endTime",String(endTime));
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
  let response;
  try{response=await (opts.fetcher??fetch)(url,{signal:controller.signal,

@@ -446,9 +446,12 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null){
    Number.isFinite(x.quoteAgeMs)&&x.quoteAgeMs>=0&&x.quoteAgeMs<=1500);
  // With multiple saved positions, only show an INDICATIVE mid; do not pick a
  // single exit-side quote and misrepresent it as valid for opposing positions.
- const position=selected.length===1&&verified.length===1?verified[0]:null;
  const q=marketQuotes?.quotes?.[state.coin];
- const qFresh=q?.fresh===true&&Number.isFinite(q.ageMs)&&q.ageMs>=0&&q.ageMs<=1500;
+ // Quote age stored at the server snapshot is insufficient by itself; a
+ // cached snapshot may be seconds old by the time Chrome displays the line.
+ const qFresh=q?.fresh===true&&Number.isFinite(q.ageMs)&&q.ageMs>=0&&q.ageMs<=1500&&
+   recent(q.receivedAt,1500);
+ const position=qFresh&&selected.length===1&&verified.length===1?verified[0]:null;
  const price=position?.observedExitQuote>0?position.observedExitQuote:
    qFresh&&q.bid>0&&q.ask>=q.bid?(q.bid+q.ask)/2:null;
  if(!(price>0))return;

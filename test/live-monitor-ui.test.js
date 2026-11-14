@@ -42,6 +42,7 @@ test("stale quote snapshots expire unrealized P&L, watchlist prices and live cha
  assert.match(app,/const trusted=isFreshTerminalSnapshot/);
  assert.match(chart,/!recent\(marks\?\.at,12000\)\|\|!recent\(marketQuotes\?\.asOf,12000\)/);
  assert.match(chart,/Number\.isFinite\(q\.ageMs\).*q\.ageMs<=1500/);
+ assert.match(chart,/recent\(q\.receivedAt,1500\)/);
  assert.match(chart,/livePriceLineVisible:!!state.quoteLine/);
  assert.match(app,/Re-evaluate cached quote age/);
 });

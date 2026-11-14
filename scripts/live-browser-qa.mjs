@@ -20,7 +20,25 @@ for(const site of sites){
   const row={site:site.id,device,url:site.url,status:null,title:null,bodyChars:null,loginInputs:0,
    screenshot:null,errors,requestFailures:requests,validDocument:false,health:null};
   try{
-   const response=await page.goto(site.url,{waitUntil:"domcontentloaded",timeout:45000});
+   // A single-volume Railway replica can briefly return 502/503/504 during a
+   // rollout. Retry only this safe public GET; persistent failure still fails QA.
+   let response=null;
+   const gatewayRetries=[];
+   for(let attempt=1;attempt<=4;attempt++){
+     try{
+       response=await page.goto(site.url,{waitUntil:"domcontentloaded",timeout:45000});
+     }catch(error){
+       if(attempt===4)throw error;
+       gatewayRetries.push({attempt,error:String(error?.message||error).slice(0,120)});
+       await page.waitForTimeout(1500*attempt);
+       continue;
+     }
+     const status=response?.status()??null;
+     if(![502,503,504].includes(status))break;
+     gatewayRetries.push({attempt,status});
+     if(attempt<4)await page.waitForTimeout(1500*attempt);
+   }
+   row.gatewayRetries=gatewayRetries;
    row.status=response?.status()??null;
    await page.waitForTimeout(2500);
    row.title=await page.title();

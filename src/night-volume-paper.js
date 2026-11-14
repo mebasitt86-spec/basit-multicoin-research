@@ -13,6 +13,7 @@ import {summarizePaperBook} from "./paper-performance.js";
 import {quoteIsFresh} from "./spot-quotes.js";
 import {validCosts} from "./backtest.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
+import {nightSignalFunnel} from "./night-signal-funnel.js";
 const VERSION="NIGHT_4H_CHANNEL_RELATIVE_VOLUME_TRAIL_20261114_V1";
 export const NIGHT_PAPER_PROFILE=Object.freeze({...defaultCoinConfig("NIGHT"),
  enabled:true,timeframe:"4h",strategy:"channel_breakout",direction:"normal",exitMode:"atr_trail",
@@ -155,6 +156,7 @@ export class NightVolumePaper{
     entryTime:p.entryTime,stop:p.stop,trailActive:!!p.trailActive,qty:p.qty,
     note:"SIMULATED, use fresh bid/ask to estimate mark; no real order"}:null,
    realizedEquityUSDT:b?.realizedEquity??1000,
+   signalFunnel:nightSignalFunnel(b),
    mark,performance:stats,lastQuoteGate:this.lastGate,
    lastExits:(b?.trades??[]).slice(-10).map(t=>({side:t.side,entryTime:t.entryTime,
     exitTime:t.exitTime,entryPrice:t.entryPrice??null,exitPrice:t.exitPrice??null,

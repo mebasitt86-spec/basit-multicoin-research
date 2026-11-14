@@ -222,3 +222,16 @@ test("historical positive exits are not mistaken for proven entry and exit quote
  assert.match(app,/historical entry provenance remains unverified/);
  assert.match(app,/Entry and exit evidence incomplete/);
 });
+
+
+test("old SUI archived-trade filter, active 4h status and history chart engine are clearly visible",()=>{
+ assert.match(app,/historySuiOnly/);
+ assert.match(app,/ARCHIVED_SUI_LEGACY/);
+ assert.match(app,/Show ONLY old SUI strategy trades/);
+ assert.match(app,/SUI ACTIVE PAPER STRATEGY/);
+ assert.match(app,/SUI OLD ORIGINAL \/ CHALLENGER/);
+ assert.match(app,/SUI · ACTIVE 4H VOLUME/);
+ assert.match(app,/data-closed-engine/);
+ assert.match(chart,/function focusTrade\(coin,at,engine=null\)/);
+ assert.match(app,/model\.suiStrategyRouting=data\.suiStrategyRouting/);
+});

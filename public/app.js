@@ -98,12 +98,12 @@ function setMobileTerminalView(view){
    window.scrollTo({top:0,behavior:"instant"});
  }
 }
-function openCoinChartFromTrade(targetCoin,at=null){
+function openCoinChartFromTrade(targetCoin,at=null,engine=null){
  if(!COINS.includes(targetCoin))return;
  if(coin!==targetCoin&&model)selectCoin(targetCoin);
  setTab("overview");
  if(window.matchMedia("(max-width:900px)").matches)setMobileTerminalView("chart");
- if(Number.isFinite(at)&&at>0)window.BasitTradeChart?.focusTrade(targetCoin,at);
+ if(Number.isFinite(at)&&at>0)window.BasitTradeChart?.focusTrade(targetCoin,at,engine);
  else window.BasitTradeChart?.setCoin(targetCoin);
  if(!window.matchMedia("(max-width:900px)").matches)
    el("terminalChart")?.scrollIntoView({behavior:"smooth",block:"start"});
@@ -121,7 +121,8 @@ async function syncSavedClosedHistory(){
  const host=el("monitorAllClosedList"),listVisible=host&&!host.classList.contains("hidden");
  if(!savedClosedHistory||!model||!listVisible||historyRefreshing||document.hidden)return;
  const sets=model.systemAudit?.ledgerSets;
- const expected=(sets?.baseline?.closed??0)+(sets?.challenger?.closed??0);
+ const expected=(sets?.baseline?.closed??0)+(sets?.challenger?.closed??0)+
+   (model.suiStrategyRouting?.active?(model.suiFactorCanary?.performance?.trades??0):0);
  if(expected===savedClosedHistory.total||Date.now()-lastHistorySyncAt<12000)return;
  lastHistorySyncAt=Date.now();historyRefreshing=true;
  try{
@@ -243,7 +244,9 @@ function renderSavedClosedHistory(){
    '<td class="'+(profit==null?"":profit<0?"monitor-red":"monitor-green")+'">'+html(pnl)+'</td>'+
    '<td>'+html(humanExitReason(t.reason))+'</td>'+
    '<td><button type="button" class="btn subtle" data-closed-coin="'+html(t.coin)+
-   '" data-closed-at="'+html(t.exitAt??"")+'">View chart</button></td></tr>';
+   '" data-closed-at="'+html(t.exitAt??"")+
+   '" data-closed-engine="'+html(t.strategyEra==="ARCHIVED_SUI_LEGACY"?t.engine:
+     t.engine==="sui_volume_4h"?"both":"")+'">View chart</button></td></tr>';
  }).join("")+'</tbody></table></div>';
  el("historySuiOnly")?.addEventListener("click",()=>{
    suiLegacyHistoryOnly=!suiLegacyHistoryOnly;renderSavedClosedHistory();
@@ -251,7 +254,7 @@ function renderSavedClosedHistory(){
  host.querySelectorAll("[data-closed-coin]").forEach(b=>b.addEventListener("click",()=>{
   const c=b.dataset.closedCoin,at=Date.parse(b.dataset.closedAt);
   if(!COINS.includes(c)||!Number.isFinite(at))return;
-  openCoinChartFromTrade(c,at);
+  openCoinChartFromTrade(c,at,b.dataset.closedEngine||null);
  }));
 }
 function humanMonitorStatus(status){

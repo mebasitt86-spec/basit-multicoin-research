@@ -115,8 +115,14 @@ function jumpTo(at){
   notice("Focused on saved simulated trade; exact time is in the trade list.");return true;
  }catch{return false;}
 }
-function focusTrade(coin,at){
+function focusTrade(coin,at,engine=null){
  if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
+ // Archived SUI exit links explicitly request the OLD saved ledger;
+ // the SUI main chart (Both) displays only the new 4h volume ledger.
+ if(["both","baseline","challenger"].includes(engine)){
+  state.engine=engine;
+  if(byId("chartEngine"))byId("chartEngine").value=engine;
+ }
  const diff=Math.max(0,Date.now()-Number(at));
  const options=[["1m",60000],["5m",300000],["15m",900000],["30m",1800000],
   ["1h",3600000],["4h",14400000],["1d",86400000]];

@@ -80,3 +80,25 @@ test("unverified ENTRY on otherwise positive quote-exit paper trades never quali
  assert.equal(x.forwardStatus,"ENTRY_EXIT_QUOTE_EVIDENCE_INCOMPLETE");
  assert.equal(x.autoStrategyPromotion,false);
 });
+
+
+test("active SUI 4h strategy is shown as primary without rewriting archived original/challenger",()=>{
+ const base=defaultState();
+ const old={coins:{SUI:{...makeForwardChallenger("SUI"),
+  book:{coin:"SUI",timeframe:"1h",capital:1000,realizedEquity:998,
+   trades:[trade(-2,0)],events:[],position:null}}}};
+ const prior=JSON.stringify({base,old});
+ const active={coin:"SUI",timeframe:"4h",strategy:"channel_breakout",direction:"normal",
+  exitMode:"atr_trail",riskPct:.15};
+ const result=perCoinStrategyHealth(base,old,Date.UTC(2026,10,14),{suiPrimaryProfile:active});
+ const sui=result.coins.find(r=>r.coin==="SUI"),btc=result.coins.find(r=>r.coin==="BTC");
+ assert.equal(sui.current.timeframe,"4h");
+ assert.equal(sui.current.strategy,"channel_breakout");
+ assert.equal(sui.activePaperStrategy,"SUI_4H_VOLUME_CHANNEL_ATR_FORWARD_PAPER");
+ assert.equal(sui.legacyOriginalProfile.timeframe,"30m");
+ assert.equal(sui.challenger.strategy,"rsi_reversion");
+ assert.equal(sui.challengerPaper.trades,1);
+ assert.equal(sui.legacySuiHistoryOnly,true);
+ assert.equal(btc.current.timeframe,"30m");
+ assert.equal(JSON.stringify({base,old}),prior);
+});

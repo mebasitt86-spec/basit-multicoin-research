@@ -71,3 +71,35 @@ test("stale or too-wide spreads never open a shadow position",async()=>{
   assert.equal(result.reason,"SPREAD_TOO_WIDE");assert.equal(lab.snapshot().openCount,0);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+
+test("old SUI challenger never re-enters after switch but existing position can still stop out",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"basit-sui-legacy-"));
+ try{
+  const lab=await new ForwardChallengerStore(dir).init();
+  const at=Date.UTC(2026,10,14,8,0,0),prior={coin:"SUI",timeframe:"1h",capital:1000,
+   realizedEquity:997,lastProcessedTime:at-3600000,pendingSignal:1,
+   pendingSignalTime:at-3600000,pendingSignalAtr:1,
+   position:null,trades:[{coin:"SUI",side:"SHORT",entryTime:new Date(at-7200000).toISOString(),
+    exitTime:new Date(at-5400000).toISOString(),entryPrice:100,exitPrice:102,
+    qty:1,netPnl:-3,reason:"STOP_TOUCH"}],events:[]};
+  await lab.updateCoin("SUI",i=>{i.book=prior;return {changed:true};});
+  const quote=(bid,ask)=>({coin:"SUI",symbol:"SUIUSDT",bid,ask,bidQty:100,askQty:100,
+   spreadBps:(ask-bid)/((bid+ask)/2)*10000,receivedAt:at});
+  const noEntry=await lab.observedQuote("SUI",quote(100,100.01),{},at,{exitOnly:true});
+  assert.equal(noEntry.reason,"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES");
+  const noScan=await lab.scan("SUI",[],{},at,{exitOnly:true});
+  assert.equal(noScan.changed,false);assert.equal(noScan.reason,"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES");
+  assert.equal(lab.snapshot().coins.SUI.performance.trades,1);
+  await lab.updateCoin("SUI",i=>{i.book.position={side:1,entry:100,qty:1,entryFee:.1,
+   stop:98,target:105,entryTime:at-120000,entryBarTime:at-3600000,
+   exitMode:"atr_trail",trailActive:false,riskDistance:2};return {changed:true};});
+  const stop=await lab.observedQuote("SUI",quote(97,97.01),{feeBps:10,slippageBps:5},at,{exitOnly:true});
+  assert.equal(stop.kind,"EXIT");assert.equal(lab.snapshot().coins.SUI.open,null);
+  assert.equal(lab.snapshot().coins.SUI.performance.trades,2);
+  const again=await lab.observedQuote("SUI",quote(100,100.01),{},at,{exitOnly:true});
+  assert.equal(again.changed,false);
+  const saved=JSON.parse(await readFile(join(dir,"coin-challengers.json"),"utf8"));
+  assert.equal(saved.coins.SUI.book.trades.length,2,"old history was not deleted");
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

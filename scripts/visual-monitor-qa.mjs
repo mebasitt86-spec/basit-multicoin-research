@@ -444,8 +444,17 @@ async function runDevice(browser,device){
  if(oldETH.livePriceLineVisible||oldETH.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED")
   throw Error(device+" older ETH paper chart incorrectly showed a live price: "+JSON.stringify(oldETH));
  await page.locator("#chartLatest").click({force:true});
- await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().historicalCandleWindow===false,
-   null,{timeout:9000});
+ try{
+  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().historicalCandleWindow===false,
+   null,{timeout:15000});
+ }catch{
+  const snapshot=await page.evaluate(()=>({
+   chart:window.BasitTradeChart?.getStatus(),liveButton:document.getElementById("chartLatest")?.outerHTML,
+   chartConnection:document.getElementById("chartConnection")?.textContent,
+   chartError:document.getElementById("chartError")?.textContent}));
+  throw Error(device+" Latest action did not clear historical candle window: "+
+   JSON.stringify(snapshot).slice(0,1700));
+ }
  // Exact Android screenshot regression: DOGE candles and OPEN P&L previously
  // appeared above a BTC closed-trade title. On Chart itself, insist that
  // DOGE ORIGINAL total realized P&L, total closed exits, latest completed

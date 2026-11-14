@@ -113,6 +113,48 @@ function visibleChallengerSnapshot(){
  }
  return snap;
 }
+// Read-only snapshot using actual recorded per-ledger seed and cumulative equity.
+// The saved trade tail is capped at 300 exits per account. Never infer that a
+// partial tail is the full lifetime P&L or combine independent funded wallets.
+function coinPaperEvidence(coin){
+ const saved=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper);
+ const first=store.state.paper?.[coin],second=challengers.state.coins?.[coin]?.book;
+ return buildCoinHistory(coin,saved.trades,{
+  initialCapitalByEngine:{
+   baseline:first?.capital??null,challenger:second?.capital??null,
+   sui_volume_4h:suiCanary?.state?.book?.capital??null,
+   night_volume_4h:nightPaper?.state?.book?.capital??null},
+  realizedEquityByEngine:{
+   baseline:first?.realizedEquity??null,challenger:second?.realizedEquity??null,
+   sui_volume_4h:suiCanary?.state?.book?.realizedEquity??null,
+   night_volume_4h:nightPaper?.state?.book?.realizedEquity??null}});
+}
+// Startup audit examines every supported Spot coin without altering ledger state.
+try{
+ const coins=COINS.filter(c=>!NON_BINANCE.has(c));
+ const all=coins.map(c=>coinPaperEvidence(c));
+ const engines=all.flatMap(x=>x.engines.map(e=>({coin:x.coin,...e})));
+ const issues=engines.filter(e=>e.equityReconciliation==="RETAINED_EXITS_DO_NOT_MATCH_LEDGER_EQUITY"||
+  e.equityReconciliation==="INCOMPLETE_OR_DUPLICATE_SAVED_EXITS");
+ const ranked=engines.filter(e=>Number.isFinite(e.realizedNetFromEquityUSDT))
+  .sort((a,b)=>a.realizedNetFromEquityUSDT-b.realizedNetFromEquityUSDT);
+ console.log("PAPER_ALL_COIN_EQUITY_AUDIT "+JSON.stringify({
+  at:new Date().toISOString(),coinsChecked:coins.length,
+  savedExitRows:all.reduce((n,x)=>n+x.records,0),
+  independentPaperEngines:engines.length,
+  equityMatched:engines.filter(e=>e.equityReconciliation==="MATCHED").length,
+  equityMissingOrNoSeed:engines.filter(e=>e.equityReconciliation==="NO_SAVED_EQUITY_OR_SEED").length,
+  discrepancies:issues.map(e=>({coin:e.coin,engine:e.engine,reason:e.equityReconciliation,
+   reportedNet:e.realizedNetFromEquityUSDT,retainedNet:e.retainedExitNetUSDT,
+   difference:e.differenceAgainstRecordedEquityUSDT,duplicates:e.duplicateCandidateExits})),
+  worstCumulativePaperEngines:ranked.slice(0,7).map(e=>({coin:e.coin,engine:e.engine,
+   savedRealizedNetUSDT:e.realizedNetFromEquityUSDT,exitsRetained:e.closed})),
+  bestCumulativePaperEngines:ranked.slice(-7).reverse().map(e=>({coin:e.coin,engine:e.engine,
+   savedRealizedNetUSDT:e.realizedNetFromEquityUSDT,exitsRetained:e.closed})),
+  brokerOrders:false,ledgerDataChanged:false,enginesNotNettable:true}));
+}catch(err){console.warn("PAPER_ALL_COIN_EQUITY_AUDIT_ERROR "+
+ String(err?.message??err).slice(0,180));}
+
 let suiHistoricalCache=null;
 async function suiHistoricalBacktest(){
  const now=Date.now();
@@ -601,18 +643,7 @@ const server=http.createServer(async(req,res)=>{
         realizedEquityUSDT:metals.realizedEquityUSDT,
         disclaimer:"Separate Futures research paper ledger; funding/liquidation and broker fills not verified."});
       }
-      const saved=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper);
-      return json(res,200,buildCoinHistory(coin,saved.trades,{
-       initialCapitalByEngine:{
-        baseline:store.state.paper?.[coin]?.capital??null,
-        challenger:challengers.state.coins?.[coin]?.book?.capital??null,
-        sui_volume_4h:suiCanary?.state?.book?.capital??null,
-        night_volume_4h:nightPaper?.state?.book?.capital??null},
-       realizedEquityByEngine:{
-        baseline:store.state.paper?.[coin]?.realizedEquity??null,
-        challenger:challengers.state.coins?.[coin]?.book?.realizedEquity??null,
-        sui_volume_4h:suiCanary?.state?.book?.realizedEquity??null,
-        night_volume_4h:nightPaper?.state?.book?.realizedEquity??null}}));
+      return json(res,200,coinPaperEvidence(coin));
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)

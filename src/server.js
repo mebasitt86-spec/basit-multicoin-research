@@ -24,6 +24,7 @@ import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
 import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartArchivedSuiPaper} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
+import {buildCoinHistory} from "./coin-terminal-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
 import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
@@ -31,7 +32,7 @@ import {multifactorTradeAudit} from "./multifactor-research.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
-import {fetchMetalsChart,fetchMetalsStatus,fetchYieldCorrelationEvidence} from "./metals-terminal-feed.js";
+import {fetchMetalsChart,fetchMetalsStatus,fetchYieldCorrelationEvidence,fetchMetalsPaperTradeHistory} from "./metals-terminal-feed.js";
 import {readCryptoMarketContext} from "./macro-context.js";
 import {readDailyTreasuryYield} from "./daily-treasury-yield.js";
 import {spotMarketQuoteSnapshot} from "./market-quote-snapshot.js";
@@ -581,6 +582,29 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,restQuoteShadow.report());
     if(req.method==="GET"&&url.pathname==="/api/paper/all-trades")
       return json(res,200,savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper));
+    if(req.method==="GET"&&url.pathname==="/api/paper/coin-history"){
+      const coin=String(url.searchParams.get("coin")??"").toUpperCase();
+      if(!COINS.includes(coin))return json(res,400,{error:"Unknown coin"});
+      if(NON_BINANCE.has(coin)){
+       if(coin!=="XAU"&&coin!=="XAG")
+        return json(res,200,{mode:"READ_ONLY_COIN_PAPER_HISTORY",coin,
+         source:"NO_VERIFIED_PAPER_PROVIDER",records:0,trades:[],engines:[],
+         providerClosedCount:null,historyComplete:null,paperOnly:true,liveOrders:false,
+         warning:"No verified paper trade ledger exists for this symbol. A zero count is not a claim that no trading occurred elsewhere."});
+       const metals=await fetchMetalsPaperTradeHistory(coin);
+       return json(res,200,{...buildCoinHistory(coin,metals.trades,{
+         source:metals.source,providerClosedCount:metals.providerClosedCount,
+         historyComplete:metals.historyComplete,
+         initialCapitalByEngine:{metals_futures_paper:metals.initialCapitalUSDT}}),
+        initialCapitalUSDT:metals.initialCapitalUSDT,
+        realizedEquityUSDT:metals.realizedEquityUSDT,
+        disclaimer:"Separate Futures research paper ledger; funding/liquidation and broker fills not verified."});
+      }
+      const saved=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper);
+      return json(res,200,buildCoinHistory(coin,saved.trades,{
+       initialCapitalByEngine:{baseline:1000,challenger:1000,
+        sui_volume_4h:1000,night_volume_4h:1000}}));
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)
         .trades.filter(t=>t.coin==="SUI"&&t.engine==="sui_volume_4h");

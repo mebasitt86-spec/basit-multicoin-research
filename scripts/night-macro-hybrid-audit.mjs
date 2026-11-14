@@ -7,6 +7,7 @@ import {fetchFredMacroDaily,NIGHT_MACRO_SOURCES,laggedMacroFactors} from "../src
 import {nightHybridAudit,nightHybridSignals,NIGHT_HYBRID_MODELS} from "../src/night-hybrid-research.js";
 import {NIGHT_PAPER_PROFILE} from "../src/night-volume-paper.js";
 import {backtest,metrics,DEFAULT_COSTS} from "../src/backtest.js";
+import {attributeBacktestCosts} from "../src/backtest-cost-attribution.js";
 import {multifactorTradeAudit} from "../src/multifactor-research.js";
 const costs={...DEFAULT_COSTS,startingCapital:1000},STRESS={...costs,slippageBps:15};
 const [bars,btcBars,macro]=await Promise.all([
@@ -26,7 +27,9 @@ const simulate=(choice,c)=>sections.map(s=>{
  const bt=backtest(s.bars,"4h",NIGHT_PAPER_PROFILE,c,{signals:sig.signals});
  const trades=bt.trades.filter(t=>t.entryTime>=s.first);
  const stats=metrics(trades,c.startingCapital);
- return {period:s.name,...stats,trades:trades.map(t=>({
+ return {period:s.name,...stats,
+  modeledCostAttribution:attributeBacktestCosts(trades,c.slippageBps),
+  trades:trades.map(t=>({
   period:s.name,side:t.side,entryAt:new Date(t.entryTime).toISOString(),
   exitAt:new Date(t.exitTime).toISOString(),
   entry:t.entryPrice,exit:t.exitPrice,qty:t.qty,net:t.pnl,
@@ -113,6 +116,8 @@ console.log("NIGHT_MACRO_HYBRID_RESEARCH "+JSON.stringify({
  fixed:report.fixed.periods.map(x=>({period:x.period,net:x.netPnl,trades:x.trades.length,
   pf:x.profitFactor,dd:x.maxClosedDrawdownPct})),
  fixedStress:report.fixed.stressedPeriods.map(x=>({period:x.period,net:x.netPnl})),
+ fixedExecutionCostBreakdown:report.fixed.periods.map(x=>({period:x.period,
+  ...x.modeledCostAttribution})),
  components:report.componentDiagnostics,matchedMacroImpact:report.matchedMacroImpact,
  qualified:false,neverPromoted:true
 }));

@@ -760,11 +760,12 @@ function renderProfile(){
   el("enabled").checked=p.enabled;for(const key of ["timeframe","strategy","direction","riskPct","maxExposurePct","stopAtr","targetAtr","maxHoldingBars","exitMode","trailAtr","trailActivateR","comment"])
     el(key).value=p[key]??({exitMode:"fixed",trailAtr:2.2,trailActivateR:1.5}[key]??"");
   const metal=coin==="XAU"||coin==="XAG";
-  el("feedNote").textContent=metal?
+  el("feedNote").textContent=coin==="NIGHT"?
+    "NIGHT: fixed 4h volume breakout + ATR trail, unqualified historical training. PAPER research ONLY.":metal?
     "Separate Binance USD-M Futures paper strategy. This terminal is read-only for metals settings; crypto profile edits cannot change the metals ledger.":
     p.enabled?"Market feed: Binance SPOT "+p.symbol+". Short entries are hypothetical.":
      "Market scanner disabled. Spot chart is observation-only; no new trades are generated.";
-  for(const control of el("profileForm").querySelectorAll("input,select,textarea,button"))control.disabled=metal||coin==="SUI";
+  for(const control of el("profileForm").querySelectorAll("input,select,textarea,button"))control.disabled=metal||coin==="SUI"||coin==="NIGHT";
   el("profileCoin").textContent=coin;
 }
 function resultTable(result){
@@ -788,6 +789,34 @@ function renderCoinEvidence(){
  const host=el("chartStrategyEvidence");if(!host)return;
  if(!model){host.innerHTML='<p class="monitor-empty">Sign in to inspect real saved paper records.</p>';return;}
  const record=model.strategyHealth?.coins?.find(c=>c.coin===coin);
+ if(coin==="NIGHT"){
+  const p=model.nightFactorPaper,b=nightStrategyHistory?.historicalBacktest;
+  const row=(label,val,detail="")=>'<div class="evidence-row"><strong>'+html(label)+
+    '</strong><span>'+html(val)+(detail?'<small>'+html(detail)+'</small>':'')+'</span></div>';
+  host.innerHTML=
+    row("NIGHT ACTIVE EXPERIMENT · 4H",p?.enabled?"PAPER SCANNER ON":"NOT ACTIVE",
+      "20-bar channel breakout + relative volume at least 1.3× + ATR trailing stop")+
+    row("Historical training verdict","FAILED · NOT QUALIFIED",
+      "24 model variations checked; no 4h model passed training profitability threshold")+
+    row("Historical 4h trades",b?b.tradeCount+" hypothetical exits":
+      nightHistoryError?"DATA UNAVAILABLE":"LOADING",
+      "TRAIN / REVIEW / HOLDOUT records under NIGHT full history")+
+    row("Actual saved forward exits",(p?.performance?.trades??0)+" paper exits",
+      "Recorded since activation only; no imported backtest trades")+
+    row("Independent capital",num(p?.realizedEquityUSDT??1000,2)+" USDT",
+      "Initial 1,000 USDT paper · separate from SUI")+
+    row("Open paper position",p?.open?
+      p.open.side+" @ "+num(p.open.entry,6)+" · SL "+num(p.open.stop,6):"NONE",
+      "Planned risk 0.15%, maximum exposure 8%, no real orders")+
+    row("Spot quote entry gate",String(p?.lastQuoteGate?.reason??"WAITING FOR CANDLE / LIVE QUOTE"),
+      "Freshness below 1.5s, spread and top-book size checked")+
+    row("Unrealized P&L",p?.open?String(p?.mark?.status??"NOT PRICED"):"NO OPEN TRADE",
+      "Only validated best bid/ask can mark a position")+
+    '<button class="btn primary" type="button" id="nightEvidenceHistory">View NIGHT full trade history</button>'+
+    '<p class="evidence-warning">Research only. Losing historical training; no profitable edge proven. Spot shorts are hypothetical.</p>';
+  el("nightEvidenceHistory")?.addEventListener("click",()=>void openNightHistory());
+  return;
+ }
  if(coin==="XAU"||coin==="XAG"){
   const x=model.metals?.metals?.[coin];
   host.innerHTML=x?'<div class="evidence-row"><strong>Independent Futures paper model</strong><span>'+
@@ -979,6 +1008,19 @@ function renderStrategyHealth(){
 function renderResearch(){
   el("researchCoin").textContent=coin;
   const r=model?.research?.[coin];const wrap=el("researchResult");
+  if(coin==="NIGHT"){
+   const b=nightStrategyHistory?.historicalBacktest??null,periods=b?.periods??{};
+   wrap.innerHTML='<h3 class="subheading">NIGHT 4H · VOLUME BREAKOUT + ATR TRAIL</h3>'+
+     '<p class="evidence-warning">TRAINING FAILED. None of 24 tested 4h models met minimum profitability. No strategy automatically promoted.</p>'+
+     (b?'<p>'+b.tradeCount+' hypothetical closed trades · '+
+       Object.entries(periods).map(([name,x])=>name+': '+x.trades+' trades · '+
+         num(x.netPnl,3)+' USDT · PF '+(x.profitFactor==null?"N/A":num(x.profitFactor,2))).join(' · ')+
+       '</p>':'<p class="small-note">'+html(nightHistoryError??"Historical NIGHT 4h candles loading…")+'</p>')+
+     '<button type="button" class="btn primary" id="researchNightHistory">View NIGHT historical and forward records</button>'+
+     '<p class="small-note">Historical next-bar OHLC simulation, no actual fills. Borrow and funding not modeled.</p>';
+   el("researchNightHistory")?.addEventListener("click",()=>void openNightHistory());
+   return;
+  }
   if(coin==="SUI"){
    const b=suiStrategyHistory?.historicalBacktest??null,periods=b?.periods??{};
    wrap.innerHTML='<h3 class="subheading">SUI 4H · CHANNEL BREAKOUT + RELATIVE VOLUME + ATR TRAIL</h3>'+
@@ -1042,6 +1084,25 @@ function renderPerformanceOverview(){
 function renderPaper(){
   const selected=coin,p=model?.paper?.[selected],wrap=el("paperResult"),requestId=++paperRequestVersion;
   el("paperCoin").textContent=selected;
+  if(selected==="NIGHT"){
+   const active=model?.nightFactorPaper;
+   wrap.innerHTML='<h3 class="subheading">NIGHT · EXPERIMENTAL 4H VOLUME + ATR TRAIL</h3>'+
+    '<p class="evidence-warning">Not historically qualified. Forward paper research only, no real orders.</p>'+
+    '<div class="paper-stats"><div class="paper-stat"><small>Initial capital</small><strong>1,000 USDT</strong></div>'+
+    '<div class="paper-stat"><small>Realized capital</small><strong>'+
+      num(active?.realizedEquityUSDT??1000,2)+' USDT</strong></div>'+
+    '<div class="paper-stat"><small>Saved forward exits</small><strong>'+
+      (active?.performance?.trades??0)+'</strong></div></div>'+
+    (active?.open?'<p>OPEN '+html(active.open.side)+' · ENTRY '+px(active.open.entry)+
+      ' · SL '+px(active.open.stop)+' · '+html(active.mark?.status??"NOT PRICED")+'</p>':
+      '<p class="small-note">No open NIGHT paper trade. A fresh quote must confirm any 4h entry setup.</p>')+
+    '<p class="small-note">Historical 4h backtest exits: '+
+     (nightStrategyHistory?.historicalBacktest?.tradeCount??"Loading…")+
+     ' · Results separate from saved forward paper trades.</p>'+
+    '<button class="btn primary" type="button" id="paperNightHistory">View NIGHT all historical + forward paper trades</button>';
+   el("paperNightHistory")?.addEventListener("click",()=>void openNightHistory());
+   return;
+  }
   if(selected==="SUI"){
    const active=model?.suiFactorCanary;
    wrap.innerHTML='<h3 class="subheading">SUI · ACTIVE 4H VOLUME BREAKOUT + ATR TRAIL</h3>'+

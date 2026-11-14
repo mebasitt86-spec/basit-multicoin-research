@@ -88,6 +88,8 @@ function line(price,title,color,style=0,width=1){
 }
 function renderPositionLines(data){
  const lib=L();removeLines();
+ // Never draw TODAY'S open-position entry/stop across an older historical window.
+ if(state.historyEndAt!==null)return;
  for(const p of (data.positions??[])){
   const label=data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER",side=p.side==="LONG"?"LONG":"SHORT";
   line(p.entryPrice,label+" "+side+" ENTRY",p.engine==="baseline"?"#45dfb4":"#b8a4ff",lib.LineStyle.Solid,2);
@@ -406,7 +408,7 @@ function draw(data,key,reset){
    data.coin==="NIGHT"?
    "NIGHT 4h unqualified volume breakout · saved forward paper ONLY":
    "Binance Spot public OHLC · separately simulated original/challenger paper fills";
- if(link){link.textContent=data.assetClass==="METALS_FUTURES"?
+ if(link){link.textContent=state.historyEndAt!==null?"HISTORICAL · NOT LIVE":data.assetClass==="METALS_FUTURES"?
      (data.feedFresh?"METALS FUTURES · PAPER":"METALS · QUOTE STALE"):
      (data.paperScannerEnabled===false?"SPOT OBSERVATION · NO TRADES":"SPOT · PAPER ONLY");
     link.classList.toggle("monitor-state-danger",data.assetClass==="METALS_FUTURES"&&!data.feedFresh);}
@@ -566,6 +568,7 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=nul
    state.quoteLineSource="LAST_CLOSED_CANDLE_DELAYED";
   }catch{state.quoteLine=null;}
  };
+ if(state.historyEndAt!==null){delayedClose();return;}
  const now=Date.now(),recent=(at,maxAgeMs=45000)=>{
   const ms=typeof at==="number"?at:Date.parse(at??"");
   return Number.isFinite(ms)&&ms<=now&&now-ms<=maxAgeMs;

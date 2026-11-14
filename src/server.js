@@ -22,7 +22,7 @@ import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
-import {chartTradingData} from "./trade-chart.js";
+import {chartTradingData,chartIndependentSuiCanary} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary} from "./sui-volume-canary.js";
@@ -416,8 +416,10 @@ const server=http.createServer(async(req,res)=>{
       const priceBars=await fetchChartCandles(coin,timeframe,bars);
       const data=chartTradingData(coin,timeframe,priceBars,
         store.state.paper[coin],challengers.state.coins[coin]?.book,engine);
+      const independentSui=coin==="SUI"&&engine==="both"&&suiCanary?.state?.book?
+        chartIndependentSuiCanary(coin,timeframe,priceBars,suiCanary.state.book):null;
       const enabled=store.state.coins[coin]?.enabled===true;
-      return json(res,200,{...data,paperScannerEnabled:enabled,
+      return json(res,200,{...data,suiCanary:independentSui,paperScannerEnabled:enabled,
         feedStatus:enabled?"ACTIVE_SPOT_CANDLE_PAPER":"OBSERVATION_ONLY_DISABLED_PROFILE",
         warnings:enabled?data.warnings:[...data.warnings,
           "This coin's saved paper profile is disabled; market bars are observation-only and no new paper entries are created."]});

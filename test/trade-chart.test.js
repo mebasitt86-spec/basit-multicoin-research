@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseChartBars,validateChartQuery} from "../src/chart-market.js";
-import {chartTradingData} from "../src/trade-chart.js";
+import {chartTradingData,chartIndependentSuiCanary} from "../src/trade-chart.js";
 
 const time=Date.UTC(2026,10,13,10,0,0);
 const mkBars=(tf="5m",count=120)=>{
@@ -83,4 +83,32 @@ test("chart request filtering cannot apply future or unsupported, or invent inva
  assert.throws(()=>chartTradingData("BTC","5m",bars,null,null,"live"));
  const bad=bars.map(x=>({...x}));bad[15].close=150;
  assert.throws(()=>chartTradingData("BTC","5m",bad,null,null),/OHLC/);
+});
+
+
+test("independent SUI 4h saved forward paper arrows never merge with incumbent PnL or invent candles",()=>{
+ const bars=mkBars(),canary={coin:"SUI",timeframe:"4h",
+  position:savedOpen(),trades:[oldTrade],events:[]};
+ const existing=chartTradingData("SUI","5m",bars,null,null,"both");
+ const separate=chartIndependentSuiCanary("SUI","5m",bars,canary);
+ assert.equal(existing.trades.length,0);
+ assert.equal(existing.positions.length,0);
+ assert.equal(existing.markers.length,0);
+ assert.equal(separate.trades.length,1);
+ assert.equal(separate.positions.length,1);
+ assert.equal(separate.markers.length,3);
+ assert.equal(separate.markers[0].label,"S4 OPEN");
+ assert.ok(separate.markers.every(x=>x.engine==="sui_canary"&&x.color==="#f6c56c"));
+ assert.equal(separate.trades[0].netPnl,oldTrade.netPnl);
+ assert.equal(separate.unplacedMarkers,0);
+ assert.equal(separate.simulated,true);
+ assert.equal(separate.separateFromBaseline,true);
+ assert.throws(()=>chartIndependentSuiCanary("BTC","5m",bars,canary),/Invalid independent/);
+ assert.throws(()=>chartIndependentSuiCanary("SUI","5m",bars,{...canary,coin:"BTC"}),/Invalid independent/);
+ const outside=chartIndependentSuiCanary("SUI","5m",bars,{
+  ...canary,position:null,trades:[{...oldTrade,
+   entryTime:new Date(time-86400000).toISOString()}]});
+ assert.equal(outside.markers.length,1);
+ assert.equal(outside.unplacedMarkers,1);
+ assert.equal(outside.unplacedRecent[0].engine,"sui_canary");
 });

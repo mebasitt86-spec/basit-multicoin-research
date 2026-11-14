@@ -86,3 +86,22 @@ export function chartTradingData(coin,timeframe,bars,baseBook,challengerBook,eng
    "Price lines for stop/target are saved paper levels, not broker orders. ATR-trail targets are references and are not active take-profit orders.",
    "Hypothetical Spot shorts omit funding, borrow, and futures liquidation; no broker execution is claimed."]};
 }
+
+
+// A third paper experiment is displayed as an independent overlay. Reuse the
+// same REAL candle-alignment and SAVED trade checks as the established chart.
+// Never merge canary positions, realized balances or exit counts with incumbents.
+export function chartIndependentSuiCanary(coin,timeframe,bars,book){
+ if(coin!=="SUI"||!book||book.coin!=="SUI"||book.timeframe!=="4h")
+  throw Error("Invalid independent SUI canary source");
+ const data=chartTradingData(coin,timeframe,bars,book,null,"baseline");
+ const rename=p=>({...p,engine:"sui_canary"});
+ return {engine:"sui_canary",label:"SUI 4H FORWARD PAPER CANARY",
+  separateFromBaseline:true,separateFromChallenger:true,simulated:true,liveOrders:false,
+  positions:data.positions.map(rename),trades:data.trades.map(rename),
+  trailingEvents:data.trailingEvents.map(rename),
+  markers:data.markers.map(m=>({...rename(m),label:m.label.replace(/^O /,"S4 "),
+   color:"#f6c56c",detail:"Independent SUI 4h forward canary · "+m.detail})),
+  unplacedMarkers:data.unplacedMarkers,
+  unplacedRecent:data.unplacedRecent.map(rename)};
+}

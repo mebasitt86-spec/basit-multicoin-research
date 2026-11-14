@@ -54,7 +54,8 @@ function initialize(){
   });
   state.chart.subscribeClick(p=>{
    if(!p?.time||!state.lastData)return;
-   const list=state.lastData.markers.filter(m=>m.time===p.time);
+   const list=[...(state.lastData.markers??[]),...(state.lastData.suiCanary?.markers??[])]
+     .filter(m=>m.time===p.time);
    if(list.length)notice(list.slice(0,4).map(m=>m.label+" · "+m.exactTime+" · "+m.detail).join(" | "));
   });
   if(typeof ResizeObserver!=="undefined"){
@@ -95,10 +96,10 @@ function renderPositionLines(data){
   else if(p.target>0)line(p.target,label+" TRAIL REF ONLY","#a694cc",lib.LineStyle.Dotted,1);
  }
  // Show the independent SUI 4h forward-paper canary levels without mixing its fills or balances.
- const independent=data.coin==="SUI"&&state.engine==="both"&&state.liveCanary?.enabled?
-   state.liveCanary.open:null;
+ const independent=data.coin==="SUI"&&state.engine==="both"?
+   (data.suiCanary?.positions?.[0]??(state.liveCanary?.enabled?state.liveCanary.open:null)):null;
  if(independent){
-  line(independent.entry,"SUI 4H CANARY ENTRY","#f6c56c",lib.LineStyle.Solid,2);
+  line(independent.entryPrice??independent.entry,"SUI 4H CANARY ENTRY","#f6c56c",lib.LineStyle.Solid,2);
   line(independent.stop,"SUI 4H CANARY STOP","#f28c8f",lib.LineStyle.Dashed,2);
  }
 }
@@ -206,9 +207,14 @@ function renderLivePositions(){
  }).join("")+canaryCard;
 }
 function renderActivities(data){
- const positions=data.positions??[],trades=data.trades??[],count=byId("chartEventCount"),
+ const positions=data.positions??[],trades=data.trades??[],
+  canary=data.coin==="SUI"&&state.engine==="both"?data.suiCanary:null,
+  count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
- if(count)count.textContent=positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+" visible price-bar arrows";
+ if(count)count.textContent=positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+
+  " original/challenger price-bar arrows"+
+  (canary?" · SUI 4h canary: "+canary.positions.length+" open, "+canary.trades.length+
+    " saved exits, "+canary.markers.length+" chart arrows (SEPARATE)":"");
  if(summary)summary.innerHTML=positions.length?positions.map(p=>
   '<div class="chart-active-level"><strong>'+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
   ' '+esc(p.side)+'</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
@@ -217,6 +223,13 @@ function renderActivities(data){
   '<small>Trail: '+(p.trailArmed?"ARMED":"Not armed")+
   (p.riskBudgetUSDT!=null?" · Planned risk "+esc(p.riskBudgetUSDT)+" USDT":"")+'</small></div>').join(""):
   '<p class="monitor-empty">No saved open trades in this selected engine.</p>';
+ if(summary&&canary?.positions?.length){
+  summary.innerHTML+=canary.positions.map(p=>
+   '<div class="chart-active-level"><strong>SUI 4H CANARY · '+esc(p.side)+
+   ' · INDEPENDENT PAPER</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
+   '</span><span>Stop loss: '+esc(showPrice(p.stop))+
+   '</span><small>Separate 1,000 USDT simulated ledger; no real orders</small></div>').join("");
+ }
  if(area){
   if(state.activity==="open"){
    area.innerHTML=positions.length?positions.map(p=>
@@ -232,13 +245,27 @@ function renderActivities(data){
     ' · '+esc(new Date(t.exitAt).toLocaleString())+'</small></button>').join(""):
     '<p class="monitor-empty">No saved closed paper trades for this coin/engine.</p>';
   }
+  if(canary){
+   const items=state.activity==="open"?
+    canary.positions.map(p=>'<button class="chart-event" type="button" data-jump="'+esc(p.entryAt)+
+     '"><strong>SUI 4H CANARY · '+esc(p.side)+' OPEN</strong><small>Saved forward-paper entry '+
+     esc(showPrice(p.entryPrice))+' · separate ledger</small></button>'):
+    canary.trades.slice(0,20).map(t=>'<button class="chart-event" type="button" data-jump="'+esc(t.exitAt)+
+     '"><strong>SUI 4H CANARY · '+esc(t.side)+' CLOSED</strong><small>'+
+     esc(t.reason)+' · net '+esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"NOT VERIFIED")+
+     ' · separate saved forward-paper exit</small></button>');
+   area.innerHTML='<div class="chart-canary-activity"><strong>SUI 4H CANARY · SEPARATE PAPER HISTORY</strong>'+
+    (items.join("")||'<p class="monitor-empty">No independent canary '+(state.activity==="open"?"position":"exits")+
+      ' saved yet.</p>')+'</div>'+area.innerHTML;
+  }
   area.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
    jumpTo(Number(button.dataset.jump));
   }));
  }
  if(unplaced){
-  unplaced.textContent=data.unplacedMarkers?
-    data.unplacedMarkers+" saved trade markers are outside real returned candles. No synthetic price bar was created.":"";}
+  const missing=(data.unplacedMarkers??0)+(canary?.unplacedMarkers??0);
+  unplaced.textContent=missing?missing+
+    " saved paper markers (including independent SUI canary) are outside real returned candles. No synthetic price bar was created.":"";}
  byId("chartOpenTab")?.classList.toggle("selected",state.activity==="open");
  byId("chartClosedTab")?.classList.toggle("selected",state.activity==="closed");
 }
@@ -265,7 +292,8 @@ function draw(data,key,reset){
     color:last.close>=last.open?"#255f53":"#633d4f"});
  }
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
- const markers=(data.markers??[]).slice(-120).map(m=>({
+ const markers=[...(data.markers??[]),...(data.suiCanary?.markers??[])]
+   .sort((a,b)=>a.time-b.time||a.label.localeCompare(b.label)).slice(-120).map(m=>({
   time:m.time,position:m.position,shape:m.shape,color:m.color,text:m.label,size:1.2
  }));
  state.markers.setMarkers(markers);
@@ -411,14 +439,18 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null){
    lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,title:"FUTURES MARK · PAPER"});
   return;
  }
- if(!recent(marks?.at)||!recent(marketQuotes?.asOf))return;
- const selectedMarks=marks?.positions?.filter(x=>x.coin===state.coin&&(state.engine==="both"||x.engine===state.engine)&&
-   x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")??[];
- // Do not claim one exit-side quote represents opposing paper positions.
- const position=selectedMarks.length===1?selectedMarks[0]:null;
+ if(!recent(marks?.at,12000)||!recent(marketQuotes?.asOf,12000))return;
+ const selected=marks?.positions?.filter(x=>x.coin===state.coin&&
+   (state.engine==="both"||x.engine===state.engine))??[];
+ const verified=selected.filter(x=>x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+   Number.isFinite(x.quoteAgeMs)&&x.quoteAgeMs>=0&&x.quoteAgeMs<=1500);
+ // With multiple saved positions, only show an INDICATIVE mid; do not pick a
+ // single exit-side quote and misrepresent it as valid for opposing positions.
+ const position=selected.length===1&&verified.length===1?verified[0]:null;
  const q=marketQuotes?.quotes?.[state.coin];
+ const qFresh=q?.fresh===true&&Number.isFinite(q.ageMs)&&q.ageMs>=0&&q.ageMs<=1500;
  const price=position?.observedExitQuote>0?position.observedExitQuote:
-   q?.fresh&&q.bid>0&&q.ask>=q.bid?(q.bid+q.ask)/2:null;
+   qFresh&&q.bid>0&&q.ask>=q.bid?(q.bid+q.ask)/2:null;
  if(!(price>0))return;
  state.quoteLine=state.candles.createPriceLine({price,color:"#70a7df",lineWidth:1,
    lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,

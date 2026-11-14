@@ -23,20 +23,23 @@ const NIGHT_FOUR_TIMEFRAME_AUDIT=Object.freeze({
    train:null,review:null,holdout:null,stress:null}
  ]});
 
-// Fixed REAL source audit run (not live alerts): Binance 1487 closed 4h
+// Fixed REAL source audit run (not live alerts): Binance 1488 closed 4h
 // NIGHT bars + official FRED 10Y DGS10 / broad USD DTWEXBGS with 8-day lag.
 // 32 predeclared models, ZERO train qualifiers; no auto promotion.
 const NIGHT_MACRO_HYBRID_AUDIT=Object.freeze({
- date:"2026-11-14",bars:1487,hypotheses:32,trainQualified:0,
+ date:"2026-11-14",bars:1488,hypotheses:32,trainQualified:0,
  data:{yieldDailyObservations:16201,dollarDailyObservations:5227},
  name:"NIGHT custom regime ensemble · yield + broad US dollar + BTC",
  status:"UNQUALIFIED",approved:false,live:false,
- url:"https://github.com/mebasitt86-spec/basit-multicoin-research/actions/runs/43591844971",
+ url:"https://github.com/mebasitt86-spec/basit-multicoin-research/actions/runs/43596135201",
  pineUrl:"https://github.com/mebasitt86-spec/basit-multicoin-research/blob/main/tradingview/night-us10y-dxy-hybrid-v6.pine",
  fixed:[
- {period:"TRAIN",trades:6,net:-9.421054,stressNet:-9.602949,pf:0},
- {period:"REVIEW",trades:5,net:-7.759210,stressNet:-7.871356,pf:0},
- {period:"HOLDOUT",trades:2,net:-1.324611,stressNet:-1.387988,pf:0.15777}
+ {period:"TRAIN",trades:6,gross:-8.873269,costs:0.547786,net:-9.421054,
+  stopped:6,stressNet:-9.602949,pf:0},
+ {period:"REVIEW",trades:5,gross:-7.419791,costs:0.339420,net:-7.759210,
+  stopped:5,stressNet:-7.871356,pf:0},
+ {period:"HOLDOUT",trades:2,gross:-1.187278,costs:0.137332,net:-1.324611,
+  stopped:1,stressNet:-1.387988,pf:0.15777}
  ]});
 const el=id=>document.getElementById(id);
 // Expire simulated mark-to-market data as a whole, not only the headline
@@ -316,12 +319,25 @@ function renderNightSavedHistory(host,count){
     ' · PF '+(x.profitFactor==null?"N/A":num(x.profitFactor,2))+'</span></div>').join("");
  const banner='<h3 class="subheading">NIGHT 4H · EXPERIMENTAL STRATEGY</h3>'+
   '<p class="evidence-warning">UNQUALIFIED. 4h channel breakout + relative volume at least 1.3× + ATR trail. Historical training was NOT profitable. Never treat a backtest as a forward fill. No broker orders.</p>';
+ const funnel=modelSnap?.signalFunnel;
+ const funnelBlock=funnel?
+  '<div class="evidence-row"><strong>NIGHT 4h signal → paper entry audit</strong><span>'+
+   funnel.closedSignals+' closed-bar signals · '+funnel.observedPaperEntries+
+   ' saved quote-verified entries · '+funnel.unfilledNextBarSignals+
+   ' signals without a saved entry · '+funnel.savedPaperExits+
+   ' recorded exits</span></div>'+
+  '<p class="small-note">Signal counts are from the retained journal only'+
+   (funnel.historyTruncated?' (older events truncated)':'')+
+   '. An unfilled paper signal does NOT prove a tradable market opportunity was missed.'+
+   (funnel.pendingClosedSignal?' Pending signal: '+html(funnel.pendingClosedSignal)+'.':'')+
+   '</p>':
+  '<p class="small-note">NIGHT signal-to-fill data is not yet available.</p>';
  const forwardBlock='<h3 class="subheading">NIGHT · SAVED FORWARD PAPER TRADES</h3>'+
   '<p class="small-note">Initial capital 1,000 simulated USDT · Realized equity '+
    num(modelSnap?.realizedEquityUSDT??1000,2)+' USDT · '+forward.length+
    ' actual saved forward exits · Net '+html(net(forward))+
    ' · Strict observed quote, spread and top-book depth gates.</p>'+
-  fixedTable(forward,false)+
+  funnelBlock+fixedTable(forward,false)+
   (!forward.length?'<p class="monitor-empty">No verified NIGHT forward exit has been saved yet. No backdated fills invented.</p>':'');
  const backBlock='<h3 class="subheading">NIGHT · FULL HISTORICAL 4H BACKTEST</h3>'+
   '<p class="small-note">Historical OHLC NEXT-bar simulation. Costs 10 bps fee and 5 bps slippage each side. Training / review / holdout shown separately; this is NOT real performance.</p>'+
@@ -1166,12 +1182,16 @@ function renderResearch(){
     '<p class="small-note">'+audit.bars+' actual completed NIGHT 4h Binance candles. Yield from FRED DGS10, dollar from FRED DTWEXBGS (BROAD index, not TradingView DXY). '+
      'Historical macro was delayed 8 calendar days to reduce lookahead; it is NOT a live 5-second signal. Past samples already inspected, NOT untouched out-of-sample proof.</p>'+
     '<div class="table-scroll"><table class="data-table"><thead><tr><th>Period</th>'+
-    '<th>Trades</th><th>Net USDT</th><th>Stress net USDT</th><th>Profit factor</th><th>Result</th></tr></thead><tbody>'+
+    '<th>Trades</th><th>Gross USDT</th><th>Fees + slippage</th>'+
+    '<th>Net USDT</th><th>Stop exits</th><th>Stress net</th>'+
+    '<th>PF</th><th>Result</th></tr></thead><tbody>'+
     audit.fixed.map(x=>'<tr><td>'+html(x.period)+'</td><td>'+x.trades+'</td>'+
-     '<td>'+num(x.net,3)+'</td><td>'+num(x.stressNet,3)+'</td>'+
-     '<td>'+num(x.pf,3)+'</td><td>LOSS / INSUFFICIENT EDGE</td></tr>').join("")+
+     '<td>'+num(x.gross,3)+'</td><td>'+num(x.costs,3)+'</td>'+
+     '<td>'+num(x.net,3)+'</td><td>'+x.stopped+'/'+x.trades+'</td>'+
+     '<td>'+num(x.stressNet,3)+'</td><td>'+num(x.pf,3)+
+     '</td><td>LOSS / INSUFFICIENT EDGE</td></tr>').join("")+
     '</tbody></table></div>'+
-    '<p class="small-note">Selected by training only: NONE. Fixed REGIME_MIX + yield/dollar + BTC also lost in all three historical segments. '+
+    '<p class="small-note">Selected by training only: NONE. The fixed custom hybrid lost 17.48 USDT before modeled costs and 18.50 USDT after costs. 12 of 13 exits stopped. This is a signal-quality problem, not just a fee problem. '+
      'Risk assumptions 0.15% of 1,000 USDT per position, maximum 8% notional, 10 bps fee and 5 bps slippage each side; stress uses 15 bps slippage. This is not real execution.</p>'+
     '<p class="small-note"><a href="'+audit.url+
       '" target="_blank" rel="noopener noreferrer">Open full 32-model Treasury/dollar research run and trade audit</a> · '+

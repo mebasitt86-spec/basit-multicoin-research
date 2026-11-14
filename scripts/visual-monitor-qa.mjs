@@ -61,13 +61,19 @@ function tradeAudit(){
   open:2,baselineOpen:1,challengerOpen:1,
   sides:{long:1,short:1},ledgerSets:{baseline:{closed:3},challenger:{closed:1}},
   challengerClosed:{count:1,netPnl:-1,wins:0,losses:1},
-  crowding:false,warnings:[],invalidPositions:[],oppositeSameCoin:[],
+  crowding:false,warnings:injectRiskBreach?[
+    "MODELED_RISK_BUDGET_EXCEEDED: a saved paper exit exceeded the planned budget."]:[],
+  riskBudgetAudit:injectRiskBreach?{riskBreaches:1,totalExceededUSDT:0.0321,
+   breachedExits:[{engine:"challenger",coin:"XLM",netPnl:-1.532148,
+     riskBudgetUSDT:1.5,reason:"STOP",exceededByUSDT:0.0321,overBudgetPct:2.14}]}:
+   {riskBreaches:0,totalExceededUSDT:0,breachedExits:[]},
+  invalidPositions:[],oppositeSameCoin:[],
   positions:[{engine:"baseline",coin:"BTC",side:"LONG",entry:100,entryAt:new Date(now-4000000).toISOString(),stop:98},
    {engine:"challenger",coin:"ETH",side:"SHORT",entry:100,entryAt:new Date(now-3000000).toISOString(),stop:102}],
   latestExits:[{coin:"BTC",engine:"baseline",side:"LONG",reason:"TARGET_TOUCH",entryPrice:100,exitPrice:101,
    exitTime:new Date(now-400000).toISOString(),entryTime:new Date(now-800000).toISOString(),netPnl:1}]};
 }
-let fastTickNumber=0,injectStaleQuotes=false,injectStaleMetals=false,
+let fastTickNumber=0,injectStaleQuotes=false,injectStaleMetals=false,injectRiskBreach=false,
  injectOneGateway502=false,gateway502Count=0;
 function metalsSnapshot(){
  const at=Date.now()-(injectStaleMetals?70000:0);
@@ -254,6 +260,24 @@ async function runDevice(browser,device){
     await page.locator("#monitorStatus").innerText()!=="PAPER MODE RUNNING"||
     (await page.locator("#monitorTrades").innerText()).includes("NOT PRICED"))
   throw Error(device+" safe GET retry did not recover after a transient Railway 502");
+ // A recorded model risk overrun is a high-priority, clearly quantified paper alert.
+ // Inject into the deterministic fixture only; never change a real saved ledger.
+ injectRiskBreach=true;
+ try{
+  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+  const radarText=await page.locator("#monitorRiskRadar").innerText();
+  const checksText=await page.locator("#monitorRisk").innerText();
+  const statusText=await page.locator("#monitorStatus").innerText();
+  if(!radarText.includes("MODELED STOP-RISK OVERRUNS")||
+    !radarText.includes("0.0321")||!radarText.includes("XLM")||
+    !checksText.includes("1.5321")||!checksText.includes("1.5000")||
+    statusText!=="STOP / DATA ALERT")
+    throw Error(device+" modeled risk overrun not visible across terminal surfaces: "+
+      JSON.stringify({radarText,checksText,statusText}).slice(0,1100));
+ }finally{
+  injectRiskBreach=false;
+  await page.evaluate(async()=>{await window.refreshPaperFast(true)});
+ }
  // Separate gold Futures mark and open-position equity must expire too.
  await page.evaluate(async()=>{await window.refreshMetals(true)});
  await page.waitForFunction(()=>document.getElementById("metalsTerminal")?.innerText.includes("FUTURES QUOTE FRESH"),null,{timeout:8000});

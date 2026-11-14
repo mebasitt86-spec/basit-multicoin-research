@@ -117,6 +117,17 @@
               <button id="suiReturnLive" type="button" class="btn subtle">Return to live SUI chart</button>
               <small>Historical simulated trades are shown from their real past dates, NOT as forward fills. Blue circles/squares: new 4H backtest · Gold: forward paper · Grey: old archived paper.</small>
             </div>
+            <section class="coin-ledger-summary" aria-label="Selected coin independent paper P and L">
+              <div class="coin-ledger-head"><strong id="coinLedgerHeading">BTC · Paper trade performance</strong>
+                <span id="coinLedgerUpdated" class="monitor-count">Loading saved paper history</span></div>
+              <div id="coinLedgerSummary" class="coin-ledger-kpis" aria-live="polite">
+                <p class="monitor-empty">Select a coin to load its own saved trades and P&amp;L.</p>
+              </div>
+              <div class="coin-ledger-action">
+                <button type="button" id="coinLedgerJump" class="btn primary">View this coin's trade history</button>
+                <small>Separate saved paper accounts. Historical simulations are labeled, never counted as forward fills.</small>
+              </div>
+            </section>
             <div class="chart-quote-line"><span id="chartOHLC">Select a coin · Waiting for exchange candles</span>
               <span id="chartUpdateTime">No chart data loaded</span></div>
             <div id="chartLivePositions" class="chart-live-positions" aria-live="polite" aria-label="Selected coin open paper P and L"><p class="monitor-empty">Loading saved paper positions and fresh executable-side estimates…</p></div>
@@ -137,6 +148,18 @@
                 <div id="chartStrategyEvidence" aria-live="polite"><p>Sign in to inspect real saved paper results.</p></div>
               </details>
             </aside></div>
+            <section class="coin-ledger-records" id="coinLedgerRecords" aria-label="Selected coin completed paper trades">
+              <div class="coin-ledger-record-head">
+                <div><h4 id="coinLedgerRecordsTitle">BTC · Saved trade records</h4>
+                  <p>Full retained entry and exit records for the selected coin. Original, challenger, independent 4H, archived and backtest histories remain separately labeled.</p></div>
+                <div class="coin-ledger-toolbar">
+                  <label>Paper engine <select id="coinLedgerEngine"><option value="all">All saved engines</option></select></label>
+                  <button id="coinLedgerReload" class="btn subtle" type="button">Refresh records</button>
+                </div>
+              </div>
+              <div id="coinLedgerRecordList" aria-live="polite"><p class="monitor-empty">The selected coin's saved records will load after sign-in.</p></div>
+              <div id="coinLedgerResearchHistory"></div>
+            </section>
             <div class="metals-terminal-wrap" aria-labelledby="metalsTerminalHeading">
               <h4 id="metalsTerminalHeading">Gold and silver · separate Futures paper ledgers</h4>
               <div id="metalsTerminal" class="metals-terminal" aria-live="polite"><p>Loading verified metals observations…</p></div>

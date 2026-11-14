@@ -267,6 +267,8 @@ function suiBacktestLayer(data){
 
 function renderActivities(data){
  const positions=data.positions??[],trades=data.trades??[],
+  archive=data.coin==="SUI"&&state.showSuiArchive?data.suiArchive:null,
+  backtest=suiBacktestLayer(data),
   canary=state.engine==="both"?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
   name=data.coin==="NIGHT"?"NIGHT 4H EXPERIMENT":"SUI 4H CANARY",
   count=byId("chartEventCount"),
@@ -274,7 +276,11 @@ function renderActivities(data){
  if(count)count.textContent=positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+
   " original/challenger price-bar arrows"+
   (canary?" · "+name+": "+canary.positions.length+" open, "+canary.trades.length+
-    " saved exits, "+canary.markers.length+" chart arrows (SEPARATE)":"");
+    " saved exits, "+canary.markers.length+" chart arrows (SEPARATE)":"")+
+  (data.coin==="SUI"?" · OLD ARCHIVE "+(data.suiArchive?.trades?.length??0)+
+    " exits ("+(archive?.markers?.length??0)+" visible markers) · NEW 4H BACKTEST "+
+    (state.suiHistorical?.trades?.length??0)+" simulated exits ("+
+    backtest.markers.length+" visible markers)":"");
  if(summary)summary.innerHTML=positions.length?positions.map(p=>
   '<div class="chart-active-level"><strong>'+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
   ' '+esc(p.side)+'</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
@@ -318,14 +324,35 @@ function renderActivities(data){
     (items.join("")||'<p class="monitor-empty">No independent canary '+(state.activity==="open"?"position":"exits")+
       ' saved yet.</p>')+'</div>'+area.innerHTML;
   }
+  if(data.coin==="SUI"&&state.activity==="closed"){
+   const oldRows=(archive?.trades??[]).slice(0,35).map(t=>
+    '<button class="chart-event" type="button" data-jump="'+esc(t.exitAt)+'">'+
+    '<strong>OLD SUI '+(t.engine==="sui_legacy_baseline"?"ORIGINAL":"CHALLENGER")+
+    ' · '+esc(t.side)+' CLOSED · ARCHIVED</strong>'+
+    '<small>Recorded '+esc(t.reason)+' · net '+
+    esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"NOT VERIFIED")+
+    ' · no longer active</small></button>').join("");
+   const btRows=backtest.trades.slice(0,35).map(t=>
+    '<button class="chart-event" type="button" data-jump="'+esc(Date.parse(t.exitAt))+'">'+
+    '<strong>NEW SUI 4H · '+esc(t.period??"UNKNOWN")+' · '+esc(t.side)+
+    ' BACKTEST ONLY</strong><small>'+esc(t.reason??"EXIT")+' · hypothetical net '+
+    esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"UNKNOWN")+
+    ' · not a saved forward fill</small></button>').join("");
+   area.innerHTML='<div class="chart-canary-activity"><strong>OLD SUI PAPER · ARCHIVED RECORDS</strong>'+
+     (oldRows||'<p class="monitor-empty">No archived SUI closed exits stored.</p>')+
+     '</div><div class="chart-canary-activity"><strong>NEW SUI 4H HISTORICAL BACKTEST · NOT PAPER FILLS</strong>'+
+     (btRows||'<p class="monitor-empty">Historical backtest loading or no simulated exits.</p>')+
+     '</div>'+area.innerHTML;
+  }
   area.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
    jumpTo(Number(button.dataset.jump));
   }));
  }
  if(unplaced){
-  const missing=(data.unplacedMarkers??0)+(canary?.unplacedMarkers??0);
+  const missing=(data.unplacedMarkers??0)+(canary?.unplacedMarkers??0)+
+   (archive?.unplacedMarkers??0)+backtest.unplacedMarkers;
   unplaced.textContent=missing?missing+
-    " saved paper markers (including independent 4h paper experiment) are outside real returned candles. No synthetic price bar was created.":"";}
+    " entry/exit annotations are outside the returned real Binance candle window (including archived paper and hypothetical backtest). Select a historical trade or use Latest to change the window; no price bar was invented.":"";}
  byId("chartOpenTab")?.classList.toggle("selected",state.activity==="open");
  byId("chartClosedTab")?.classList.toggle("selected",state.activity==="closed");
 }

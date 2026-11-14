@@ -12,7 +12,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,showSuiArchive:true,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null};
+ lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiArchive:true,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
 function notice(message,warning=false){
@@ -88,7 +88,21 @@ function line(price,title,color,style=0,width=1){
 }
 function renderPositionLines(data){
  const lib=L();removeLines();
- // Never draw TODAY'S open-position entry/stop across an older historical window.
+ // Historical trade price levels are research annotations, never active orders.
+ if(data.coin==="SUI"&&state.suiHistoricalFocus){
+  const t=state.selectedSuiBacktest,lib=L();
+  if(t){
+   line(t.entryPrice,"BACKTEST ENTRY · NOT LIVE","#6bbdf5",lib.LineStyle.Solid,2);
+   line(t.exitPrice,"BACKTEST EXIT · "+(t.reason??"SIMULATED"),"#8cb6eb",lib.LineStyle.Dotted,2);
+   line(t.initialStop,"BACKTEST INITIAL SL","#f28c8f",lib.LineStyle.Dashed,2);
+   if(t.trailArmedAtExit&&Math.abs(Number(t.stopAtExit)-Number(t.initialStop))>1e-8)
+    line(t.stopAtExit,"BACKTEST TRAILING SL","#edba7a",lib.LineStyle.Dashed,1);
+   if(t.targetReference>0&&t.exitMode==="fixed")
+    line(t.targetReference,"BACKTEST TARGET (SIMULATED)","#84dba6",lib.LineStyle.Dashed,1);
+  }
+  return;
+ }
+ // Never draw TODAY'S active open-position levels over older historical candles.
  if(state.historyEndAt!==null)return;
  for(const p of (data.positions??[])){
   const label=data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER",side=p.side==="LONG"?"LONG":"SHORT";
@@ -144,7 +158,7 @@ function focusTrade(coin,at,engine=null){
   ["1h",3600000],["4h",14400000],["1d",86400000]];
  const match=options.find(([tf,ms])=>diff<270*ms)??options.at(-1);
  state.timeframe=coin==="SUI"?"4h":match[0];
- if(byId("chartTimeframe"))byId("chartTimeframe").value=match[0];
+ if(byId("chartTimeframe"))byId("chartTimeframe").value=state.timeframe;
  setCoin(coin);
  state.pendingFocusAt=Number(at);
 }
@@ -155,11 +169,11 @@ function renderLivePositions(){
  const freshAt=(value,ms)=>{const t=typeof value==="number"?value:Date.parse(value??"");
    return Number.isFinite(t)&&t>0&&now>=t&&now-t<=ms;};
  const selected=engine=>state.engine==="both"||state.engine===engine;
- if(coin==="SUI"&&state.historyEndAt!==null){
+ if(coin==="SUI"&&(state.historyEndAt!==null||state.suiHistoricalFocus)){
   host.innerHTML='<div class="chart-live-empty">HISTORICAL SUI CANDLE WINDOW · NOT LIVE. '+
    'Archived old paper exits and hypothetical 4h backtest annotations are historical. '+
    'Current forward paper positions and their live P&L are intentionally hidden on this older date. '+
-   'Tap Latest to view today\'s fresh paper marks.</div>';
+   'Tap Latest or Return to live SUI chart to view today\'s paper marks.</div>';
   return;
  }
  if(metal){
@@ -278,7 +292,7 @@ function renderActivities(data){
  const positions=data.positions??[],trades=data.trades??[],
   archive=data.coin==="SUI"&&state.showSuiArchive?data.suiArchive:null,
   backtest=suiBacktestLayer(data),
-  canary=state.engine==="both"&&state.historyEndAt===null?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
+  canary=state.engine==="both"&&state.historyEndAt===null&&!state.suiHistoricalFocus?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
   name=data.coin==="NIGHT"?"NIGHT 4H EXPERIMENT":"SUI 4H CANARY",
   count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
@@ -406,7 +420,7 @@ function draw(data,key,reset){
  }
  const at=byId("chartUpdateTime"),link=byId("chartConnection");
  if(at)at.textContent=(data.assetClass==="METALS_FUTURES"?"Futures":"Spot")+
-   " candles checked "+new Date().toLocaleTimeString()+" · "+(state.historyEndAt!==null?"HISTORICAL WINDOW · NOT LIVE · ":"")+
+   " candles checked "+new Date().toLocaleTimeString()+" · "+(state.historyEndAt!==null||state.suiHistoricalFocus?"HISTORICAL BACKTEST · NOT LIVE · ":"")+
     (points.at(-1).provisional?"current candle is STILL FORMING":"last candle CLOSED")+
     (data.assetClass==="METALS_FUTURES"&&!data.feedFresh?" · FUTURES QUOTE NOT VERIFIED FRESH":"");
  const source=byId("chartPriceSource");
@@ -417,7 +431,7 @@ function draw(data,key,reset){
    data.coin==="NIGHT"?
    "NIGHT 4h unqualified volume breakout · saved forward paper ONLY":
    "Binance Spot public OHLC · separately simulated original/challenger paper fills";
- if(link){link.textContent=state.historyEndAt!==null?"HISTORICAL · NOT LIVE":data.assetClass==="METALS_FUTURES"?
+ if(link){link.textContent=state.historyEndAt!==null||state.suiHistoricalFocus?"HISTORICAL · NOT LIVE":data.assetClass==="METALS_FUTURES"?
      (data.feedFresh?"METALS FUTURES · PAPER":"METALS · QUOTE STALE"):
      (data.paperScannerEnabled===false?"SPOT OBSERVATION · NO TRADES":"SPOT · PAPER ONLY");
     link.classList.toggle("monitor-state-danger",data.assetClass==="METALS_FUTURES"&&!data.feedFresh);}
@@ -479,7 +493,8 @@ function setCoin(coin){
  const options=[...byId("chartCoin").options];
  if(!options.some(o=>o.value===coin))return;
  const changed=state.coin!==coin;
- if(changed){state.historyEndAt=null;state.pendingFocusAt=null;}
+ if(changed){state.historyEndAt=null;state.pendingFocusAt=null;
+  state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;}
  state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
  if((coin==="SUI"||coin==="NIGHT")&&changed){
   state.timeframe="4h";
@@ -521,10 +536,9 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   byId("chartFit")?.addEventListener("click",()=>{
    state.chart?.timeScale().fitContent();state.chart?.timeScale().scrollToRealTime();
   });
-  byId("chartLatest")?.addEventListener("click",()=>{
-   if(state.historyEndAt!==null){state.historyEndAt=null;state.pendingFocusAt=null;refresh(true);}
-   else state.chart?.timeScale().scrollToRealTime();
-  });
+  byId("chartLatest")?.addEventListener("click",returnToLiveSui);
+  byId("suiReturnLive")?.addEventListener("click",returnToLiveSui);
+  byId("suiShowLatestBacktest")?.addEventListener("click",showLatestSuiHistoricalTrade);
   byId("chartZoomIn")?.addEventListener("click",()=>state.chart?.timeScale().setVisibleLogicalRange(zoom(0.7)));
   byId("chartZoomOut")?.addEventListener("click",()=>state.chart?.timeScale().setVisibleLogicalRange(zoom(1.4)));
   byId("chartOpenTab")?.addEventListener("click",()=>{state.activity="open";if(state.lastData)renderActivities(state.lastData);});
@@ -535,7 +549,7 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   });
   byId("suiShowBacktest")?.addEventListener("change",e=>{
    state.showSuiBacktest=e.target.checked;
-   if(state.lastData&&state.coin==="SUI")draw(state.lastData,state.lastKey,true);
+   if(state.lastData&&state.coin==="SUI")draw(state.lastData,state.lastKey,false);
   });
  }
  state.connected=true;
@@ -577,7 +591,7 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=nul
    state.quoteLineSource="LAST_CLOSED_CANDLE_DELAYED";
   }catch{state.quoteLine=null;}
  };
- if(state.historyEndAt!==null){delayedClose();return;}
+ if(state.historyEndAt!==null||state.suiHistoricalFocus){delayedClose();return;}
  const now=Date.now(),recent=(at,maxAgeMs=45000)=>{
   const ms=typeof at==="number"?at:Date.parse(at??"");
   return Number.isFinite(ms)&&ms<=now&&now-ms<=maxAgeMs;

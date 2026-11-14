@@ -171,6 +171,49 @@ async function runDevice(browser,device){
  });
  await page.route("**/api/markets/metals",route=>
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(metalsSnapshot())}));
+ await page.route("**/api/paper/coin-history?*",route=>{
+  const asset=new URL(route.request().url()).searchParams.get("coin");
+  const records={
+   BTC:[{engine:"baseline",coin:"BTC",side:"SHORT",netPnl:3.25,reason:"TARGET",
+     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-3200000).toISOString(),
+     entryPrice:100,exitPrice:96,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"},
+    {engine:"challenger",coin:"BTC",side:"LONG",netPnl:-2.5,reason:"STOP",
+     entryAt:new Date(now-2800000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
+     entryPrice:100,exitPrice:97,quantity:1,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
+   ETH:[{engine:"challenger",coin:"ETH",side:"SHORT",netPnl:-3.12,reason:"STOP",
+     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
+     entryPrice:99,exitPrice:101,quantity:2,executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
+   SUI:[],
+   NIGHT:[{engine:"night_volume_4h",coin:"NIGHT",side:"SHORT",netPnl:.42,
+     reason:"TRAIL_STOP",entryAt:new Date(now-600000).toISOString(),
+     exitAt:new Date(now-300000).toISOString(),entryPrice:.05,exitPrice:.048,quantity:100,
+     executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
+   XAU:[{engine:"metals_futures_paper",coin:"XAU",side:"LONG",netPnl:2,reason:"TARGET",
+     entryAt:new Date(now-3600000).toISOString(),exitAt:new Date(now-2600000).toISOString(),
+     entryPrice:3999,exitPrice:4002,quantity:1},
+    {engine:"metals_futures_paper",coin:"XAU",side:"SHORT",netPnl:-7,reason:"STOP",
+     entryAt:new Date(now-2200000).toISOString(),exitAt:new Date(now-1400000).toISOString(),
+     entryPrice:4001,exitPrice:4008,quantity:1}]
+  };
+  const rows=records[asset]??[];
+  const groups=[...new Set(rows.map(t=>t.engine))].map(engine=>{
+   const list=rows.filter(x=>x.engine===engine),net=list.reduce((n,x)=>n+x.netPnl,0);
+   return {engine,closed:list.length,pricedClosed:list.length,unpricedClosed:0,
+    netPnl:net,wins:list.filter(x=>x.netPnl>0).length,losses:list.filter(x=>x.netPnl<0).length,
+    flat:0,winRatePct:list.length?100*list.filter(x=>x.netPnl>0).length/list.length:null,
+    profitFactor:list.some(x=>x.netPnl<0)?0:null,
+    expectancy:net/list.length,initialCapitalUSDT:1000,maxClosedDrawdownUSDT:Math.max(0,-net)};
+  });
+  route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+   mode:"READ_ONLY_COIN_PAPER_HISTORY",coin:asset,paperOnly:true,liveOrders:false,
+   records:rows.length,trades:rows,engines:groups,
+   source:asset==="XAU"?"SEPARATE_VERIFIED_METALS_FUTURES_PAPER_LAB":
+    asset==="TON"?"NO_VERIFIED_PAPER_PROVIDER":"RETAINED_SAVED_PAPER_LEDGER_EXITS",
+   providerClosedCount:asset==="XAU"?2:null,
+   historyComplete:asset==="XAU"?true:null,
+   ...(asset==="XAU"?{initialCapitalUSDT:1000,realizedEquityUSDT:995}:{})
+  })});
+ });
  await page.route("**/api/paper/all-trades",route=>route.fulfill({status:200,
   contentType:"application/json",body:JSON.stringify({mode:"READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY",
    total:2,trades:[

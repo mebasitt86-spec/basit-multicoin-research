@@ -1307,14 +1307,14 @@ function renderResearch(){
   if(coin==="SUI"){
    const b=suiStrategyHistory?.historicalBacktest??null,periods=b?.periods??{};
    wrap.innerHTML='<h3 class="subheading">SUI 4H · CHANNEL BREAKOUT + RELATIVE VOLUME + ATR TRAIL</h3>'+
-     '<p class="small-note">Only the new SUI paper model is displayed. Backtest and forward history are separate.</p>'+
+     '<p class="small-note">Only the new SUI 4h strategy is ACTIVE. Older saved SUI paper trades remain in the read-only archive, separate from the new backtest and forward results.</p>'+
      (b?'<p>'+b.tradeCount+' hypothetical completed historical trades; '+
        Object.entries(periods).map(([name,v])=>name+': '+v.trades+' trades, '+
          num(v.netPnl,2)+' USDT').join(' · ')+'</p>':
        '<p class="small-note">'+html(suiHistoryError?"History unavailable: "+suiHistoryError:
          "Fetching 4h historical study…")+'</p>')+
      '<button type="button" class="btn primary" id="researchSuiHistory">'+
-     'View all new SUI 4h historical trades</button>'+
+     'View old SUI archive + new 4h backtest records</button>'+
      '<p class="evidence-warning">Historical profits do not prove forward profitability. Paper only.</p>';
    el("researchSuiHistory")?.addEventListener("click",()=>void openSuiNewHistory());
    return;
@@ -1389,7 +1389,7 @@ function renderPaper(){
   if(selected==="SUI"){
    const active=model?.suiFactorCanary;
    wrap.innerHTML='<h3 class="subheading">SUI · ACTIVE 4H VOLUME BREAKOUT + ATR TRAIL</h3>'+
-    '<p class="small-note">New SUI 4h strategy only. Forward paper trades and historical backtests are kept separate.</p>'+
+    '<p class="small-note">New SUI 4h is the only ACTIVE strategy. Old archived paper exits and new historical backtests are available as separate records.</p>'+
     '<div class="paper-stats"><div class="paper-stat"><small>Realized simulated equity</small><strong>'+
      num(active?.realizedEquityUSDT??1000,2)+' USDT</strong></div><div class="paper-stat">'+
      '<small>Saved forward closed trades</small><strong>'+(active?.performance?.trades??0)+
@@ -1401,7 +1401,7 @@ function renderPaper(){
     '<p class="small-note">Historical backtest completed trades: '+
      (suiStrategyHistory?.historicalBacktest?.tradeCount??"Loading…")+
      ' · Hypothetical OHLC trades; not live broker fills.</p>'+
-    '<button class="btn primary" id="paperSuiHistory" type="button">View SUI 4h trade history + backtest</button>';
+    '<button class="btn primary" id="paperSuiHistory" type="button">View old SUI archive + new 4h history</button>';
    el("paperSuiHistory")?.addEventListener("click",()=>void openSuiNewHistory());
    return;
   }

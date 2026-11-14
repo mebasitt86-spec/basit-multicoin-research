@@ -567,7 +567,13 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   byId("chartTimeframe")?.addEventListener("change",e=>{
     state.timeframe=e.target.value;applyMarketCapabilities(state.coin);
     state.lastKey=null;refresh(true);});
-  byId("chartEngine")?.addEventListener("change",e=>{state.engine=e.target.value;state.lastKey=null;renderLivePositions();refresh(true);});
+  byId("chartEngine")?.addEventListener("change",e=>{
+   state.engine=e.target.value;state.lastKey=null;
+   // Original-only must also filter the selected coin's saved trade rows/P&L
+   // instead of showing challenger exits under an Original chart.
+   window.BasitCoinLedger?.setEngine(state.engine);
+   renderLivePositions();refresh(true);
+  });
   byId("chartRefresh")?.addEventListener("click",()=>refresh(true));
   byId("chartFit")?.addEventListener("click",()=>{
    state.chart?.timeScale().fitContent();state.chart?.timeScale().scrollToRealTime();

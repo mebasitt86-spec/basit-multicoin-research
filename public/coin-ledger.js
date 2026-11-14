@@ -176,12 +176,21 @@ function renderRecords(){
    "Loading saved paper exits for "+active+"…")+'</p>';
  }else{
   const trades=(data.trades??[]).filter(t=>selectedEngine==="all"||t.engine===selectedEngine);
+  const detail=(data.engines??[]).map(e=>
+   '<p class="coin-ledger-engine-status"><strong>'+esc(label(e.engine))+'</strong>'+
+   ' · '+e.closed+' exits · net '+esc(signed(e.netPnl))+
+   ' · expectancy '+esc(Number.isFinite(e.expectancy)?signed(e.expectancy):"—")+
+   ' / exit · avg win '+esc(money(e.avgWin))+' · avg loss '+esc(money(e.avgLoss))+
+   ' · maximum closed P&L drawdown '+esc(money(e.maxClosedDrawdownUSDT))+
+   ' USDT · '+e.stops+' stop exits'+
+   (e.closed<30?' · LIMITED SAMPLE; no proven profitable edge':" · Forward out-of-sample review still required")+
+   '</p>').join("");
   host.innerHTML='<p class="coin-ledger-engine-status">'+trades.length+
    " retained saved paper exits for "+esc(active)+
    ' · '+(selectedEngine==="all"?"all independent engines":esc(label(selectedEngine)))+
    ' · Source: '+esc(data.source)+
    '. No historical backtests are mixed into these totals.</p>'+
-   renderTable(trades,"forward")+
+   detail+renderTable(trades,"forward")+
    (data.historyComplete===false?'<p class="evidence-warning">Provider reports more historical exits than retained individual rows. Missing trades are not invented.</p>':"");
  }
  let extra="";

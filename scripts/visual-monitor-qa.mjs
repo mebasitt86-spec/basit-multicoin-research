@@ -30,7 +30,10 @@ function chartData(url){
  const last=url.searchParams.has("before")&&Number.isFinite(requestedEnd)&&requestedEnd>0?
    Math.floor(requestedEnd/1000/dur)*dur:Math.floor(Date.now()/1000/dur)*dur;
  const candles=Array.from({length:320},(_,i)=>{
-  const value=100+(i-160)*0.05,open=value,close=value+(i%3===0?.12:-.07);
+  // Repeated genuine-looking swing geometry so the browser can verify BSL
+  // and SSL overlays. Synthetic test prices NEVER enter production ledgers.
+  const value=100+Math.sin(i/7.5)*1.35+Math.sin(i/17)*.24,
+   open=value,close=value+(i%3===0?.12:-.07);
   return {time:last-(319-i)*dur,open,high:Math.max(open,close)+.11,
    low:Math.min(open,close)-.1,close,volume:10+i,provisional:i===319};
  });
@@ -469,6 +472,22 @@ async function runDevice(browser,device){
     await page.locator("#chartCoinRecentTrades .chart-coin-recent-row").count()!==dogeExpected.length)
    throw Error(device+" DOGE CHART vs ORIGINAL TOTAL PnL/trade-record mismatch: "+
     JSON.stringify({dogeText,dogeRecordsTitle,dogeExpected}).slice(0,1350));
+ // Chart liquidity is an OHLC SWING PROXY, not actual order book.
+ const lStatus=await page.locator("#chartLiquidityStatus").innerText();
+ const zoneState=await page.evaluate(()=>window.BasitTradeChart?.getStatus());
+ if(!zoneState.liquidityEnabled||zoneState.liquidityZones.length<2||
+    !zoneState.liquidityZones.some(z=>z.kind==="BSL"&&z.source==="CLOSED_OHLC_SWINGS_NOT_LIVE_ORDER_BOOK")||
+    !zoneState.liquidityZones.some(z=>z.kind==="SSL")||
+    !lStatus.includes("DOGE")||!lStatus.includes("NOT live order-book liquidity"))
+  throw Error(device+" estimated DOGE liquidity BSL/SSL not displayed: "+
+   JSON.stringify({zoneState,lStatus}).slice(0,1600));
+ await page.locator("#chartShowLiquidity").uncheck({force:true});
+ const zonesOff=await page.evaluate(()=>window.BasitTradeChart?.getStatus());
+ if(zonesOff.liquidityEnabled||zonesOff.liquidityZones.length)
+  throw Error(device+" OHLC liquidity switch OFF did not remove chart overlays");
+ await page.locator("#chartShowLiquidity").check({force:true});
+ if((await page.evaluate(()=>window.BasitTradeChart?.getStatus())).liquidityZones.length<2)
+  throw Error(device+" OHLC liquidity switch ON did not restore BSL/SSL");
  // Save the ACTUAL layout of this user's reported DOGE chart for manual review.
  await page.locator("#chartCoinDashboard").screenshot({
   path:"reports/live-browser/doge-original-pnl-"+device+".png"});

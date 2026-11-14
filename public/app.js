@@ -1177,7 +1177,13 @@ function renderResearch(){
       '" target="_blank" rel="noopener noreferrer">Open full 32-model Treasury/dollar research run and trade audit</a> · '+
       '<a href="'+audit.pineUrl+
       '" target="_blank" rel="noopener noreferrer">Open TradingView Pine v6 custom strategy (compilation/Strategy Tester not verified)</a></p>'+
-    '<p class="evidence-warning">TVC:US10Y and TVC:DXY on TradingView are different feeds from FRED DGS10 and DTWEXBGS, so the TradingView backtest cannot be assumed identical to this audit.</p>';
+    '<p class="evidence-warning">TVC:US10Y and TVC:DXY on TradingView are different feeds from FRED DGS10 and DTWEXBGS, so the TradingView backtest cannot be assumed identical to this audit.</p>'+
+    '<h3 class="subheading">Which strategy components actually helped?</h3>'+
+    '<p class="small-note">Eight NIGHT breakout variants: average TRAIN −9.26 USDT, REVIEW +1.81, HOLDOUT +2.52. However NONE had positive TRAIN results; picking them because HOLDOUT looks better would be hindsight selection.</p>'+
+    '<p class="small-note">Eight NIGHT liquidity-sweep variants: TRAIN average +0.05, REVIEW 0.00 and HOLDOUT −1.57 USDT. Too few and inconsistent trades to establish an edge.</p>'+
+    '<p class="small-note">US10Y-only filter improved HOLDOUT in 6/8 matched setups, average +0.93 USDT, but improved TRAIN in 0/8. It is a research clue, NOT a tradable leading signal.</p>'+
+    '<p class="small-note">Broad-dollar-only filter made HOLDOUT worse in 8/8 matched setups, average −6.25 USDT versus the same setups with no macro filter. Blindly adding every indicator can make a strategy worse.</p>'+
+    '<p class="evidence-warning">These comparisons were explored after viewing the holdout; they must not be cherry-picked into a declared profitable strategy. A new forward-only observation period is required.</p>';
    wrap.innerHTML='<h3 class="subheading">NIGHT 4H · VOLUME BREAKOUT + ATR TRAIL</h3>'+
      '<p class="evidence-warning">NOT QUALIFIED: 1/24 passed TRAIN but lost HOLDOUT; active volume+ATR model lost TRAIN. No strategy promoted.</p>'+
      (b?'<p>'+b.tradeCount+' hypothetical closed trades · '+

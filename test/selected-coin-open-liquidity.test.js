@@ -38,7 +38,7 @@ test("selected DOGE open positions and open PnL stay separate from BTC and stale
  assert.match(open.innerHTML,/ETH · NO OPEN SAVED PAPER POSITION/);
 });
 test("historical estimated liquidity uses closed candles and never overlays current SUI levels on old trade",()=>{
- const start=chart.indexOf("function inferLiquidityZones(points){");
+ const start=chart.indexOf("function inferLiquidityZones(points,settings={}){");
  const end=chart.indexOf("function renderPositionLines(data){",start);
  assert.ok(start>=0&&end>start);
  const state={liquidityEnabled:true,historyEndAt:1730000000000,suiHistoricalFocus:false,timeframe:"4h",liquidityZones:[]};

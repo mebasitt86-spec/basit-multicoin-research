@@ -69,3 +69,56 @@ test("partial metals retention and unavailable provider cannot claim complete tr
   ok:true,json:async()=>({...metalsRaw,realOrders:true})
  })),/Invalid independent/);
 });
+
+
+test("same coin saved ledger equity is the cumulative paper total; rotated rows are only a partial audit",()=>{
+ const rows=[trade("ETH","baseline",2,0),trade("ETH","baseline",3,2)];
+ const r=buildCoinHistory("ETH",rows,{initialCapitalByEngine:{baseline:1000},
+  realizedEquityByEngine:{baseline:1020}});
+ const e=r.engines[0];
+ assert.equal(e.closed,2);assert.equal(e.netPnl,5);
+ assert.equal(e.retainedExitNetUSDT,5);
+ assert.equal(e.realizedNetFromEquityUSDT,20);
+ assert.equal(e.recordedRealizedEquityUSDT,1020);
+ assert.equal(e.differenceAgainstRecordedEquityUSDT,15);
+ assert.equal(e.equityReconciliation,"RETAINED_EXITS_DO_NOT_MATCH_LEDGER_EQUITY");
+ assert.equal(e.realizedEquityFromTradesUSDT,1005);
+});
+test("duplicate-looking same-engine exits cannot inflate retained trade P&L; originals and challengers never merge",()=>{
+ const t=trade("BTC","baseline",4,0);
+ const rows=[t,{...t},trade("BTC","challenger",-2,2),trade("ETH","baseline",55,1)];
+ const result=buildCoinHistory("BTC",rows,{initialCapitalByEngine:{baseline:1000,challenger:1000},
+  realizedEquityByEngine:{baseline:1004,challenger:998}});
+ const b=result.engines.find(e=>e.engine==="baseline");
+ const c=result.engines.find(e=>e.engine==="challenger");
+ assert.equal(result.records,3);
+ assert.equal(b.closed,2);assert.equal(b.pricedClosed,1);
+ assert.equal(b.duplicateCandidateExits,1);
+ assert.equal(b.netPnl,4);
+ assert.equal(b.realizedNetFromEquityUSDT,4);
+ assert.equal(b.equityReconciliation,"INCOMPLETE_OR_DUPLICATE_SAVED_EXITS");
+ assert.equal(c.closed,1);assert.equal(c.netPnl,-2);
+ assert.equal(c.equityReconciliation,"MATCHED");
+ assert.equal(result.trades.filter(t=>t.coin==="BTC").length,3,
+  "read-only audit retains raw records for review, no deletes");
+});
+test("initialized but empty independent SUI ledger reports zero closed exits and verified unchanged equity",()=>{
+ const r=buildCoinHistory("SUI",[],{
+  initialCapitalByEngine:{sui_volume_4h:1000},
+  realizedEquityByEngine:{sui_volume_4h:1000}});
+ assert.equal(r.records,0);
+ assert.equal(r.engines.length,1);
+ const e=r.engines[0];
+ assert.equal(e.closed,0);
+ assert.equal(e.netPnl,null,"no closed-trade profit invented");
+ assert.equal(e.realizedNetFromEquityUSDT,0,"saved equity minus saved capital is zero");
+ assert.equal(e.equityReconciliation,"MATCHED");
+});
+test("unknown cumulative equity never becomes a fabricated zero PnL",()=>{
+ const r=buildCoinHistory("XRP",[trade("XRP","challenger",-3,0)],{
+  initialCapitalByEngine:{challenger:1000},
+  realizedEquityByEngine:{challenger:null}});
+ assert.equal(r.engines[0].netPnl,-3);
+ assert.equal(r.engines[0].realizedNetFromEquityUSDT,null);
+ assert.equal(r.engines[0].equityReconciliation,"NO_SAVED_EQUITY_OR_SEED");
+});

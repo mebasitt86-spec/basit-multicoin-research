@@ -25,6 +25,7 @@ import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
 import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartArchivedSuiPaper} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
 import {buildCoinHistory} from "./coin-terminal-history.js";
+import {paperCoinCoverageRow,paperCoinCoverageReport} from "./coin-coverage.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
 import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
@@ -654,6 +655,37 @@ const server=http.createServer(async(req,res)=>{
         disclaimer:"Separate Futures research paper ledger; funding/liquidation and broker fills not verified."});
       }
       return json(res,200,coinPaperEvidence(coin));
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/coin-coverage"){
+      // Every configured symbol gets exactly one row. External Futures errors
+      // affect ONLY the corresponding XAU/XAG row, never the other 29 coins.
+      // This is a read-only portfolio audit, not a funded aggregate P&L.
+      const rows=await Promise.all(COINS.map(async coin=>{
+       const futures=NON_BINANCE.has(coin);
+       const kind=futures?"FUTURES_PAPER":
+        coin==="SUI"||coin==="NIGHT"?"DEDICATED_4H":"SPOT";
+       const scannerEnabled=futures?null:
+        coin==="SUI"?SUI_CANARY_ENABLED:
+        coin==="NIGHT"?NIGHT_PAPER_ENABLED:
+        store.state.coins?.[coin]?.enabled===true;
+       try{
+        if(futures){
+         const m=await fetchMetalsPaperTradeHistory(coin);
+         const history=buildCoinHistory(coin,m.trades,{
+          source:m.source,providerClosedCount:m.providerClosedCount,
+          historyComplete:m.historyComplete,
+          initialCapitalByEngine:{metals_futures_paper:m.initialCapitalUSDT},
+          realizedEquityByEngine:{metals_futures_paper:m.realizedEquityUSDT}});
+         return paperCoinCoverageRow(coin,kind,history,{scannerEnabled});
+        }
+        return paperCoinCoverageRow(coin,kind,coinPaperEvidence(coin),
+          {scannerEnabled});
+       }catch(e){
+        return paperCoinCoverageRow(coin,kind,null,{
+         scannerEnabled,error:String(e?.message??e).slice(0,150)});
+       }
+      }));
+      return json(res,200,paperCoinCoverageReport(COINS,rows));
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)

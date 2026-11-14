@@ -159,6 +159,7 @@ async function loadSuiStrategyHistory(force=false){
   if(data.mode!=="READ_ONLY_NEW_SUI_4H_PAPER_AND_HISTORICAL_HISTORY"||
      !Array.isArray(data.forwardPaper?.trades))throw Error("Invalid new SUI history response");
   suiStrategyHistory=data;suiHistoryError=data.historyError??null;
+  window.BasitTradeChart?.setSuiHistory(data);
  }catch(e){suiHistoryError=String(e?.message??e).slice(0,170);}
  finally{
   suiStrategyHistoryBusy=false;
@@ -364,12 +365,15 @@ function renderSavedClosedHistory(){
  // Frontend defense in depth: only the NEW 4h SUI forward ledger may render.
  const all=(savedClosedHistory.trades??[]).filter(t=>t.coin!=="SUI"||t.engine==="sui_volume_4h");
  const forward=all.filter(t=>t.coin==="SUI");
+ const archived=suiStrategyHistory?.archivedPaper??null;
+ const archivedTrades=Array.isArray(archived?.trades)?archived.trades:[];
  const rows=suiNewHistoryOnly?forward:all;
  const validNet=list=>list.map(t=>t.netPnl).filter(Number.isFinite);
  const sum=list=>{const values=validNet(list);return !values.length?
    "No saved exits yet":num(values.reduce((n,v)=>n+v,0),3)+" USDT";};
  const back=suiStrategyHistory?.historicalBacktest??null;
- count.textContent=all.length+" forward saved paper exits · SUI new 4h: "+forward.length;
+ count.textContent=all.length+" forward saved paper exits · SUI new 4h: "+forward.length+
+   " · archived old SUI: "+archivedTrades.length;
  const header='<p class="monitor-empty">SUI 4H CHANNEL BREAKOUT + RELATIVE VOLUME + ATR TRAIL. Historical backtests and forward paper trades are NOT the same. No real orders.</p>'+
  '<h3 class="subheading">SUI NEW STRATEGY · SAVED FORWARD PAPER EXITS</h3>'+
  '<p class="small-note">Saved SUI 4h exits: '+forward.length+' · Net realized '+html(sum(forward))+
@@ -399,6 +403,19 @@ function renderSavedClosedHistory(){
    ' trades · '+num(x.netPnl,2)+' USDT · win '+x.wins+' / loss '+x.losses+
    ' · PF '+(x.profitFactor==null?"N/A":num(x.profitFactor,2))+'</span>':'';
  };
+ const archiveBlock='<h3 class="subheading">OLD SUI ORIGINAL + CHALLENGER · ARCHIVED SAVED PAPER EXITS</h3>'+
+ '<p class="small-note">Old SUI engines are INACTIVE. These are previous SAVED paper records, never imported into the NEW 4h strategy or counted as new forward returns. '+archivedTrades.length+' archived exits ('+
+ (archived?.original??0)+' old original, '+(archived?.challenger??0)+' old challenger).</p>'+
+ '<div class="table-scroll"><table><thead><tr><th>Engine</th><th>Saved timeframe</th><th>Exit UTC</th>'+
+ '<th>Side</th><th>Entry</th><th>Exit price</th><th>Net P&L</th><th>Reason</th><th>Chart</th></tr></thead><tbody>'+
+ (archivedTrades.map(t=>'<tr><td>'+html(t.engine==="sui_legacy_baseline"?"OLD ORIGINAL":"OLD CHALLENGER")+
+  '</td><td>'+html(t.savedTimeframe??"UNKNOWN")+'</td><td>'+html(t.exitAt)+
+  '</td><td>'+html(t.side)+'</td><td>'+px(t.entryPrice)+'</td><td>'+px(t.exitPrice)+
+  '</td><td>'+num(t.netPnl,4)+'</td><td>'+html(humanExitReason(t.reason))+
+  '</td><td><button type="button" class="btn subtle" data-sui-history-at="'+html(t.exitAt)+
+  '">View chart</button></td></tr>').join("")||
+  '<tr><td colspan="9">No old SUI closed paper trades found in retained ledgers.</td></tr>')+
+ '</tbody></table></div>';
  const historicHeader='<h3 class="subheading">SUI NEW 4H STRATEGY · HISTORICAL BACKTEST RECORDS</h3>'+
  '<p class="small-note">Historical OHLC simulation on a 1,000 USDT starting ledger; NOT saved forward fills or proven future profits.'+
  ' Fee: 10 bps and slippage: 5 bps each side. Review and holdout were already inspected during research.</p>';
@@ -411,19 +428,24 @@ function renderSavedClosedHistory(){
       ' '+metric("HOLDOUT","Holdout")+'</div>'+
     '<div class="table-scroll"><table><thead><tr><th>Period</th><th>Entry UTC</th>'+
     '<th>Exit UTC</th><th>Side</th><th>Entry price</th><th>Exit price</th>'+
-    '<th>Quantity</th><th>Net P&L (USDT)</th><th>Reason</th></tr></thead><tbody>'+
+    '<th>Quantity</th><th>Net P&L (USDT)</th><th>Reason</th><th>Chart</th></tr></thead><tbody>'+
     back.trades.map(t=>'<tr><td>'+html(t.period)+'</td><td>'+html(t.entryAt)+
       '</td><td>'+html(t.exitAt)+'</td><td>'+html(t.side)+'</td>'+
       '<td>'+px(t.entryPrice)+'</td><td>'+px(t.exitPrice)+'</td>'+
       '<td>'+px(t.quantity)+'</td><td class="'+(t.netPnl<0?"monitor-red":"monitor-green")+
       '">'+num(t.netPnl,4)+'</td><td>'+html(humanExitReason(t.reason))+
-      '</td></tr>').join("")+'</tbody></table></div>';
+      '</td><td><button type="button" class="btn subtle" data-sui-history-at="'+
+      html(t.exitAt)+'">View chart</button></td></tr>').join("")+'</tbody></table></div>';
  }else historic='<p class="monitor-empty">'+html(suiHistoryError?
    "Historical backtest unavailable: "+suiHistoryError:
    suiStrategyHistoryBusy?"Loading real SUI 4h Binance candles and backtest records…":
    "Historical SUI 4h data not loaded yet.")+'</p>'+
    '<button type="button" id="retrySuiHistory" class="btn subtle">Load SUI 4h historical backtest</button>';
- host.innerHTML=header+historicHeader+historic;
+ host.innerHTML=header+archiveBlock+historicHeader+historic;
+ host.querySelectorAll("[data-sui-history-at]").forEach(button=>button.addEventListener("click",()=>{
+  const at=Date.parse(button.dataset.suiHistoryAt);
+  if(Number.isFinite(at))openCoinChartFromTrade("SUI",at,"both");
+ }));
  el("historySuiNew")?.addEventListener("click",()=>{
   suiNewHistoryOnly=!suiNewHistoryOnly;renderSavedClosedHistory();
  });
@@ -1521,6 +1543,7 @@ async function load(){
     priorOpenTradeKeys=null;priorExitTradeKeys=null;
     activePaperAlert=null;queuedPaperAlerts=[];el("monitorNewTrade")?.classList.add("hidden");
     savedClosedHistory=null;suiStrategyHistory=null;suiHistoryError=null;
+    window.BasitTradeChart?.setSuiHistory(null);
     nightStrategyHistory=null;nightHistoryError=null;
     if(help)help.classList.add("hidden");
     el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";

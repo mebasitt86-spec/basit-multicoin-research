@@ -329,7 +329,16 @@ function setCoin(coin,model){
  }
  active=coin;currentModel=model;render();void refresh();
 }
-function update(model){currentModel=model;if(active)renderSummary();}
+function update(model){
+ currentModel=model;
+ if(active){
+  renderSummary();
+  // Coin realized P&L changes on exits, not just on page selection.
+  // The read-only history endpoint has its own 15s TTL + in-flight dedupe,
+  // so 4s quote/mark updates cannot overload the server with requests.
+  if(model&&fetcher)void refresh();
+ }
+}
 function setHistorical(coin,data){
  if(!["SUI","NIGHT"].includes(coin))return;
  historical[coin]=data??null;

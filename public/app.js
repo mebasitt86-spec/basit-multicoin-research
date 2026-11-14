@@ -160,6 +160,7 @@ async function loadSuiStrategyHistory(force=false){
      !Array.isArray(data.forwardPaper?.trades))throw Error("Invalid new SUI history response");
   suiStrategyHistory=data;suiHistoryError=data.historyError??null;
   window.BasitTradeChart?.setSuiHistory(data);
+  window.BasitCoinLedger?.setHistorical("SUI",data);
  }catch(e){suiHistoryError=String(e?.message??e).slice(0,170);}
  finally{
   suiStrategyHistoryBusy=false;
@@ -177,6 +178,7 @@ async function loadNightStrategyHistory(force=false){
   if(data.mode!=="READ_ONLY_NIGHT_4H_EXPERIMENTAL_PAPER_AND_BACKTEST"||
      !Array.isArray(data.forwardPaper?.trades))throw Error("Invalid NIGHT history");
   nightStrategyHistory=data;nightHistoryError=data.historyError??null;
+  window.BasitCoinLedger?.setHistorical("NIGHT",data);
  }catch(e){nightHistoryError=String(e?.message??e).slice(0,170);}
  finally{
   nightHistoryBusy=false;
@@ -580,6 +582,7 @@ async function refreshMetals(force=false){
  }finally{
   metalsFetchBusy=false;
   renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();renderCoins();
+  window.BasitCoinLedger?.update(model);
   window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary,model?.nightFactorPaper);
  }
 }
@@ -1547,6 +1550,7 @@ async function selectCoin(next){
   for(const id of ["mainCoin","crumbCoin"])el(id).textContent=coin;
   renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   window.BasitTradeChart?.setCoin(coin);
+  window.BasitCoinLedger?.setCoin(coin,model);
   if(savedClosedHistory)renderSavedClosedHistory();
   if(coin==="SUI")void loadSuiStrategyHistory();
   if(coin==="NIGHT")void loadNightStrategyHistory();
@@ -1563,6 +1567,7 @@ async function load(){
     activePaperAlert=null;queuedPaperAlerts=[];el("monitorNewTrade")?.classList.add("hidden");
     savedClosedHistory=null;suiStrategyHistory=null;suiHistoryError=null;
     window.BasitTradeChart?.setSuiHistory(null);
+    window.BasitCoinLedger?.reset?.();
     nightStrategyHistory=null;nightHistoryError=null;
     if(help)help.classList.add("hidden");
     el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
@@ -1575,6 +1580,7 @@ async function load(){
     window.BasitTradeChart?.init(request,COINS,firstOpen,selected=>{
       if(COINS.includes(selected)&&coin!==selected)void selectCoin(selected);
     });
+    window.BasitCoinLedger?.init(request,openCoinChartFromTrade,coin,model);
     // Initial chart might prefer an open-position coin different from the old research selector.
     if(coin!==firstOpen&&COINS.includes(firstOpen))void selectCoin(firstOpen);
     void refreshMetals(true);
@@ -1586,7 +1592,7 @@ async function load(){
     el("serverState").textContent=signInRequired?"SIGN IN":"RECONNECTING";
     el("serverState").style.color="#f7b95e";
     if(help)help.classList.toggle("hidden",!signInRequired);
-    model=null;renderMonitor();
+    model=null;window.BasitCoinLedger?.reset?.();renderMonitor();
     if(!signInRequired){
       const status=el("monitorUpdated");
       if(status)status.textContent="Paper service is restarting or unavailable. Retrying read-only connection; your saved paper trades are not changed.";
@@ -1626,6 +1632,7 @@ async function refreshPaperFast(manual=false){
     renderMonitor();
     updateWatchlistLive();
     void syncSavedClosedHistory();renderCoinEvidence();
+    window.BasitCoinLedger?.update(model);
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
@@ -1633,6 +1640,7 @@ async function refreshPaperFast(manual=false){
     // Re-evaluate cached quote age even without a successful HTTP response.
     // Do not keep displaying expired cached unrealized profit as CURRENT.
     renderMonitor();updateWatchlistLive();
+    window.BasitCoinLedger?.update(model);
     window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary,model?.nightFactorPaper);
     const update=el("monitorUpdated");if(update)update.textContent=
        "Live price update failed: "+String(e?.message||e).slice(0,110)+
@@ -1670,6 +1678,8 @@ async function refreshPaper(manual=false){
     }
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();renderCoinEvidence();updateWatchlistLive();
+    window.BasitCoinLedger?.update(model);
+    void window.BasitCoinLedger?.refresh();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}
   finally{paperRefreshBusy=false;}

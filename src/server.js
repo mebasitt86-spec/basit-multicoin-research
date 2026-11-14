@@ -557,7 +557,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
       return res.end(html);
     }
-    if(["/app.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js"].includes(url.pathname)&&req.method==="GET"){
+    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js"].includes(url.pathname)&&req.method==="GET"){
       let asset;
       if(url.pathname==="/vendor/lightweight-charts.js"){
         // Self-hosted chart bundle. Nixpacks/build providers do not always run

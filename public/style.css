@@ -806,3 +806,24 @@ body.chart-overlay-open{overflow:hidden}
 .chart-open-card>small{color:#bdd2dc;font-size:10px;line-height:1.4}
 .chart-open-empty{border:1px dashed #557488;background:#152c39;color:#c9e4eb;padding:11px;border-radius:8px;font-size:12px;line-height:1.5}
 @media(max-width:650px){.chart-open-grid{grid-template-columns:1fr}.chart-open-card{padding:10px}.chart-open-card-title strong{font-size:20px}.chart-open-prices b{font-size:11px}}
+
+
+/* Confirmed, timeframe-specific swing zones (OHLC proxy, not live order-book depth). */
+.chart-liquidity-settings{margin:0 0 10px;padding:10px 12px;border:1px solid #48647a;background:#142738;border-radius:9px;color:#b9deec;font-size:11px}
+.chart-liquidity-settings summary{cursor:pointer;font-size:12px;font-weight:800;color:#d1eaf6}
+.chart-liquidity-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
+.chart-liquidity-settings-grid label{display:flex;flex-direction:column;gap:5px;font-size:10px;font-weight:700;color:#bad4df}
+.chart-liquidity-settings-grid select,.chart-liquidity-settings-grid input[type=number]{width:100%;min-height:38px;min-width:0;padding:7px;border:1px solid #496c80;border-radius:7px;background:#102b3b;color:#e6f4ff}
+.chart-liquidity-settings-grid .chart-liquidity-broken-option{flex-direction:row;align-items:center}
+.chart-liquidity-settings>small{display:block;line-height:1.55;color:#9db9c8;font-size:10px}
+.chart-liquidity-overlay{position:absolute;inset:0;z-index:2;overflow:hidden;pointer-events:none}
+.chart-liq-band{position:absolute;box-sizing:border-box;pointer-events:none;border-left:2px solid;border-bottom:1px solid;opacity:.85}
+.chart-liq-buy{background:rgba(248,177,91,.16);border-color:rgba(249,191,112,.7)}
+.chart-liq-sell{background:rgba(172,129,246,.17);border-color:rgba(190,160,246,.75)}
+.chart-liq-broken{opacity:.35;border-bottom-style:dashed}
+.chart-liq-label{position:absolute;max-width:140px;box-sizing:border-box;padding:1px 4px;line-height:15px;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(15,27,40,.92);border:1px solid;border-radius:5px}
+.chart-liq-buy-label{color:#ffd4a3;border-color:#a67744}
+.chart-liq-sell-label{color:#dec6ff;border-color:#8064ac}
+.chart-liq-zone-summary{flex-basis:100%;display:flex;flex-wrap:wrap;gap:7px}
+.chart-liq-zone-summary span{border:1px solid #4a6070;background:#11283a;border-radius:6px;padding:4px 7px;font-size:10px}
+@media(max-width:650px){.chart-liquidity-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.chart-liq-label{font-size:8px;max-width:105px}.chart-liq-zone-summary span{font-size:9px}}

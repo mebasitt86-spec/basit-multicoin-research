@@ -52,6 +52,63 @@ try{
             [x.text,x.label,x.title,x.dataName].join(" "))).slice(0,45)};
     });
     console.log("TRADINGVIEW_NIGHT_EDITOR_DIAGNOSTIC "+JSON.stringify(diag));
+    // Genuine Pine guest editor attempt, no secret, login or publication.
+    // Only claim compilation when the real Strategy Tester supplies evidence.
+    let editAttempt={pasteVerified:false,addClicked:false,compiled:false,
+      strategyTesterVerified:false,warning:null};
+    try{
+      const source=await readFile("tradingview/night-us10y-dxy-hybrid-v6.pine","utf8");
+      const editor=page.locator(".monaco-editor:visible").last();
+      await editor.click({timeout:7000,position:{x:130,y:110}});
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.insertText(source);
+      await page.waitForTimeout(1500);
+      const paste=await page.evaluate(()=>({
+        codeText:[...document.querySelectorAll(".monaco-editor")].filter(e=>
+          e.getBoundingClientRect().height>0).map(e=>e.textContent?.slice(0,500)??""),
+        buttons:[...document.querySelectorAll("button,[role=button]")]
+          .filter(e=>e.getBoundingClientRect().height>0&&e.getBoundingClientRect().width>0)
+          .map(e=>({text:(e.textContent??"").trim().slice(0,75),
+            label:e.getAttribute("aria-label"),title:e.getAttribute("title"),
+            dataName:e.getAttribute("data-name")})).filter(x=>
+            /add to chart|compile|update|strategy tester|save script|publish script/i.test(
+              [x.text,x.label,x.title,x.dataName].join(" "))).slice(0,20)
+      }));
+      editAttempt.pasteVerified=paste.codeText.some(x=>x.includes("NIGHT")&&
+        x.includes("Custom Hybrid"));
+      editAttempt.editorControls=paste.buttons;
+      const selector=[
+        'button[aria-label*="Add to chart"]',
+        'button[title*="Add to chart"]',
+        'button:has-text("Add to chart")',
+        'button:has-text("Update on chart")'
+      ];
+      for(const option of selector){
+        const btn=page.locator(option).first();
+        if(await btn.isVisible().catch(()=>false)){
+          await btn.click({timeout:6000});
+          editAttempt.addClicked=true;
+          break;
+        }
+      }
+      await page.waitForTimeout(3000);
+      const state=await page.evaluate(()=>({
+        body:document.body?.innerText.slice(-2400)??"",
+        errorText:[...document.querySelectorAll('[role="alert"],[class*="error"]')]
+          .filter(e=>e.getBoundingClientRect().height>0)
+          .map(e=>(e.textContent??"").trim().slice(0,400)).filter(Boolean).slice(0,12),
+        testerButtons:[...document.querySelectorAll("button,[role=button]")]
+          .filter(e=>/Strategy Tester|Strategy Report/i.test(
+            [e.getAttribute("aria-label"),e.textContent].join(" ")))
+          .map(e=>({text:(e.textContent??"").slice(0,70),
+            label:e.getAttribute("aria-label"),
+            visible:e.getBoundingClientRect().height>0}))
+      }));
+      editAttempt.after=state;
+      editAttempt.warning="No Pine compilation/Strategy Tester proof unless an actual Strategy Report with valid NIGHT results is parsed.";
+    }catch(e){editAttempt.warning=String(e?.message??e).slice(0,330);}
+    console.log("TRADINGVIEW_NIGHT_PINE_GUEST_ATTEMPT "+JSON.stringify(editAttempt));
+    info.editorCompile=editAttempt;
    }else if(/sign in|log in|create account/i.test(visible.body)){
     editorState="SIGN_IN_REQUIRED_TO_USE_PINE_EDITOR";
    }else editorState="EDITOR_CLICKED_BUT_NO_ACCESSIBLE_CODE_EDITOR";

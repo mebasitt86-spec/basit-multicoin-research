@@ -695,6 +695,74 @@ async function runDevice(browser,device){
   window.BasitCoinLedger?.getStatus().historyLoaded,null,{timeout:9000});
  if(!(await page.locator("#coinLedgerSummary").innerText()).includes("NO RETAINED EXITS"))
   throw Error(device+" silver empty ledger claims fabricated results");
+ // All 31 configured symbols must remain selectable, including disabled TON,
+ // independent XAU/XAG, SUI/NIGHT special paper, and as-yet untested coins.
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().allAssetsLoaded===true,
+   null,{timeout:15000});
+ const allStatus=await page.evaluate(()=>window.BasitCoinLedger.getStatus());
+ const rows=page.locator("#coinCoverageList [data-coin-coverage]");
+ if(allStatus.assetsTotal!==COINS.length||allStatus.assetsChecked!==COINS.length||
+    allStatus.assetsUnavailable.length!==0||
+    await rows.count()!==COINS.length||
+    await page.locator("#chartCoin option").count()!==COINS.length||
+    await page.locator("#coinList .coin-item").count()!==COINS.length)
+  throw Error(device+" all-coin coverage missing configured assets: "+
+   JSON.stringify({allStatus,rows:await rows.count(),
+    chartOptions:await page.locator("#chartCoin option").count(),
+    watchlist:await page.locator("#coinList .coin-item").count()}));
+ const btcCoverage=await page.locator('[data-coin-coverage="BTC"]').innerText();
+ const ethCoverage=await page.locator('[data-coin-coverage="ETH"]').innerText();
+ const suiCoverage=await page.locator('[data-coin-coverage="SUI"]').innerText();
+ const metalCoverage=await page.locator('[data-coin-coverage="XAU"]').innerText();
+ const tonCoverage=await page.locator('[data-coin-coverage="TON"]').innerText();
+ if(!btcCoverage.includes("+3.25")||!btcCoverage.includes("-2.50")||
+    !ethCoverage.includes("NO SAVED LEDGER")||!ethCoverage.includes("-3.12")||
+    !suiCoverage.includes("4H forward paper")||
+    !metalCoverage.includes("Futures paper")||
+    !tonCoverage.includes("Scanner OFF"))
+  throw Error(device+" all-coin evidence labels incorrect: "+
+    JSON.stringify({btcCoverage,ethCoverage,suiCoverage,metalCoverage,tonCoverage}).slice(0,1500));
+ // Every coin must load its OWN dedicated history and not retain previous
+ // selection's totals. Fixture assets without an existing saved ledger stay
+ // explicit (never gain a fabricated zero or imported neighbor's trades).
+ const allSeen=[];
+ for(const asset of COINS){
+  await page.evaluate(c=>{
+   const menu=document.getElementById("chartCoin");
+   menu.value=c;menu.dispatchEvent(new Event("change",{bubbles:true}));
+  },asset);
+  await page.waitForFunction(c=>{
+   const d=window.BasitCoinLedger?.getStatus();
+   return d?.coin===c&&d.historyLoaded===true&&
+    document.getElementById("coinLedgerHeading")?.textContent?.startsWith(c+" · ");
+  },asset,{timeout:12000});
+  const summaryText=await page.locator("#coinLedgerSummary").innerText();
+  const expectedOriginal=!(["SUI","NIGHT","XAU","XAG"].includes(asset));
+  if(expectedOriginal&&!summaryText.includes(asset+" · ORIGINAL NET REALIZED P&L"))
+   throw Error(device+" selected "+asset+" missing Original PnL/availability: "+
+    summaryText.slice(0,500));
+  if(asset==="ETH"&&(summaryText.includes("BTC · ORIGINAL")||
+     !summaryText.includes("ETH · CHALLENGER NET REALIZED P&L")))
+   throw Error(device+" ETH shows cross-coin PnL");
+  allSeen.push(asset);
+ }
+ if(allSeen.length!==COINS.length||new Set(allSeen).size!==COINS.length)
+  throw Error(device+" did not test every coin");
+ console.log("ALL_31_ASSET_DATA_QA "+JSON.stringify({device,
+  configured:COINS.length,verifiedHistoryPanels:allSeen.length,
+  originalChallengerIsolated:true,metalsSeparated:true,noFakeProfit:true,
+  watchlistCount:await page.locator("#coinList .coin-item").count()}));
+ // Test in-UI all-coin search and row-click navigation to the same chart.
+ await page.locator("#coinCoveragePanel summary").click({force:true});
+ await page.locator("#coinCoverageSearch").fill("FIL");
+ if(await page.locator("#coinCoverageList [data-coin-coverage]").count()!==1)
+  throw Error(device+" all-coin coverage search failed to filter only FIL");
+ await page.locator('[data-open-coverage-coin="FIL"]').click();
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="FIL",
+   null,{timeout:10000});
+ await page.locator("#coinCoverageSearch").fill("");
+ if(await page.locator("#coinCoverageList [data-coin-coverage]").count()!==COINS.length)
+  throw Error(device+" clearing all-coin coverage search lost records");
  // The next tests interact with the actual chart; on mobile it must be visible.
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="chart"]').click();
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));

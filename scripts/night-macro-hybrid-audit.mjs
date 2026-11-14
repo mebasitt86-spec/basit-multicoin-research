@@ -47,6 +47,32 @@ const macroCoverage=Object.fromEntries(["TRAIN","REVIEW","HOLDOUT"].map((name,i)
  return [name,{candles:sec.bars.length,macroEligibleCandles:eligible,
    percentage:Number((100*eligible/sec.bars.length).toFixed(2))}];
 }));
+// Descriptive component checks are NOT a method for selecting on holdout.
+// Predeclare aggregate comparison of matched macro filters vs NONE.
+const comps=Object.fromEntries(["BREAKOUT","PULLBACK","SWEEP","REGIME_MIX"].map(setup=>{
+ const vals=m.results.filter(x=>x.choice.setup===setup);
+ const avg=key=>Number((vals.reduce((n,x)=>n+x[key].netPnl,0)/vals.length).toFixed(4));
+ const positive=key=>vals.filter(x=>x[key].netPnl>0).length;
+ const trained=vals.filter(x=>x.TRAIN.netPnl>0);
+ return [setup,{tested:vals.length,averageNetByPeriod:{
+  TRAIN:avg("TRAIN"),REVIEW:avg("REVIEW"),HOLDOUT:avg("HOLDOUT")},
+  positiveModelsByPeriod:{TRAIN:positive("TRAIN"),REVIEW:positive("REVIEW"),
+    HOLDOUT:positive("HOLDOUT")},positiveTrainingModels:trained.length}];
+}));
+const matchedMacro=Object.fromEntries(["YIELD","DOLLAR","YIELD_DOLLAR"].map(mode=>{
+ const pairs=m.results.filter(x=>x.choice.macro===mode).map(x=>{
+  const none=m.results.find(y=>y.choice.setup===x.choice.setup&&
+    y.choice.btc===x.choice.btc&&y.choice.macro==="NONE");
+  if(!none)throw Error("Missing macro-disabled matched study");
+  return {setup:x.choice.setup,btc:x.choice.btc,
+   TRAIN:x.TRAIN.netPnl-none.TRAIN.netPnl,
+   REVIEW:x.REVIEW.netPnl-none.REVIEW.netPnl,
+   HOLDOUT:x.HOLDOUT.netPnl-none.HOLDOUT.netPnl};
+ });
+ return [mode,Object.fromEntries(["TRAIN","REVIEW","HOLDOUT"].map(period=>
+  [period,{matchedPairs:pairs.length,improvedNetPairs:pairs.filter(p=>p[period]>0).length,
+    averageDeltaUSDT:Number((pairs.reduce((n,p)=>n+p[period],0)/pairs.length).toFixed(4))}]))];
+}));
 const report={generatedAt:new Date().toISOString(),
  status:"READ_ONLY_EXPLORATORY_NOT_FORWARD_QUALIFIED",
  observedPeriod:m.studyFrom+" through "+m.lastClosedCandle,
@@ -62,6 +88,7 @@ const report={generatedAt:new Date().toISOString(),
  testedVariants:m.results.map(x=>({choice:x.choice,TRAIN:x.TRAIN,REVIEW:x.REVIEW,
   HOLDOUT:x.HOLDOUT,gates:x.gates})),
  trainQualifiedModels:m.trainCandidates,
+ componentDiagnostics:comps,matchedMacroImpact:matchedMacro,
  historicalSelectionPassed:m.selectedPassedHistoricalFilters,
  selectedPeriods:selected?.map(x=>({period:x.period,closed:x.trades.length,
    net:x.netPnl,pf:x.profitFactor,dd:x.maxClosedDrawdownPct}))??null,
@@ -86,5 +113,6 @@ console.log("NIGHT_MACRO_HYBRID_RESEARCH "+JSON.stringify({
  fixed:report.fixed.periods.map(x=>({period:x.period,net:x.netPnl,trades:x.trades.length,
   pf:x.profitFactor,dd:x.maxClosedDrawdownPct})),
  fixedStress:report.fixed.stressedPeriods.map(x=>({period:x.period,net:x.netPnl})),
+ components:report.componentDiagnostics,matchedMacroImpact:report.matchedMacroImpact,
  qualified:false,neverPromoted:true
 }));

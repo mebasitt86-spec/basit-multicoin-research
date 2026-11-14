@@ -1567,6 +1567,98 @@ async function openNightHistory(){
  if(host.classList.contains("hidden"))el("monitorAllClosed")?.click();
  void loadNightStrategyHistory();
 }
+// Independent production-login fallback. The authenticated portal can proxy
+// /api/status and /api/paper/COIN even if a separately loaded ledger script is
+// absent or blocked. Never leave previous BTC headings above selected DOGE.
+const essentialTrades=new Map(),essentialInFlight=new Map();
+function essentialTime(t){
+ const n=typeof t==="number"?t:Date.parse(t??"");
+ return Number.isFinite(n)&&n>0?new Date(n).toISOString().slice(0,16).replace("T"," ")+" UTC":"—";
+}
+function renderEssentialCoinLedger(){
+ const c=coin,title=el("chartCoinLedgerTitle"),status=el("chartCoinLedgerStatus"),
+  kpis=el("chartCoinLedgerKpis"),rows=el("chartCoinRecentTrades"),sub=el("chartCoinTradesTitle");
+ if(!title||!kpis||!rows||!sub||!model)return;
+ const view=window.BasitCoinLedger?.getStatus?.();
+ if(view?.coin===c&&view.historyLoaded===true)return;
+ const other=el("coinLedgerRecordsTitle"),top=el("coinLedgerHeading"),button=el("chartCoinAllTrades");
+ if(other)other.textContent=c+" · Saved trade records";
+ if(top)top.textContent=c+" · Saved paper performance";
+ if(button)button.textContent="All "+c+" trade records";
+ const dedicated=c==="SUI"||c==="NIGHT",metal=c==="XAU"||c==="XAG";
+ const kind=dedicated?"NEW 4H FORWARD":metal?"FUTURES PAPER":"ORIGINAL";
+ title.textContent=c+" · "+kind+" TOTAL PERFORMANCE";
+ sub.textContent=c+" · Latest completed "+kind+" trades";
+ if(status)status.textContent="Verified original paper status · authenticated saved ledger";
+ const p=model.paper?.[c],special=dedicated?
+   (c==="SUI"?model.suiFactorCanary:model.nightFactorPaper):null;
+ const m=metal?model.metals?.metals?.[c]:null;
+ const initial=metal?m?.initialCapitalUSDT:dedicated?1000:p?.initialCapitalUSDT;
+ const equity=metal?m?.realizedEquityUSDT:dedicated?special?.realizedEquityUSDT:p?.realizedEquity;
+ const authoritativeNet=!metal&&!dedicated&&typeof p?.realizedNetPnlUSDT==="number"?
+   p.realizedNetPnlUSDT:
+   Number.isFinite(initial)&&Number.isFinite(equity)?equity-initial:null;
+ const count=!metal&&!dedicated?p?.tradeCount:dedicated?special?.performance?.trades:
+   m?.tradeCount;
+ const open=!metal&&!dedicated?!!p?.open:dedicated?!!special?.open:!!m?.open;
+ const mark=(!metal&&!dedicated)?model.paperMarks?.positions?.filter(x=>
+   x.coin===c&&x.engine==="baseline")??[]:[];
+ const sourceTime=Date.parse(model.paperMarks?.at??"");
+ const freshMark=mark.length===1&&
+   Number.isFinite(sourceTime)&&Date.now()-sourceTime>=0&&Date.now()-sourceTime<=12000&&
+   mark[0].markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+   Number.isFinite(mark[0].netUnrealizedUSDT)&&
+   mark[0].quoteAgeMs>=0&&mark[0].quoteAgeMs<=1500;
+ const liveOpen=metal?(m?.quoteFresh===true?m?.unrealizedNet:null):
+   dedicated?(special?.mark?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?
+    special.mark.estimatedNetPnlUSDT:null):freshMark?mark[0].netUnrealizedUSDT:null;
+ const verifiedOpen=open&&Number.isFinite(liveOpen)?liveOpen:null;
+ const total=authoritativeNet!==null&&(!open||verifiedOpen!==null)?
+   authoritativeNet+(open?verifiedOpen:0):null;
+ const pretty=n=>Number.isFinite(n)?(n>0?"+":"")+num(n,2)+" USDT":"NOT VERIFIED";
+ const tile=(label,value,help)=>'<div class="chart-coin-dash-kpi"><small>'+html(label)+
+  '</small><strong class="'+(value.startsWith("-")?"monitor-red":value.startsWith("+")?"monitor-green":"")+
+  '">'+html(value)+'</strong><span>'+html(help)+'</span></div>';
+ kpis.innerHTML=tile(kind+" · TOTAL REALIZED P&L",pretty(authoritativeNet),
+    "Saved cumulative paper equity minus initial capital")+
+  tile(kind+" · CLOSED TRADES",Number.isInteger(count)?String(count):"NOT VERIFIED",
+    "Completed saved paper trades · no open trades counted")+
+  tile(kind+" · OPEN P&L",open?(verifiedOpen!==null?pretty(verifiedOpen):"NOT PRICED"):"NO OPEN TRADE",
+    "Fresh indicative exit quote only · never realized")+
+  tile(kind+" · REALIZED + OPEN",pretty(total),
+    "Estimated combined amount · not brokerage equity");
+ const item=essentialTrades.get(c);
+ if(item&&Date.now()-item.at<45000){
+  const trades=item.trades.slice(-3).reverse();
+  rows.innerHTML=trades.length?trades.map(t=>
+   '<div class="chart-coin-recent-row"><div><strong>'+html(t.side??"—")+
+   ' · '+html(essentialTime(t.exitTime))+'</strong><small>Entry '+
+   html(px(t.entryPrice))+' → Exit '+html(px(t.exitPrice))+' · '+
+   html(t.reason??"EXIT")+'</small></div><strong class="chart-coin-recent-pnl '+
+   (t.netPnl<0?"monitor-red":"monitor-green")+'">'+html(pretty(t.netPnl))+
+   '</strong></div>').join(""):
+   '<p class="chart-coin-no-exits">No saved completed '+html(kind)+
+   ' exits for '+html(c)+'. Open P&L remains separate.</p>';
+ }else{
+  rows.innerHTML='<p class="chart-coin-no-exits">Checking '+html(c)+
+   ' recorded '+html(kind)+' closed trades…</p>';
+ }
+ if(!dedicated&&!metal&&!essentialInFlight.has(c)&&(!item||Date.now()-item.at>15000)){
+  const selected=c;
+  const task=request("/api/paper/"+selected).then(d=>{
+   if(d?.ledger?.coin!==selected||!Array.isArray(d.ledger.trades))
+    throw Error("Wrong-coin saved paper records");
+   essentialTrades.set(selected,{at:Date.now(),trades:d.ledger.trades});
+  }).catch(e=>{
+   if(coin===selected&&status)
+    status.textContent="Saved equity verified · closed-row fetch: "+String(e?.message??e).slice(0,75);
+  }).finally(()=>{
+   essentialInFlight.delete(selected);
+   if(coin===selected)renderEssentialCoinLedger();
+  });
+  essentialInFlight.set(selected,task);
+ }
+}
 async function selectCoin(next){
   if(!COINS.includes(next))return;
   coin=next;if(model)model._fullResearch=null;
@@ -1576,6 +1668,7 @@ async function selectCoin(next){
   // before rendering the heavier research panels. No other coin's results
   // may remain visible while this coin's independent history is loading.
   window.BasitCoinLedger?.setCoin(coin,model);
+  renderEssentialCoinLedger();
   window.BasitTradeChart?.setCoin(coin);
   renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   if(savedClosedHistory)renderSavedClosedHistory();
@@ -1608,6 +1701,7 @@ async function load(){
       if(COINS.includes(selected)&&coin!==selected)void selectCoin(selected);
     });
     window.BasitCoinLedger?.init(request,openCoinChartFromTrade,coin,model,selectCoin);
+    renderEssentialCoinLedger();
     // Initial chart might prefer an open-position coin different from the old research selector.
     if(coin!==firstOpen&&COINS.includes(firstOpen))void selectCoin(firstOpen);
     void refreshMetals(true);
@@ -1660,6 +1754,7 @@ async function refreshPaperFast(manual=false){
     updateWatchlistLive();
     void syncSavedClosedHistory();renderCoinEvidence();
     window.BasitCoinLedger?.update(model);
+    renderEssentialCoinLedger();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
     el("monitorRefresh").title="Freshest received quote snapshot: "+new Date(data.at).toLocaleTimeString();
     el("serverState").textContent="CONNECTED";
@@ -1706,6 +1801,7 @@ async function refreshPaper(manual=false){
     el("serverState").textContent="CONNECTED";
     renderAllPaperOverview();renderPaper();renderMonitor();renderStrategyHealth();renderCoinEvidence();updateWatchlistLive();
     window.BasitCoinLedger?.update(model);
+    renderEssentialCoinLedger();
     void window.BasitCoinLedger?.refresh();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
   }catch(e){el("serverState").textContent="REFRESH ERROR";el("monitorStatus").textContent="REFRESH ERROR";}

@@ -16,8 +16,22 @@ export function buildCoinHistory(coin,rows,options={}){
  })).sort((a,b)=>(time(b.exitAt)??0)-(time(a.exitAt)??0));
  const groups={};
  for(const t of filtered)(groups[t.engine]??=[]).push(t);
+ // An active ledger with zero saved exits still has a real recorded equity.
+ // Return it as zero closed trades rather than manufacturing a flat trade.
+ for(const [engine,equity] of Object.entries(options.realizedEquityByEngine??{}))
+  if(finite(equity)!==null&&!(engine in groups))groups[engine]=[];
  const engines=Object.entries(groups).map(([engine,items])=>{
-  const known=items.filter(t=>t.netPnl!==null&&t.exitAt);
+  const seen=new Set(),unique=[];let duplicateCandidates=0;
+  for(const t of items){
+   const at=time(t.entryAt),end=time(t.exitAt);
+   if(at&&end&&["LONG","SHORT"].includes(t.side)){
+    const signature=[at,end,t.side,t.entryPrice,t.exitPrice,t.reason].join("|");
+    if(seen.has(signature)){duplicateCandidates++;continue;}
+    seen.add(signature);
+   }
+   unique.push(t);
+  }
+  const known=unique.filter(t=>t.netPnl!==null&&t.exitAt);
   const ordered=known.slice().sort((a,b)=>time(a.exitAt)-time(b.exitAt));
   const net=known.reduce((n,t)=>n+t.netPnl,0);
   const wins=known.filter(t=>t.netPnl>0),losses=known.filter(t=>t.netPnl<0);
@@ -27,8 +41,23 @@ export function buildCoinHistory(coin,rows,options={}){
   for(const t of ordered){running+=t.netPnl;peak=Math.max(peak,running);
    maxDrawdown=Math.max(maxDrawdown,peak-running);}
   const initial=finite(options.initialCapitalByEngine?.[engine]);
+  const recordedEquity=finite(options.realizedEquityByEngine?.[engine]);
+  const recordedNet=initial>0&&recordedEquity!==null?round(recordedEquity-initial):null;
+  const retainedComplete=known.length===items.length&&duplicateCandidates===0;
+  const difference=initial>0&&recordedEquity!==null&&retainedComplete?
+   round(recordedEquity-initial-net):null;
+  const tolerance=Math.max(.01,Math.abs(recordedEquity??0)*0.000001);
+  const reconciliation=recordedNet===null?"NO_SAVED_EQUITY_OR_SEED":
+   !retainedComplete?"INCOMPLETE_OR_DUPLICATE_SAVED_EXITS":
+   Math.abs(difference)<=tolerance?"MATCHED":"RETAINED_EXITS_DO_NOT_MATCH_LEDGER_EQUITY";
   return {engine,closed:items.length,pricedClosed:known.length,
-   unpricedClosed:items.length-known.length,netPnl:known.length?round(net):null,
+   unpricedClosed:items.length-known.length,duplicateCandidateExits:duplicateCandidates,
+   netPnl:known.length?round(net):null,
+   retainedExitNetUSDT:known.length?round(net):null,
+   recordedRealizedEquityUSDT:recordedEquity,
+   realizedNetFromEquityUSDT:recordedNet,
+   differenceAgainstRecordedEquityUSDT:difference,
+   equityReconciliation:reconciliation,
    wins:wins.length,losses:losses.length,flat:known.length-wins.length-losses.length,
    winRatePct:known.length?round(100*wins.length/known.length):null,
    profitFactor:loss>0?round(gains/loss):null,
@@ -37,7 +66,7 @@ export function buildCoinHistory(coin,rows,options={}){
    avgLoss:losses.length?round(-loss/losses.length):null,
    maxClosedDrawdownUSDT:known.length?round(maxDrawdown):null,
    initialCapitalUSDT:initial>0?initial:null,
-   realizedEquityFromTradesUSDT:initial>0&&known.length===items.length?
+   realizedEquityFromTradesUSDT:initial>0&&retainedComplete?
      round(initial+net):null,
    stops:items.filter(t=>/STOP/i.test(t.reason??"")).length,
    recordedQuotes:items.filter(t=>t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length};
@@ -47,5 +76,5 @@ export function buildCoinHistory(coin,rows,options={}){
   records:filtered.length,trades:filtered,engines,
   providerClosedCount:Number.isSafeInteger(options.providerClosedCount)?options.providerClosedCount:null,
   historyComplete:options.historyComplete??null,
-  warning:"Independent original/challenger and dedicated 4h PAPER accounts are never a single funded portfolio. Each net P&L is from RETAINED completed simulated exits only. Unknown P&L is not zero; actual broker fills are not verified."};
+  warning:"Independent original/challenger and dedicated 4h PAPER accounts are never a single funded portfolio. Retained closed-trade sum may differ from the SAVED ledger equity after retention rotation or inconsistent records; recorded cumulative equity is shown separately. Duplicate-looking exits are excluded from statistics but remain visible for audit. Unknown P&L is not zero; broker fills are not verified."};
 }

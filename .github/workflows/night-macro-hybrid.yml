@@ -1,0 +1,34 @@
+name: NIGHT 10Y Yield + Dollar Hybrid Historical Audit (Read Only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/night-macro-hybrid.yml"
+      - "scripts/night-macro-hybrid-audit.mjs"
+      - "src/night-macro-daily.js"
+      - "src/night-hybrid-research.js"
+      - "test/night-hybrid-macro.test.js"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  night-macro-hybrid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate no-lookahead daily macro and hybrid modules
+        run: node --test test/night-hybrid-macro.test.js
+      - name: Real Binance + official FRED macro research with strict 8-day delayed availability
+        run: node scripts/night-macro-hybrid-audit.mjs
+      - name: Preserve exact costs, train/review/holdout results and full hypothetical trades
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NIGHT-10Y-Dollar-Hybrid-research-2026-11-14
+          path: reports/night-macro-hybrid-20261114.json
+          retention-days: 14
+          if-no-files-found: warn

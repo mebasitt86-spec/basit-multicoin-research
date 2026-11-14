@@ -496,7 +496,7 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=nul
 }
 window.BasitTradeChart={init,refresh,setCoin,focusTrade,updateLiveQuote,getStatus:()=>({
  coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,
- initialized:state.initialized,lastFetchAt:state.lastFetchAt,
+ initialized:state.initialized,lastFetchAt:state.lastFetchAt,dataCoin:state.lastData?.coin??null,
  candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,
  open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0,
  livePriceLineVisible:!!state.quoteLine,livePositionPanelVisible:!!byId("chartLivePositions")

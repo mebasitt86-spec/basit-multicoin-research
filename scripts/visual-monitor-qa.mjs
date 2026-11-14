@@ -36,11 +36,13 @@ function chartData(url){
   entryPrice:107,exitPrice:108,netPnl:0.7,reason:"TARGET_TOUCH",source:"BINANCE_SPOT_BEST_BID_ASK"};
  return {mode:"PAPER_ONLY_INTERACTIVE_CANDLE_CHART",coin,timeframe:tf,engine,
   bars:320,source:"TEST_ONLY_SYNTHETIC_CHART_FIXTURE_NEVER_PRODUCTION",
-  candles,positions:coin==="SUI"||engine==="challenger"?[]:[one],
-  trades:coin==="SUI"||engine==="challenger"?[]:[trade],
+  candles,positions:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[one],
+  trades:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[trade],
   suiCanary:coin==="SUI"?{engine:"sui_canary",positions:[],trades:[],markers:[],
     trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]}:null,
-  markers:coin==="SUI"||engine==="challenger"?[]:[
+  nightPaper:coin==="NIGHT"?{engine:"night_volume_4h",positions:[],trades:[],markers:[],
+    trailingEvents:[],unplacedMarkers:0,unplacedRecent:[]}:null,
+  markers:(coin==="SUI"||coin==="NIGHT")||engine==="challenger"?[]:[
    {time:at,position:"belowBar",shape:"arrowUp",color:"#53deb3",label:"O OPEN",
     exactTime:new Date(at*1000+15000).toISOString(),detail:"Saved test entry"},
    {time:atClose,position:"aboveBar",shape:"arrowDown",color:"#ffab87",label:"O CLOSE",
@@ -249,6 +251,7 @@ async function runDevice(browser,device){
  // a stale chart-engine selection is attempted from a previous coin.
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("SUI"));
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
+    window.BasitTradeChart?.getStatus().dataCoin==="SUI"&&
     window.BasitTradeChart?.getStatus().candles===320,null,{timeout:10000});
  const suiChart=await page.evaluate(()=>({
   ...window.BasitTradeChart.getStatus(),
@@ -258,8 +261,21 @@ async function runDevice(browser,device){
  if(suiChart.engine!=="both"||suiChart.timeframe!=="4h"||!suiChart.disabled||
    suiChart.closed!==0||!suiChart.label.includes("SUI 4H"))
   throw Error(device+" SUI new-only chart failed: "+JSON.stringify(suiChart));
+ // NIGHT also must show only its independent 4h ledger, never the old engines.
+ await page.evaluate(()=>window.BasitTradeChart?.setCoin("NIGHT"));
+ await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().dataCoin==="NIGHT"&&
+   window.BasitTradeChart?.getStatus().candles===320,null,{timeout:10000});
+ const nightChart=await page.evaluate(()=>({
+  ...window.BasitTradeChart.getStatus(),
+  disabled:document.getElementById("chartEngine")?.disabled,
+  label:document.querySelector("#chartEngine option[value='both']")?.textContent
+ }));
+ if(nightChart.engine!=="both"||nightChart.timeframe!=="4h"||!nightChart.disabled||
+   nightChart.closed!==0||!nightChart.label.includes("NIGHT 4H"))
+  throw Error(device+" NIGHT new-only chart failed: "+JSON.stringify(nightChart));
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="BTC"&&
+    window.BasitTradeChart?.getStatus().dataCoin==="BTC"&&
    window.BasitTradeChart?.getStatus().candles===320,null,{timeout:10000});
  await page.locator("#chartActivityToggle").click();
  await page.locator("#chartClosedTab").click();

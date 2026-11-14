@@ -710,11 +710,11 @@ async function runDevice(browser,device){
    JSON.stringify({allStatus,rows:await rows.count(),
     chartOptions:await page.locator("#chartCoin option").count(),
     watchlist:await page.locator("#coinList .coin-item").count()}));
- const btcCoverage=await page.locator('[data-coin-coverage="BTC"]').innerText();
- const ethCoverage=await page.locator('[data-coin-coverage="ETH"]').innerText();
- const suiCoverage=await page.locator('[data-coin-coverage="SUI"]').innerText();
- const metalCoverage=await page.locator('[data-coin-coverage="XAU"]').innerText();
- const tonCoverage=await page.locator('[data-coin-coverage="TON"]').innerText();
+ const btcCoverage=await page.locator('[data-coin-coverage="BTC"]').textContent();
+ const ethCoverage=await page.locator('[data-coin-coverage="ETH"]').textContent();
+ const suiCoverage=await page.locator('[data-coin-coverage="SUI"]').textContent();
+ const metalCoverage=await page.locator('[data-coin-coverage="XAU"]').textContent();
+ const tonCoverage=await page.locator('[data-coin-coverage="TON"]').textContent();
  if(!btcCoverage.includes("+3.25")||!btcCoverage.includes("-2.50")||
     !ethCoverage.includes("NO SAVED LEDGER")||!ethCoverage.includes("-3.12")||
     !suiCoverage.includes("4H forward paper")||

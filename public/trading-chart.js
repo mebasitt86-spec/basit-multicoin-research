@@ -174,7 +174,7 @@ function renderLivePositions(){
     const net=pnl!==null&&Number.isFinite(pnl)?(pnl>=0?"+":"")+pnl.toFixed(3)+" USDT":"NET NOT VERIFIED";
     const side=t.side===1||t.side==="LONG"?"LONG":t.side===-1||t.side==="SHORT"?"SHORT":"UNKNOWN";
     const at=Date.parse(t.exitTime??"");
-    return '<small>SAVED '+esc(coin)+' FORWARD EXIT · '+esc(side)+' · '+esc(t.reason??"REASON NOT VERIFIED")+
+    return '<small>'+(coin==="SUI"?"SAVED CANARY EXIT":"SAVED NIGHT FORWARD EXIT")+' · '+esc(side)+' · '+esc(t.reason??"REASON NOT VERIFIED")+
       ' · '+esc(net)+' · '+esc(Number.isFinite(at)?new Date(at).toLocaleString():"TIME NOT VERIFIED")+
       ' · '+esc(t.executionSource??"SOURCE NOT VERIFIED")+'</small>';
    }).join("");

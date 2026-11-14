@@ -19,6 +19,17 @@ const compact=summary=>summary?{
 export function perCoinStrategyHealth(original,shadow,now=Date.now(),options={}){
  const coins=COINS.map(coin=>{
   const current=original?.coins?.[coin],selected=TRAIN_SELECTED[coin];
+  const nightPrimary=coin==="NIGHT"?options.nightPrimaryProfile:null;
+  if(nightPrimary)return {coin:"NIGHT",enabled:!!original?.coins?.NIGHT?.enabled,
+   activePaperStrategy:"NIGHT_4H_UNQUALIFIED_CHANNEL_REL_VOLUME_ATR_FORWARD_PAPER",
+   legacySuiHistoryOnly:false,dedicatedNight4h:true,trainingApproved:false,
+   current:{timeframe:"4h",strategy:"channel_breakout",direction:"normal",
+    exitMode:"atr_trail",riskPct:0.15},challenger:null,
+   historical:null,latestResearch:null,retrospectiveResearch:null,
+   originalPaper:null,challengerPaper:null,forwardStatus:"NIGHT_UNQUALIFIED_FORWARD_RESEARCH",
+   forwardReview:null,reasons:["All 24 studied NIGHT 4h models failed TRAIN selection",
+    "No broker orders. Actual forward fills are strictly observed Spot quotes"],
+   autoStrategyPromotion:false};
   const suiPrimary=coin==="SUI"?options.suiPrimaryProfile:null;
   if(suiPrimary)return {coin:"SUI",enabled:!!original?.coins?.SUI?.enabled,
    activePaperStrategy:"SUI_4H_VOLUME_CHANNEL_ATR_FORWARD_PAPER",

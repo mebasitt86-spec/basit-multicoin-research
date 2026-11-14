@@ -110,3 +110,32 @@ test("unverified legacy fills do not invent modeled execution costs",()=>{
  assert.equal(r.net,-1);
  assert.equal(r.costAttribution.slippageIncludedInPrices,true);
 });
+
+
+test("engine-wide forward diagnosis pools observed exits only, never original with challengers",()=>{
+ const original=defaultState();
+ original.paper.BTC={trades:[trade(1,-3),trade(2,-2,"SHORT"),trade(3,7,"SHORT"),trade(4,-1)]};
+ original.paper.ETH={trades:[trade(1,-4)]};
+ const challenger={coins:{BTC:{book:{trades:[trade(1,-1),trade(2,-2),{
+  ...trade(3,6),entryExecutionSource:"OBSERVED_SPOT_BOOK"}]}}}};
+ const before=JSON.stringify([original,challenger]);
+ const d=buildForwardLossDiagnostics(original,challenger);
+ assert.equal(d.aggregateCohorts.baseline.count,5);
+ assert.equal(d.aggregateCohorts.baseline.byDirection.SHORT.net,5);
+ assert.equal(d.aggregateCohorts.baseline.byExitReason.STOP.trades,4);
+ assert.equal(d.aggregateCohorts.challenger.count,3);
+ assert.equal(d.aggregateCohorts.challenger.byDirection.LONG.net,3);
+ assert.equal(d.aggregateCohorts.challenger.verifiedRoundTrips,1);
+ assert.equal(d.aggregateCohorts.challenger.eligibility,"DESCRIPTIVE_ONLY_NOT_A_FORWARD_TRADING_APPROVAL");
+ assert.equal(JSON.stringify([original,challenger]),before);
+});
+test("per-ledger deduplication never erases a different coin's same-time exit",()=>{
+ const original=defaultState(),row=trade(1,-2);
+ original.paper.BTC={trades:[row,{...row}]};
+ original.paper.ETH={trades:[{...row}]};
+ const d=buildForwardLossDiagnostics(original,{coins:{}});
+ assert.equal(d.totals.baseline.closed,2);
+ assert.equal(d.perCoin.BTC.baseline.duplicates,1);
+ assert.equal(d.aggregateCohorts.baseline.count,2);
+ assert.equal(d.aggregateCohorts.baseline.byExitReason.STOP.net,-4);
+});

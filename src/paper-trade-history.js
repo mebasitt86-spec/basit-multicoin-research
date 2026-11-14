@@ -45,3 +45,32 @@ export function savedTradeHistory(base,challenger,suiForward=null,nightForward=n
   }}:{}),
   warning:"Saved simulated exits only. If ledger storage rotated old trades before this audit, earlier trades are not reconstructed or fabricated."};
 }
+
+// Read-only, isolated SUI ARCHIVE of original/challenger SAVED closed trades.
+// These engines are no longer active and must never supply open positions or signals.
+export function archivedSuiTradeHistory(originalBook,challengerBook){
+ const rows=[];
+ for(const [engine,book] of [["sui_legacy_baseline",originalBook],
+   ["sui_legacy_challenger",challengerBook]]){
+  for(const t of Array.isArray(book?.trades)?book.trades:[]){
+   const entered=date(t?.entryTime),exited=date(t?.exitTime);
+   if(!entered||!exited||exited<entered||
+     !["LONG","SHORT",1,-1].includes(t?.side))continue;
+   rows.push({engine,coin:"SUI",strategyEra:"ARCHIVED_SUI_PAPER_READ_ONLY",
+    savedTimeframe:t.timeframe??book.timeframe??null,
+    side:t.side===1?"LONG":t.side===-1?"SHORT":t.side,
+    entryAt:new Date(entered).toISOString(),exitAt:new Date(exited).toISOString(),
+    entryPrice:safe(t.entryPrice),exitPrice:safe(t.exitPrice),
+    quantity:safe(t.qty),netPnl:safe(t.netPnl),
+    reason:t.reason??"UNSPECIFIED",exitMode:t.exitMode??null,
+    executionSource:t.executionSource??"LEGACY_UNVERIFIED",
+    simulated:true,archiveOnly:true,liveOrders:false});
+  }
+ }
+ rows.sort((a,b)=>date(b.exitAt)-date(a.exitAt));
+ return {mode:"READ_ONLY_ARCHIVED_SUI_CLOSED_PAPER_EXITS",paperOnly:true,
+  archiveOnly:true,liveOrders:false,total:rows.length,
+  original:rows.filter(t=>t.engine==="sui_legacy_baseline").length,
+  challenger:rows.filter(t=>t.engine==="sui_legacy_challenger").length,trades:rows,
+  warning:"Previous SUI paper strategy records are archived and no longer traded. Never combined with new SUI 4h forward performance. Records unavailable due to past retention cannot be invented."};
+}

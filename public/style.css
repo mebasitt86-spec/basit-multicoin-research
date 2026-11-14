@@ -644,3 +644,38 @@ body.chart-overlay-open{overflow:hidden}
  .coin-ledger-toolbar{width:100%}
  .coin-ledger-records .btn{font-size:12px}
 }
+
+/* Audit all configured crypto/metal paper data without another UI mode. */
+.coin-coverage-panel{margin:10px 0 12px;border:1px solid #34546a;border-radius:10px;background:#0f2130;overflow:hidden}
+.coin-coverage-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:9px;
+ flex-wrap:wrap;cursor:pointer;padding:12px 14px;color:#d5edf8;list-style:inside;
+ font-size:12px;line-height:1.5}
+.coin-coverage-panel>summary strong{font-size:12px}
+.coin-coverage-panel>summary span{font-size:11px;color:#9bc8d1}
+.coin-coverage-panel[open]>summary{border-bottom:1px solid #34546a}
+.coin-coverage-content{padding:11px 13px}
+.coin-coverage-top{display:flex;align-items:center;justify-content:space-between;
+ flex-wrap:wrap;gap:12px;margin-bottom:10px}
+.coin-coverage-top p{font-size:11px;color:#b1c7d4;max-width:620px;line-height:1.5;margin:0}
+.coin-coverage-top label{font-size:11px;color:#bcd4dd;display:flex;align-items:center;gap:8px}
+.coin-coverage-top input{min-width:145px;min-height:32px;border:1px solid #3c6170;
+ border-radius:6px;padding:7px;color:#edf7ff;background:#173044}
+.coin-coverage-overview{font-size:11px;line-height:1.5;color:#b2c6d5;margin:8px 0}
+.coin-coverage-scroll{width:100%;max-height:420px;overflow:auto;border:1px solid #315065;border-radius:8px}
+.coin-coverage-table{width:100%;border-collapse:collapse;min-width:920px;font-size:11px}
+.coin-coverage-table th,.coin-coverage-table td{text-align:left;padding:9px 10px;
+ border-bottom:1px solid #2b4558;vertical-align:middle;white-space:nowrap}
+.coin-coverage-table th{position:sticky;top:0;background:#1c3444;color:#bdd5df;z-index:1}
+.coin-coverage-table td{color:#d2e5ec}
+.coin-coverage-table td small{font-size:10px;color:#91aebe;display:block;padding-top:3px}
+.coin-coverage-table td .monitor-red{font-weight:750;color:#fca0a5}
+.coin-coverage-table td .monitor-green{font-weight:750;color:#8ddfb8}
+.coin-coverage-na{color:#91a6b7;font-size:10px}
+.coin-coverage-table tr.coin-coverage-current{background:#164037}
+.coin-coverage-table tbody tr:hover{background:#1c3846}
+@media(max-width:650px){
+ .coin-coverage-panel>summary{align-items:start;flex-direction:column}
+ .coin-coverage-top label,.coin-coverage-top input{width:100%}
+ .coin-coverage-content{padding:9px}
+ .coin-coverage-scroll{max-height:340px}
+}

@@ -20,7 +20,9 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
     netPnl:round(pnl,6),reason:t.reason??"UNSPECIFIED",
     executionSource:t.executionSource??"LEGACY_UNVERIFIED",
     simulated:true,feeAwareRiskSizing:t.feeAwareRiskSizing===true,
-    riskBudgetUSDT:t.feeAwareRiskSizing===true&&Number.isFinite(Number(t.riskBudgetUSDT))?round(Number(t.riskBudgetUSDT),6):null,
+    riskBudgetUSDT:t.feeAwareRiskSizing===true&&t.riskBudgetUSDT!=null&&
+      String(t.riskBudgetUSDT).trim()!==""&&Number.isFinite(Number(t.riskBudgetUSDT))&&
+      Number(t.riskBudgetUSDT)>0?round(Number(t.riskBudgetUSDT),6):null,
     riskBudgetBreachedAtExit:t.riskBudgetBreachedAtExit===true});
   }
   const p=book.position;
@@ -38,7 +40,9 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
    estimatedRemainingStopLossUSDT:valid?round(Math.max(0,dist)):null,
    entryAt:p.entryTime??null,valid,
    feeAwareRiskSizing:p.feeAwareRiskSizing===true,
-   riskBudgetUSDT:p.feeAwareRiskSizing===true&&Number.isFinite(Number(p.riskBudgetUSDT))?round(Number(p.riskBudgetUSDT),6):null,
+   riskBudgetUSDT:p.feeAwareRiskSizing===true&&p.riskBudgetUSDT!=null&&
+     Number.isFinite(Number(p.riskBudgetUSDT))&&Number(p.riskBudgetUSDT)>0?
+      round(Number(p.riskBudgetUSDT),6):null,
    plannedStopLossAtEntryUSDT:p.feeAwareRiskSizing===true&&Number.isFinite(Number(p.plannedStopLossAtEntryUSDT))?round(Number(p.plannedStopLossAtEntryUSDT),6):null});
  };
  for(const [coin,profile] of Object.entries(baselineState?.coins??{}))
@@ -69,7 +73,10 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
   return a;
  },{netPnl:0,wins:0,losses:0,flat:0,grossWin:0,grossLoss:0});
  const riskAssessedExits=exits.filter(t=>t.feeAwareRiskSizing&&t.riskBudgetUSDT!==null);
- const riskBudgetBreaches=riskAssessedExits.filter(t=>t.riskBudgetBreachedAtExit);
+ // Independently compare saved realized loss with the recorded entry budget.
+ // Avoid blindly trusting old/missing precomputed breach flags.
+ const riskBudgetBreaches=riskAssessedExits.filter(t=>
+  -t.netPnl>t.riskBudgetUSDT+0.00000001);
  const feeAwareOpen=positions.filter(p=>p.feeAwareRiskSizing).length;
  const legacyOpen=positions.length-feeAwareOpen;
  const grossStopRisk=positions.reduce((a,p)=>a+(p.estimatedRemainingStopLossUSDT??0),0);
@@ -91,8 +98,12 @@ export function buildPaperSystemAudit(baselineState,challengerState,now=Date.now
   riskBudgetAudit:{feeAwareOpen,legacyOpen,assessedClosed:riskAssessedExits.length,
     unassessedClosed:exits.length-riskAssessedExits.length,
     riskBreaches:riskBudgetBreaches.length,
+    totalExceededUSDT:round(riskBudgetBreaches.reduce((sum,t)=>
+      sum+(-t.netPnl-t.riskBudgetUSDT),0),4),
     breachedExits:riskBudgetBreaches.slice(-10).map(t=>({engine:t.engine,coin:t.coin,exitTime:t.exitTime,
-      netPnl:t.netPnl,riskBudgetUSDT:t.riskBudgetUSDT,reason:t.reason}))},
+      netPnl:t.netPnl,riskBudgetUSDT:t.riskBudgetUSDT,reason:t.reason,
+      exceededByUSDT:round(-t.netPnl-t.riskBudgetUSDT,4),
+      overBudgetPct:round(100*(-t.netPnl-t.riskBudgetUSDT)/t.riskBudgetUSDT,2)}))},
   totalNotionalAcrossIndependentLedgersUSDT:round(grossNotional,2),
   estimatedStopLossAcrossIndependentLedgersUSDT:round(grossStopRisk,2),
   challengerClosed:{count:recognized.length,quoteDriven:matched,candleFallback:fallback,

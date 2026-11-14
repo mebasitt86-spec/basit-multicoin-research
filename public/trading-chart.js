@@ -174,10 +174,11 @@ function renderPositionLines(data){
    if(t.targetReference>0&&t.exitMode==="fixed")
     line(t.targetReference,"BACKTEST TARGET (SIMULATED)","#84dba6",lib.LineStyle.Dashed,1);
   }
+  renderLiquidityLines(data);
   return;
  }
  // Never draw TODAY'S active open-position levels over older historical candles.
- if(state.historyEndAt!==null)return;
+ if(state.historyEndAt!==null){renderLiquidityLines(data);return;}
  for(const p of (data.positions??[])){
   const label=data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER",side=p.side==="LONG"?"LONG":"SHORT";
   line(p.entryPrice,label+" "+side+" ENTRY",p.engine==="baseline"?"#45dfb4":"#b8a4ff",lib.LineStyle.Solid,2);

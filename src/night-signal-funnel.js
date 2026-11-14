@@ -5,7 +5,7 @@ export function nightSignalFunnel(book){
  const events=Array.isArray(book?.events)?book.events:[];
  const summary={closedSignals:0,observedPaperEntries:0,savedPaperExits:0,
    unfilledNextBarSignals:0,retainedEvents:events.length,
-   coverage:"RETAINED_EVENTS_ONLY",historyTruncated:events.length>=800,
+   coverage:"RETAINED_EVENTS_ONLY",historyAtCapacity:events.length>=800,
    latestClosedSignalAt:null,latestClosedSignalSide:null,
    lastEntryAt:null,lastExitAt:null};
  for(const e of events){

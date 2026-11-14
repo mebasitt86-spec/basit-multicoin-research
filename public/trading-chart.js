@@ -12,7 +12,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,liveMarks:null,liveMetals:null,onCoinChanged:null};
+ lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,liveMarks:null,liveMetals:null,onCoinChanged:null};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
 function notice(message,warning=false){
@@ -463,18 +463,37 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=nul
   renderPositionLines(state.lastData);
  if(!state.initialized||!state.candles)return;
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
+ state.quoteLineSource=null;
+ // A dated historical close is useful chart context when the fresh market
+ // feed is unavailable. Label it explicitly as DELAYED; never mark paper PnL.
+ const delayedClose=()=>{
+  const last=state.lastData?.candles?.at(-1);
+  const price=Number(last?.close);
+  if(!(price>0&&Number.isFinite(price)))return;
+  try{
+   state.quoteLine=state.candles.createPriceLine({price,color:"#8396a6",
+    lineWidth:1,lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,
+    title:"LAST CLOSED · NOT LIVE"});
+   state.quoteLineSource="LAST_CLOSED_CANDLE_DELAYED";
+  }catch{state.quoteLine=null;}
+ };
  const now=Date.now(),recent=(at,maxAgeMs=45000)=>{
   const ms=typeof at==="number"?at:Date.parse(at??"");
   return Number.isFinite(ms)&&ms<=now&&now-ms<=maxAgeMs;
  };
  const metal=(state.coin==="XAU"||state.coin==="XAG")?metals?.metals?.[state.coin]:null;
  if(metal){
-  if(!metal.quoteFresh||!(metal.mark>0)||!recent(metals?.asOf)||!recent(metal.quoteAt,15000))return;
+  if(!metal.quoteFresh||!(metal.mark>0)||!recent(metals?.asOf)||!recent(metal.quoteAt,15000)){
+   delayedClose();return;
+  }
   state.quoteLine=state.candles.createPriceLine({price:metal.mark,color:"#b8a4ff",lineWidth:1,
    lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,title:"FUTURES MARK · PAPER"});
+  state.quoteLineSource="FRESH_INDICATIVE_FUTURES_MARK";
   return;
  }
- if(!recent(marks?.at,12000)||!recent(marketQuotes?.asOf,12000))return;
+ if(!recent(marks?.at,12000)||!recent(marketQuotes?.asOf,12000)){
+  delayedClose();return;
+ }
  const selected=marks?.positions?.filter(x=>x.coin===state.coin&&
    (state.engine==="both"||x.engine===state.engine))??[];
  const verified=selected.filter(x=>x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
@@ -489,16 +508,18 @@ function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=nul
  const position=qFresh&&selected.length===1&&verified.length===1?verified[0]:null;
  const price=position?.observedExitQuote>0?position.observedExitQuote:
    qFresh&&q.bid>0&&q.ask>=q.bid?(q.bid+q.ask)/2:null;
- if(!(price>0))return;
+ if(!(price>0)){delayedClose();return;}
  state.quoteLine=state.candles.createPriceLine({price,color:"#70a7df",lineWidth:1,
    lineStyle:L().LineStyle.Dotted,axisLabelVisible:true,
    title:position?position.side+" EXIT BID/ASK":"SPOT INDICATIVE MID · NO FILL"});
+ state.quoteLineSource=position?"FRESH_INDICATIVE_EXIT_SIDE":"FRESH_INDICATIVE_SPOT_MID";
 }
 window.BasitTradeChart={init,refresh,setCoin,focusTrade,updateLiveQuote,getStatus:()=>({
  coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,
  initialized:state.initialized,lastFetchAt:state.lastFetchAt,dataCoin:state.lastData?.coin??null,
  candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,
  open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0,
- livePriceLineVisible:!!state.quoteLine,livePositionPanelVisible:!!byId("chartLivePositions")
+ livePriceLineVisible:!!state.quoteLine,priceLineSource:state.quoteLineSource,
+ livePositionPanelVisible:!!byId("chartLivePositions")
 })};
 })();

@@ -13,7 +13,7 @@ const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
  lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiArchive:true,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null,
- liquidityEnabled:true,liquidityZones:[]};
+ liquidityEnabled:true,liquidityZones:[],liquidityLayer:null,liquiditySettings:{lookback:14,area:"wick",filter:"all",threshold:2,showBroken:true}};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
 function notice(message,warning=false){
@@ -48,6 +48,13 @@ function initialize(){
   state.candles.priceScale().applyOptions({scaleMargins:{top:0.08,bottom:0.22}});
   state.volume.priceScale().applyOptions({scaleMargins:{top:0.8,bottom:0.01}});
   state.markers=lib.createSeriesMarkers(state.candles,[]);
+   if(document.createElement){
+    state.liquidityLayer=document.createElement("div");
+    state.liquidityLayer.className="chart-liquidity-overlay";
+    state.liquidityLayer.setAttribute("aria-hidden","true");
+    host.appendChild(state.liquidityLayer);
+   }
+   state.chart.timeScale().subscribeVisibleLogicalRangeChange?.(()=>renderLiquidityOverlay());
   state.chart.subscribeCrosshairMove(p=>{
    if(!p?.time||!p.seriesData){if(state.currentBar)updateOHLC(state.currentBar);return;}
    const bar=p.seriesData.get(state.candles);
@@ -61,7 +68,7 @@ function initialize(){
   });
   if(typeof ResizeObserver!=="undefined"){
    state.resizeObserver=new ResizeObserver(()=>{
-    try{const w=host.clientWidth;if(w>0)state.chart.resize(w,host.clientHeight);}catch{}});
+    try{const w=host.clientWidth;if(w>0)state.chart.resize(w,host.clientHeight);renderLiquidityOverlay();}catch{}});
    state.resizeObserver.observe(host);
   }
   state.initialized=true;notice("");
@@ -649,7 +656,7 @@ function setCoin(coin){
  const changed=state.coin!==coin;
  if(changed){state.historyEndAt=null;state.pendingFocusAt=null;
   state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;}
- state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
+ state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;if(changed)resetLiquidityPresentation();
  if((coin==="SUI"||coin==="NIGHT")&&changed){
   state.timeframe="4h";
   if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
@@ -683,7 +690,7 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   applyMarketCapabilities(preferred);
   select.addEventListener("change",()=>{
    const changed=state.coin!==select.value;
-   state.coin=select.value;state.lastKey=null;
+   state.coin=select.value;state.lastKey=null;resetLiquidityPresentation();
    if(changed){state.historyEndAt=null;state.pendingFocusAt=null;
     state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;}
    if(changed&&(state.coin==="SUI"||state.coin==="NIGHT")){
@@ -703,11 +710,20 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
    if(state.onCoinChanged)state.onCoinChanged(state.coin);else refresh(true);});
   byId("chartTimeframe")?.addEventListener("change",e=>{
     state.timeframe=e.target.value;applyMarketCapabilities(state.coin);
-    state.lastKey=null;refresh(true);});
+    state.lastKey=null;resetLiquidityPresentation();refresh(true);});
   byId("chartShowLiquidity")?.addEventListener("change",e=>{
    state.liquidityEnabled=e.target.checked;
    if(state.lastData?.coin===state.coin)renderPositionLines(state.lastData);
   });
+  for(const [id,key] of Object.entries({chartSwingLookback:"lookback",
+   chartSwingArea:"area",chartLiquidityFilter:"filter",
+   chartLiquidityThreshold:"threshold",chartLiquidityBroken:"showBroken"})){
+   byId(id)?.addEventListener("change",e=>{
+    state.liquiditySettings[key]=key==="showBroken"?e.target.checked:
+     ["lookback","threshold"].includes(key)?Number(e.target.value):e.target.value;
+    if(state.lastData?.coin===state.coin)renderPositionLines(state.lastData);
+   });
+  }
   byId("chartEngine")?.addEventListener("change",e=>{
    state.engine=e.target.value;state.lastKey=null;
    // Original-only must also filter the selected coin's saved trade rows/P&L
@@ -880,7 +896,11 @@ window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,showSuiHis
  // A delayed historic line is visible, but it is NOT a live price line.
  liquidityEnabled:state.liquidityEnabled,
  liquidityZones:state.liquidityZones.map(z=>({kind:z.kind,price:z.price,
-  touches:z.touches,evidence:z.evidence,source:z.source})),
+  top:z.top,bottom:z.bottom,touches:z.touches,volume:z.volume,broken:z.broken,
+  originTime:z.originTime,confirmedTime:z.confirmedTime,lookback:z.lookback,
+  timeframe:z.timeframe,evidence:z.evidence,source:z.source})),
+ liquiditySettings:{...state.liquiditySettings},
+ liquidityOverlayAvailable:!!state.liquidityLayer,
  chartPriceLineVisible:!!state.quoteLine,
  livePriceLineVisible:!!state.quoteLine&&state.quoteLineSource!==null&&
   state.quoteLineSource.startsWith("FRESH_INDICATIVE_"),

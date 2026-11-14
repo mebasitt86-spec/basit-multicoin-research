@@ -441,7 +441,7 @@ async function scanNightPaper(update){
 }
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
-  for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
+  for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT")){
     const p=store.snapshot().coins[coin];if(!p.enabled)continue;
     update(`Scanning ${coin} (${summary.total+1}/28) on closed ${p.timeframe} candles`);
     summary.total++;
@@ -707,7 +707,7 @@ const server=http.createServer(async(req,res)=>{
     const profileMatch=/^\/api\/coins\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="PATCH"&&profileMatch){
       const coin=profileMatch[1];if(!COINS.includes(coin))return json(res,404,{error:"Unknown asset"});
-      if(legacySui(coin))return json(res,409,{error:"SUI uses its dedicated 4h volume breakout ATR-trailing PAPER strategy. Old SUI profiles are archived for history and cannot be re-enabled here."});
+      if(legacySui(coin)||coin==="NIGHT")return json(res,409,{error:"Dedicated 4h independent paper strategy: original profile editing disabled, never overwrite saved ledgers."});
       const input=await bodyJson(req);const validated=validateCoinConfig(coin,input);
       if(validated.enabled&&!quoteObserver.coins.includes(coin))
         return json(res,409,{error:"This coin has no active verified forward quote subscription. Its scanner cannot be enabled safely while this engine is running; existing paper data is unchanged."});
@@ -720,7 +720,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==="POST"&&url.pathname==="/api/research/compare"){
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
-      if(coin==="SUI")return json(res,409,{error:"SUI research uses its dedicated 4h volume strategy history."});
+      if(coin==="SUI"||coin==="NIGHT")return json(res,409,{error:"Dedicated 4h research model only; see coin-specific strategy history."});
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))return json(res,400,{error:"Coin has no supported Binance spot research feed"});
       const days=validateDays(input.days??60);
       const id=spawnJob("COMPARE",update=>researchCoin(coin,days,update));
@@ -731,7 +731,7 @@ const server=http.createServer(async(req,res)=>{
       if(input.acknowledgePaperOnly!==true)throw new Error("Confirm paper-only multi-coin audit");
       const id=spawnJob("COMPARE_ALL",async update=>{
         const report={total:0,eligible:0,qualified:0,errors:[]};
-        for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="SUI")){
+        for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="SUI"&&c!=="NIGHT")){
           update(`Coin ${report.total+1}/28: ${coin}; ${STRATEGIES.length*2*EXIT_MODES.length*TIMEFRAMES.length} model variations`);
           try{const r=await researchCoin(coin,days,update);if(r.suggested)report.eligible++;if(r.qualified)report.qualified++;
             if(!r.validTimeframes)report.errors.push({coin,reason:"No complete timeframe returned"});}
@@ -743,13 +743,14 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==="GET"&&url.pathname==="/api/research"){
       const coin=url.searchParams.get("coin")?.toUpperCase();if(!COINS.includes(coin))throw new Error("Choose valid coin");
-      return json(res,200,{research:coin==="SUI"?null:store.snapshot().research[coin]??null,
-        suiDedicatedHistory:coin==="SUI"?"/api/paper/sui-strategy-history":null});
+      return json(res,200,{research:coin==="SUI"||coin==="NIGHT"?null:store.snapshot().research[coin]??null,
+        suiDedicatedHistory:coin==="SUI"?"/api/paper/sui-strategy-history":null,
+        nightDedicatedHistory:coin==="NIGHT"?"/api/paper/night-strategy-history":null});
     }
     if(req.method==="POST"&&url.pathname==="/api/research/apply"){
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin))throw new Error("Invalid coin");
-      if(legacySui(coin))return json(res,409,{error:"Old SUI research cannot replace the active independent SUI 4h volume PAPER strategy. History remains saved."});
+      if(legacySui(coin)||coin==="NIGHT")return json(res,409,{error:"Dedicated 4h paper model is fixed; classic strategy promotion is blocked."});
       const state=store.snapshot(),r=state.research[coin];
       if(!r?.suggested)throw new Error("Run independent research for this coin first");
       if(!input.acknowledgePaperOnly)throw new Error("Confirm paper-only research and lack of forward verification");
@@ -764,6 +765,10 @@ const server=http.createServer(async(req,res)=>{
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))throw new Error("Unsupported coin for live data scan");
       const state=store.snapshot(),p=state.coins[coin];
       if(!p.enabled)throw new Error("Enable this coin profile before scanning");
+      if(coin==="NIGHT"){
+        const id=spawnJob("NIGHT_4H_EXPERIMENTAL_PAPER_SCAN",async update=>scanNightPaper(update));
+        return json(res,202,{jobId:id,activeStrategy:"NIGHT_4H_UNQUALIFIED_PAPER",qualified:false});
+      }
       if(legacySui(coin)){
         const id=spawnJob("SUI_VOLUME_4H_PAPER_SCAN",async update=>
           scanSuiFactorCanary(update));
@@ -795,11 +800,11 @@ const server=http.createServer(async(req,res)=>{
     const paperMatch=/^\/api\/paper\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="GET"&&paperMatch){const coin=paperMatch[1];if(!COINS.includes(coin))throw new Error("Invalid coin");
       return json(res,200,{ledger:coin==="SUI"?suiCanary?.state?.book??null:
-        store.snapshot().paper[coin]??null});}
+        coin==="NIGHT"?nightPaper?.state?.book??null:store.snapshot().paper[coin]??null});}
     const pineMatch=/^\/api\/pine\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="GET"&&pineMatch){
       const coin=pineMatch[1];if(!COINS.includes(coin))return json(res,404,{error:"Unknown coin"});
-      if(coin==="SUI")return json(res,409,{error:"SUI 4h multi-factor Pine research has no verified exact signal parity; no prior model is exposed."});
+      if(coin==="SUI"||coin==="NIGHT")return json(res,409,{error:"Independent 4h multi-factor Pine script has no verified indicator parity; not exposing inaccurate signals."});
       const p=store.snapshot().coins[coin];
       return json(res,200,{coin,filename:`Basit_${coin}_${p.timeframe}_RESEARCH_UNVERIFIED.pine`,source:pineResearchDraft(coin,p),
         warning:"Pine research draft, NOT TradingView-compiled or parity-verified. Do not use as a live trade signal."});

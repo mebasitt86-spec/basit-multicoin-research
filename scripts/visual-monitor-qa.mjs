@@ -307,6 +307,35 @@ async function runDevice(browser,device){
    !btcCoinSummary.includes("INDEPENDENT paper ledgers"))
   throw Error(device+" selected BTC ledger PnL or two separate trade histories are incorrect: "+
    JSON.stringify({btcRows,btcCoinSummary}).slice(0,850));
+ // Exact user regression: ORIGINAL net P&L must be visibly attached to
+ // the selected coin, not buried in a combined challenger+original total.
+ const originalCard=page.locator("#coinLedgerSummary .coin-ledger-kpi").filter({
+   hasText:"BTC · ORIGINAL NET REALIZED P&L"}).first();
+ if(await originalCard.count()!==1||
+   !(await originalCard.innerText()).includes("+3.25 USDT"))
+  throw Error(device+" BTC ORIGINAL per-coin PnL tile missing or wrong");
+ // Real engine selector MUST also filter the selected coin's ledger rows.
+ await page.locator("#chartEngine").selectOption("baseline");
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().selectedEngine==="baseline",
+   null,{timeout:8000});
+ const onlyOriginal=await page.locator("#coinLedgerRecordList").innerText();
+ if(await page.locator("#coinLedgerRecordList table tbody tr").count()!==1||
+    !onlyOriginal.includes("Original paper")||onlyOriginal.includes("Challenger paper"))
+  throw Error(device+" Original-only chart choice did not isolate Original trade history: "+
+   onlyOriginal.slice(0,650));
+ await page.locator("#chartEngine").selectOption("challenger");
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().selectedEngine==="challenger",
+   null,{timeout:8000});
+ const onlyChallenger=await page.locator("#coinLedgerRecordList").innerText();
+ if(await page.locator("#coinLedgerRecordList table tbody tr").count()!==1||
+    !onlyChallenger.includes("Challenger paper")||onlyChallenger.includes("Original paper"))
+  throw Error(device+" Challenger-only choice did not isolate Challenger trade history: "+
+   onlyChallenger.slice(0,650));
+ await page.locator("#chartEngine").selectOption("both");
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().selectedEngine==="all",
+   null,{timeout:8000});
+ if(await page.locator("#coinLedgerRecordList table tbody tr").count()!==2)
+  throw Error(device+" restoring both paper engines lost completed trades");
  // A saved open position must NOT disappear just because the indicative mark
  // provider omitted a quote; duplicated marks must never count as two trades.
  injectCoinMissingMark=true;
@@ -337,7 +366,9 @@ async function runDevice(browser,device){
    window.BasitCoinLedger?.getStatus().historyLoaded===true,null,{timeout:9000});
  const ethSummary=await page.locator("#coinLedgerSummary").innerText();
  const ethRecords=await page.locator("#coinLedgerRecordList").innerText();
- if(!ethSummary.includes("-3.12")||!ethSummary.includes("Challenger paper")||
+ if(!ethSummary.includes("ETH · ORIGINAL NET REALIZED P&L")||
+   !ethSummary.includes("NO SAVED LEDGER")||
+   !ethSummary.includes("-3.12")||!ethSummary.includes("Challenger paper")||
    !ethRecords.includes("ETH")&&
    (await page.locator("#coinLedgerRecordsTitle").innerText())!=="ETH · Complete saved trade history"||
    ethRecords.includes("BTC")||await page.locator("#coinLedgerRecordList table tbody tr").count()!==1)

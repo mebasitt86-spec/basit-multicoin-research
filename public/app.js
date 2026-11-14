@@ -1432,7 +1432,19 @@ function renderPaper(){
   const positionDetails=pos?`<h3 class="subheading">Open PAPER position — ${html(pos.side)}</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Entry</th><th>Stop loss</th><th>Take profit / reference</th><th>Quantity</th><th>Exit mode</th><th>Trail armed</th><th>Entry time UTC</th></tr></thead><tbody><tr><td>${px(pos.entryPrice)}</td><td>${px(pos.stopPrice)}</td><td>${pos.targetActive===false?px(pos.targetPrice)+" (reference only)":px(pos.targetPrice)}</td><td>${px(pos.qty)}</td><td>${html(pos.exitMode??"—")}</td><td>${pos.trailActive?"YES":"NO"}</td><td>${html(new Date(pos.entryTime).toISOString())}</td></tr></tbody></table></div>`:
     '<p class="small-note">No open paper position. No trade will be forced to create activity.</p>';
   const pending=p.pendingSignal?`<p class="small-note">Last saved closed-bar signal: ${p.pendingSignal===1?"LONG":"SHORT"} at ${html(p.pendingSignalTime?new Date(p.pendingSignalTime).toISOString():"unknown time")}. A quote entry is allowed only within its configured forward window.</p>`:"";
-  wrap.innerHTML=`<div class="paper-stats"><div class="paper-stat"><small>Realized simulated equity</small><strong>${num(p.realizedEquity)} USDT</strong></div><div class="paper-stat"><small>Closed paper trades</small><strong>${p.tradeCount}</strong></div><div class="paper-stat"><small>Open simulated position</small><strong>${p.open?"1":"0"}</strong></div></div><p class="small-note">Last candle scan: ${html(p.lastScanAt??"—")} · Paper-only simulated execution</p>${positionDetails}${renderPerformanceDetail(selected)}${pending}<div id="paperDetail"></div>`;
+  const originalNet=p.realizedNetPnlUSDT;
+  const netKnown=Number.isFinite(originalNet);
+  wrap.innerHTML=`<h3 class="subheading">${html(selected)} · ORIGINAL PAPER STRATEGY · SAVED RESULTS</h3>
+   <div class="paper-stats">
+    <div class="paper-stat"><small>ORIGINAL NET REALIZED P&amp;L</small>
+     <strong class="${netKnown?(originalNet<0?"lose":"win"):""}">${netKnown?(originalNet>0?"+":"")+num(originalNet,2)+" USDT":"NOT VERIFIED"}</strong></div>
+    <div class="paper-stat"><small>Original initial capital</small>
+     <strong>${Number.isFinite(p.initialCapitalUSDT)?num(p.initialCapitalUSDT,2)+" USDT":"NOT VERIFIED"}</strong></div>
+    <div class="paper-stat"><small>Original realized equity</small><strong>${num(p.realizedEquity,2)} USDT</strong></div>
+    <div class="paper-stat"><small>Original closed paper trades</small><strong>${p.tradeCount}</strong></div>
+    <div class="paper-stat"><small>Open ORIGINAL paper position</small><strong>${p.open?"1":"0"}</strong></div>
+   </div><p class="small-note">Net P&amp;L = saved realized equity minus saved initial capital. No challenger or historical backtest trades included. Last completed-candle update: ${html(p.lastScanAt??"—")}.</p>
+   ${positionDetails}${renderPerformanceDetail(selected)}${pending}<div id="paperDetail"></div>`;
   request(`/api/paper/${selected}`).then(d=>{
     if(requestId!==paperRequestVersion||coin!==selected||d.ledger?.coin!==selected||!el("paperDetail"))return;
     const b=d.ledger,trades=(b.trades??[]).slice(-12).reverse(),events=(b.events??[]).slice(-25).reverse();

@@ -346,10 +346,14 @@ async function runDevice(browser,device){
   select.value="BTC";select.dispatchEvent(new Event("change",{bubbles:true}));
   select.value="NIGHT";select.dispatchEvent(new Event("change",{bubbles:true}));
  });
- await page.waitForFunction(()=>
-   document.getElementById("monitorAllClosedList")?.innerText.includes("NIGHT · FULL HISTORICAL 4H BACKTEST")&&
-   document.getElementById("monitorAllClosedList")?.innerText.includes("NIGHT · SAVED FORWARD PAPER TRADES"),
-   null,{timeout:12000});
+ await page.waitForFunction(()=>{
+   const host=document.getElementById("monitorAllClosedList"),t=host?.innerText??"";
+   return t.includes("NIGHT · FULL HISTORICAL 4H BACKTEST")&&
+    t.includes("NIGHT · SAVED FORWARD PAPER TRADES")&&
+    t.includes("1 actual saved forward exits")&&
+    t.includes("1 hypothetical exits")&&
+    host.querySelectorAll("table tbody tr").length===2;
+  },null,{timeout:12000});
  const nightHistoryText=await page.locator("#monitorAllClosedList").innerText();
  const tables=page.locator("#monitorAllClosedList table");
  const tableCount=await tables.count();

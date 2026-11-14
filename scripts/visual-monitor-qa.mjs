@@ -459,9 +459,10 @@ async function runDevice(browser,device){
  await page.waitForTimeout(1600);
  const canvas=await page.locator("#tvChart canvas").count();
  if(canvas<1)throw Error("TradingView interactive canvas missing");
- // New SUI must not expose the old baseline/challenger chart engine even when
- // a stale chart-engine selection is attempted from a previous coin.
- await page.evaluate(()=>window.BasitTradeChart?.setCoin("SUI"));
+ // Select SUI through the REAL UI so the chart, coin PnL, and history all
+ // switch together. Programmatic chart-only navigation deliberately does not
+ // change the parent selected-coin context.
+ await page.locator("#chartCoin").selectOption("SUI");
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
     window.BasitTradeChart?.getStatus().dataCoin==="SUI"&&
     window.BasitTradeChart?.getStatus().candles===320&&

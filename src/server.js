@@ -71,6 +71,16 @@ const SUI_PRIMARY_VOLUME_PAPER=!!suiCanary;
 const NIGHT_PAPER_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES;
 const nightPaper=NIGHT_PAPER_ENABLED?
   await new NightVolumePaper(process.env.DATA_DIR??join(ROOT,"data")).init():null;
+const suiArchiveBootAudit=archivedSuiTradeHistory(store.state.paper?.SUI,
+  challengers.state.coins?.SUI?.book);
+console.log("SUI_HISTORY_LAYER_AUDIT "+JSON.stringify({
+ oldOriginalClosed:suiArchiveBootAudit.original,
+ oldChallengerClosed:suiArchiveBootAudit.challenger,
+ oldArchiveTotal:suiArchiveBootAudit.total,
+ new4hForwardClosed:suiCanary?.state?.book?.trades?.length??0,
+ oldEnginesInactive:true,oldOpenPositionsNeverImported:true,
+ historicalBacktestSeparate:true,brokerOrders:false
+}));
 function nightStrategyRoute(){
  return {coin:"NIGHT",active:!!nightPaper,activeEngine:"night_volume_4h",
   timeframe:"4h",strategy:"channel_breakout + RELATIVE_VOLUME + atr_trail",

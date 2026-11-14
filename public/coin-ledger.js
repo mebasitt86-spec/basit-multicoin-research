@@ -256,7 +256,16 @@ function setHistorical(coin,data){
  historical[coin]=data??null;
  if(active===coin)render();
 }
-window.BasitCoinLedger={init,setCoin,refresh,update,setHistorical,getStatus:()=>({
+function reset(){
+ active=null;currentModel=null;latest.clear();inflight.clear();
+ historical={SUI:null,NIGHT:null};selectedEngine="all";
+ const host=$("coinLedgerSummary"),rows=$("coinLedgerRecordList"),
+  research=$("coinLedgerResearchHistory");
+ if(host)host.innerHTML='<p class="monitor-empty">Sign in to view independent coin P&L.</p>';
+ if(rows)rows.innerHTML='<p class="monitor-empty">Sign in to view saved coin trades.</p>';
+ if(research)research.innerHTML="";
+}
+window.BasitCoinLedger={init,setCoin,refresh,update,setHistorical,reset,getStatus:()=>({
  coin:active,records:latest.get(active)?.value?.records??null,
  engines:latest.get(active)?.value?.engines?.map(e=>({engine:e.engine,closed:e.closed,netPnl:e.netPnl}))??[],
  historyLoaded:!!latest.get(active)?.value,

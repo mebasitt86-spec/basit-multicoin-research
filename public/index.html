@@ -129,6 +129,18 @@
                 <small>Separate saved paper accounts. Historical simulations are labeled, never counted as forward fills.</small>
               </div>
             </section>
+            <details id="coinCoveragePanel" class="coin-coverage-panel">
+              <summary><strong>All 31 assets · Original / Challenger / 4H / Futures data</strong>
+                <span id="coinCoverageStatus">Checking every configured asset…</span></summary>
+              <div class="coin-coverage-content">
+                <div class="coin-coverage-top">
+                  <p>Every configured coin is listed, even if its scanner is disabled or its paper ledger has no saved trades. P&amp;L is shown separately by engine; unavailable is never counted as zero.</p>
+                  <label>Find coin <input id="coinCoverageSearch" type="search" placeholder="BTC, ETH, TON, XAU…" autocomplete="off"></label>
+                  <button type="button" class="btn subtle" id="coinCoverageReload">Recheck all assets</button>
+                </div>
+                <div id="coinCoverageList" aria-live="polite"><p class="monitor-empty">All-coin data audit will load after sign-in.</p></div>
+              </div>
+            </details>
             <div class="chart-quote-line"><span id="chartOHLC">Select a coin · Waiting for exchange candles</span>
               <span id="chartUpdateTime">No chart data loaded</span></div>
             <div id="chartLivePositions" class="chart-live-positions" aria-live="polite" aria-label="Selected coin open paper P and L"><p class="monitor-empty">Loading saved paper positions and fresh executable-side estimates…</p></div>

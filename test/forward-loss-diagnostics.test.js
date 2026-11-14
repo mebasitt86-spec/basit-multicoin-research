@@ -139,3 +139,15 @@ test("per-ledger deduplication never erases a different coin's same-time exit",(
  assert.equal(d.aggregateCohorts.baseline.count,2);
  assert.equal(d.aggregateCohorts.baseline.byExitReason.STOP.net,-4);
 });
+
+test("blank and whitespace P&L are incomplete records, never zero-valued paper wins",()=>{
+ const state=defaultState();
+ state.paper.ETH={trades:[trade(1,-2),{...trade(2,0),netPnl:""},{
+  ...trade(3,0),netPnl:"  "}]};
+ const a=buildForwardLossDiagnostics(state,{coins:{}});
+ assert.equal(a.totals.baseline.closed,1);
+ assert.equal(a.perCoin.ETH.baseline.invalid,2);
+ assert.equal(a.perCoin.ETH.baseline.flat,0);
+ assert.equal(a.aggregateCohorts.baseline.count,1);
+ assert.equal(a.aggregateCohorts.baseline.byExitReason.STOP.net,-2);
+});

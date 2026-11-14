@@ -108,6 +108,12 @@
                 <button id="chartRefresh" class="btn primary" type="button">Update</button>
               </div>
             </div>
+            <div id="suiHistoryControls" class="sui-history-controls hidden" aria-label="SUI historical chart overlays">
+              <strong>SUI chart history</strong>
+              <label><input id="suiShowArchive" type="checkbox" checked> Old saved paper trades (archived)</label>
+              <label><input id="suiShowBacktest" type="checkbox" checked> New 4H strategy historical backtest (hypothetical)</label>
+              <small>Gold arrows: new forward paper · Grey: archived old paper · Blue circles/squares: historical backtest. No broker fills.</small>
+            </div>
             <div class="chart-quote-line"><span id="chartOHLC">Select a coin · Waiting for exchange candles</span>
               <span id="chartUpdateTime">No chart data loaded</span></div>
             <div id="chartLivePositions" class="chart-live-positions" aria-live="polite" aria-label="Selected coin open paper P and L"><p class="monitor-empty">Loading saved paper positions and fresh executable-side estimates…</p></div>

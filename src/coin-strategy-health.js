@@ -16,9 +16,10 @@ const compact=summary=>summary?{
  initialCapital:summary.initialCapital,realizedEquity:summary.realizedEquity,
  status:summary.status
 }:null;
-export function perCoinStrategyHealth(original,shadow,now=Date.now()){
+export function perCoinStrategyHealth(original,shadow,now=Date.now(),options={}){
  const coins=COINS.map(coin=>{
   const current=original?.coins?.[coin],selected=TRAIN_SELECTED[coin];
+  const suiPrimary=coin==="SUI"?options.suiPrimaryProfile:null;
   const challenger=shadow?.coins?.[coin];
   const main=compact(summarizePaperBook(original?.paper?.[coin],current));
   const forward=compact(summarizePaperBook(challenger?.book,challenger?.profile));
@@ -79,8 +80,14 @@ export function perCoinStrategyHealth(original,shadow,now=Date.now()){
       observation.chronologicalHalves.later.days+" UTC days. Not untouched future proof.");
   }
   return {coin,enabled:!!current?.enabled,
-    current:current?{timeframe:current.timeframe,strategy:current.strategy,
-      direction:current.direction,exitMode:current.exitMode,riskPct:current.riskPct}:null,
+    activePaperStrategy:suiPrimary?"SUI_4H_VOLUME_CHANNEL_ATR_FORWARD_PAPER":"ORIGINAL_PAPER",
+    legacySuiHistoryOnly:!!suiPrimary,
+    legacyOriginalProfile:suiPrimary&&current?{timeframe:current.timeframe,
+      strategy:current.strategy,exitMode:current.exitMode,historyOnly:true}:null,
+    current:(suiPrimary??current)?{
+      timeframe:(suiPrimary??current).timeframe,strategy:(suiPrimary??current).strategy,
+      direction:(suiPrimary??current).direction,exitMode:(suiPrimary??current).exitMode,
+      riskPct:(suiPrimary??current).riskPct}:null,
     challenger:challenger?.profile?{timeframe:challenger.profile.timeframe,
       strategy:challenger.profile.strategy,direction:challenger.profile.direction,
       exitMode:challenger.profile.exitMode,riskPct:challenger.profile.riskPct}:null,

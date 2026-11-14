@@ -1,0 +1,32 @@
+name: NIGHT TradingView Public Chart Guest Probe (No Pine Compiler)
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/tradingview-night-guest-probe.yml"
+      - "scripts/tradingview-night-guest-probe.mjs"
+      - "tradingview/night-us10y-dxy-hybrid-v6.pine"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-tradingview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install browser control (does not install or sign in TradingView)
+        run: npm install --no-save --no-package-lock playwright
+      - name: Visit NIGHT, US10Y and DXY publicly; confirm whether Pine editor is usable
+        run: node scripts/tradingview-night-guest-probe.mjs
+      - name: Preserve screenshot and guest-access limitations
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NIGHT-TradingView-public-chart-probe
+          path: reports/tradingview-guest
+          retention-days: 7
+          if-no-files-found: warn

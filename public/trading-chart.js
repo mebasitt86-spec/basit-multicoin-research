@@ -155,6 +155,13 @@ function renderLivePositions(){
  const freshAt=(value,ms)=>{const t=typeof value==="number"?value:Date.parse(value??"");
    return Number.isFinite(t)&&t>0&&now>=t&&now-t<=ms;};
  const selected=engine=>state.engine==="both"||state.engine===engine;
+ if(coin==="SUI"&&state.historyEndAt!==null){
+  host.innerHTML='<div class="chart-live-empty">HISTORICAL SUI CANDLE WINDOW · NOT LIVE. '+
+   'Archived old paper exits and hypothetical 4h backtest annotations are historical. '+
+   'Current forward paper positions and their live P&L are intentionally hidden on this older date. '+
+   'Tap Latest to view today\'s fresh paper marks.</div>';
+  return;
+ }
  if(metal){
   const snapshot=state.liveMetals,m=snapshot?.metals?.[coin];
   if(!m?.open){host.innerHTML='<div class="chart-live-empty">'+esc(coin)+' · No open saved metals paper trade.</div>';return;}
@@ -271,7 +278,7 @@ function renderActivities(data){
  const positions=data.positions??[],trades=data.trades??[],
   archive=data.coin==="SUI"&&state.showSuiArchive?data.suiArchive:null,
   backtest=suiBacktestLayer(data),
-  canary=state.engine==="both"?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
+  canary=state.engine==="both"&&state.historyEndAt===null?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
   name=data.coin==="NIGHT"?"NIGHT 4H EXPERIMENT":"SUI 4H CANARY",
   count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");

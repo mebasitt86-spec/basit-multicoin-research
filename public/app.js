@@ -714,6 +714,16 @@ function watchlistLabel(c){
   return "FUT "+px(m.mark)+(m.open?" · PAPER OPEN":"");
  }
  if(c==="TON"&&model?.profiles?.TON?.enabled!==true)return "SPOT OBSERVATION · SCANNER OFF";
+ if(c==="NIGHT"){
+  const p=model?.nightFactorPaper;
+  if(!p?.enabled)return "NIGHT 4H EXPERIMENT · NOT ACTIVE";
+  if(!p.open)return "NIGHT 4H UNQUALIFIED PAPER · NO OPEN TRADE";
+  const m=p.mark,valid=m?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+    isFreshObservedTime(m.asOf,Date.now(),5500)&&Number.isFinite(m.estimatedNetPnlUSDT);
+  return "NIGHT PAPER OPEN · "+(valid?
+    (m.estimatedNetPnlUSDT>=0?"+":"")+num(m.estimatedNetPnlUSDT,3)+" USDT":
+    "P&L NOT PRICED");
+ }
  const q=model?.marketQuotes?.quotes?.[c];
  const trusted=isFreshTerminalSnapshot(model?.paperMarks)&&isFreshObservedTime(model?.marketQuotes?.asOf);
  const quality=model?.marketQuotes?.qualityByCoin?.[c],age=quality?.ageMs;
@@ -737,6 +747,7 @@ function renderCoins(){
  list.innerHTML=COINS.filter(c=>c.includes(q)).map(c=>{
   const cfg=model?.profiles?.[c],metal=model?.metals?.metals?.[c];
   const note=(c==="XAU"||c==="XAG")?"Separate Futures paper ledger":
+    c==="NIGHT"?"NIGHT 4h UNQUALIFIED independent paper":
     cfg?.enabled?"Crypto scanner active":"Scanner disabled · observation-only";
   const active=!!metal?.open||(model?.paperMarks?.positions??[]).some(p=>p.coin===c);
   return '<button class="coin-item '+(c===coin?"active ":"")+(active?"coin-has-trade":"")+
@@ -980,7 +991,8 @@ function renderStrategyHealth(){
    const direction=x.challenger?.direction==="reverse"?"Reversed":"Normal";
    return '<tr><td><button type="button" class="btn subtle" data-health-coin="'+html(x.coin)+'">'+html(x.coin)+'</button></td>'+
      '<td>'+html(x.current?.strategy?.replaceAll("_"," ")??"—")+
-       (x.legacySuiHistoryOnly?'<small class="health-minor">ACTIVE 4H VOLUME PAPER</small>':'')+'</td>'+
+       (x.legacySuiHistoryOnly?'<small class="health-minor">ACTIVE 4H VOLUME PAPER</small>':
+        x.dedicatedNight4h?'<small class="health-minor">UNQUALIFIED NIGHT 4H PAPER</small>':'')+'</td>'+
      '<td>'+html(x.challenger?.strategy?.replaceAll("_"," ")??"—")+
      '<small class="health-minor">'+html(x.challenger?.timeframe??"—")+' · '+html(direction)+
        (x.legacySuiHistoryOnly?' · SUI USES OWN 4H STRATEGY':'')+'</small></td>'+
@@ -1207,15 +1219,19 @@ function renderAllPaperOverview(){
   const books=model?.paper??{},list=COINS.filter(c=>books[c]),open=list.filter(c=>books[c].position);
   const suiNew=model?.suiStrategyRouting?.active?model?.suiFactorCanary:null;
   const newSuiOpen=!!suiNew?.open;
-  const header=`<h3 class="subheading">Paper positions: ${open.length+(newSuiOpen?1:0)} open · ${list.length} saved original ledgers · SUI new volume 4h separate</h3><p class="small-note">SUI uses its own 4h channel breakout + relative volume + ATR trail. Each ledger has independent simulated capital. No broker orders.</p>`;
+  const nightNew=model?.nightStrategyRouting?.active?model?.nightFactorPaper:null;
+  const nightNewOpen=!!nightNew?.open;
+  const header=`<h3 class="subheading">Paper positions: ${open.length+(newSuiOpen?1:0)+(nightNewOpen?1:0)} open · ${list.length} saved original ledgers · independent SUI/NIGHT 4h paper research</h3><p class="small-note">SUI uses its own 4h channel breakout + relative volume + ATR trail. Each ledger has independent simulated capital. No broker orders.</p>`;
   const openRows=open.map(c=>{const p=books[c].position;return `<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${html(p.side)}</td><td>${px(p.entryPrice)}</td><td>${px(p.stopPrice)}</td><td>${p.targetActive===false?px(p.targetPrice)+" (reference only)":px(p.targetPrice)}</td><td>${px(p.qty)}</td><td>${html(p.exitMode??"—")}</td><td>${p.trailActive?"YES":"NO"}</td></tr>`;}).join("");
   const suiRow=newSuiOpen?`<tr><td><button class="btn subtle" data-paper-coin="SUI">SUI · NEW 4H VOLUME</button></td><td>${html(suiNew.open.side)}</td><td>${px(suiNew.open.entry)}</td><td>${px(suiNew.open.stop)}</td><td>ATR TRAIL (no fixed TP)</td><td>${px(suiNew.open.qty)}</td><td>ATR TRAIL</td><td>${suiNew.open.trailActive?"YES":"NO"}</td></tr>`:"";
-  const openTable=`<h3 class="subheading">Ongoing positions — entry / TP / SL</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Asset</th><th>Side</th><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Quantity</th><th>Exit</th><th>Trail armed</th></tr></thead><tbody>${openRows+suiRow||'<tr><td colspan="8">No active paper trades at this moment. Waiting for valid strategy signals.</td></tr>'}</tbody></table></div>`;
+  const nightOpenRow=nightNewOpen?`<tr><td><button class="btn subtle" data-paper-coin="NIGHT">NIGHT · 4H EXPERIMENT</button></td><td>${html(nightNew.open.side)}</td><td>${px(nightNew.open.entry)}</td><td>${px(nightNew.open.stop)}</td><td>ATR TRAIL</td><td>${px(nightNew.open.qty)}</td><td>ATR TRAIL</td><td>${nightNew.open.trailActive?"YES":"NO"}</td></tr>`:"";
+  const openTable=`<h3 class="subheading">Ongoing positions — entry / TP / SL</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Asset</th><th>Side</th><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Quantity</th><th>Exit</th><th>Trail armed</th></tr></thead><tbody>${openRows+suiRow+nightOpenRow||'<tr><td colspan="8">No active paper trades at this moment. Waiting for valid strategy signals.</td></tr>'}</tbody></table></div>`;
   const gates=model?.pendingEntryGates??[];
   const gateRows=gates.map(g=>`<tr><td><button class="btn subtle" data-paper-coin="${html(g.coin)}">${html(g.coin)}</button></td><td>${html(g.side)}</td><td>${html(g.timeframe)}</td><td>${html(g.eligibleAt?new Date(g.eligibleAt).toISOString():"Unverified")}</td><td>${html(g.expiresAt?new Date(g.expiresAt).toISOString():"Unverified")}</td><td>${html((g.gate??"UNKNOWN").replaceAll("_"," "))}</td><td>${g.quoteAgeMs==null?"No quote":num(g.quoteAgeMs,0)+" ms"}</td></tr>`).join("");
   const setupTable=`<h3 class="subheading">Saved paper setups — entry gates</h3><p class="small-note">An entry is not guaranteed. Stale, expired, insufficient-depth and unverified signals are never filled retroactively. Gate status is a read-only snapshot.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Signal</th><th>TF</th><th>Eligible UTC</th><th>Expires UTC</th><th>Entry gate</th><th>Quote age</th></tr></thead><tbody>${gateRows||'<tr><td colspan="7">No saved pending entry signals right now.</td></tr>'}</tbody></table></div>`;
-  const rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("")+
+  let rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("")+
     (suiNew?`<tr><td><button class="btn subtle" data-paper-coin="SUI">SUI · ACTIVE 4H VOLUME</button></td><td>${suiNew.performance?.trades??0}</td><td>${num(suiNew.realizedEquityUSDT,2)} USDT</td><td>${suiNew.open?"1":"0"}</td><td>${html(suiNew.lastScanAt??"—")}</td></tr>`:"");
+  if(nightNew)rows+=`<tr><td><button class="btn subtle" data-paper-coin="NIGHT">NIGHT · 4H EXPERIMENT (UNQUALIFIED)</button></td><td>${nightNew.performance?.trades??0}</td><td>${num(nightNew.realizedEquityUSDT,2)} USDT</td><td>${nightNew.open?"1":"0"}</td><td>${html(nightNew.lastScanAt??"—")}</td></tr>`;
   const summary=`<h3 class="subheading">All coin ledgers</h3>${rows?`<div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Closed trades</th><th>Equity</th><th>Open positions</th><th>Last scan UTC</th></tr></thead><tbody>${rows}</tbody></table></div>`:"<p class='small-note'>No paper ledgers found.</p>"}`;
   el("allPaperOverview").innerHTML=header+renderPaperMarksOverview()+openTable+setupTable+renderPerformanceOverview()+renderSystemAuditOverview()+renderChallengerOverview()+renderLeadLagOverview()+summary;
   el("allPaperOverview").querySelectorAll("[data-paper-coin]").forEach(b=>b.addEventListener("click",()=>selectCoin(b.dataset.paperCoin)));
@@ -1241,6 +1257,7 @@ async function selectCoin(next){
   for(const id of ["mainCoin","crumbCoin"])el(id).textContent=coin;
   renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   window.BasitTradeChart?.setCoin(coin);
+  if(savedClosedHistory)renderSavedClosedHistory();
   if(coin==="SUI")void loadSuiStrategyHistory();
   if(coin==="NIGHT")void loadNightStrategyHistory();
   if(activeTab==="overview"&&window.matchMedia("(max-width:900px)").matches)

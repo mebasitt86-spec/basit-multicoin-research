@@ -4,7 +4,7 @@
 // API calls stay on the authenticated SAME origin. No backend token is exposed.
 const PORTAL_SESSION_DESK=location.pathname==="/desk"||location.pathname.startsWith("/desk/");
 const API_BASE=PORTAL_SESSION_DESK?"/desk":"";
-const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
+const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
 const el=id=>document.getElementById(id);
 // Expire simulated mark-to-market data as a whole, not only the headline
 // warning. A cached "FRESH" quote from 45+ seconds ago is no longer live.
@@ -131,6 +131,22 @@ async function loadSuiStrategyHistory(force=false){
  }
 }
 
+let nightStrategyHistory=null,nightHistoryBusy=false,nightHistoryError=null;
+async function loadNightStrategyHistory(force=false){
+ if(!model||nightHistoryBusy||(nightStrategyHistory&&!force))return;
+ nightHistoryBusy=true;
+ try{
+  const data=await request("/api/paper/night-strategy-history");
+  if(data.mode!=="READ_ONLY_NIGHT_4H_EXPERIMENTAL_PAPER_AND_BACKTEST"||
+     !Array.isArray(data.forwardPaper?.trades))throw Error("Invalid NIGHT history");
+  nightStrategyHistory=data;nightHistoryError=data.historyError??null;
+ }catch(e){nightHistoryError=String(e?.message??e).slice(0,170);}
+ finally{
+  nightHistoryBusy=false;
+  if(savedClosedHistory&&coin==="NIGHT")renderSavedClosedHistory();
+  if(coin==="NIGHT"){renderCoinEvidence();renderResearch();renderPaper();}
+ }
+}
 let historyRefreshing=false,lastHistorySyncAt=0;
 async function syncSavedClosedHistory(){
  // Keep an already-open full history current when a new simulated exit is saved.
@@ -139,7 +155,8 @@ async function syncSavedClosedHistory(){
  if(!savedClosedHistory||!model||!listVisible||historyRefreshing||document.hidden)return;
  const sets=model.systemAudit?.ledgerSets;
  const expected=(sets?.baseline?.closed??0)+(sets?.challenger?.closed??0)+
-   (model.suiStrategyRouting?.active?(model.suiFactorCanary?.performance?.trades??0):0);
+   (model.suiStrategyRouting?.active?(model.suiFactorCanary?.performance?.trades??0):0)+
+   (model.nightStrategyRouting?.active?(model.nightFactorPaper?.performance?.trades??0):0);
  if(expected===savedClosedHistory.total||Date.now()-lastHistorySyncAt<12000)return;
  lastHistorySyncAt=Date.now();historyRefreshing=true;
  try{
@@ -229,9 +246,70 @@ function trackNewPaperPositions(positions,latestExits=[]){
  if(added.length)queuedPaperAlerts.push(...added);
  renderCurrentPaperAlert();
 }
+function renderNightSavedHistory(host,count){
+ const saved=(savedClosedHistory?.trades??[]).filter(t=>t.coin==="NIGHT"&&t.engine==="night_volume_4h");
+ const forward=nightStrategyHistory?.forwardPaper?.trades??saved;
+ const historical=nightStrategyHistory?.historicalBacktest??null;
+ const modelSnap=model?.nightFactorPaper;
+ count.textContent="NIGHT 4H · "+forward.length+" saved forward exits · "+
+    (historical?.tradeCount??"—")+" historical backtest exits";
+ const net=arr=>{
+  const x=arr.map(t=>t.netPnl).filter(Number.isFinite);
+  return x.length?num(x.reduce((a,b)=>a+b,0),3)+" USDT":"NO SAVED EXITS";
+ };
+ const fixedTable=(rows,isHistoric)=>{
+  const fields='<div class="table-scroll"><table class="data-table"><thead><tr>'+
+   (isHistoric?'<th>Research period</th>':'')+
+   '<th>Entry UTC</th><th>Exit UTC</th><th>Side</th><th>Entry price</th>'+
+   '<th>Exit price</th><th>Quantity</th><th>Simulated net P&L</th><th>Reason</th>'+
+   (isHistoric?'':'<th>Chart</th>')+'</tr></thead><tbody>';
+  return fields+rows.map(t=>{
+   const at=t.exitAt&&Date.parse(t.exitAt)?t.exitAt:"UNVERIFIED";
+   return '<tr>'+(isHistoric?'<td>'+html(t.period)+'</td>':'')+
+    '<td>'+html(t.entryAt??"UNVERIFIED")+'</td><td>'+html(at)+'</td>'+
+    '<td>'+html(t.side)+'</td><td>'+px(t.entryPrice)+'</td>'+
+    '<td>'+px(t.exitPrice)+'</td><td>'+px(t.quantity??t.qty)+'</td>'+
+    '<td class="'+(t.netPnl<0?"monitor-red":"monitor-green")+'">'+num(t.netPnl,4)+
+    ' USDT</td><td>'+html(humanExitReason(t.reason))+'</td>'+
+    (isHistoric?'':'<td><button type="button" class="btn subtle" data-night-closed="'+
+      html(t.exitAt??"")+'">View chart</button></td>')+'</tr>';
+  }).join("")+'</tbody></table></div>';
+ };
+ const period=historical?.periods??{},stats=Object.entries(period).map(([name,x])=>
+  '<div class="evidence-row"><strong>'+html(name)+'</strong><span>'+x.trades+
+    ' trades · '+num(x.netPnl,3)+' USDT · Win '+x.wins+'/'+x.trades+
+    ' · PF '+(x.profitFactor==null?"N/A":num(x.profitFactor,2))+'</span></div>').join("");
+ const banner='<h3 class="subheading">NIGHT 4H · EXPERIMENTAL STRATEGY</h3>'+
+  '<p class="evidence-warning">UNQUALIFIED. 4h channel breakout + relative volume at least 1.3× + ATR trail. Historical training was NOT profitable. Never treat a backtest as a forward fill. No broker orders.</p>';
+ const forwardBlock='<h3 class="subheading">NIGHT · SAVED FORWARD PAPER TRADES</h3>'+
+  '<p class="small-note">Initial capital 1,000 simulated USDT · Realized equity '+
+   num(modelSnap?.realizedEquityUSDT??1000,2)+' USDT · '+forward.length+
+   ' actual saved forward exits · Net '+html(net(forward))+
+   ' · Strict observed quote, spread and top-book depth gates.</p>'+
+  fixedTable(forward,false)+
+  (!forward.length?'<p class="monitor-empty">No verified NIGHT forward exit has been saved yet. No backdated fills invented.</p>':'');
+ const backBlock='<h3 class="subheading">NIGHT · FULL HISTORICAL 4H BACKTEST</h3>'+
+  '<p class="small-note">Historical OHLC NEXT-bar simulation. Costs 10 bps fee and 5 bps slippage each side. Training / review / holdout shown separately; this is NOT real performance.</p>'+
+  (historical?
+    '<p class="small-note">'+historical.studiedCandles+' closed 4h candles · '+
+    html(historical.firstCandle)+' to '+html(historical.lastClosedCandle)+
+    ' · '+historical.tradeCount+' hypothetical exits</p>'+
+    stats+fixedTable(historical.trades??[],true):
+    '<p class="monitor-empty">'+html(nightHistoryError?
+     "NIGHT history unavailable: "+nightHistoryError:
+     nightHistoryBusy?"Loading Binance NIGHT 4h history…":"NIGHT backtest not loaded.")+'</p>'+
+    '<button type="button" class="btn subtle" id="nightHistoryRetry">Load NIGHT 4h historical records</button>');
+ host.innerHTML=banner+forwardBlock+backBlock;
+ host.querySelectorAll("[data-night-closed]").forEach(btn=>btn.addEventListener("click",()=>{
+  const at=Date.parse(btn.dataset.nightClosed);
+  if(Number.isFinite(at))openCoinChartFromTrade("NIGHT",at,"both");
+ }));
+ el("nightHistoryRetry")?.addEventListener("click",()=>void loadNightStrategyHistory(true));
+}
 function renderSavedClosedHistory(){
  const host=el("monitorAllClosedList"),count=el("monitorFullCount");
  if(!host||!savedClosedHistory)return;
+ if(coin==="NIGHT")return renderNightSavedHistory(host,count);
  // Frontend defense in depth: only the NEW 4h SUI forward ledger may render.
  const all=(savedClosedHistory.trades??[]).filter(t=>t.coin!=="SUI"||t.engine==="sui_volume_4h");
  const forward=all.filter(t=>t.coin==="SUI");
@@ -1089,6 +1167,13 @@ async function openSuiNewHistory(){
  if(!host.classList.contains("hidden")){void loadSuiStrategyHistory();return;}
  el("monitorAllClosed")?.click();
 }
+async function openNightHistory(){
+ setTab("overview");setTerminalSide("history");
+ if(window.matchMedia("(max-width:900px)").matches)setMobileTerminalView("history");
+ const host=el("monitorAllClosedList");
+ if(host.classList.contains("hidden"))el("monitorAllClosed")?.click();
+ void loadNightStrategyHistory();
+}
 async function selectCoin(next){
   if(!COINS.includes(next))return;
   coin=next;if(model)model._fullResearch=null;
@@ -1096,6 +1181,7 @@ async function selectCoin(next){
   renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   window.BasitTradeChart?.setCoin(coin);
   if(coin==="SUI")void loadSuiStrategyHistory();
+  if(coin==="NIGHT")void loadNightStrategyHistory();
   if(activeTab==="overview"&&window.matchMedia("(max-width:900px)").matches)
     setMobileTerminalView("chart");
 }
@@ -1108,6 +1194,7 @@ async function load(){
     priorOpenTradeKeys=null;priorExitTradeKeys=null;
     activePaperAlert=null;queuedPaperAlerts=[];el("monitorNewTrade")?.classList.add("hidden");
     savedClosedHistory=null;suiStrategyHistory=null;suiHistoryError=null;
+    nightStrategyHistory=null;nightHistoryError=null;
     if(help)help.classList.add("hidden");
     el("serverState").textContent="CONNECTED";el("serverState").style.color="#59ddb5";
     el("scanSchedule").textContent=model.scheduler?.autoPaperScan?
@@ -1327,6 +1414,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       savedClosedHistory=history;lastHistorySyncAt=Date.now();renderSavedClosedHistory();
       host.classList.remove("hidden");button.textContent="Hide saved closed trades";
       void loadSuiStrategyHistory();
+      if(coin==="NIGHT")void loadNightStrategyHistory();
     }catch(err){notify("Could not load saved trade history: "+err.message,true);
       button.textContent="View all saved closed trades";}
     finally{button.disabled=false;}

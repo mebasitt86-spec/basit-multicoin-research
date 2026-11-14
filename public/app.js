@@ -164,7 +164,7 @@ async function loadSuiStrategyHistory(force=false){
  finally{
   suiStrategyHistoryBusy=false;
   if(savedClosedHistory)renderSavedClosedHistory();
-  if(coin==="SUI"){renderCoinEvidence();renderResearch();}
+  if(coin==="SUI"){renderCoinEvidence();renderResearch();renderPaper();}
  }
 }
 
@@ -428,11 +428,16 @@ function renderSavedClosedHistory(){
       ' '+metric("HOLDOUT","Holdout")+'</div>'+
     '<div class="table-scroll"><table><thead><tr><th>Period</th><th>Entry UTC</th>'+
     '<th>Exit UTC</th><th>Side</th><th>Entry price</th><th>Exit price</th>'+
-    '<th>Quantity</th><th>Net P&L (USDT)</th><th>Reason</th><th>Chart</th></tr></thead><tbody>'+
+    '<th>Quantity</th><th>Initial SL</th><th>Final trail SL</th>'+
+    '<th>Target / trail reference (NOT TP)</th><th>Modeled entry + exit fees</th>'+
+    '<th>Net P&L (USDT)</th><th>Reason</th><th>Chart</th></tr></thead><tbody>'+
     back.trades.map(t=>'<tr><td>'+html(t.period)+'</td><td>'+html(t.entryAt)+
       '</td><td>'+html(t.exitAt)+'</td><td>'+html(t.side)+'</td>'+
       '<td>'+px(t.entryPrice)+'</td><td>'+px(t.exitPrice)+'</td>'+
-      '<td>'+px(t.quantity)+'</td><td class="'+(t.netPnl<0?"monitor-red":"monitor-green")+
+      '<td>'+px(t.quantity)+'</td><td>'+px(t.initialStop)+'</td>'+
+      '<td>'+px(t.stopAtExit)+'</td><td>'+px(t.targetReference)+
+      ' (reference only)</td><td>'+num((t.entryFee??0)+(t.exitFee??0),4)+
+      '</td><td class="'+(t.netPnl<0?"monitor-red":"monitor-green")+
       '">'+num(t.netPnl,4)+'</td><td>'+html(humanExitReason(t.reason))+
       '</td><td><button type="button" class="btn subtle" data-sui-history-kind="backtest" data-sui-history-at="'+
       html(t.exitAt)+'">View chart</button></td></tr>').join("")+'</tbody></table></div>';
@@ -1388,8 +1393,17 @@ function renderPaper(){
   }
   if(selected==="SUI"){
    const active=model?.suiFactorCanary;
+   const historical=suiStrategyHistory?.historicalBacktest??null;
+   const historicalTrades=historical?.trades??[];
+   const historicalNet=historicalTrades.reduce((n,t)=>n+(Number.isFinite(t.netPnl)?t.netPnl:0),0);
    wrap.innerHTML='<h3 class="subheading">SUI · ACTIVE 4H VOLUME BREAKOUT + ATR TRAIL</h3>'+
-    '<p class="small-note">New SUI 4h is the only ACTIVE strategy. Old archived paper exits and new historical backtests are available as separate records.</p>'+
+    '<p class="small-note">New SUI 4h is the only ACTIVE strategy. Its historical backtest has trade-by-trade records available in the Trading Terminal; saved forward fills are kept separate.</p>'+
+    '<div class="paper-stats"><div class="paper-stat"><small>Historical 4H simulated trades</small><strong>'+
+    (historical?.tradeCount??(suiHistoryError?"DATA UNAVAILABLE":"Loading…"))+
+    '</strong></div><div class="paper-stat"><small>Historical net (modeled costs)</small><strong>'+
+    (historical?(historicalNet>=0?"+":"")+num(historicalNet,2)+" USDT":"—")+
+    '</strong></div><div class="paper-stat"><small>Historical last exit UTC</small><strong>'+
+    html(historicalTrades[0]?.exitAt?.slice(0,10)??"—")+'</strong></div></div>'+
     '<div class="paper-stats"><div class="paper-stat"><small>Realized simulated equity</small><strong>'+
      num(active?.realizedEquityUSDT??1000,2)+' USDT</strong></div><div class="paper-stat">'+
      '<small>Saved forward closed trades</small><strong>'+(active?.performance?.trades??0)+
@@ -1401,8 +1415,13 @@ function renderPaper(){
     '<p class="small-note">Historical backtest completed trades: '+
      (suiStrategyHistory?.historicalBacktest?.tradeCount??"Loading…")+
      ' · Hypothetical OHLC trades; not live broker fills.</p>'+
-    '<button class="btn primary" id="paperSuiHistory" type="button">View old SUI archive + new 4h history</button>';
+    '<button class="btn primary" id="paperSuiHistory" type="button">View ALL new SUI 4H historical trade records</button>'+
+    '<button class="btn subtle" id="paperSuiHistoryChart" type="button">Show latest historical SUI trade on chart</button>';
    el("paperSuiHistory")?.addEventListener("click",()=>void openSuiNewHistory());
+   el("paperSuiHistoryChart")?.addEventListener("click",()=>{
+    openCoinChartFromTrade("SUI");
+    window.BasitTradeChart?.showLatestSuiHistoricalTrade();
+   });
    return;
   }
   if(!p){wrap.innerHTML='<div class="placeholder"><strong>No simulated ledger available</strong><p>No paper trades were generated. Check feed support and enabled status.</p></div>';return;}

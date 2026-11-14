@@ -49,7 +49,7 @@ test("historical estimated liquidity uses closed candles and never overlays curr
  });
  const candles=Array.from({length:160},(_,i)=>{
   const close=100+Math.sin(i*.35)*4+Math.sin(i*.17)*1.5;
-  return {time:i,high:close+.5,low:close-.5,close,provisional:false};
+  return {time:i,open:close,high:close+.5,low:close-.5,close,volume:100+i,provisional:false};
  });
  get.renderLiquidityLines({coin:"DOGE",candles});
  assert.ok(state.liquidityZones.length>=2);

@@ -14,7 +14,7 @@ try{
       [x.getAttribute("data-name"),x.getAttribute("aria-label"),
        x.getAttribute("title"),x.textContent].join(" ")))
    .slice(0,18).map(x=>({data:x.getAttribute("data-name"),aria:x.getAttribute("aria-label"),
-     title:x.getAttribute("title"),text:(x.textContent??"").slice(0,80)}))));
+     title:x.getAttribute("title"),text:(x.textContent??"").slice(0,80)})));
  console.log("TRADINGVIEW_NIGHT_INTERVAL_DIAGNOSTIC "+JSON.stringify(intervalButtons));
  let editorState="NOT_ATTEMPTED",error=null;
  const info=await page.evaluate(()=>{

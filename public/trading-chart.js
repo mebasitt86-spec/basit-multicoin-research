@@ -464,7 +464,7 @@ function applyMarketCapabilities(coin){
   engine.title=sui?coin+" runs only its 4h volume breakout + ATR trailing paper research strategy":
     metals?"Separate metals paper ledger":"Choose paper engine";
   const all=[...engine.options].find(x=>x.value==="both");
-  if(all)all.textContent=sui?coin+" 4H VOLUME PAPER":"Original + challenger";
+  if(all)all.textContent=sui?coin+" 4H ACTIVE + HISTORY":"Original + challenger";
  }
 }
 function setCoin(coin){

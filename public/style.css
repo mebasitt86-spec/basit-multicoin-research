@@ -787,3 +787,22 @@ body.chart-overlay-open{overflow:hidden}
  .chart-liquidity-status{font-size:10px;padding:8px;gap:5px}
  .chart-liquidity-status strong{flex-basis:100%}
 }
+
+/* Saved selected-coin positions: visible ahead of the candles, not hidden in another tab. */
+.chart-coin-open-details{margin:9px 0 12px;border-top:1px solid #34596a;padding-top:11px}
+.chart-open-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.chart-open-heading strong{font-size:14px;color:#e0f5fa}
+.chart-open-heading small{font-size:11px;color:#a3bfcb}
+.chart-open-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:9px}
+.chart-open-card{padding:12px;border:1px solid #4d7788;background:#113340;border-radius:10px;min-width:0}
+.chart-open-card-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.chart-open-card-title b{font-size:14px;color:#e8f9ff}
+.chart-open-card-title strong{font-size:19px;font-variant-numeric:tabular-nums}
+.chart-open-card-title .monitor-green{color:#7be5bf}
+.chart-open-card-title .monitor-red{color:#ff9ba6}
+.chart-open-prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:9px 0}
+.chart-open-prices span{display:flex;flex-direction:column;gap:4px;padding:7px;border:1px solid #365968;border-radius:6px;font-size:10px;color:#aec7d0}
+.chart-open-prices b{font-size:12px;color:#f0f8fd;overflow-wrap:anywhere}
+.chart-open-card>small{color:#bdd2dc;font-size:10px;line-height:1.4}
+.chart-open-empty{border:1px dashed #557488;background:#152c39;color:#c9e4eb;padding:11px;border-radius:8px;font-size:12px;line-height:1.5}
+@media(max-width:650px){.chart-open-grid{grid-template-columns:1fr}.chart-open-card{padding:10px}.chart-open-card-title strong{font-size:20px}.chart-open-prices b{font-size:11px}}

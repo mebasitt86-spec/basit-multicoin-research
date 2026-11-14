@@ -83,6 +83,7 @@ function metalsSnapshot(){
  return {mode:"READ_ONLY_SEPARATE_METALS_TERMINAL",paperOnly:true,realOrders:false,
   asOf:new Date(at).toISOString(),metals:{XAU:x("XAU",true),XAG:x("XAG",false)}};
 }
+let includeNightTestOnlyOpen=false;
 function liveTicker(){
  fastTickNumber++;
  const changingLongNet=Number((1.50+fastTickNumber*0.08).toFixed(2));
@@ -96,6 +97,20 @@ function liveTicker(){
 
   systemAudit:tradeAudit(),stopGateAudit:{openPositions:2,quoteUncertain:0,blockedTouchCount:0},
   pendingEntryGates:[],
+  nightStrategyRouting:{active:includeNightTestOnlyOpen,activeEngine:"night_volume_4h",qualified:false},
+  nightFactorPaper:includeNightTestOnlyOpen?{
+    enabled:true,approved:false,trainingApproved:false,
+    realizedEquityUSDT:999.70,performance:{trades:1},
+    open:{side:"LONG",entryTime:Date.now()-10000,entry:0.047,stop:0.044,qty:1000,trailActive:false},
+    mark:{status:injectStaleQuotes?"STALE_OR_FUTURE_QUOTE":"FRESH_EXECUTABLE_SIDE_ESTIMATE",
+      topBookSufficient:!injectStaleQuotes,estimatedNetPnlUSDT:injectStaleQuotes?null:-0.8,
+      referencePrice:0.0464,quoteAgeMs:120,asOf:snapshotAt},
+    lastExits:[{side:"SHORT",entryTime:Date.now()-3600000,
+      exitTime:new Date(Date.now()-300000).toISOString(),
+      entryPrice:0.048,exitPrice:0.047,netPnl:0.42,
+      reason:"TRAIL_STOP",executionSource:"BINANCE_SPOT_BEST_BID_ASK"}],
+    pendingSignal:null
+  }:{enabled:false},
   paperMarks:{at:snapshotAt,overallOpen:2,
    byEngine:{baseline:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:changingLongNet},
     challenger:{openCount:1,markedCount:1,unmarkedCount:0,netForMarkedOnlyUSDT:-0.8}},
@@ -153,6 +168,30 @@ async function runDevice(browser,device){
       source:"HISTORICAL_OHLC_NEXT_BAR_NOT_EXECUTABLE_FILLS"}]},
    historyError:null,
    forwardPaper:{tradeCount:0,trades:[],initialCapitalUSDT:1000,realizedEquityUSDT:1000}})}));
+ await page.route("**/api/paper/night-strategy-history",route=>route.fulfill({
+  status:200,contentType:"application/json",body:JSON.stringify({
+    mode:"READ_ONLY_NIGHT_4H_EXPERIMENTAL_PAPER_AND_BACKTEST",paperOnly:true,
+    approved:false,historyError:null,
+    historicalBacktest:{
+      mode:"NIGHT_4H_UNQUALIFIED_HISTORICAL_BACKTEST",trainingPassed:false,
+      studiedCandles:1487,firstCandle:"2026-03-11T12:00:00.000Z",
+      lastClosedCandle:"2026-11-14T04:00:00.000Z",
+      tradeCount:1,periods:{
+        TRAIN:{trades:1,wins:0,losses:1,netPnl:-1.15,profitFactor:0},
+        REVIEW:{trades:0,wins:0,losses:0,netPnl:0,profitFactor:null},
+        HOLDOUT:{trades:0,wins:0,losses:0,netPnl:0,profitFactor:null}},
+      trades:[{coin:"NIGHT",engine:"NIGHT_4H_HISTORICAL_BACKTEST",
+        period:"TRAIN",side:"LONG",
+        entryAt:"2026-05-01T00:00:00.000Z",exitAt:"2026-05-02T00:00:00.000Z",
+        entryPrice:0.05,exitPrice:0.049,quantity:800,netPnl:-1.15,
+        reason:"STOP",simulated:true}]},
+    forwardPaper:{tradeCount:1,initialCapitalUSDT:1000,realizedEquityUSDT:999.70,
+      trades:[{coin:"NIGHT",engine:"night_volume_4h",side:"SHORT",
+        entryAt:new Date(now-3600000).toISOString(),
+        exitAt:new Date(now-300000).toISOString(),
+        entryPrice:0.048,exitPrice:0.047,quantity:1000,netPnl:0.42,
+        reason:"TRAIL_STOP",simulated:true}]}
+   })}));
  const response=await page.goto(origin,{waitUntil:"domcontentloaded",timeout:30000});
  await page.waitForTimeout(1200);
  const debug=await page.evaluate(()=>({
@@ -226,6 +265,31 @@ async function runDevice(browser,device){
  const table=await page.locator("#monitorTrades").innerText();
  if(!table.includes("BTC")||!table.includes("ETH")||!table.includes("STOP LOSS"))
   throw Error("Missing readable open trades and stop loss: "+table.slice(0,300));
+ // A dedicated NIGHT forward position must appear in the MAIN terminal,
+ // while keeping independent capital and quote-gated P&L out of original totals.
+ includeNightTestOnlyOpen=true;
+ try{
+  await page.evaluate(async()=>await window.refreshPaperFast(true));
+  await page.waitForFunction(()=>document.querySelectorAll(".monitor-trade-card").length===3,
+    null,{timeout:8000});
+  const card=await page.locator(".monitor-trade-card").filter({hasText:"NIGHT/USDT"}).innerText();
+  const totals=await page.locator("#monitorKpis").innerText();
+  const openCount=await page.locator("#terminalOpenCount").innerText();
+  if(!card.includes("NIGHT 4H")||!card.includes("STOP LOSS")||
+     !card.includes("-0.8000 USDT")||
+     !totals.includes("NIGHT 4H EXPERIMENT")||openCount!=="3")
+   throw Error(device+" NIGHT independent terminal card/capital broken: "+
+     JSON.stringify({card:card.slice(0,340),totals:totals.slice(0,340),openCount}));
+  await page.locator("#monitorEngine").selectOption("night_volume_4h");
+  const filtered=await page.locator(".monitor-trade-card").count();
+  if(filtered!==1)throw Error(device+" NIGHT engine filter failed: "+filtered);
+  await page.locator("#monitorEngine").selectOption("all");
+ }finally{
+  includeNightTestOnlyOpen=false;
+  await page.evaluate(async()=>await window.refreshPaperFast(true));
+ }
+ await page.waitForFunction(()=>document.querySelectorAll(".monitor-trade-card").length===2,
+   null,{timeout:8000});
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
  else await page.locator('.terminal-side-tab[data-side-view="history"]').click();
  // Navigating to History automatically opens the saved ledger; do not click its toggle twice.
@@ -273,6 +337,23 @@ async function runDevice(browser,device){
  if(nightChart.engine!=="both"||nightChart.timeframe!=="4h"||!nightChart.disabled||
    nightChart.closed!==0||!nightChart.label.includes("NIGHT 4H"))
   throw Error(device+" NIGHT new-only chart failed: "+JSON.stringify(nightChart));
+ // NIGHT must display its OWN backtest trades separate from saved forward
+ // exits, never the old engines' records.
+ await page.evaluate(()=>window.BasitTradeChart?.setCoin("NIGHT"));
+ await page.waitForFunction(()=>
+   document.getElementById("monitorAllClosedList")?.innerText.includes("NIGHT · FULL HISTORICAL 4H BACKTEST")&&
+   document.getElementById("monitorAllClosedList")?.innerText.includes("NIGHT · SAVED FORWARD PAPER TRADES"),
+   null,{timeout:12000});
+ const nightHistoryText=await page.locator("#monitorAllClosedList").innerText();
+ const tables=page.locator("#monitorAllClosedList table");
+ if(await tables.count()!==2||
+   await tables.first().locator("tbody tr").count()!==1||
+   await tables.nth(1).locator("tbody tr").count()!==1||
+   !nightHistoryText.includes("UNQUALIFIED")||
+   !nightHistoryText.includes("TRAIN")||
+   !nightHistoryText.includes("STOP")||
+   /SUI OLD ORIGINAL|SUI OLD CHALLENGER/.test(nightHistoryText))
+  throw Error(device+" NIGHT forward/backtest history separation failed: "+nightHistoryText.slice(0,350));
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="BTC"&&
     window.BasitTradeChart?.getStatus().dataCoin==="BTC"&&

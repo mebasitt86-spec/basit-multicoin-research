@@ -143,6 +143,23 @@
             </details>
             <div class="chart-quote-line"><span id="chartOHLC">Select a coin · Waiting for exchange candles</span>
               <span id="chartUpdateTime">No chart data loaded</span></div>
+            <section id="chartCoinDashboard" class="chart-coin-dashboard" aria-label="Selected coin realized P and L and recent completed trades" aria-live="polite">
+              <div class="chart-coin-dash-title">
+                <strong id="chartCoinLedgerTitle">BTC · ORIGINAL total performance</strong>
+                <small id="chartCoinLedgerStatus">Checking BTC saved paper ledger…</small>
+              </div>
+              <div id="chartCoinLedgerKpis" class="chart-coin-dash-kpis">
+                <p class="monitor-empty">Loading selected coin's realized P&amp;L and completed trades…</p>
+              </div>
+              <div class="chart-coin-recent-head">
+                <strong id="chartCoinTradesTitle">BTC · Latest completed ORIGINAL trades</strong>
+                <button id="chartCoinAllTrades" type="button" class="btn subtle">All BTC trade records</button>
+              </div>
+              <div id="chartCoinRecentTrades" class="chart-coin-recent-trades">
+                <p class="monitor-empty">Loading saved closed trades for BTC…</p>
+              </div>
+              <small class="chart-coin-ledger-disclaimer">Total REALIZED = saved paper equity − initial paper capital. OPEN P&amp;L is a separate indicative estimate. Historical backtests and Challenger balances are never included in Original totals.</small>
+            </section>
             <div id="chartLivePositions" class="chart-live-positions" aria-live="polite" aria-label="Selected coin open paper P and L"><p class="monitor-empty">Loading saved paper positions and fresh executable-side estimates…</p></div>
             <div class="chart-workspace"><div class="chart-main">
               <div id="tvChart" class="tv-chart" role="img" aria-label="Interactive Binance candlesticks with saved paper trade arrows, price and stop lines"></div>

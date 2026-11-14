@@ -18,7 +18,7 @@
 ## What differs (IMPORTANT)
 - Node uses **official FRED DGS10 and DTWEXBGS (Federal Reserve broad dollar index)**, deliberately delayed **8 calendar days**. TradingView uses **TVC:US10Y and TVC:DXY**, delayed 8 **daily market bars**. **DXY is not DTWEXBGS.** No exact price/data parity can be claimed.
 - Node OHLC backtests use **10 basis points fee and 5 basis points modeled slippage on each side**. Pine settings use 0.10% commission per side; TradingView slippage uses fixed ticks, not percentage. Do not claim the same net P&L or fills.
-- TradingView's order execution model and the backend quote-driven forward paper engine are different. Pine historical marks are **broker-emulator simulations only**. Synthetic short sales are not executable Binance Spot shorts.
+- TradingView's order execution model and the backend quote-driven forward paper engine are different. Pine historical marks are **broker-emulator simulations only**. Synthetic short sales are not executable Binance Spot shorts; futures margin, borrowing costs, funding, liquidation and market depth are unmodeled.
 - Daily macro cannot test 5-second US10Y → NIGHT response, nor prove that yield changes cause crypto moves.
 - Existing NIGHT independent 4-hour paper book is **UNQUALIFIED**. This Pine script is RESEARCH ONLY and is not auto-enabled in production.
 - Results from historical data already viewed in this project are exploratory, not new untouched out-of-sample validation.

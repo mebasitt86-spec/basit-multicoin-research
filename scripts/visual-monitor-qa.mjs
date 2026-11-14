@@ -347,6 +347,9 @@ async function runDevice(browser,device){
   select.value="BTC";select.dispatchEvent(new Event("change",{bubbles:true}));
   select.value="NIGHT";select.dispatchEvent(new Event("change",{bubbles:true}));
  });
+ // Coin selection intentionally returns mobile users to the chart. Reopen
+ // History to verify the selected coin's independent saved records.
+ if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
  await page.waitForFunction(()=>{
    const host=document.getElementById("monitorAllClosedList"),t=host?.innerText??"";
    return t.includes("NIGHT · FULL HISTORICAL 4H BACKTEST")&&
@@ -367,6 +370,8 @@ async function runDevice(browser,device){
    /SUI OLD ORIGINAL|SUI OLD CHALLENGER/.test(nightHistoryText))
   throw Error(device+" NIGHT forward/backtest history separation failed: "+
    JSON.stringify({tableCount,forwardRows,historicalRows,text:nightHistoryText.slice(0,550)}));
+ // The next tests interact with the actual chart; on mobile it must be visible.
+ if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="chart"]').click();
  await page.evaluate(()=>window.BasitTradeChart?.setCoin("BTC"));
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="BTC"&&
     window.BasitTradeChart?.getStatus().dataCoin==="BTC"&&

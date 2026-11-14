@@ -105,3 +105,20 @@ export function chartIndependentSuiCanary(coin,timeframe,bars,book){
   unplacedMarkers:data.unplacedMarkers,
   unplacedRecent:data.unplacedRecent.map(rename)};
 }
+
+
+// Real NIGHT paper annotations, saved from NIGHT's independent ledger only.
+export function chartIndependentNightPaper(coin,timeframe,bars,book){
+ if(coin!=="NIGHT"||!book||book.coin!=="NIGHT"||book.timeframe!=="4h")
+  throw Error("Invalid independent NIGHT paper source");
+ const data=chartTradingData(coin,timeframe,bars,book,null,"baseline");
+ const rename=x=>({...x,engine:"night_volume_4h"});
+ return {engine:"night_volume_4h",label:"NIGHT 4H UNQUALIFIED FORWARD PAPER",
+  simulated:true,liveOrders:false,trainingApproved:false,independentLedger:true,
+  positions:data.positions.map(rename),trades:data.trades.map(rename),
+  trailingEvents:data.trailingEvents.map(rename),
+  markers:data.markers.map(m=>({...rename(m),label:m.label.replace(/^O /,"N4 "),
+   color:"#dcbcff",detail:"NIGHT 4h unqualified forward paper · "+m.detail})),
+  unplacedMarkers:data.unplacedMarkers,
+  unplacedRecent:data.unplacedRecent.map(rename)};
+}

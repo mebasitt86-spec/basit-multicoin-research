@@ -22,7 +22,7 @@ const date=v=>{const ms=typeof v==="number"?v:Date.parse(v??"");
  return Number.isFinite(ms)&&ms>0?new Date(ms).toISOString().replace("T"," ").slice(0,16)+" UTC":"UNVERIFIED";};
 let active=null,fetcher=null,navigate=null,currentModel=null,selectedEngine="all",
  latest=new Map(),inflight=new Map(),historical={SUI:null,NIGHT:null};
-let initialized=false;
+let initialized=false,sessionRevision=0;
 function showStatus(){
  const d=latest.get(active),labelEl=$("coinLedgerUpdated");
  if(labelEl)labelEl.textContent=d?.loadedAt?
@@ -218,7 +218,7 @@ function renderRecords(){
 function render(){renderSummary();renderRecords();}
 async function refresh(force=false){
  if(!fetcher||!active)return;
- const coin=active,cached=latest.get(coin);
+ const coin=active,cached=latest.get(coin),revision=sessionRevision;
  if(!force&&cached?.loadedAt&&Date.now()-cached.loadedAt<15000)return;
  if(inflight.has(coin))return inflight.get(coin);
  const promise=(async()=>{
@@ -227,10 +227,11 @@ async function refresh(force=false){
    if(data?.mode!=="READ_ONLY_COIN_PAPER_HISTORY"||data.coin!==coin||
       data.liveOrders!==false||!Array.isArray(data.trades)||!Array.isArray(data.engines))
     throw Error("Invalid saved coin paper history response");
-   latest.set(coin,{value:data,loadedAt:Date.now(),error:null});
-  }catch(e){latest.set(coin,{value:cached?.value??null,
+   if(revision===sessionRevision)
+    latest.set(coin,{value:data,loadedAt:Date.now(),error:null});
+  }catch(e){if(revision===sessionRevision)latest.set(coin,{value:cached?.value??null,
     loadedAt:cached?.loadedAt??0,error:String(e?.message??e).slice(0,140)});}
-  finally{inflight.delete(coin);if(active===coin)render();}
+  finally{if(revision===sessionRevision){inflight.delete(coin);if(active===coin)render();}}
  })();
  inflight.set(coin,promise);return promise;
 }
@@ -257,6 +258,7 @@ function setHistorical(coin,data){
  if(active===coin)render();
 }
 function reset(){
+ sessionRevision++;
  active=null;currentModel=null;latest.clear();inflight.clear();
  historical={SUI:null,NIGHT:null};selectedEngine="all";
  const host=$("coinLedgerSummary"),rows=$("coinLedgerRecordList"),

@@ -85,7 +85,10 @@ function liveTicker(){
  const snapshotAt=new Date(Date.now()-(injectStaleQuotes?70000:0)).toISOString();
  return {mode:"PAPER_ONLY_LIVE_SNAPSHOT",liveOrders:false,at:new Date().toISOString(),baselineRealizedNet:6,
   marketQuotes:{mode:"READ_ONLY_SPOT_BEST_BID_ASK",asOf:snapshotAt,quotes:{
-   BTC:{fresh:true,bid:101,ask:101.02},ETH:{fresh:true,bid:99,ask:99.02}}},
+   // Match the REAL SpotQuoteObserver.report schema. The chart must check the
+   // actual local quote receipt timestamp, not a cached 'fresh' boolean.
+   BTC:{fresh:true,bid:101,ask:101.02,receivedAt:Date.now(),ageMs:0},
+   ETH:{fresh:true,bid:99,ask:99.02,receivedAt:Date.now(),ageMs:0}}},
 
   systemAudit:tradeAudit(),stopGateAudit:{openPositions:2,quoteUncertain:0,blockedTouchCount:0},
   pendingEntryGates:[],

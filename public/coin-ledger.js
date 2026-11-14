@@ -330,6 +330,34 @@ function renderCoverage(){
    '<td>'+esc(statusText)+
    (r.kind==="DEDICATED_4H"?" · Historical backtests are separate":"")+'</td></tr>';
  };
+ const mobileCard=r=>{
+  const engines=r.engines??{},original=engines.baseline,
+   challenger=engines.challenger,
+   separate=engines.sui_volume_4h??engines.night_volume_4h??engines.metals_futures_paper;
+  const kind=r.kind==="FUTURES_PAPER"?"Independent Futures":
+    r.kind==="DEDICATED_4H"?"Independent 4H paper":
+    r.scannerEnabled?"Scanner ON":"Scanner OFF";
+  const cell=(name,engine,isApplicable=true)=>
+   '<div class="coin-coverage-mobile-metric"><small>'+esc(name)+'</small>'+
+   (isApplicable?coverageCell(engine):
+    '<span class="coin-coverage-na">NOT AN ACTIVE ENGINE</span>')+'</div>';
+  const verification=r.state==="UNAVAILABLE"?
+   "DATA UNAVAILABLE · "+(r.error??"Provider not verified"):
+   r.state==="SAVED_LEDGER_EXISTS"?"SAVED PAPER LEDGER CHECKED":
+   r.state==="NO_SAVED_LEDGER"?"NO SAVED PAPER LEDGER":"NOT CHECKED";
+  return '<article class="coin-coverage-mobile-card" data-coverage-card="'+esc(r.coin)+
+   '"'+(r.coin===active?' data-current="true"':'')+'>'+
+   '<header><button type="button" class="btn subtle" data-open-coverage-card="'+
+   esc(r.coin)+'">'+esc(r.coin)+'</button><span>'+esc(kind)+'</span></header>'+
+   '<div class="coin-coverage-mobile-metrics">'+
+   cell("ORIGINAL · NET REALIZED P&L",original,r.kind==="SPOT")+
+   cell("CHALLENGER · NET REALIZED P&L",challenger,r.kind==="SPOT")+
+   (r.kind==="SPOT"?"":cell(r.kind==="FUTURES_PAPER"?
+    "FUTURES · NET REALIZED P&L":"NEW 4H · FORWARD NET REALIZED P&L",separate))+
+   '</div><footer>'+esc(r.records===null?"SAVED EXITS NOT VERIFIED":r.records+" saved exits")+
+   ' · '+esc(verification)+(r.kind==="DEDICATED_4H"?
+   " · historical backtests separate":"")+'</footer></article>';
+ };
  host.innerHTML=(coverage.error?'<p class="evidence-warning">'+
   esc(coverage.error)+' · Prior coverage may be stale.</p>':'')+
   '<p class="coin-coverage-overview">'+report.configured+
@@ -342,9 +370,12 @@ function renderCoverage(){
   '<th>Challenger net P&amp;L</th><th>Separate 4H / Futures</th>'+
   '<th>Saved exits</th><th>Verification</th></tr></thead><tbody>'+
   (results.map(rowText).join("")||'<tr><td colspan="7">No matching asset</td></tr>')+
-  '</tbody></table></div>';
- host.querySelectorAll("[data-open-coverage-coin]").forEach(button=>button.addEventListener("click",()=>{
-  const wanted=button.dataset.openCoverageCoin;
+  '</tbody></table></div>'+
+  '<div class="coin-coverage-mobile-cards">'+
+  (results.map(mobileCard).join("")||'<p class="monitor-empty">No matching asset</p>')+
+  '</div>';
+ host.querySelectorAll("[data-open-coverage-coin],[data-open-coverage-card]").forEach(button=>button.addEventListener("click",()=>{
+  const wanted=button.dataset.openCoverageCoin??button.dataset.openCoverageCard;
   if(!report.rows.some(r=>r.coin===wanted))return;
   if(typeof selectAsset==="function")void selectAsset(wanted);
   $("coinLedgerHeading")?.scrollIntoView({behavior:"smooth",block:"start"});

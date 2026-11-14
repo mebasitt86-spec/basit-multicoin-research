@@ -114,12 +114,16 @@ try{
             visible:e.getBoundingClientRect().height>0}))
       }));
       editAttempt.after=state;
+      editAttempt.loginRequired=/\bLog in\b[\s\S]{0,250}\bEmail\b/i.test(state.body);
+      editAttempt.compiled=false;editAttempt.strategyTesterVerified=false;
       console.log("TRADINGVIEW_NIGHT_POST_ADD_STATUS "+JSON.stringify({
         textHead:state.body.slice(0,900),errorText:state.errorText,
         tester:state.testerButtons,hasPineRuntimeError:/runtime error|compilation error|error at/i.test(state.body),
         chartTimeframe:intervalButtons
       }));
-      editAttempt.warning="No Pine compilation/Strategy Tester proof unless an actual Strategy Report with valid NIGHT results is parsed.";
+      editAttempt.warning=editAttempt.loginRequired?
+        "TradingView required account sign-in after Add to chart; Pine was pasted but compiler and Strategy Tester did NOT run in this guest session.":
+        "No Pine compilation/Strategy Tester proof unless an actual Strategy Report with valid NIGHT results is parsed.";
     }catch(e){editAttempt.warning=String(e?.message??e).slice(0,330);}
     console.log("TRADINGVIEW_NIGHT_PINE_GUEST_ATTEMPT "+JSON.stringify(editAttempt));
     info.editorCompile=editAttempt;

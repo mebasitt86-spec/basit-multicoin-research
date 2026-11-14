@@ -29,11 +29,21 @@ test("missing or blank numeric ledger fields stay unknown, not fabricated zero g
  assert.equal(out.trades[0].exitPrice,null);
  assert.equal(out.trades[0].quantity,null);
 });
-test("missing, empty or disabled ledger records are never fabricated",()=>{
- const out=savedTradeHistory({coins:{BTC:{enabled:false}},paper:{BTC:{trades:[t("LONG","2026-11-13T10:00:00Z",1)]}}},
- {coins:{BTC:{book:{trades:[t("SHORT","2026-11-13T10:00:00Z",5)]}}}});
- assert.equal(out.total,0);
- assert.equal(out.trades.length,0);
+test("disabled scanners retain real saved exit history but never fabricate absent trades",()=>{
+ const baseline={coins:{BTC:{enabled:false}},paper:{
+  BTC:{trades:[t("LONG","2026-11-13T10:00:00Z",1)]}}};
+ const challenger={coins:{BTC:{book:{
+  trades:[t("SHORT","2026-11-13T10:00:00Z",5)]}}}};
+ const before=JSON.stringify({baseline,challenger});
+ const out=savedTradeHistory(baseline,challenger);
+ assert.equal(out.total,2);
+ assert.deepEqual(out.counts,{baseline:1,challenger:1});
+ assert.deepEqual(out.trades.map(t=>t.netPnl),[1,5]);
+ assert.equal(baseline.coins.BTC.enabled,false);
+ assert.equal(JSON.stringify({baseline,challenger}),before);
+ const empty=savedTradeHistory({coins:{BTC:{enabled:false}},paper:{BTC:{trades:[]}}},{coins:{}});
+ assert.equal(empty.total,0);
+ assert.equal(empty.trades.length,0);
 });
 
 

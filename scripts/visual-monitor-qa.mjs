@@ -680,9 +680,33 @@ async function runDevice(browser,device){
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="positions"]').click();
  else await page.locator('.terminal-side-tab[data-side-view="positions"]').click();
  await page.locator("#monitorCoinSearch").fill("BTC");
- if(await page.locator(".monitor-trade-card").count()!==1)throw Error("Coin filter did not work");
+ try{
+  await page.waitForFunction(()=>document.getElementById("monitorCoinSearch")?.value==="BTC"&&
+   document.querySelectorAll(".monitor-trade-card").length===1,
+   null,{timeout:6000});
+ }catch(e){
+  const debug=await page.evaluate(()=>({
+   query:document.getElementById("monitorCoinSearch")?.value,
+   engine:document.getElementById("monitorEngine")?.value,
+   side:document.getElementById("monitorSide")?.value,
+   count:document.querySelectorAll(".monitor-trade-card").length,
+   status:document.getElementById("monitorTradeCount")?.innerText}));
+  throw Error(device+" Coin filter did not work: "+JSON.stringify(debug));
+ }
  await page.locator("#monitorResetFilters").click();
- if(await page.locator(".monitor-trade-card").count()!==2)throw Error("Clear filters did not work");
+ try{
+  await page.waitForFunction(()=>document.getElementById("monitorCoinSearch")?.value===""&&
+   document.querySelectorAll(".monitor-trade-card").length===2,
+   null,{timeout:6000});
+ }catch(e){
+  const debug=await page.evaluate(()=>({
+   query:document.getElementById("monitorCoinSearch")?.value,
+   engine:document.getElementById("monitorEngine")?.value,
+   side:document.getElementById("monitorSide")?.value,
+   count:document.querySelectorAll(".monitor-trade-card").length,
+   status:document.getElementById("monitorTradeCount")?.innerText}));
+  throw Error(device+" Clear filters did not work: "+JSON.stringify(debug));
+ }
  if(mobile){
   const nav=page.locator(".mobile-terminal-nav");
   if(!await nav.isVisible())throw Error("Mobile terminal bottom navigation missing");

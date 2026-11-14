@@ -59,5 +59,5 @@ test("bounded historical chart requests include the requested endTime and do not
  const current=await fetchChartCandles("SUI","4h",100,{fetcher:fakeFetch,now:Date.UTC(2026,11,1),noCache:true});
  assert.equal(old.length,100);assert.equal(current.length,100);
  assert.ok(seen[0].includes("endTime="));assert.equal(new URL(seen[1]).searchParams.has("endTime"),false);
- assert.throws(()=>fetchChartCandles("SUI","4h",100,{endTime:Date.UTC(2018,1,1)}),/Invalid bounded/);
+ await assert.rejects(fetchChartCandles("SUI","4h",100,{endTime:Date.UTC(2018,1,1)}),/Invalid bounded/);
 });

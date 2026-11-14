@@ -22,10 +22,11 @@ import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
-import {chartTradingData,chartIndependentSuiCanary} from "./trade-chart.js";
+import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper} from "./trade-chart.js";
 import {savedTradeHistory} from "./paper-trade-history.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
+import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
 import {multifactorTradeAudit} from "./multifactor-research.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
@@ -64,15 +65,29 @@ const suiCanary=SUI_CANARY_ENABLED?
 // volume/channel/ATR-trail ledger. Original and challenger SUI are archives,
 // never reset, never reused for new entries or promoted to real orders.
 const SUI_PRIMARY_VOLUME_PAPER=!!suiCanary;
+// NIGHT starts on the next completed 4h candle: independent research PAPER ONLY.
+// 24 historical models failed the training-profit screen; no real orders or promotion.
+const NIGHT_PAPER_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES;
+const nightPaper=NIGHT_PAPER_ENABLED?
+  await new NightVolumePaper(process.env.DATA_DIR??join(ROOT,"data")).init():null;
+function nightStrategyRoute(){
+ return {coin:"NIGHT",active:!!nightPaper,activeEngine:"night_volume_4h",
+  timeframe:"4h",strategy:"channel_breakout + RELATIVE_VOLUME + atr_trail",
+  simulated:true,liveOrders:false,qualified:false,trainingPassed:false,
+  reason:"No historically tested 4h candidate passed NIGHT training profit thresholds",
+  separateCapitalUSDT:1000,riskPct:0.15,maxExposurePct:8,
+  originalEntryEngineDisabled:true,challengerDisabled:true,
+  forwardOnly:true,backtestIsNotForwardTrades:true};
+}
 const legacySui=coin=>coin==="SUI";
 function visibleBaseline(raw=store.state){
- const paper={...(raw?.paper??{})};delete paper.SUI;
- const research={...(raw?.research??{})};delete research.SUI;
+ const paper={...(raw?.paper??{})};delete paper.SUI;delete paper.NIGHT;
+ const research={...(raw?.research??{})};delete research.SUI;delete research.NIGHT;
  return {...raw,paper,research,coins:{...(raw?.coins??{}),SUI:{
-  ...SUI_CANARY_PROFILE,enabled:!!suiCanary}}};
+  ...SUI_CANARY_PROFILE,enabled:!!suiCanary},NIGHT:{...NIGHT_PAPER_PROFILE,enabled:!!nightPaper}}};
 }
 function visibleChallengers(raw=challengers.state){
- const coins={...(raw?.coins??{})};delete coins.SUI;
+ const coins={...(raw?.coins??{})};delete coins.SUI;delete coins.NIGHT;
  return {...raw,coins};
 }
 function visibleChallengerSnapshot(){
@@ -125,7 +140,7 @@ function suiStrategyRoute(){
   activePaperLedgerOnly:true,visibility:"NEW_SUI_4H_ONLY",noRealOrders:true};
 }
 const quoteObserver=new SpotQuoteObserver({
-  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&store.state?.coins?.[c]?.enabled),
+  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&(store.state?.coins?.[c]?.enabled||(c==="NIGHT"&&!!nightPaper))),
   getPosition:coin=>store.state?.paper?.[coin]?.position??null
 });
 const leadLagResearch=new SpotLeadLagResearch({coins:quoteObserver.coins,leader:"BTC"});
@@ -240,7 +255,7 @@ async function sweepSpotPaperExits(){
       const q=quoteObserver.quotes.get(coin),current=store.state?.paper?.[coin];
       if(!current||!q)continue;
       if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position){
-        if(legacySui(coin))continue; // old SUI original archive cannot re-enter
+        if(legacySui(coin)||coin==="NIGHT")continue; // dedicated books do not use baseline entries
         const profile=store.state.coins[coin];
         const preEntry=applySpotPaperEntry(current,q,profile,DEFAULT_COSTS,Date.now());
         if(preEntry.changed){
@@ -295,6 +310,18 @@ async function sweepSpotPaperExits(){
             ...observed,simulated:true,liveOrders:false,
             independentLedger:true,source:"FRESH_SPOT_BID_ASK"}));
         }catch(e){console.warn("CHALLENGER_QUOTE_WARNING "+coin+" "+String(e?.message||e).slice(0,145));}
+      }
+    }
+    // Separate NIGHT research experiment with strict quote/depth checks.
+    if(nightPaper){
+      const nightQuote=quoteObserver.quotes.get("NIGHT");
+      if(nightQuote){
+        try{
+          const observed=await nightPaper.observedQuote(nightQuote,DEFAULT_COSTS,Date.now());
+          if(observed.changed)console.log("NIGHT_FORWARD_PAPER_"+observed.kind+" "+JSON.stringify({
+            ...observed,simulated:true,liveOrders:false,trainingApproved:false,
+            separateLedger:true}));
+        }catch(e){console.warn("NIGHT_PAPER_QUOTE_WARNING "+String(e?.message||e).slice(0,155));}
       }
     }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
@@ -362,6 +389,25 @@ async function scanSuiFactorCanary(update){
  }
 }
 
+async function scanNightPaper(update){
+ if(!nightPaper)return {status:"RESEARCH_ONLY_DISABLED"};
+ if(!nightPaper.needsScan())return {status:"UP_TO_DATE"};
+ update("NIGHT 4h independent experimental breakout + volume ATR paper scan");
+ try{
+  const last=nightPaper.state.book?.lastProcessedTime;
+  const missed=last==null?0:Math.ceil((Date.now()-last)/(4*3600000));
+  if(missed>5900)throw Error("NIGHT ledger too far behind: never reset/backfill fills");
+  const bars=await fetchCandles("NIGHT","4h",Math.max(500,Math.min(6000,missed+285)),{noCache:true});
+  const out=await nightPaper.scan(bars,DEFAULT_COSTS);
+  console.log("NIGHT_4H_EXPERIMENTAL_SCAN "+JSON.stringify({changed:out.changed,
+   newCandles:out.newCandles??0,open:out.open??false,simulated:true,
+   trainingApproved:false}));
+  return {status:out.changed?"SCANNED":"UP_TO_DATE",newCandles:out.newCandles??0};
+ }catch(e){
+  console.warn("NIGHT_PAPER_SCAN_WARNING "+String(e?.message??e).slice(0,160));
+  return {status:"FAILED_SAFE_NO_RESET",error:String(e?.message??e).slice(0,160)};
+ }
+}
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c))){
@@ -405,7 +451,8 @@ async function scanAllEnabled(update){
   if(gates.length)console.log("PAPER_ENTRY_GATES "+JSON.stringify({count:gates.length,signals:gates}));
   const challenger=FORWARD_CHALLENGERS?await scanAllChallengers(update):null;
   const suiCandidate=await scanSuiFactorCanary(update);
-  return {summary,challenger,suiCandidate,warning:"Paper-only scan. Independent research cannot modify incumbent ledgers or place orders."};
+  const nightCandidate=await scanNightPaper(update);
+  return {summary,challenger,suiCandidate,nightCandidate,warning:"Paper-only scan. Independent research cannot modify incumbent ledgers or place orders."};
 }
 
 function scheduleAutoScan(){
@@ -421,7 +468,7 @@ function scheduleInitialBootstrap(){
     spawnJob("INITIAL_RESEARCH_AND_PAPER",async update=>{
       const summary={researched:0,failed:[],paper:null};
       if(AUTO_RESEARCH_ONCE){
-        const missing=COINS.filter(c=>!NON_BINANCE.has(c)&&!store.snapshot().research[c]);
+        const missing=COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT"&&!store.snapshot().research[c]);
         for(const coin of missing){
           update(`Initial historical audit: ${coin} (${summary.researched+1}/${missing.length})`);
           try{await researchCoin(coin,60,update);summary.researched++;}

@@ -271,7 +271,7 @@ async function runDevice(browser,device){
   if(!radarText.includes("MODELED STOP-RISK OVERRUNS")||
     !radarText.includes("0.0321")||!radarText.includes("XLM")||
     !checksText.includes("1.5321")||!checksText.includes("1.5000")||
-    statusText!=="STOP / DATA ALERT")
+    statusText!=="PAPER RISK REVIEW")
     throw Error(device+" modeled risk overrun not visible across terminal surfaces: "+
       JSON.stringify({radarText,checksText,statusText}).slice(0,1100));
  }finally{

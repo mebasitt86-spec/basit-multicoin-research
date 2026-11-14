@@ -519,7 +519,11 @@ window.BasitTradeChart={init,refresh,setCoin,focusTrade,updateLiveQuote,getStatu
  initialized:state.initialized,lastFetchAt:state.lastFetchAt,dataCoin:state.lastData?.coin??null,
  candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,
  open:state.lastData?.positions?.length??0,closed:state.lastData?.trades?.length??0,
- livePriceLineVisible:!!state.quoteLine,priceLineSource:state.quoteLineSource,
+ // A delayed historic line is visible, but it is NOT a live price line.
+ chartPriceLineVisible:!!state.quoteLine,
+ livePriceLineVisible:!!state.quoteLine&&state.quoteLineSource!==null&&
+  state.quoteLineSource.startsWith("FRESH_INDICATIVE_"),
+ priceLineSource:state.quoteLineSource,
  livePositionPanelVisible:!!byId("chartLivePositions")
 })};
 })();

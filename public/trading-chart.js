@@ -87,82 +87,128 @@ function line(price,title,color,style=0,width=1){
     lineStyle:style,axisLabelVisible:true,title}));
  }catch(error){notice("One chart price annotation could not be placed.",true);}
 }
-// Chart-based stop/liquidity PROXY, not verified order book depth or
-// executable resting stop orders. Only CLOSED real provider candles qualify.
-function inferLiquidityZones(points){
- const closed=(Array.isArray(points)?points:[]).filter(c=>!c.provisional&&
-   Number.isFinite(c.high)&&Number.isFinite(c.low)&&Number.isFinite(c.close)&&
-   c.high>=c.low&&c.close>0).slice(-180);
- if(closed.length<16)return [];
- const latest=closed.at(-1).close;
- const spans=closed.slice(-45).map(c=>c.high-c.low).filter(n=>n>0);
- const typical=spans.length?spans.reduce((n,v)=>n+v,0)/spans.length:latest*0.001;
- const tolerance=Math.max(latest*0.00065,typical*0.18);
- const highs=[],lows=[],wing=3;
- for(let i=wing;i<closed.length-wing;i++){
-  const cur=closed[i],neighborhood=closed.slice(i-wing,i+wing+1);
-  if(neighborhood.every((c,k)=>k===wing||cur.high>=c.high)&&
-      neighborhood.some((c,k)=>k!==wing&&cur.high>c.high))
-   highs.push({price:cur.high,index:i});
-  if(neighborhood.every((c,k)=>k===wing||cur.low<=c.low)&&
-      neighborhood.some((c,k)=>k!==wing&&cur.low<c.low))
-   lows.push({price:cur.low,index:i});
- }
- function best(points,kind){
-  const candidates=points.filter(p=>kind==="BSL"?
-     p.price>latest+tolerance*.35:p.price<latest-tolerance*.35);
-  if(!candidates.length)return null;
-  const grouped=[];
-  for(const p of candidates){
-   let found=grouped.find(g=>Math.abs(p.price-g.price)<=tolerance&&
-     g.members.every(member=>Math.abs(member.index-p.index)>=wing));
-   if(found){
-    found.members.push(p);found.price=found.members.reduce((n,x)=>n+x.price,0)/found.members.length;
-   }else grouped.push({price:p.price,members:[p]});
+// Confirmed swing-area analysis from actual chart-timeframe OHLCV.
+// Original implementation. These areas are NOT verified resting orders.
+function inferLiquidityZones(points,settings={}){
+ const n=Math.max(3,Math.min(30,Math.floor(Number(settings.lookback)||14)));
+ const rows=(Array.isArray(points)?points:[]).filter(c=>!c.provisional&&
+  [c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)&&
+  c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)).slice(-320);
+ if(rows.length<2*n+3)return [];
+ const zones=[];
+ for(let i=n;i+n<rows.length;i++){
+  const bar=rows[i],left=rows.slice(i-n,i),right=rows.slice(i+1,i+n+1);
+  const hi=left.every(x=>bar.high>x.high)&&right.every(x=>bar.high>=x.high);
+  const lo=left.every(x=>bar.low<x.low)&&right.every(x=>bar.low<=x.low);
+  for(const kind of ["BSL","SSL"]){
+   if(kind==="BSL"&&!hi||kind==="SSL"&&!lo)continue;
+   const top=kind==="BSL"?bar.high:
+    settings.area==="full"?bar.high:Math.min(bar.open,bar.close);
+   const bottom=kind==="SSL"?bar.low:
+    settings.area==="full"?bar.low:Math.max(bar.open,bar.close);
+   if(top<=bottom)continue;
+   let touches=0,volume=0,prior=false,brokenAt=null;
+   // Only after n subsequent bars can this swing be known. No lookahead
+   // when computing trading activity in its area.
+   for(let j=i+n+1;j<rows.length;j++){
+    const c=rows[j],hit=c.high>=bottom&&c.low<=top;
+    if(hit){if(!prior)touches++;volume+=Math.max(0,Number(c.volume)||0);}
+    prior=hit;
+    if(kind==="BSL"?c.close>top:c.close<bottom){brokenAt=c.time;break;}
+   }
+   if(brokenAt!==null&&settings.showBroken===false)continue;
+   const threshold=Math.max(0,Number(settings.threshold)||0);
+   if(settings.filter==="count"&&touches<threshold||
+     settings.filter==="volume"&&volume<threshold)continue;
+   zones.push({kind,price:kind==="BSL"?top:bottom,top,bottom,
+    touches,volume,broken:brokenAt!==null,breakTime:brokenAt,
+    originTime:bar.time,confirmedTime:rows[i+n].time,
+    endTime:brokenAt??rows.at(-1).time,index:i,lookback:n,
+    timeframe:settings.timeframe??null,evidence:"CONFIRMED_CLOSED_PIVOT",
+    source:"OHLC_WHOLE_BAR_VOLUME_NOT_ORDER_BOOK"});
   }
-  grouped.sort((a,b)=>{
-   const aRepeated=a.members.length>=2,bRepeated=b.members.length>=2;
-   if(aRepeated!==bRepeated)return aRepeated?-1:1;
-   return Math.abs(a.price-latest)-Math.abs(b.price-latest)||
-    b.members.length-a.members.length;
-  });
-  const top=grouped[0];
-  return {kind,price:top.price,touches:top.members.length,
-   evidence:top.members.length>=2?"REPEATED_SWING_CLUSTER":"SINGLE_SWING_REFERENCE",
-   width:tolerance,source:"CLOSED_OHLC_SWINGS_NOT_LIVE_ORDER_BOOK"};
  }
- return [best(highs,"BSL"),best(lows,"SSL")].filter(Boolean);
+ zones.sort((a,b)=>b.index-a.index);let b=0,l=0;
+ return zones.filter(z=>z.kind==="BSL"?++b<=5:++l<=5)
+  .sort((a,b)=>a.index-b.index);
+}
+function swingVolume(value){
+ const n=Math.max(0,Number(value)||0);
+ return n>=1e9?(n/1e9).toFixed(1)+"B":n>=1e6?(n/1e6).toFixed(1)+"M":
+  n>=1e3?(n/1e3).toFixed(1)+"K":n.toFixed(0);
+}
+function renderLiquidityOverlay(){
+ const layer=state.liquidityLayer,host=byId("tvChart"),chart=state.chart,candles=state.candles;
+ if(!layer)return;layer.replaceChildren();
+ if(!state.liquidityEnabled||!host||!chart||!candles)return;
+ const scale=chart.timeScale(),maxX=host.clientWidth-70,maxY=host.clientHeight-28;
+ if(maxX<=0||maxY<=0)return;
+ for(const z of state.liquidityZones){
+  const start=scale.timeToCoordinate(z.originTime),end=scale.timeToCoordinate(z.endTime);
+  const top=candles.priceToCoordinate(z.top),bottom=candles.priceToCoordinate(z.bottom);
+  if(![start,end,top,bottom].every(Number.isFinite))continue;
+  const x=Math.min(maxX,Math.max(0,start)),right=Math.min(maxX,Math.max(0,end));
+  const y=Math.min(maxY,Math.max(0,Math.min(top,bottom)));
+  const bottomY=Math.min(maxY,Math.max(0,Math.max(top,bottom)));
+  if(right-x<2)continue;
+  const band=document.createElement("div");
+  band.className="chart-liq-band "+(z.kind==="BSL"?"chart-liq-buy":"chart-liq-sell")+
+   (z.broken?" chart-liq-broken":"");
+  band.style.left=x+"px";band.style.top=y+"px";
+  band.style.width=Math.max(2,right-x)+"px";
+  band.style.height=Math.max(4,bottomY-y)+"px";
+  layer.appendChild(band);
+  if(right-x>90){
+   const badge=document.createElement("div");
+   badge.className="chart-liq-label "+(z.kind==="BSL"?"chart-liq-buy-label":"chart-liq-sell-label");
+   badge.textContent=z.kind+" "+z.touches+"× · V "+swingVolume(z.volume)+(z.broken?" · BRK":"");
+   badge.style.left=Math.max(x,Math.min(maxX-90,right-120))+"px";
+   badge.style.top=Math.max(0,Math.min(maxY-17,y-17))+"px";
+   layer.appendChild(badge);
+  }
+ }
+}
+function resetLiquidityPresentation(){
+ state.liquidityZones=[];state.liquidityLayer?.replaceChildren();
+ const host=byId("chartLiquidityStatus");
+ if(host)host.textContent="Loading "+state.coin+" "+state.timeframe+" liquidity swings…";
 }
 function renderLiquidityLines(data){
  const host=byId("chartLiquidityStatus");
  if(!state.liquidityEnabled){
-  state.liquidityZones=[];
-  if(host)host.textContent="Estimated liquidity OFF. Enable Show estimated liquidity to display swing-high and swing-low levels.";
+  state.liquidityZones=[];renderLiquidityOverlay();
+  if(host)host.textContent="Liquidity swings are switched OFF.";
   return;
  }
- // Historical chart windows use only their own past OHLC candles. Never
- // overlay current levels onto an earlier saved trade.
  if(state.suiHistoricalFocus&&state.historyEndAt===null){
-  state.liquidityZones=[];
-  if(host)host.textContent="SUI backtest focus: current swing levels hidden until matching historical candles load. Tap Latest for current liquidity.";
+  state.liquidityZones=[];renderLiquidityOverlay();
+  if(host)host.textContent="SUI historical trade focus: matching historical candles needed. Use Latest for current swings.";
   return;
  }
+ const opts=state.liquiditySettings??{lookback:14,area:"wick",filter:"all",threshold:2,showBroken:true};
  const historical=state.historyEndAt!==null;
- const zones=inferLiquidityZones(data?.candles);
+ const zones=inferLiquidityZones(data?.candles,{...opts,timeframe:state.timeframe});
  state.liquidityZones=zones;
  for(const z of zones){
-  const color=z.kind==="BSL"?"#f9bf70":"#bea0f6",
-    label=(historical?"HIST ":"EST ")+z.kind+(z.kind==="BSL"?" · SWING HIGHS":" · SWING LOWS");
-  line(z.price,label,color,L().LineStyle.Dashed,1);
+  const color=z.kind==="BSL"?"#f9bf70":"#bea0f6";
+  line(z.price,(historical?"HIST ":"")+(z.broken?"BROKEN ":"")+z.kind+
+    " "+z.touches+"× V "+swingVolume(z.volume),color,
+    z.broken?L().LineStyle.Dashed:L().LineStyle.Solid,1);
  }
- if(host)host.innerHTML='<strong>'+(historical?'HISTORICAL':'CURRENT')+' estimated liquidity · '+esc(data?.coin??"")+
-  ' · '+esc(state.timeframe)+'</strong> '+
-  zones.map(z=>'<span class="liquidity-'+z.kind.toLowerCase()+'">'+
-   esc(z.kind)+' '+showPrice(z.price)+' · '+z.touches+
-   ' OHLC swing touch'+(z.touches===1?"":"es")+'</span>').join("  ·  ")+
-  (!zones.length?'<span> · No qualifying swing levels in these closed candles</span>':
-    zones.length<2?'<span> · Opposite-side swing not found in this window</span>':'')+
-  '<small>Past candle swing highs/lows estimate possible stop pools; NOT live order-book liquidity, guaranteed fills or trade signals.</small>';
+ renderLiquidityOverlay();
+ const recent=zones.slice().reverse().slice(0,6);
+ if(host)host.innerHTML='<strong>'+(historical?'HISTORICAL':'CURRENT')+
+  ' swing liquidity · '+esc(data?.coin??"")+' · '+esc(state.timeframe)+'</strong>'+
+  '<span>BSL '+zones.filter(z=>z.kind==="BSL").length+
+  ' · SSL '+zones.filter(z=>z.kind==="SSL").length+
+  ' · '+zones.filter(z=>!z.broken).length+' active</span>'+
+  '<div class="chart-liq-zone-summary">'+recent.map(z=>'<span class="'+
+   (z.kind==="BSL"?"liquidity-bsl":"liquidity-ssl")+'">'+esc(z.kind)+
+   ' '+showPrice(z.price)+' · '+z.touches+' revisits · V '+esc(swingVolume(z.volume))+
+   (z.broken?' · BROKEN':' · ACTIVE')+'</span>').join("")+'</div>'+
+  (!zones.length?'<span>No confirmed swing zones for this timeframe/filter; try pivot lookback 5.</span>':'')+
+  '<small>Pivots confirmed '+opts.lookback+' CLOSED '+esc(state.timeframe)+
+  ' candles later. Whole-candle volume is NOT verified resting liquidity, intrabar volume or a standalone trading signal.</small>';
 }
 function renderPositionLines(data){
  const lib=L();removeLines();

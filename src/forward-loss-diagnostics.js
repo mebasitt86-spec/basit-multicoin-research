@@ -42,7 +42,8 @@ function summarize(book){
  const unfilledSignals=retainedSignals.filter(e=>e?.type==="CLOSED_SIGNAL_UNFILLED").length;
  const unique=new Map();let invalid=0,duplicates=0;
  for(const t of raw){
-  const pnl=t?.netPnl===null||t?.netPnl===undefined?NaN:Number(t.netPnl);
+  const pnl=t?.netPnl===null||t?.netPnl===undefined||
+   (typeof t.netPnl==="string"&&!t.netPnl.trim())?NaN:Number(t.netPnl);
   const ended=Date.parse(t?.exitTime??"");
   if(!Number.isFinite(pnl)||!Number.isFinite(ended)){invalid++;continue;}
   const key=[t.entryTime,t.exitTime,t.side,t.entryPrice,t.exitPrice,t.reason].join("|");

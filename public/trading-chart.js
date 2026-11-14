@@ -547,12 +547,20 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   select.addEventListener("change",()=>{
    const changed=state.coin!==select.value;
    state.coin=select.value;state.lastKey=null;
-   if(changed){state.historyEndAt=null;state.pendingFocusAt=null;}
-  if(changed&&(state.coin==="SUI"||state.coin==="NIGHT")){
+   if(changed){state.historyEndAt=null;state.pendingFocusAt=null;
+    state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;}
+   if(changed&&(state.coin==="SUI"||state.coin==="NIGHT")){
     state.timeframe="4h";
     if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
    }
-   applyMarketCapabilities(state.coin);renderLivePositions();
+   // A real select-change updates state BEFORE the parent setCoin call.
+   // Therefore initialize new SUI historical focus HERE as well.
+   if(changed&&state.coin==="SUI"&&state.suiHistorical?.trades?.length){
+    state.activity="closed";state.suiHistoricalFocus=true;
+    state.selectedSuiBacktest=state.suiHistorical.trades[0];
+    state.pendingFocusAt=Date.parse(state.selectedSuiBacktest.exitAt);
+   }
+   applyMarketCapabilities(state.coin);updateSuiHistorySummary();renderLivePositions();
    // A chart coin change must update ALL selected-coin evidence, not only candles.
    // The parent callback calls setCoin -> refresh; avoid duplicate overlapping requests.
    if(state.onCoinChanged)state.onCoinChanged(state.coin);else refresh(true);});

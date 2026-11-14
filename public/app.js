@@ -327,7 +327,7 @@ function renderNightSavedHistory(host,count){
    ' signals without a saved entry · '+funnel.savedPaperExits+
    ' recorded exits</span></div>'+
   '<p class="small-note">Signal counts are from the retained journal only'+
-   (funnel.historyTruncated?' (older events truncated)':'')+
+   (funnel.historyAtCapacity?' (journal at capacity; older events may be unavailable)':'')+
    '. An unfilled paper signal does NOT prove a tradable market opportunity was missed.'+
    (funnel.pendingClosedSignal?' Pending signal: '+html(funnel.pendingClosedSignal)+'.':'')+
    '</p>':

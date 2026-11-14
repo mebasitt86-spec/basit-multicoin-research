@@ -209,10 +209,12 @@ function renderCurrentPaperAlert(){
  const notional=Number.isFinite(e.notional)?" · Size "+num(e.notional,2)+" simulated USDT":"";
  const setup=e.timeframe?" · "+e.timeframe+" "+String(e.strategy??"Saved signal").replaceAll("_"," "):"";
  el("monitorNewTradeDetail").textContent=isExit?
-   (e.engine==="baseline"?"Original":"Challenger")+" position closed at "+at+
+   (e.engine==="baseline"?"Original":e.engine==="challenger"?"Challenger":
+     e.coin==="NIGHT"?"NIGHT 4h independent":"SUI 4h independent")+" position closed at "+at+
    " · Entry "+px(e.entry)+" · Exit "+px(e.exit)+" · "+humanExitReason(e.reason)+
    " · "+net+" · saved paper exit, not a broker fill.":
-   (e.engine==="baseline"?"Original":"Challenger")+" position opened at "+at+
+   (e.engine==="baseline"?"Original":e.engine==="challenger"?"Challenger":
+     e.coin==="NIGHT"?"NIGHT 4h independent":"SUI 4h independent")+" position opened at "+at+
    " · Entry "+px(e.entry)+" · SL "+px(e.stop)+" · "+target+
    notional+setup+" · saved paper entry, not a broker order.";
  el("monitorNewTradeDismiss").textContent=remaining?"Next ("+remaining+")":"Dismiss";
@@ -530,6 +532,67 @@ function renderLossDiagnostics(){
    cell("Fill evidence limitations",String((b.fallback??0)+(c.fallback??0))+" FALLBACK",
      "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0);
 }
+// The original/challenger audits are independent from the SUI/NIGHT forward
+// 4h books. Present saved positions and exits in ONE terminal without ever
+// summing their capital as one funded account or inventing OHLC fills.
+function dedicatedPaperTerminal(now=Date.now()){
+ const positions=[],exits=[],setups=[],accounts=[];
+ const plans=[["SUI","sui_volume_4h",model?.suiFactorCanary],
+   ["NIGHT","night_volume_4h",model?.nightFactorPaper]];
+ for(const [coin,engine,record] of plans){
+  if(record?.enabled!==true)continue;
+  const name=coin==="SUI"?"SUI 4H VOLUME":"NIGHT 4H EXPERIMENT";
+  accounts.push({coin,engine,name,realizedEquity:record.realizedEquityUSDT,
+   count:record.performance?.trades??0,open:!!record.open});
+  const p=record.open,mark=record.mark??{};
+  if(p&&["LONG","SHORT"].includes(p.side)&&Number.isFinite(p.entry)&&
+     p.entry>0&&Number.isFinite(p.stop)&&p.stop>0&&Number.isFinite(p.qty)&&p.qty>0){
+   // A server mark has a validated observed quote at its own timestamp.
+   // Check CLIENT delivery age as well; old values are NEVER shown as live P&L.
+   const priced=mark.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+      mark.topBookSufficient===true&&Number.isFinite(mark.estimatedNetPnlUSDT)&&
+      Number.isFinite(mark.quoteAgeMs)&&mark.quoteAgeMs>=0&&mark.quoteAgeMs<=1500&&
+      isFreshObservedTime(mark.asOf,now,5500);
+   positions.push({coin,engine,side:p.side,entryAt:p.entryTime,entry:p.entry,
+     stop:p.stop,qty:p.qty,notionalUSDT:p.qty*p.entry,
+     target:null,targetReference:null,targetActive:false,
+     timeframe:"4h",strategy:"channel_breakout + volume + atr_trail",
+     exitMode:"atr_trail",trailArmed:!!p.trailActive,
+     markStatus:priced?"FRESH_EXECUTABLE_SIDE_ESTIMATE":
+       mark.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?"EXPIRED_MARK_SNAPSHOT":
+       mark.status??"QUOTE_NOT_VERIFIED",
+     observedExitQuote:priced?mark.referencePrice:null,
+     quoteAgeMs:priced?mark.quoteAgeMs:null,
+     netUnrealizedUSDT:priced?mark.estimatedNetPnlUSDT:null,
+     riskBudgetUSDT:null,trainingApproved:coin!=="NIGHT"?null:false});
+  }
+  for(const t of record.lastExits??[]){
+   if(!paperAlertTimestamp(t.exitTime))continue;
+   const side=t.side===1||t.side==="LONG"?"LONG":
+      t.side===-1||t.side==="SHORT"?"SHORT":"UNSPECIFIED";
+   exits.push({coin,engine,side,entryTime:t.entryTime,exitTime:t.exitTime,
+     entryPrice:t.entryPrice??null,exitPrice:t.exitPrice??null,
+     netPnl:t.netPnl??null,reason:t.reason??"UNSPECIFIED",
+     executionSource:t.executionSource??"UNKNOWN"});
+  }
+  if(["LONG","SHORT"].includes(record.pendingSignal)){
+   const signalTime=Number(record.pendingSignalTime),
+     valid=Number.isSafeInteger(signalTime)&&signalTime>0,
+     eligibleAt=valid?signalTime+4*3600000:null,
+     expiresAt=valid?eligibleAt+4*3600000:null;
+   const gate=valid&&now>=expiresAt?"SIGNAL_EXPIRED":
+    valid&&now<eligibleAt?"WAITING_CANDLE_CLOSE":
+    isFreshObservedTime(record.lastQuoteGate?.at,now,5500)?
+      record.lastQuoteGate.reason??"WAITING_FRESH_SPOT_QUOTE":"WAITING_FRESH_SPOT_QUOTE";
+   const q=model?.marketQuotes?.quotes?.[coin];
+   const observed=isFreshObservedTime(q?.receivedAt,now,1500)&&q?.fresh===true;
+   setups.push({coin,engine,side:record.pendingSignal,timeframe:"4h",
+     gate,eligibleAt,expiresAt,quoteAgeMs:observed?q.ageMs:null,
+     experimental:coin==="NIGHT"});
+  }
+ }
+ return {positions,exits,setups,accounts};
+}
 function renderMonitor(){
  const panel=el("overviewPanel");if(!panel)return;
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
@@ -540,16 +603,19 @@ function renderMonitor(){
  }
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
- const risk=model.riskRadar??null;
+ const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal();
  renderLossDiagnostics();
  const asOf=m.at??a.asOf??null;
  const freshData=isFreshTerminalSnapshot(m);
- trackNewPaperPositions(a.positions??[],a.latestExits??[]);
+ trackNewPaperPositions([...(a.positions??[]),...dedicated.positions],
+   [...(a.latestExits??[]),...dedicated.exits]);
  const blocked=g.blockedTouchCount??0,unconfirmed=g.quoteUncertain??0,invalid=(a.invalidPositions??[]).length;
  const openBadge=el("terminalOpenCount"),closedBadge=el("terminalClosedCount");
- if(openBadge)openBadge.textContent=String(m.positions?.length??a.open??"—");
- if(closedBadge)closedBadge.textContent=String((a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0));
- const totalOpen=a.open??m.overallOpen??null,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
+ const dedicatedClosed=dedicated.accounts.reduce((n,a)=>n+a.count,0);
+ if(openBadge)openBadge.textContent=String((m.positions?.length??a.open??0)+dedicated.positions.length);
+ if(closedBadge)closedBadge.textContent=String(
+  (a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+dedicatedClosed);
+ const totalOpen=(a.open??m.overallOpen??0)+dedicated.positions.length,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
  const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
  const riskLong=risk?.long??a.sides?.long??null,riskShort=risk?.short??a.sides?.short??null;
  const riskMarked=risk?.quoteMarked??marks,riskTotal=risk?.open??nMarked;
@@ -560,7 +626,7 @@ function renderMonitor(){
  if(radar){
   const cell=(label,value,note,warning=false)=>
     '<div class="risk-radar-cell'+(warning?' risk-radar-watch':'')+'"><small>'+html(label)+'</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
-  radar.innerHTML=cell("Crypto paper opens",riskTotal+"","Across separate crypto paper ledgers")+
+  radar.innerHTML=cell("Original + challenger opens",riskTotal+"","Old paper accounts, excludes SUI/NIGHT")+    cell("Dedicated SUI/NIGHT opens",dedicated.positions.length+"",      "Independent simulated capital; NOT added to another account")+
     cell("Crypto long / short",riskLong==null||riskShort==null?"Unverified":riskLong+" / "+riskShort,
       riskCrowding?"DIRECTION CROWDING · not hedged":"Each coin remains independent",riskCrowding)+
     cell("Verified quote coverage",(freshData?riskMarked:0)+" / "+riskTotal,
@@ -598,7 +664,7 @@ function renderMonitor(){
     (challenger.count??0)+" exits · "+(challenger.wins??0)+" winners / "+(challenger.losses??0)+" losers",
     challenger.netPnl<0?"loss":""),
   metric("Crypto paper opens",totalOpen??"—",
-    (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+" challenger · separate ledgers"),
+    (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+    " challenger + "+dedicated.positions.length+" independent 4h · NOT netted"),
   metric("Crypto quotes verified",(freshData?marks:0)+" / "+nMarked,
     !freshData?"Last market snapshot expired; old quote marks are excluded":
     "Partial unrealized: "+(marks<nMarked?"some P&L cannot be priced":"all observed positions priced")),
@@ -613,7 +679,24 @@ function renderMonitor(){
       num(m.byEngine.challenger.netForMarkedOnlyUSDT)+" USDT",
     !freshData?"Expired quote snapshot — refresh required":
     "Fresh and sufficient-depth quotes only · "+(m.byEngine?.challenger?.unmarkedCount??"—")+" excluded",
-    freshData&&m.byEngine?.challenger?.netForMarkedOnlyUSDT<0?"loss":"")
+    freshData&&m.byEngine?.challenger?.netForMarkedOnlyUSDT<0?"loss":""),
+  ...dedicated.accounts.map(x=>{
+   const realized=Number.isFinite(x.realizedEquity)?x.realizedEquity-1000:null;
+   const pos=dedicated.positions.find(p=>p.coin===x.coin);
+   const unrealized=pos?.netUnrealizedUSDT;
+   return metric(x.name+" · realized",
+     realized===null?"NOT VERIFIED":(realized>=0?"+":"")+num(realized,2)+" USDT",
+     "Initial 1,000 · Current "+(Number.isFinite(x.realizedEquity)?
+       num(x.realizedEquity,2)+" USDT":"NOT VERIFIED")+
+     " · "+x.count+" saved exits · Open "+Number(x.open)+
+     (x.coin==="NIGHT"?" · TRAIN/HOLDOUT UNQUALIFIED":" · separately qualified for PAPER ONLY"),
+     realized!==null&&realized<0?"loss":"");
+  }),
+  ...dedicated.positions.map(x=>metric(x.coin+" 4H · unrealized",
+    x.netUnrealizedUSDT==null?"NOT PRICED":
+      (x.netUnrealizedUSDT>=0?"+":"")+num(x.netUnrealizedUSDT,3)+" USDT",
+    x.markStatus.replaceAll("_"," ")+" · saved entry "+px(x.entry)+" · SL "+px(x.stop),
+    Number.isFinite(x.netUnrealizedUSDT)&&x.netUnrealizedUSDT<0?"loss":""))
  ].join("");
  const riskItems=[];
  const addRisk=(kind,title,desc)=>riskItems.push({kind,title,desc});
@@ -640,7 +723,7 @@ function renderMonitor(){
  el("monitorRiskCount").textContent=riskItems.length+" CHECK"+(riskItems.length!==1?"S":"");
  el("monitorRisk").innerHTML=riskItems.slice(0,8).map(x=>
    '<div class="monitor-issue issue-'+x.kind+'"><strong>'+html(x.title)+'</strong><p>'+html(x.desc)+'</p></div>').join("");
- const pending=model.pendingEntryGates??[];
+ const pending=[...(model.pendingEntryGates??[]),...dedicated.setups];
  el("monitorSetupCount").textContent=pending.length+" PENDING";
  el("monitorSetups").innerHTML=pending.length?pending.slice(0,7).map(x=>
    '<div class="monitor-pending"><div><strong>'+html(x.coin)+' · '+html(x.side)+'</strong>'+
@@ -649,7 +732,8 @@ function renderMonitor(){
   '<div class="monitor-issue issue-neutral"><strong>No saved pending entry signals now</strong><p>Strategies wait for valid closed-candle setups. Entries also require fresh quotes and enough depth. No trades are forced.</p></div>';
  const engine=el("monitorEngine").value,side=el("monitorSide").value,
    sort=el("monitorSort").value,query=el("monitorCoinSearch").value.trim().toUpperCase();
- const positions=(m.positions??[]).filter(x=>(engine==="all"||x.engine===engine)&&
+ const allPositions=[...(m.positions??[]),...dedicated.positions];
+ const positions=allPositions.filter(x=>(engine==="all"||x.engine===engine)&&
    (side==="all"||x.side===side)&&x.coin.includes(query)).slice();
  const isFresh=x=>freshData&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
    Number.isFinite(x.netUnrealizedUSDT);
@@ -661,7 +745,7 @@ function renderMonitor(){
   if(sort==="profit")return (safePnL(y)??-Infinity)-(safePnL(x)??-Infinity)||x.coin.localeCompare(y.coin);
   return priority(x)-priority(y)||((safePnL(x)??0)-(safePnL(y)??0))||x.coin.localeCompare(y.coin);
  });
- el("monitorTradeCount").textContent=positions.length+" SHOWN / "+(m.positions??[]).length+" OPEN";
+ el("monitorTradeCount").textContent=positions.length+" SHOWN / "+allPositions.length+" OPEN";
  el("monitorTrades").innerHTML=positions.length?positions.map(x=>{
   const reliable=isFresh(x),pnl=safePnL(x);
   const markText=!freshData?"EXPIRED SNAPSHOT · NOT LIVE":humanMonitorStatus(x.markStatus);
@@ -672,7 +756,8 @@ function renderMonitor(){
   const classPnL=!reliable?"monitor-unknown":pnl<0?"monitor-red":"monitor-green";
   return '<article class="monitor-trade-card '+(!reliable?"monitor-card-uncertain":"")+'">'+
    '<div class="monitor-trade-top"><div><button class="monitor-asset" type="button" data-monitor-coin="'+html(x.coin)+'">'+html(x.coin)+'/USDT</button>'+
-   '<span class="monitor-engine">'+(x.engine==="baseline"?"ORIGINAL":"CHALLENGER")+'</span></div>'+
+   '<span class="monitor-engine">'+(x.engine==="baseline"?"ORIGINAL":x.engine==="challenger"?"CHALLENGER":
+       x.coin==="NIGHT"?"NIGHT 4H · EXPERIMENT":"SUI 4H · VOLUME")+'</span></div>'+
    '<span class="monitor-side '+sign+'">'+html(x.side)+'</span></div>'+
    '<div class="monitor-trade-pl"><small>'+ (reliable?"EST. UNREALIZED NET":"UNVERIFIED / INDICATIVE")+'</small><strong class="'+classPnL+'">'+html(profit)+'</strong></div>'+
    '<div class="monitor-levels"><div><small>ENTRY</small><strong>'+px(x.entry)+'</strong></div>'+
@@ -693,14 +778,17 @@ function renderMonitor(){
  panel.querySelectorAll("[data-monitor-coin]").forEach(b=>b.addEventListener("click",()=>{
   openCoinChartFromTrade(b.dataset.monitorCoin);
  }));
- const exits=(a.latestExits??[]).slice(0,9);
- el("monitorExitsCount").textContent=(a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+" SAVED";
+ const exits=[...(a.latestExits??[]),...dedicated.exits]
+   .sort((x,y)=>(paperAlertTimestamp(y.exitTime)??0)-(paperAlertTimestamp(x.exitTime)??0)).slice(0,9);
+ el("monitorExitsCount").textContent=((a.ledgerSets?.baseline?.closed??0)+
+   (a.ledgerSets?.challenger?.closed??0)+dedicatedClosed)+" SAVED";
  el("monitorExits").innerHTML=exits.length?exits.map(x=>{
    const pnl=x.netPnl==null||(typeof x.netPnl==="string"&&!x.netPnl.trim())?null:Number(x.netPnl);
    const n=pnl!=null&&Number.isFinite(pnl)?(pnl>=0?"+":"")+num(pnl,3)+" USDT":"Not verified";
    const date=x.exitTime&&Number.isFinite(Date.parse(x.exitTime))?new Date(x.exitTime).toLocaleString():"Time unavailable";
    return '<div class="monitor-exit-row"><div><strong>'+html(x.coin)+' · '+html(x.side??"")+'</strong>'+
-      '<small>'+html(x.engine==="baseline"?"Original":"Challenger")+' · '+html(humanExitReason(x.reason))+'</small></div>'+
+      '<small>'+html(x.engine==="baseline"?"Original":x.engine==="challenger"?"Challenger":
+        x.coin==="NIGHT"?"NIGHT independent 4h":"SUI independent 4h")+' · '+html(humanExitReason(x.reason))+'</small></div>'+
       '<div><strong class="'+(pnl==null||!Number.isFinite(pnl)?"monitor-unknown":pnl<0?"monitor-red":"monitor-green")+'">'+html(n)+'</strong><small>'+html(date)+'</small></div></div>';
  }).join(""):
  '<p class="monitor-empty">No saved exit record available in this snapshot.</p>';
@@ -1226,7 +1314,7 @@ function renderAllPaperOverview(){
   const suiRow=newSuiOpen?`<tr><td><button class="btn subtle" data-paper-coin="SUI">SUI · NEW 4H VOLUME</button></td><td>${html(suiNew.open.side)}</td><td>${px(suiNew.open.entry)}</td><td>${px(suiNew.open.stop)}</td><td>ATR TRAIL (no fixed TP)</td><td>${px(suiNew.open.qty)}</td><td>ATR TRAIL</td><td>${suiNew.open.trailActive?"YES":"NO"}</td></tr>`:"";
   const nightOpenRow=nightNewOpen?`<tr><td><button class="btn subtle" data-paper-coin="NIGHT">NIGHT · 4H EXPERIMENT</button></td><td>${html(nightNew.open.side)}</td><td>${px(nightNew.open.entry)}</td><td>${px(nightNew.open.stop)}</td><td>ATR TRAIL</td><td>${px(nightNew.open.qty)}</td><td>ATR TRAIL</td><td>${nightNew.open.trailActive?"YES":"NO"}</td></tr>`:"";
   const openTable=`<h3 class="subheading">Ongoing positions — entry / TP / SL</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Asset</th><th>Side</th><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Quantity</th><th>Exit</th><th>Trail armed</th></tr></thead><tbody>${openRows+suiRow+nightOpenRow||'<tr><td colspan="8">No active paper trades at this moment. Waiting for valid strategy signals.</td></tr>'}</tbody></table></div>`;
-  const gates=model?.pendingEntryGates??[];
+  const gates=[...(model?.pendingEntryGates??[]),...dedicatedPaperTerminal().setups];
   const gateRows=gates.map(g=>`<tr><td><button class="btn subtle" data-paper-coin="${html(g.coin)}">${html(g.coin)}</button></td><td>${html(g.side)}</td><td>${html(g.timeframe)}</td><td>${html(g.eligibleAt?new Date(g.eligibleAt).toISOString():"Unverified")}</td><td>${html(g.expiresAt?new Date(g.expiresAt).toISOString():"Unverified")}</td><td>${html((g.gate??"UNKNOWN").replaceAll("_"," "))}</td><td>${g.quoteAgeMs==null?"No quote":num(g.quoteAgeMs,0)+" ms"}</td></tr>`).join("");
   const setupTable=`<h3 class="subheading">Saved paper setups — entry gates</h3><p class="small-note">An entry is not guaranteed. Stale, expired, insufficient-depth and unverified signals are never filled retroactively. Gate status is a read-only snapshot.</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Coin</th><th>Signal</th><th>TF</th><th>Eligible UTC</th><th>Expires UTC</th><th>Entry gate</th><th>Quote age</th></tr></thead><tbody>${gateRows||'<tr><td colspan="7">No saved pending entry signals right now.</td></tr>'}</tbody></table></div>`;
   let rows=list.map(c=>`<tr><td><button class="btn subtle" data-paper-coin="${html(c)}">${html(c)}</button></td><td>${books[c].tradeCount}</td><td>${num(books[c].realizedEquity)} USDT</td><td>${books[c].open?"1":"0"}</td><td>${html(books[c].lastScanAt??"—")}</td></tr>`).join("")+

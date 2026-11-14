@@ -564,6 +564,17 @@ function renderLossDiagnostics(){
  }
  const b=d.totals?.baseline??{},c=d.totals?.challenger??{};
  const worstB=d.topLosingCoins?.baseline?.[0],worstC=d.topLosingCoins?.challenger?.[0];
+ const baselineCohort=d.aggregateCohorts?.baseline??null;
+ const challengerCohort=d.aggregateCohorts?.challenger??null;
+ const directionNote=(o)=>{
+  const x=o?.byDirection??{},l=x.LONG??{},h=x.SHORT??{};
+  return "LONG "+(l.trades??0)+" exits, "+num(l.net??0,2)+
+   " USDT · SHORT "+(h.trades??0)+" exits, "+num(h.net??0,2)+
+   " USDT · retrospective only";
+ };
+ const stop=challengerCohort?.byExitReason?.STOP??{};
+ const cost=c.costAttribution??{};
+
  const ca=c.costAttribution??{};
  const costCoverage=String(ca.reconciledTrades??0)+" / "+String(c.closed??0);
  const cell=(label,value,note,bad=false)=>
@@ -590,7 +601,23 @@ function renderLossDiagnostics(){
      (ca.missingFields??0)+" missing fields · "+(ca.inconsistentTrades??0)+
      " mismatched records. Cost components exclude these trades",!!((ca.missingFields??0)+(ca.inconsistentTrades??0)))+
    cell("Fill evidence limitations",String((b.fallback??0)+(c.fallback??0))+" FALLBACK",
-     "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0);
+     "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0)+
+   cell("Original LONG vs SHORT",baselineCohort?String(baselineCohort.count)+" exits":"NO SAVED EXITS",
+     directionNote(baselineCohort),false)+
+   cell("Challenger LONG vs SHORT",challengerCohort?String(challengerCohort.count)+" exits":"NO SAVED EXITS",
+     directionNote(challengerCohort),challengerCohort?.byDirection?.LONG?.net<0||
+      challengerCohort?.byDirection?.SHORT?.net<0)+
+   cell("Challenger stop loss drag",stop.trades?num(stop.net,2)+" USDT":"NO SAVED STOP",
+     (stop.trades??0)+" recorded STOP exits; "+(stop.losses??0)+
+     " losing. Trail stops counted separately; not proof of wrong stop placement",(stop.net??0)<0)+
+   cell("Challenger quote-to-quote evidence",String(challengerCohort?.verifiedRoundTrips??0)+
+     " / "+String(challengerCohort?.count??0),
+     "Saved Spot best-bid/ask on BOTH paper entry and exit; still not broker executions",
+     (challengerCohort?.verifiedRoundTrips??0)<(challengerCohort?.count??0))+
+   cell("Challenger fee attribution",String(cost.reconciledTrades??0)+" reconciled",
+     num(cost.modeledFeesUSDT??0,2)+" USDT modeled fees for these exits; "+
+     (cost.missingFields??0)+" lack full fields, "+(cost.inconsistentTrades??0)+
+     " inconsistent. Modeled slippage already in saved prices; no broker-cost proof");
 }
 // The original/challenger audits are independent from the SUI/NIGHT forward
 // 4h books. Present saved positions and exits in ONE terminal without ever

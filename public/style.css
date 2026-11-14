@@ -761,7 +761,7 @@ body.chart-overlay-open{overflow:hidden}
  .chart-coin-recent-row>div small{font-size:9px}
  .chart-coin-recent-pnl{font-size:12px}
  .chart-coin-recent-row .btn{grid-column:2;grid-row:2}
- /* The detailed large research dashboard is still available on desktop,
-    but mobile gets the high-signal chart-specific ledger first. */
- .coin-ledger-summary{display:none}
+ /* The original research dashboard remains available for extended
+    analysis; the smaller chart-specific paper totals are placed next to
+    the live candle/position and are always visible on this Chart page. */
 }

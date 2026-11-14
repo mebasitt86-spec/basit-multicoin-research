@@ -224,14 +224,16 @@ test("historical positive exits are not mistaken for proven entry and exit quote
 });
 
 
-test("old SUI archived-trade filter, active 4h status and history chart engine are clearly visible",()=>{
- assert.match(app,/historySuiOnly/);
- assert.match(app,/ARCHIVED_SUI_LEGACY/);
- assert.match(app,/Show ONLY old SUI strategy trades/);
+test("SUI terminal exposes only the new 4h paper engine and separately labeled backtest history",()=>{
+ assert.match(app,/SUI NEW STRATEGY · SAVED FORWARD PAPER EXITS/);
+ assert.match(app,/SUI NEW 4H STRATEGY · HISTORICAL BACKTEST RECORDS/);
+ assert.match(app,/loadSuiStrategyHistory/);
+ assert.match(app,/historySuiNew/);
  assert.match(app,/SUI ACTIVE PAPER STRATEGY/);
- assert.match(app,/SUI OLD ORIGINAL \/ CHALLENGER/);
  assert.match(app,/SUI · ACTIVE 4H VOLUME/);
- assert.match(app,/data-closed-engine/);
- assert.match(chart,/function focusTrade\(coin,at,engine=null\)/);
+ assert.doesNotMatch(app,/historySuiOnly|ARCHIVED_SUI_LEGACY|SUI OLD ORIGINAL/);
+ assert.match(chart,/engine.disabled=metals\|\|sui/);
+ assert.match(chart,/if\(coin==="SUI"\)engine="both";/);
+ assert.match(chart,/state.timeframe="4h"/);
  assert.match(app,/model\.suiStrategyRouting=data\.suiStrategyRouting/);
 });

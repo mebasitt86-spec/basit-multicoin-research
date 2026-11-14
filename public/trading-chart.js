@@ -119,6 +119,7 @@ function focusTrade(coin,at,engine=null){
  if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
  // Archived SUI exit links explicitly request the OLD saved ledger;
  // the SUI main chart (Both) displays only the new 4h volume ledger.
+ if(coin==="SUI")engine="both";
  if(["both","baseline","challenger"].includes(engine)){
   state.engine=engine;
   if(byId("chartEngine"))byId("chartEngine").value=engine;
@@ -319,6 +320,8 @@ function draw(data,key,reset){
  const source=byId("chartPriceSource");
  if(source)source.textContent=data.assetClass==="METALS_FUTURES"?
    "Binance USD-M TradFi Futures OHLC · separate metals paper ledger · no real orders":
+   data.coin==="SUI"?
+   "SUI 4h volume-confirmed strategy · saved forward paper fills ONLY":
    "Binance Spot public OHLC · separately simulated original/challenger paper fills";
  if(link){link.textContent=data.assetClass==="METALS_FUTURES"?
      (data.feedFresh?"METALS FUTURES · PAPER":"METALS · QUOTE STALE"):
@@ -355,7 +358,7 @@ async function refresh(force=false){
  }
 }
 function applyMarketCapabilities(coin){
- const metals=coin==="XAU"||coin==="XAG";
+ const metals=coin==="XAU"||coin==="XAG",sui=coin==="SUI";
  const tf=byId("chartTimeframe"),engine=byId("chartEngine");
  if(tf){
   const allowed=coin==="XAU"?new Set(["30m","1h","4h"]):
@@ -366,16 +369,24 @@ function applyMarketCapabilities(coin){
   }
  }
  if(engine){
-  if(metals){state.engine="both";engine.value="both";}
-  engine.disabled=metals;
-  engine.title=metals?"Separate metals paper ledger; no original/challenger blending":"Choose paper engine";
+  if(metals||sui){state.engine="both";engine.value="both";}
+  engine.disabled=metals||sui;
+  engine.title=sui?"SUI runs only its 4h volume breakout + ATR trailing paper strategy":
+    metals?"Separate metals paper ledger":"Choose paper engine";
+  const all=[...engine.options].find(x=>x.value==="both");
+  if(all)all.textContent=sui?"SUI 4H VOLUME PAPER":"Original + challenger";
  }
 }
 function setCoin(coin){
  if(!isValidCoin(coin)||!byId("chartCoin"))return;
  const options=[...byId("chartCoin").options];
  if(!options.some(o=>o.value===coin))return;
+ const changed=state.coin!==coin;
  state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;
+ if(coin==="SUI"&&changed){
+  state.timeframe="4h";
+  if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
+ }
  applyMarketCapabilities(coin);renderLivePositions();
  if(state.connected){refresh(true);}else notice("Connect to load this coin's protected chart.");
 }
@@ -392,7 +403,13 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
     (c==="XAU"?" · Gold Futures":c==="XAG"?" · Silver Futures":c==="TON"?" · Observation":"")+'</option>').join("");
   state.coin=preferred;select.value=preferred;select.dataset.ready="true";
   applyMarketCapabilities(preferred);
-  select.addEventListener("change",()=>{state.coin=select.value;state.lastKey=null;
+  select.addEventListener("change",()=>{
+   const changed=state.coin!==select.value;
+   state.coin=select.value;state.lastKey=null;
+   if(changed&&state.coin==="SUI"){
+    state.timeframe="4h";
+    if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
+   }
    applyMarketCapabilities(state.coin);renderLivePositions();
    // A chart coin change must update ALL selected-coin evidence, not only candles.
    // The parent callback calls setCoin -> refresh; avoid duplicate overlapping requests.

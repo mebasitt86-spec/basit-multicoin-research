@@ -119,14 +119,10 @@ async function suiHistoricalBacktest(){
 }
 function suiStrategyRoute(){
  return {coin:"SUI",active:SUI_PRIMARY_VOLUME_PAPER,activeEngine:SUI_PRIMARY_VOLUME_PAPER?
-   "sui_volume_4h":"LEGACY_UNCHANGED",timeframe:SUI_PRIMARY_VOLUME_PAPER?"4h":null,
+   "sui_volume_4h":"SUI_4H_UNAVAILABLE",timeframe:SUI_PRIMARY_VOLUME_PAPER?"4h":null,
   strategy:SUI_PRIMARY_VOLUME_PAPER?"channel_breakout + RELATIVE_VOLUME + atr_trail":null,
   researchOnly:true,simulated:true,liveOrders:false,forwardProfitabilityProven:false,
-  archivePreserved:true,oldOriginalEntriesBlocked:SUI_PRIMARY_VOLUME_PAPER,
-  oldChallengerEntriesBlocked:SUI_PRIMARY_VOLUME_PAPER,
-  legacyOriginalOpen:!!store.state.paper?.SUI?.position,
-  legacyChallengerOpen:!!challengers.state.coins?.SUI?.book?.position,
-  transition:"EXISTING_LEGACY_POSITIONS_EXIT_ONLY; NO_HISTORICAL_DELETIONS"};
+  activePaperLedgerOnly:true,visibility:"NEW_SUI_4H_ONLY",noRealOrders:true};
 }
 const quoteObserver=new SpotQuoteObserver({
   coins:COINS.filter(c=>!NON_BINANCE.has(c)&&store.state?.coins?.[c]?.enabled),
@@ -700,10 +696,12 @@ const server=http.createServer(async(req,res)=>{
     }
     const paperMatch=/^\/api\/paper\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="GET"&&paperMatch){const coin=paperMatch[1];if(!COINS.includes(coin))throw new Error("Invalid coin");
-      return json(res,200,{ledger:store.snapshot().paper[coin]??null});}
+      return json(res,200,{ledger:coin==="SUI"?suiCanary?.state?.book??null:
+        store.snapshot().paper[coin]??null});}
     const pineMatch=/^\/api\/pine\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="GET"&&pineMatch){
       const coin=pineMatch[1];if(!COINS.includes(coin))return json(res,404,{error:"Unknown coin"});
+      if(coin==="SUI")return json(res,409,{error:"SUI 4h multi-factor Pine research has no verified exact signal parity; no prior model is exposed."});
       const p=store.snapshot().coins[coin];
       return json(res,200,{coin,filename:`Basit_${coin}_${p.timeframe}_RESEARCH_UNVERIFIED.pine`,source:pineResearchDraft(coin,p),
         warning:"Pine research draft, NOT TradingView-compiled or parity-verified. Do not use as a live trade signal."});

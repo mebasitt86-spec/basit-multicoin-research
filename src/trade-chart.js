@@ -122,3 +122,25 @@ export function chartIndependentNightPaper(coin,timeframe,bars,book){
   unplacedMarkers:data.unplacedMarkers,
   unplacedRecent:data.unplacedRecent.map(rename)};
 }
+
+// Inactive SUI original/challenger trades are a READ-ONLY ARCHIVE layer.
+// Open old positions, pending setups, stop levels, and trailing events are
+// explicitly EXCLUDED. Historical arrows are never new live orders.
+export function chartArchivedSuiPaper(coin,timeframe,bars,originalBook,challengerBook){
+ if(coin!=="SUI")throw Error("SUI archive is SUI-only");
+ const closedOnly=book=>book?{coin:"SUI",timeframe:book.timeframe,
+  position:null,trades:Array.isArray(book.trades)?book.trades:[],events:[]}:null;
+ const data=chartTradingData(coin,timeframe,bars,
+  closedOnly(originalBook),closedOnly(challengerBook),"both");
+ const name=n=>n==="baseline"?"sui_legacy_baseline":"sui_legacy_challenger";
+ return {engine:"sui_archived_paper",label:"OLD SUI PAPER · ARCHIVE ONLY",
+  archiveOnly:true,active:false,liveOrders:false,
+  positions:[],trades:data.trades.map(t=>({...t,engine:name(t.engine),archiveOnly:true})),
+  markers:data.markers.map(m=>({...m,engine:name(m.engine),
+    label:(m.engine==="baseline"?"OLD O ":"OLD C ")+
+      (m.kind==="ENTRY"?"IN":"OUT"),color:m.kind==="ENTRY"?"#889eaf":"#bd919e",
+    detail:"ARCHIVED old SUI paper only · "+m.detail})),
+  unplacedMarkers:data.unplacedMarkers,
+  unplacedRecent:data.unplacedRecent.map(x=>({...x,engine:name(x.engine)})),
+  notice:"Archived saved paper exits only, not active positions or the new 4h strategy."};
+}

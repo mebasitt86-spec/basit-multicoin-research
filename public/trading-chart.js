@@ -691,9 +691,11 @@ function showSuiHistoricalTrade(at=null){
 }
 function showLatestSuiHistoricalTrade(){return showSuiHistoricalTrade();}
 function returnToLiveSui(){
- if(state.coin!=="SUI"){state.chart?.timeScale().scrollToRealTime();return;}
+ // Latest must return ALL crypto charts from bounded historical candles,
+ // not just SUI. Otherwise old BTC/ETH trades leave a permanently delayed chart.
  const hadHistory=state.suiHistoricalFocus||state.historyEndAt!==null;
- state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;state.historyEndAt=null;state.pendingFocusAt=null;
+ state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;
+ state.historyEndAt=null;state.pendingFocusAt=null;
  if(hadHistory&&state.connected)void refresh(true);
  else state.chart?.timeScale().scrollToRealTime();
 }

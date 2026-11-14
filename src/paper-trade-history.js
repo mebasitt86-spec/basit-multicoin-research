@@ -23,10 +23,13 @@ export function savedTradeHistory(base,challenger,suiForward=null,nightForward=n
     simulated:true});
   }
  };
+ // Disabled scanner does NOT mean the saved history was deleted.
+ // Include retained closed paper exits from previously enabled markets,
+ // but never resurrect the archived SUI/NIGHT original engines.
  for(const [coin,p] of Object.entries(base?.paper??{}))
-  if(coin!=="SUI"&&coin!=="NIGHT"&&base?.coins?.[coin]?.enabled)add("baseline",coin,p);
+  if(coin!=="SUI"&&coin!=="NIGHT"&&base?.coins?.[coin])add("baseline",coin,p);
  for(const [coin,c] of Object.entries(challenger?.coins??{}))
-  if(coin!=="SUI"&&coin!=="NIGHT"&&base?.coins?.[coin]?.enabled)add("challenger",coin,c.book);
+  if(coin!=="SUI"&&coin!=="NIGHT"&&base?.coins?.[coin])add("challenger",coin,c.book);
  const activeBook=suiForward?.state?.book??null;
  if(activeSui&&activeBook)add("sui_volume_4h","SUI",activeBook);
  if(activeNight&&nightForward?.state?.book)add("night_volume_4h","NIGHT",nightForward.state.book);
@@ -43,7 +46,7 @@ export function savedTradeHistory(base,challenger,suiForward=null,nightForward=n
     activeModelOnly:true,
     note:"Only actual saved SUI 4h forward paper exits are included. Backtest is available separately."
   }}:{}),
-  warning:"Saved simulated exits only. If ledger storage rotated old trades before this audit, earlier trades are not reconstructed or fabricated."};
+  warning:"Saved simulated exits from active AND now-disabled scanner markets remain visible. Disabled scanners are never reactivated by these read-only history responses. SUI/NIGHT old models remain separate archives. If storage rotated old trades, earlier records are not reconstructed or fabricated."};
 }
 
 // Read-only, isolated SUI ARCHIVE of original/challenger SAVED closed trades.

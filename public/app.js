@@ -615,7 +615,8 @@ function renderMonitor(){
  if(openBadge)openBadge.textContent=String((m.positions?.length??a.open??0)+dedicated.positions.length);
  if(closedBadge)closedBadge.textContent=String(
   (a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+dedicatedClosed);
- const totalOpen=(a.open??m.overallOpen??0)+dedicated.positions.length,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
+ const independentBaseOpen=a.open??m.overallOpen??0;
+ const totalOpen=independentBaseOpen+dedicated.positions.length,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
  const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
  const riskLong=risk?.long??a.sides?.long??null,riskShort=risk?.short??a.sides?.short??null;
  const riskMarked=risk?.quoteMarked??marks,riskTotal=risk?.open??nMarked;
@@ -642,13 +643,14 @@ function renderMonitor(){
        " older · "+model.marketQuotes.coverage.notObserved+" never seen":"No verified quote-age bins",
       !freshData||((model?.marketQuotes?.coverage?.fresh??0)<(model?.marketQuotes?.markets??0)))+
     cell("Recorded-stop exposure",Number.isFinite(riskStop)?num(riskStop,2)+" USDT":"Not assessed",
-      "Sum of separate modeled stop risks; excludes gaps, fees and funding")+
+      "Original and challenger only; SUI/NIGHT independent paper stops excluded. Gaps, fees and funding unmodeled")+
     cell("Stop-level gate",g.blockedTouchCount>0?g.blockedTouchCount+" BLOCKED":g.quoteUncertain>0?g.quoteUncertain+" UNKNOWN":"No blocked levels",
       "Observation only · no guaranteed stop execution",g.blockedTouchCount>0||g.quoteUncertain>0);
  }
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
  const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
- const mismatch=Number.isFinite(totalOpen)&&Number.isFinite(m.overallOpen)&&totalOpen!==m.overallOpen;
+ const mismatch=Number.isFinite(independentBaseOpen)&&Number.isFinite(m.overallOpen)&&
+    independentBaseOpen!==m.overallOpen;
  status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid?"STOP / DATA ALERT":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
  status.className="monitor-state "+(!freshData||blocked||invalid?"monitor-state-danger":unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
  updated.textContent=asOf&&Number.isFinite(Date.parse(asOf))?
@@ -665,7 +667,7 @@ function renderMonitor(){
     challenger.netPnl<0?"loss":""),
   metric("Crypto paper opens",totalOpen??"—",
     (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+    " challenger + "+dedicated.positions.length+" independent 4h · NOT netted"),
-  metric("Crypto quotes verified",(freshData?marks:0)+" / "+nMarked,
+  metric("Original/challenger marks",(freshData?marks:0)+" / "+nMarked,
     !freshData?"Last market snapshot expired; old quote marks are excluded":
     "Partial unrealized: "+(marks<nMarked?"some P&L cannot be priced":"all observed positions priced")),
   metric("Original · unrealized",!freshData?"NOT PRICED":

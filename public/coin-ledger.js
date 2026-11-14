@@ -187,6 +187,105 @@ function renderSummary(){
  }
  host.innerHTML=out;
 }
+// The compact Chart-page ledger sits next to candles and the ongoing paper
+// trade: show realized (saved equity delta), CLOSED trades and OPEN separately.
+function renderChartCoinDashboard(){
+ const title=$("chartCoinLedgerTitle"),status=$("chartCoinLedgerStatus"),
+  kpis=$("chartCoinLedgerKpis"),tradesHost=$("chartCoinRecentTrades"),
+  recentTitle=$("chartCoinTradesTitle"),all=$("chartCoinAllTrades");
+ if(!title||!status||!kpis||!tradesHost||!recentTitle)return;
+ const coin=active;
+ if(!coin){
+  title.textContent="Select a coin · SAVED PAPER RESULTS";
+  status.textContent="Sign in to load recorded P&L";
+  kpis.innerHTML='<p class="monitor-empty">Sign in to load saved paper results.</p>';
+  tradesHost.innerHTML="";return;
+ }
+ const special=coin==="SUI"||coin==="NIGHT",metal=coin==="XAU"||coin==="XAG";
+ const engine=special?(coin==="SUI"?"sui_volume_4h":"night_volume_4h"):
+  metal?"metals_futures_paper":selectedEngine==="challenger"?"challenger":"baseline";
+ const display=engine==="baseline"?"ORIGINAL":engine==="challenger"?"CHALLENGER":
+  special?"NEW 4H FORWARD PAPER":"FUTURES PAPER";
+ title.textContent=coin+" · "+display+" TOTAL PERFORMANCE";
+ recentTitle.textContent=coin+" · Latest completed "+display+" trades";
+ if(all)all.textContent="All "+coin+" trade records";
+ const cached=latest.get(coin),data=cached?.value;
+ status.textContent=cached?.error?"Saved history refresh failed · may be stale":
+  cached?.loadedAt?"Saved paper ledger · "+new Date(cached.loadedAt).toLocaleTimeString():
+  "Loading "+coin+" recorded paper trade history…";
+ if(!data||data.coin!==coin){
+  kpis.innerHTML='<p class="monitor-empty">Loading '+esc(coin)+
+    " realized paper P&L and saved closed trades…</p>";
+  tradesHost.innerHTML='<p class="monitor-empty">Loading '+esc(coin)+
+    " closed trades (not an empty-trade result)…</p>";
+  return;
+ }
+ const group=(data.engines??[]).find(e=>e.engine===engine)??null;
+ const realized=group&&valid(group.realizedNetFromEquityUSDT)?
+  group.realizedNetFromEquityUSDT:group&&valid(group.netPnl)?group.netPnl:null;
+ const fromEquity=!!group&&valid(group.realizedNetFromEquityUSDT);
+ const notes=group?(fromEquity?"Saved paper equity − initial capital":
+  "Retained exits only · cumulative equity unverified"):
+  "No verified active paper ledger for this coin";
+ const marked=openState().filter(p=>p.engine===engine);
+ const openKnown=marked.length===1&&valid(marked[0].net),openValue=openKnown?marked[0].net:null;
+ const totalEstimate=realized!==null&&(marked.length===0||openKnown)?
+  realized+(marked.length===0?0:openValue):null;
+ const kpi=(heading,value,note,loss=false)=>
+  '<div class="chart-coin-dash-kpi"><small>'+esc(heading)+'</small><strong class="'+
+   (loss?"monitor-red":value.startsWith("+")?"monitor-green":"")+'">'+esc(value)+
+   '</strong><span>'+esc(note)+'</span></div>';
+ let html=kpi(display+" · TOTAL REALIZED P&L",realized===null?"NOT VERIFIED":signed(realized),
+  notes,realized<0)+
+  kpi(display+" · CLOSED TRADES",group?String(group.closed):"NOT VERIFIED",
+   group?group.wins+" wins · "+group.losses+" losses · retained saved exits":
+   "No saved completed paper exits verified")+
+  kpi(display+" · OPEN P&L",marked.length===0?"NO OPEN TRADE":
+   openKnown?signed(openValue):"NOT PRICED",
+   marked.length===0?"No saved open position":
+   marked.length===1?(openKnown?"Fresh indicative quote · not realized":
+    marked[0].reason??"QUOTE NOT VERIFIED"):"More than one open account position",
+   openKnown&&openValue<0)+
+  kpi(display+" · REALIZED + OPEN",
+   totalEstimate===null?"NOT PRICED":signed(totalEstimate),
+   marked.length===0?"Same as realized; no open paper position":
+    openKnown?"ESTIMATED total, not a broker balance":"No valid executable-side open quote",
+   totalEstimate<0);
+ if(!metal&&!special){
+  const secondary=engine==="baseline"?"challenger":"baseline";
+  const se=(data.engines??[]).find(e=>e.engine===secondary);
+  const sv=se&&valid(se.realizedNetFromEquityUSDT)?
+    se.realizedNetFromEquityUSDT:se&&valid(se.netPnl)?se.netPnl:null;
+  html+='<p class="chart-coin-dash-separate">Other independent account: '+
+   (secondary==="baseline"?"ORIGINAL":"CHALLENGER")+
+   ' realized P&L <strong class="'+(sv<0?"monitor-red":"")+'">'+
+   esc(sv===null?"NO SAVED LEDGER":signed(sv))+
+   '</strong> · not included in the '+esc(display)+' total.</p>';
+ }
+ if(cached?.error)html+='<p class="evidence-warning">Last checked ledger may be stale: '+
+  esc(cached.error)+'</p>';
+ kpis.innerHTML=html;
+ const allTrades=(data.trades??[]).filter(t=>t.engine===engine&&t.coin===coin);
+ const last=allTrades.sort((a,b)=>Date.parse(b.exitAt??"")-Date.parse(a.exitAt??"")).slice(0,3);
+ tradesHost.innerHTML=last.length?last.map(t=>{
+  const validTime=Number.isFinite(Date.parse(t.exitAt??""));
+  return '<div class="chart-coin-recent-row"><div><strong>'+
+   esc(t.side??"UNVERIFIED")+' · '+esc(date(t.exitAt))+
+   '</strong><small>Entry '+esc(px(t.entryPrice))+' → Exit '+
+   esc(px(t.exitPrice))+' · '+esc(t.reason??"EXIT")+'</small></div>'+
+   '<strong class="chart-coin-recent-pnl '+(t.netPnl<0?"monitor-red":"monitor-green")+'">'+
+   esc(signed(t.netPnl))+'</strong><button type="button" class="btn subtle"'+
+   (validTime?'':' disabled')+' data-chart-coin-exit="'+esc(t.exitAt??"")+
+   '" data-chart-coin-symbol="'+esc(coin)+'">Chart</button></div>';
+ }).join(""):'<p class="chart-coin-no-exits">No saved '+esc(display)+
+   ' closed trades for '+esc(coin)+
+   '. Current OPEN P&L is not a completed trade. Historical backtests are separate.</p>';
+ tradesHost.querySelectorAll("[data-chart-coin-exit]").forEach(button=>
+  button.addEventListener("click",()=>{
+   const at=Date.parse(button.dataset.chartCoinExit);
+   if(Number.isFinite(at)&&navigate)navigate(button.dataset.chartCoinSymbol,at,engine);
+  }));
+}
 function renderTable(rows,scope){
  const body=rows.map(t=>{
   const ms=Date.parse(t.exitAt??"");
@@ -407,7 +506,7 @@ async function refreshCoverage(force=false){
  })();
  coveragePromise=pending;return pending;
 }
-function render(){renderSummary();renderRecords();renderCoverage();}
+function render(){renderSummary();renderRecords();renderChartCoinDashboard();renderCoverage();}
 async function refresh(force=false){
  if(!fetcher||!active)return;
  const coin=active,cached=latest.get(coin),revision=sessionRevision;
@@ -432,6 +531,7 @@ function init(request,openChart,coin,model,onSelectCoin=null){
   $("coinLedgerJump")?.addEventListener("click",()=>
    $("coinLedgerRecords")?.scrollIntoView({behavior:"smooth",block:"start"}));
   $("coinLedgerReload")?.addEventListener("click",()=>void refresh(true));
+  $("chartCoinAllTrades")?.addEventListener("click",()=>$("coinLedgerRecords")?.scrollIntoView({behavior:"smooth",block:"start"}));
   $("coinCoverageReload")?.addEventListener("click",()=>void refreshCoverage(true));
   $("coinCoverageSearch")?.addEventListener("input",renderCoverage);
   $("coinLedgerEngine")?.addEventListener("change",e=>{
@@ -445,7 +545,7 @@ function setEngine(engine){
  const next=engine==="baseline"||engine==="challenger"?engine:"all";
  if(selectedEngine===next)return;
  selectedEngine=next;
- renderRecords();
+ renderRecords();renderChartCoinDashboard();
 }
 function setCoin(coin,model){
  if(typeof coin!=="string")return;
@@ -458,7 +558,7 @@ function setCoin(coin,model){
 function update(model){
  currentModel=model;
  if(active){
-  renderSummary();
+  renderSummary();renderChartCoinDashboard();
   // Coin realized P&L changes on exits, not just on page selection.
   // The read-only history endpoint has its own 15s TTL + in-flight dedupe,
   // so 4s quote/mark updates cannot overload the server with requests.
@@ -480,12 +580,15 @@ function reset(){
  if(host)host.innerHTML='<p class="monitor-empty">Sign in to view independent coin P&L.</p>';
  if(rows)rows.innerHTML='<p class="monitor-empty">Sign in to view saved coin trades.</p>';
  if(research)research.innerHTML="";
+ renderChartCoinDashboard();
  const panel=$("coinCoverageList"),status=$("coinCoverageStatus");
  if(panel)panel.innerHTML='<p class="monitor-empty">Sign in to check all configured assets.</p>';
  if(status)status.textContent="Sign in to inspect all assets";
 }
 window.BasitCoinLedger={init,setCoin,setEngine,refresh,update,setHistorical,reset,getStatus:()=>({
  coin:active,selectedEngine,records:latest.get(active)?.value?.records??null,
+ chartSummaryCoin:$("chartCoinLedgerTitle")?.textContent?.split(" · ")[0]??null,
+ chartRecentTradeRows:$("chartCoinRecentTrades")?.querySelectorAll(".chart-coin-recent-row").length??0,
  allAssetsLoaded:!!coverage.data,assetsTotal:coverage.data?.configured??null,
  assetsChecked:coverage.data?.checked??null,assetsUnavailable:coverage.data?.unavailable??[],
  coverageError:coverage.error,

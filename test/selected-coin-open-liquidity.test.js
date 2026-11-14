@@ -58,5 +58,5 @@ test("historical estimated liquidity uses closed candles and never overlays curr
  state.historyEndAt=null;state.suiHistoricalFocus=true;lines.length=0;
  get.renderLiquidityLines({coin:"SUI",candles});
  assert.equal(lines.length,0);
- assert.match(host.textContent,/SUI backtest focus/);
+ assert.match(host.textContent,/SUI historical trade focus/);
 });

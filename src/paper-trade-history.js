@@ -3,15 +3,16 @@ const date=x=>{const t=typeof x==="number"?x:Date.parse(x??"");return Number.isF
 // Missing or blank values must remain unknown, never silently become a zero P&L.
 const safe=x=>x==null||(typeof x==="string"&&!x.trim())?null:
  Number.isFinite(Number(x))?Number(x):null;
-export function savedTradeHistory(base,challenger,suiForward=null){
- const activeSui=!!suiForward;
+export function savedTradeHistory(base,challenger,suiForward=null,nightForward=null){
+ const activeSui=!!suiForward,activeNight=!!nightForward;
  const trades=[],count={baseline:0,challenger:0,
-  ...(activeSui?{sui_volume_4h:0}:{})};
+  ...(activeSui?{sui_volume_4h:0}:{}),...(activeNight?{night_volume_4h:0}:{})};
  const add=(engine,coin,book)=>{
   for(const t of (Array.isArray(book?.trades)?book.trades:[])){
    count[engine]++;
    trades.push({engine,coin,side:t.side??"UNSPECIFIED",
-    strategyEra:engine==="sui_volume_4h"?"ACTIVE_SUI_4H_VOLUME_PAPER":"OTHER_SAVED_PAPER",
+    strategyEra:engine==="sui_volume_4h"?"ACTIVE_SUI_4H_VOLUME_PAPER":
+      engine==="night_volume_4h"?"EXPERIMENTAL_NIGHT_4H_FORWARD_ONLY":"OTHER_SAVED_PAPER",
     savedTimeframe:t.timeframe??book?.timeframe??null,
     entryAt:t.entryTime??null,exitAt:t.exitTime??null,
     entryPrice:safe(t.entryPrice),exitPrice:safe(t.exitPrice),
@@ -23,14 +24,20 @@ export function savedTradeHistory(base,challenger,suiForward=null){
   }
  };
  for(const [coin,p] of Object.entries(base?.paper??{}))
-  if(coin!=="SUI"&&base?.coins?.[coin]?.enabled)add("baseline",coin,p);
+  if(coin!=="SUI"&&coin!=="NIGHT"&&base?.coins?.[coin]?.enabled)add("baseline",coin,p);
  for(const [coin,c] of Object.entries(challenger?.coins??{}))
-  if(coin!=="SUI"&&base?.coins?.[coin]?.enabled)add("challenger",coin,c.book);
+  if(coin!=="SUI"&&coin!=="NIGHT"&&base?.coins?.[coin]?.enabled)add("challenger",coin,c.book);
  const activeBook=suiForward?.state?.book??null;
  if(activeSui&&activeBook)add("sui_volume_4h","SUI",activeBook);
+ if(activeNight&&nightForward?.state?.book)add("night_volume_4h","NIGHT",nightForward.state.book);
  trades.sort((x,y)=>date(y.exitAt)-date(x.exitAt)||x.coin.localeCompare(y.coin));
  return {mode:"READ_ONLY_COMPLETE_SAVED_PAPER_EXIT_HISTORY",paperOnly:true,liveOrders:false,
   at:new Date().toISOString(),total:trades.length,counts:count,trades,
+  ...(activeNight?{nightStrategyHistory:{
+    activeForwardTrades:trades.filter(t=>t.coin==="NIGHT"&&t.engine==="night_volume_4h").length,
+    trainingApproved:false,qualified:false,forwardOnly:true,
+    note:"NIGHT historical TRAIN failed. Saved forward experiments only; no old engine trades included."
+  }}:{}),
   ...(activeSui?{suiStrategyHistory:{
     activeVolume4h:trades.filter(t=>t.coin==="SUI"&&t.engine==="sui_volume_4h").length,
     activeModelOnly:true,

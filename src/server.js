@@ -132,6 +132,37 @@ async function suiHistoricalBacktest(){
   warning:"Historical OHLC simulations, not executable trades. 10 bps fees and 5 bps slippage per side; no funding/borrow. Previously inspected data and model selection are not forward profit proof."};
  suiHistoricalCache={calculatedAt:now,result};return result;
 }
+let nightHistoricalCache=null;
+async function nightHistoricalBacktest(){
+ const now=Date.now();
+ if(nightHistoricalCache&&now-nightHistoricalCache.at<4*3600000)
+  return nightHistoricalCache.data;
+ const bars=await fetchCandles("NIGHT","4h",1800);
+ if(bars.length<1100)throw Error("Insufficient complete NIGHT 4h candles");
+ const trades=multifactorTradeAudit("NIGHT","4h",bars,NIGHT_PAPER_PROFILE,
+  {strategy:"channel_breakout",filter:"RELATIVE_VOLUME",exitMode:"atr_trail"},
+  null,{...DEFAULT_COSTS,startingCapital:1000});
+ const periods=Object.fromEntries(["TRAIN","REVIEW","HOLDOUT"].map(period=>{
+  const rows=trades.filter(t=>t.period===period),values=rows.map(t=>t.netPnL);
+  const gain=values.filter(v=>v>0).reduce((a,b)=>a+b,0);
+  const loss=-values.filter(v=>v<0).reduce((a,b)=>a+b,0);
+  return [period,{trades:rows.length,wins:values.filter(v=>v>0).length,
+   losses:values.filter(v=>v<0).length,netPnl:Number((gain-loss).toFixed(4)),
+   profitFactor:loss>0?Number((gain/loss).toFixed(3)):null}];
+ }));
+ const data={mode:"NIGHT_4H_UNQUALIFIED_HISTORICAL_BACKTEST",paperOnly:true,
+  historicalNotReal:true,trainingPassed:false,approved:false,
+  studiedCandles:bars.length,firstCandle:new Date(bars[0].time).toISOString(),
+  lastClosedCandle:new Date(bars.at(-1).time).toISOString(),
+  assumptions:{...DEFAULT_COSTS,startingCapital:1000},periods,tradeCount:trades.length,
+  trades:trades.slice().reverse().map(t=>({engine:"NIGHT_4H_HISTORICAL_BACKTEST",
+   coin:"NIGHT",period:t.period,side:t.side,entryAt:t.entryAt,exitAt:t.exitAt,
+   entryPrice:t.entryPrice,exitPrice:t.exitPrice,quantity:t.quantity,
+   netPnl:t.netPnL,reason:t.exitReason,simulated:true,
+   source:"NEXT_BAR_OHLC_HYPOTHETICAL_NOT_VERIFIED_BROKER_FILL"})),
+  warning:"NIGHT backtest TRAIN failed profitability. Simulated: 10 bps fee + 5 bps slippage per side; no margin, borrow, real fills or funding."};
+ nightHistoricalCache={at:now,data};return data;
+}
 function suiStrategyRoute(){
  return {coin:"SUI",active:SUI_PRIMARY_VOLUME_PAPER,activeEngine:SUI_PRIMARY_VOLUME_PAPER?
    "sui_volume_4h":"SUI_4H_UNAVAILABLE",timeframe:SUI_PRIMARY_VOLUME_PAPER?"4h":null,
@@ -521,7 +552,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="GET"&&url.pathname==="/api/research/quote-rest-freshness")
       return json(res,200,restQuoteShadow.report());
     if(req.method==="GET"&&url.pathname==="/api/paper/all-trades")
-      return json(res,200,savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary));
+      return json(res,200,savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper));
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary)
         .trades.filter(t=>t.coin==="SUI"&&t.engine==="sui_volume_4h");
@@ -535,6 +566,19 @@ const server=http.createServer(async(req,res)=>{
           initialCapitalUSDT:1000,
           realizedEquityUSDT:suiCanary?.state?.book?.realizedEquity??1000},
         warning:"Only the new SUI strategy is returned. Historical backtest and saved forward paper trades are separate. Legacy ledgers remain untouched and hidden."});
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/night-strategy-history"){
+      const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper)
+        .trades.filter(t=>t.coin==="NIGHT"&&t.engine==="night_volume_4h");
+      let historical=null,historyError=null;
+      try{historical=await nightHistoricalBacktest();}
+      catch(e){historyError=String(e?.message??e).slice(0,180);}
+      return json(res,200,{mode:"READ_ONLY_NIGHT_4H_EXPERIMENTAL_PAPER_AND_BACKTEST",
+        active:nightStrategyRoute(),paperOnly:true,liveOrders:false,approved:false,
+        historicalBacktest:historical,historyError,
+        forwardPaper:{tradeCount:forward.length,trades:forward,initialCapitalUSDT:1000,
+          realizedEquityUSDT:nightPaper?.state?.book?.realizedEquity??1000},
+        warning:"NIGHT training FAILED. Backtest trades are NOT saved forward paper exits; real orders disabled."});
     }
     if(req.method==="GET"&&url.pathname==="/api/markets/metals")
       return json(res,200,await fetchMetalsStatus());
@@ -557,19 +601,22 @@ const server=http.createServer(async(req,res)=>{
         return json(res,200,await fetchMetalsChart(coin,timeframe,engine));
       const priceBars=await fetchChartCandles(coin,timeframe,bars);
       // No URL parameter can access the old SUI engines.
-      if(coin==="SUI"&&engine!=="both")
-        return json(res,409,{error:"Only the current SUI 4h volume strategy can be displayed."});
-      const activeSui=coin==="SUI";
+      if((coin==="SUI"||coin==="NIGHT")&&engine!=="both")
+        return json(res,409,{error:"Only this coin independent 4h strategy is displayed."});
+      const activeSui=coin==="SUI"||coin==="NIGHT";
       const data=chartTradingData(coin,timeframe,priceBars,
         activeSui?null:store.state.paper[coin],
         activeSui?null:challengers.state.coins[coin]?.book,engine);
       const independentSui=coin==="SUI"&&engine==="both"&&suiCanary?.state?.book?
         chartIndependentSuiCanary(coin,timeframe,priceBars,suiCanary.state.book):null;
-      const enabled=store.state.coins[coin]?.enabled===true;
-      return json(res,200,{...data,suiCanary:independentSui,
+      const independentNight=coin==="NIGHT"&&nightPaper?.state?.book?
+        chartIndependentNightPaper(coin,timeframe,priceBars,nightPaper.state.book):null;
+      const enabled=coin==="NIGHT"?!!nightPaper:store.state.coins[coin]?.enabled===true;
+      return json(res,200,{...data,suiCanary:independentSui,nightPaper:independentNight,
+        nightStrategyRouting:coin==="NIGHT"?nightStrategyRoute():null,
         suiStrategyRouting:coin==="SUI"?suiStrategyRoute():null,
         paperScannerEnabled:enabled,
-        feedStatus:activeSui?"ACTIVE_SUI_4H_VOLUME_CANARY_PAPER":
+        feedStatus:coin==="NIGHT"?"NIGHT_4H_UNQUALIFIED_PAPER_RESEARCH":activeSui?"ACTIVE_SUI_4H_VOLUME_CANARY_PAPER":
           enabled?"ACTIVE_SPOT_CANDLE_PAPER":"OBSERVATION_ONLY_DISABLED_PROFILE",
         warnings:enabled?data.warnings:[...data.warnings,
           "This coin's saved paper profile is disabled; market bars are observation-only and no new paper entries are created."]});
@@ -586,6 +633,8 @@ const server=http.createServer(async(req,res)=>{
         paperMarks,systemAudit,stopGateAudit,
         suiFactorCanary:suiCanary?.snapshot(when,quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         suiStrategyRouting:suiStrategyRoute(),
+        nightFactorPaper:nightPaper?.snapshot(when,quoteObserver.quotes.get("NIGHT"),DEFAULT_COSTS)??{enabled:false},
+        nightStrategyRouting:nightStrategyRoute(),
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         pendingEntryGates:pendingEntryGates(st,when),
@@ -623,8 +672,10 @@ const server=http.createServer(async(req,res)=>{
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         suiStrategyRouting:suiStrategyRoute(),
+        nightFactorPaper:nightPaper?.snapshot(when,quoteObserver.quotes.get("NIGHT"),DEFAULT_COSTS)??{enabled:false},
+        nightStrategyRouting:nightStrategyRoute(),
         strategyHealth:perCoinStrategyHealth(st,cs,when,
-          {suiPrimaryProfile:SUI_CANARY_PROFILE}),
+          {suiPrimaryProfile:SUI_CANARY_PROFILE,nightPrimaryProfile:NIGHT_PAPER_PROFILE}),
         btcResearchPilot:BTC_PILOT_RESULTS,
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
         systemAudit,paperMarks,stopGateAudit,
@@ -634,9 +685,9 @@ const server=http.createServer(async(req,res)=>{
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
         dataLimits:"Separate XAU/XAG paper Futures charts; crypto Spot equity independent; disabled TON is observation-only. No real trading.",assumptions:DEFAULT_COSTS,
-        profiles:st.coins,research:{...researchSummary(st),SUI:null},
-        performance:Object.fromEntries(COINS.map(c=>[c,summarizePaperBook(c==="SUI"?suiCanary?.state?.book:st.paper[c],st.coins[c])])),
-        paper:Object.fromEntries(COINS.map(c=>[c,c==="SUI"?null:st.paper[c]?{
+        profiles:st.coins,research:{...researchSummary(st),SUI:null,NIGHT:null},
+        performance:Object.fromEntries(COINS.map(c=>[c,summarizePaperBook(c==="SUI"?suiCanary?.state?.book:c==="NIGHT"?nightPaper?.state?.book:st.paper[c],st.coins[c])])),
+        paper:Object.fromEntries(COINS.map(c=>[c,c==="SUI"||c==="NIGHT"?null:st.paper[c]?{
           lastScanAt:st.paper[c].lastScanAt,tradeCount:st.paper[c].trades.length,
           realizedEquity:st.paper[c].realizedEquity,open:!!st.paper[c].position,
           position:st.paper[c].position?{

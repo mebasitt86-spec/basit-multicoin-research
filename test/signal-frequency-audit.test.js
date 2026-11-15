@@ -64,6 +64,17 @@ test("no retained signal events is distinct from stale candle scanner",()=>{
  assert.equal(r.rows.find(x=>x.coin==="BTC").engines[0].code,"SCAN_BEHIND");
  assert.equal(r.rows.find(x=>x.coin==="ETH").engines[0].code,"NO_SAVED_SIGNALS_7D");
 });
+test("1–3 retained signals without open position are flagged LOW, not treated as a scanner failure",()=>{
+ const s=original();
+ s.paper.LTC=book([evt("CLOSED_BAR_SIGNAL",36),evt("CLOSED_BAR_SIGNAL",24),
+  evt("CLOSED_BAR_SIGNAL",12),evt("PAPER_ENTRY",10)]);
+ const r=savedSignalFrequencyAudit(s,{coins:{}},null,null,now);
+ const a=r.rows.find(x=>x.coin==="LTC").engines[0];
+ assert.equal(a.savedSignals7d,3);
+ assert.equal(a.savedEntries7d,1);
+ assert.equal(a.code,"LOW_SAVED_SIGNALS");
+ assert.match(a.reason,/descriptive alert/);
+});
 test("independent SUI and NIGHT frequency only reads dedicated books",()=>{
  const s=original();
  s.paper.SUI=book([evt("CLOSED_BAR_SIGNAL",2),evt("PAPER_ENTRY",1)]);

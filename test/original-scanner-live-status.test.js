@@ -85,3 +85,9 @@ test("numeric Original quote-gate samples explain why a new paper entry did not 
  assert.doesNotMatch(page,/NOT VERIFIED · NOT VERIFIED/);
  assert.doesNotMatch(page,/NaN|Invalid Date/);
 });
+
+test("coin-ledger JavaScript resolves correctly through authenticated /desk static proxy",()=>{
+ assert.match(html,/<script src="\/coin-ledger\.js" defer><\/script>/);
+ assert.doesNotMatch(html,/src="coin-ledger\.js"/,
+  "relative /desk/coin-ledger.js bypassed the login gateway asset rewrite");
+});

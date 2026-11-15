@@ -854,6 +854,89 @@ function dedicatedPaperTerminal(now=Date.now()){
  }
  return {positions,exits,setups,accounts};
 }
+// Never interpret "no completed trades" as a dead scanner. Independently
+// display SAVED closed signals, quote-verified entries and the open-position
+// constraint for each research engine. This is read-only and never edits profiles.
+function renderSignalFrequencyAudit(){
+ const host=el("monitorSignalAudit"),summary=el("signalAuditCount");
+ if(!host)return;
+ const audit=model?.signalFrequency;
+ if(audit?.mode!=="READ_ONLY_SAVED_SIGNAL_FREQUENCY_AUDIT"||
+    !Array.isArray(audit.rows)||audit.rows.length!==31||
+    audit.liveOrders!==false){
+  host.innerHTML='<p class="monitor-empty">Saved per-coin signal counts are not yet verified.</p>';
+  if(summary)summary.textContent="NOT VERIFIED";
+  return;
+ }
+ const countRows=audit.rows.flatMap(r=>{
+  if(!r.engines?.length)return [{coin:r.coin,kind:r.kind,engine:"EXTERNAL",
+   code:r.code,reason:r.reason,savedSignals7d:null,
+   savedEntries7d:null,unfilledSignalWindows7d:null,savedExits7d:null}];
+  return r.engines.map(e=>({...e,coin:r.coin,kind:r.kind}));
+ });
+ const filter=el("signalAuditFilter")?.value??"low";
+ const search=(el("signalAuditSearch")?.value??"").trim().toUpperCase();
+ const flagged=r=>r.enabled===true&&(
+  r.code==="SCAN_BEHIND"||r.code==="NO_SAVED_LEDGER"||
+  r.code==="SIGNALS_WITHOUT_SAVED_ENTRY"||r.code==="NO_SAVED_SIGNALS_7D"||
+  r.code==="LOW_SAVED_SIGNALS");
+ const score=r=>r.code==="SCAN_BEHIND"?0:
+   r.code==="SIGNALS_WITHOUT_SAVED_ENTRY"?1:
+   r.code==="NO_SAVED_SIGNALS_7D"?2:
+   r.code==="LOW_SAVED_SIGNALS"?3:
+   r.code==="NO_SAVED_LEDGER"?4:r.code==="SIGNAL_PENDING"?5:
+   r.code==="ALREADY_OPEN"?6:7;
+ const selected=countRows.filter(r=>
+  (!search||r.coin.includes(search))&&
+  (filter==="none"?r.savedSignals7d===0&&r.enabled===true:
+   filter==="unfilled"?r.enabled===true&&(r.unfilledSignalWindows7d>0||
+       (r.savedSignals7d>0&&r.savedEntries7d===0)):true));
+ if(filter==="low")selected.sort((a,b)=>score(a)-score(b)||a.coin.localeCompare(b.coin));
+ else selected.sort((a,b)=>a.coin.localeCompare(b.coin)||a.engine.localeCompare(b.engine));
+ const num7=v=>Number.isFinite(v)?String(v):"—";
+ const formatAt=x=>x&&Number.isFinite(Date.parse(x))?
+  new Date(x).toISOString().slice(5,16).replace("T"," ")+" UTC":"—";
+ const kind=e=>e==="baseline"?"ORIGINAL":e==="challenger"?"CHALLENGER":
+  e==="sui_volume_4h"?"SUI 4H":e==="night_volume_4h"?"NIGHT 4H":"SEPARATE FUTURES";
+ const active=countRows.filter(r=>r.enabled===true);
+ const none=active.filter(r=>r.savedSignals7d===0).length;
+ const withoutEntry=active.filter(r=>r.savedSignals7d>0&&r.savedEntries7d===0).length;
+ const scanning=active.filter(r=>r.code==="SCAN_BEHIND").length;
+ if(summary)summary.textContent=none+" no saved signals · "+withoutEntry+
+   " signals/no entry · "+scanning+" scanner lag";
+ let output='<p class="small-note">Saved event window: '+formatAt(audit.since)+
+  " – "+formatAt(audit.at)+" · "+active.length+" enabled paper engines inspected. "+
+  "Zero signals means zero in the RETAINED event journal, not proof the market offered none. "+
+  "Events can be truncated. TON is disabled; metals use independent Futures paper.</p>";
+ output+='<table class="data-table"><thead><tr><th>Coin</th><th>Engine</th>'+
+   '<th>Signals 7d</th><th>Long / Short</th><th>Saved entries</th>'+
+   '<th>Unfilled windows</th><th>Saved exits</th><th>Open</th>'+
+   '<th>Cause / state</th><th>Last processed</th></tr></thead><tbody>';
+ output+=selected.map(r=>{
+  const status=r.code==="NO_SAVED_SIGNALS_7D"?"NO RETAINED SIGNAL":
+    r.code==="SIGNALS_WITHOUT_SAVED_ENTRY"?"SIGNAL WITHOUT ENTRY":
+    r.code==="SCAN_BEHIND"?"SCANNER LAG":r.code.replaceAll("_"," ");
+  const note=r.reason+(r.eventsAtCapacity?" · JOURNAL AT CAPACITY; COUNTS PARTIAL":"");
+  return '<tr><td><button class="btn subtle" type="button" data-signal-coin="'+
+   html(r.coin)+'">'+html(r.coin)+'</button></td><td>'+html(kind(r.engine))+
+   '<small> '+html(r.timeframe??"")+'</small></td><td>'+num7(r.savedSignals7d)+
+   '</td><td>'+num7(r.savedLongSignals7d)+' / '+num7(r.savedShortSignals7d)+
+   '</td><td>'+num7(r.savedEntries7d)+'</td><td>'+
+   num7(r.unfilledSignalWindows7d)+'</td><td>'+num7(r.savedExits7d)+
+   '</td><td>'+(r.open?"OPEN":r.pendingSignal?"PENDING "+html(r.pendingSignal):"—")+
+   '</td><td><strong>'+html(status)+'</strong><small> · '+html(note)+
+   '</small></td><td>'+formatAt(r.processedAt)+'</td></tr>';
+ }).join("");
+ output+=(selected.length?"":'<tr><td colspan="10">No saved engines match the selected filter.</td></tr>')+
+  '</tbody></table>'+
+  '<p class="small-note">Unfilled windows are retained NEXT-bar signal windows that ended '+
+  'without a saved quote-based entry. Spread/depth/risk/quote failures are not all '+
+  'persisted; do not assume the reason or increase signals just to boost volume. '+
+  'No new strategy or live order was applied.</p>';
+ host.innerHTML=output;
+ host.querySelectorAll("[data-signal-coin]").forEach(b=>b.addEventListener("click",
+  ()=>openCoinChartFromTrade(b.dataset.signalCoin)));
+}
 function renderMonitor(){
  const panel=el("overviewPanel");if(!panel)return;
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
@@ -865,7 +948,7 @@ function renderMonitor(){
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
  const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal();
- renderLossDiagnostics();
+ renderLossDiagnostics();renderSignalFrequencyAudit();
  const asOf=m.at??a.asOf??null;
  const freshData=isFreshTerminalSnapshot(m);
  trackNewPaperPositions([...(a.positions??[]),...dedicated.positions],
@@ -1953,6 +2036,7 @@ async function refreshPaper(manual=false){
     model.realtimeLeadLag=latest.realtimeLeadLag;
     model.forwardChallengers=latest.forwardChallengers;
     model.strategyHealth=latest.strategyHealth;
+    model.signalFrequency=latest.signalFrequency??model.signalFrequency;
     model.btcResearchPilot=latest.btcResearchPilot??model.btcResearchPilot;
     model.suiFactorCanary=latest.suiFactorCanary??model.suiFactorCanary;
     model.nightFactorPaper=latest.nightFactorPaper??model.nightFactorPaper;
@@ -2064,6 +2148,8 @@ document.addEventListener("DOMContentLoaded",()=>{
   for(const id of ["monitorEngine","monitorSide","monitorSort"])
     el(id).addEventListener("change",renderMonitor);
   el("monitorCoinSearch").addEventListener("input",renderMonitor);
+  el("signalAuditFilter")?.addEventListener("change",renderSignalFrequencyAudit);
+  el("signalAuditSearch")?.addEventListener("input",renderSignalFrequencyAudit);
   el("monitorResetFilters").addEventListener("click",()=>{
     el("monitorEngine").value="all";el("monitorSide").value="all";
     el("monitorSort").value="attention";el("monitorCoinSearch").value="";

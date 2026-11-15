@@ -54,7 +54,7 @@ test("XAG uses independent negative realized equity, not missing crypto Spot tra
  await h.api.loadIndependentFuturesHistory("XAG");h.show();
  assert.match(h.count.textContent,/XAG · 4 saved Futures exits/);
  assert.match(h.host.innerHTML,/-2\.065 USDT/);
- assert.doesNotMatch(h.host.innerHTML,/NO RECORDED EXITS|Original and Challenger/);
+ assert.doesNotMatch(h.host.innerHTML,/NO RECORDED EXITS|ORIGINAL · 0|CHALLENGER · 0/);
 });
 test("a wrong coin/engine response is rejected, no phantom Futures trades",async()=>{
  const h=harness(async()=>make("BTC",100,5));

@@ -417,6 +417,7 @@ async function sweepSpotPaperExits(){
   try{
     spotExitStats.checks++;
     for(const coin of quoteObserver.coins){
+      if(legacySui(coin)||coin==="NIGHT")continue; // dedicated 4h books only
       const q=quoteObserver.quotes.get(coin),current=store.state?.paper?.[coin];
       if(!current||!q)continue;
       if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position){
@@ -470,6 +471,7 @@ async function sweepSpotPaperExits(){
     }
     if(FORWARD_CHALLENGERS){
       for(const coin of quoteObserver.coins){
+        if(legacySui(coin)||coin==="NIGHT")continue; // archived challenger excluded
         if(store.state.coins[coin]?.enabled!==true)continue;
         const q=quoteObserver.quotes.get(coin);
         if(!q)continue;
@@ -513,6 +515,7 @@ async function sweepSpotPaperExits(){
 async function scanAllChallengers(update){
  const summary={total:0,initialized:0,fetched:0,upToDate:0,errors:[]};
  for(const coin of Object.keys(challengers.state.coins)){
+  if(legacySui(coin)||coin==="NIGHT")continue; // archived books never scanned
   if(store.state.coins[coin]?.enabled!==true)continue;
   summary.total++;
   const item=challengers.state.coins[coin],tf=item.profile.timeframe;
@@ -520,7 +523,7 @@ async function scanAllChallengers(update){
    summary.upToDate++;continue; // retained full historical SUI challenger ledger
   }
   if(!challengers.needsScan(coin)){summary.upToDate++;continue;}
-  update(`Independent challenger ${coin} (${summary.total}/27): closed ${tf} candle`);
+  update(`Independent challenger ${coin}: closed ${tf} candle`);
   try{
    const previous=item.book;
    const interval={ "15m":15,"30m":30,"1h":60,"4h":240}[tf];
@@ -534,7 +537,7 @@ async function scanAllChallengers(update){
    else summary.upToDate++;
   }catch(e){summary.errors.push({coin,reason:String(e?.message||e).slice(0,170)});}
  }
- summary.initialized=challengers.snapshot().initialized;
+ summary.initialized=visibleChallengerSnapshot().initialized;
  console.log("CHALLENGER_PAPER_SCAN "+JSON.stringify(summary));
  return summary;
 }
@@ -580,9 +583,9 @@ async function scanNightPaper(update){
 }
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
-  for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT")){
+  for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT"&&c!=="SUI")){
     const p=store.snapshot().coins[coin];if(!p.enabled)continue;
-    update(`Scanning ${coin} (${summary.total+1}/28) on closed ${p.timeframe} candles`);
+    update(`Scanning ${coin} on closed ${p.timeframe} candles`);
     summary.total++;
     try{
       const previous=store.snapshot().paper[coin]??null;

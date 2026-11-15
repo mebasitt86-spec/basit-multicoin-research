@@ -147,6 +147,7 @@
                 <div class="coin-coverage-top">
                   <p>Every configured coin is listed, even if its scanner is disabled or its paper ledger has no saved trades. P&amp;L is shown separately by engine; unavailable is never counted as zero.</p>
                   <label>Find coin <input id="coinCoverageSearch" type="search" placeholder="BTC, ETH, TON, XAU…" autocomplete="off"></label>
+                  <label>Review <select id="coinCoverageReviewFilter" aria-label="Filter all-asset paper evidence"><option value="all">All 31 assets</option><option value="negative">Losing paper accounts</option><option value="quote">Uncertain Spot quotes</option><option value="sample">Small samples</option></select></label>
                   <button type="button" class="btn subtle" id="coinCoverageReload">Recheck all assets</button>
                 </div>
                 <div id="coinCoverageList" aria-live="polite"><p class="monitor-empty">All-coin data audit will load after sign-in.</p></div>

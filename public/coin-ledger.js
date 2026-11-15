@@ -423,11 +423,30 @@ function renderRecords(){
 }
 function coverageCell(e){
  if(!e)return '<span class="coin-coverage-na">NO SAVED LEDGER</span>';
- const value=e.realizedNetPnlUSDT;
+ const value=e.realizedNetPnlUSDT,closed=e.closed??0;
+ const source=e.pnlSource==="SAVED_EQUITY_DELTA"?"saved equity":
+  e.pnlSource==="RETAINED_COMPLETED_EXITS"?"retained exits only":"unverified";
+ const review={NO_SAVED_EXITS:"No completed exits",
+  SMALL_FORWARD_SAMPLE:"Small forward sample",
+  NEGATIVE_SAVED_PNL:"Negative saved P&L · review losses",
+  RECONCILIATION_REVIEW:"Saved history/equity mismatch · verify",
+  FORWARD_VALIDATION_REQUIRED:"More independent forward testing needed",
+  CLOSED_COUNT_UNVERIFIED:"Trade count unavailable"}[e.reviewStatus]??
+  "Forward paper evidence unqualified";
+ const quality=closed>0?
+  "Win "+(Number.isFinite(e.winRatePct)?money(e.winRatePct,1)+"%":"—")+
+  " · PF "+(Number.isFinite(e.profitFactor)?money(e.profitFactor,2):"N/A")+
+  " · Closed DD "+(Number.isFinite(e.maxClosedDrawdownUSDT)?
+   money(e.maxClosedDrawdownUSDT,2)+" USDT":"unknown"):
+  "No completed forward-paper trade to assess";
  return '<span class="'+(Number.isFinite(value)?value<0?"monitor-red":"monitor-green":"coin-coverage-na")+
-  '">'+esc(signed(value))+'</span><small>'+esc(e.closed??0)+
-  ' retained exit(s) · '+esc(e.pnlSource==="SAVED_EQUITY_DELTA"?"saved equity":
-    e.pnlSource==="RETAINED_COMPLETED_EXITS"?"retained exits ONLY":"unverified")+'</small>';
+  '">'+esc(signed(value))+'</span><small>'+esc(closed)+
+  ' saved exit(s) · '+esc(source)+'</small>'+
+  '<small>'+esc(quality)+'</small>'+
+  '<small class="'+(e.reviewStatus==="NEGATIVE_SAVED_PNL"||
+   e.reviewStatus==="RECONCILIATION_REVIEW"?"monitor-red":"")+'">'+
+  esc(review)+' · sample '+esc(closed)+
+  '/30 minimum · NOT LIVE-QUALIFIED</small>';
 }
 function renderCoverage(){
  const host=$("coinCoverageList"),status=$("coinCoverageStatus");if(!host)return;

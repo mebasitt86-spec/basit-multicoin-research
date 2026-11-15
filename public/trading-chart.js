@@ -12,7 +12,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null,
+ lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiBacktest:true,liveMarks:null,liveMarketQuotes:null,liveMetals:null,onCoinChanged:null,
  liquidityEnabled:true,liquidityZones:[],liquidityLayer:null,liquiditySettings:{lookback:14,area:"wick",filter:"all",threshold:2,showBroken:true}};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
@@ -562,8 +562,12 @@ function draw(data,key,reset){
  state.markers.setMarkers(markers);
  renderPositionLines(data);
  state.lastKey=key;state.lastData=data;state.currentBar=last;
- if(state.historyEndAt!==null||state.suiHistoricalFocus)
-  updateLiveQuote(state.liveMarks,null,state.liveMetals,state.liveCanary,state.liveNight);
+ // Candle redraw removes custom price-line objects. Recreate one only from
+ // recently observed verified quote evidence; otherwise label the most recent
+ // candle close DELAYED. Do this for both live and historical chart views.
+ // A valid quote must never leave "FRESH" metadata without an actual line.
+ updateLiveQuote(state.liveMarks,state.liveMarketQuotes,state.liveMetals,
+  state.liveCanary,state.liveNight);
  updateOHLC(last);
  renderActivities(data);
  renderLivePositions();
@@ -757,6 +761,10 @@ function zoom(factor){
 }
 function updateLiveQuote(marks,marketQuotes,metals,suiCanary=null,nightPaper=null){
  const previous=state.liveCanary?.open,priorNight=state.liveNight?.open;
+ // Preserve the last observed quote snapshot for candle redraw only. Each
+ // attempted re-use still passes the existing strict snapshot/quote-age gates.
+ // Historical view passes null deliberately; do NOT promote that to live data.
+ if(marketQuotes)state.liveMarketQuotes=marketQuotes;
  state.liveMarks=marks??null;state.liveMetals=metals??null;state.liveCanary=suiCanary;
  state.liveNight=nightPaper;
  renderLivePositions();

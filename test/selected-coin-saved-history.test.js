@@ -45,7 +45,7 @@ test("switching to BTC changes the history instead of showing a SUI heading",()=
  assert.doesNotMatch(html,/DOGE|SUI 4H|999/);
 });
 test("metals bypass the ordinary crypto history view",()=>{
- assert.match(source,/if\\(coin==="XAU"\\|\\|coin==="XAG"\\)return renderIndependentFuturesSavedHistory\\(host,count\\);/);
+ assert.ok(source.includes('if(coin==="XAU"||coin==="XAG")return renderIndependentFuturesSavedHistory(host,count);'));
  // The isolated Futures provider history is checked separately.
  assert.doesNotMatch(display("DOGE").html,/XAU · SEPARATE FUTURES PAPER HISTORY/);
 });

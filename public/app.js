@@ -950,7 +950,70 @@ function renderSignalFrequencyAudit(){
  host.querySelectorAll("[data-signal-coin]").forEach(b=>b.addEventListener("click",
   ()=>openCoinChartFromTrade(b.dataset.signalCoin)));
 }
+
+function renderOriginalScannerStatus(){
+ const host=el("chartOriginalScanner");if(!host)return;
+ if(!model||!coin){host.textContent="Sign in to check Original paper trade signals.";return;}
+ const all=model.signalFrequency,readAt=Date.parse(all?.at??"");
+ const recent=Number.isFinite(readAt)&&Date.now()>=readAt&&Date.now()-readAt<=90000;
+ const row=Array.isArray(all?.rows)?all.rows.find(x=>x.coin===coin):null;
+ const diag=row?.engines?.find(x=>x.engine==="baseline")??null;
+ const special=coin==="SUI"?"SUI uses its new independent 4H forward paper strategy. Old SUI Original is archived and does not open new positions.":
+   coin==="NIGHT"?"NIGHT uses an independent experimental 4H paper engine; it does not run the Original strategy.":
+   coin==="XAU"||coin==="XAG"?"Metals use separate Futures paper ledgers, not this crypto Original engine.":
+   coin==="TON"?"TON Original scanner is disabled. Observation-only market; no new paper entries expected.":null;
+ const title='<div class="chart-original-scanner-head"><strong>'+
+  html(coin)+' · ORIGINAL TRADE ACTIVITY</strong><small>'+
+  (recent?"READ-ONLY SAVED SCANNER AUDIT":"AUDIT UNAVAILABLE OR OLD")+'</small></div>';
+ if(special){host.innerHTML=title+'<p class="chart-original-reason">'+html(special)+'</p>';return;}
+ if(!diag||!recent){
+  host.innerHTML=title+'<p class="chart-original-reason">Original scanner status not verified from a recent saved audit. Do not interpret this as zero signals or zero trades. Use Update to refresh.</p>';
+  return;
+ }
+ const n=x=>Number.isSafeInteger(x)&&x>=0?String(x):"NOT VERIFIED";
+ const date=x=>{
+  const stamp=Date.parse(x??"");
+  return Number.isFinite(stamp)&&stamp>0?
+   new Date(stamp).toLocaleString("en-GB",{timeZone:"Asia/Riyadh",day:"2-digit",
+    month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" KSA":"NOT VERIFIED";
+ };
+ const stateName={
+  ALREADY_OPEN:"OPEN POSITION · NO SECOND ORIGINAL ENTRY",
+  SIGNAL_PENDING:"WAITING FOR VERIFIED NEXT-BAR QUOTE",
+  OBSERVED_SIGNAL_ACTIVITY:"NO OPEN POSITION · AWAITING NEW SIGNAL",
+  LOW_SAVED_SIGNALS:"LOW SAVED SIGNAL ACTIVITY",
+  NO_SAVED_SIGNALS_7D:"NO RETAINED SIGNALS IN 7 DAYS",
+  SIGNALS_WITHOUT_SAVED_ENTRY:"SAVED SIGNALS BUT NO VERIFIED ENTRIES",
+  SCAN_BEHIND:"SCANNER BEHIND · CHECK DATA",
+  NO_SAVED_LEDGER:"NO SAVED ORIGINAL LEDGER",
+  DISABLED:"ORIGINAL ENGINE DISABLED"
+ };
+ const stateLabel=stateName[diag.code]??String(diag.code??"UNVERIFIED").replaceAll("_"," ");
+ const extra=diag.open?"An Original position is already saved. One Original position per coin can be open at a time.":
+  diag.pendingSignal?"A saved "+diag.pendingSignal+" signal is awaiting a fresh quote in its eligible next-candle window.":
+  diag.code==="SCAN_BEHIND"?"Saved candle processing is behind; investigate before expecting new entries.":
+  "No Original position or pending signal is saved now. The next entry needs a newly closed strategy signal, a timely bid/ask quote and passing spread, depth and cost checks.";
+ const saved=model.paper?.[coin];
+ const contradict=typeof saved?.open==="boolean"&&saved.open!==diag.open?
+  '<p class="chart-original-error">Inconsistent open-position audit. Refresh; do not assume a new trade.</p>':"";
+ const items=[
+  ["STATE",stateLabel],
+  ["SIGNALS · LAST 7D",n(diag.savedSignals7d)],
+  ["SAVED ENTRIES · 7D",n(diag.savedEntries7d)],
+  ["CLOSED TRADES · TOTAL",n(saved?.tradeCount)],
+  ["LAST PROCESSED",date(diag.processedAt)]
+ ];
+ host.innerHTML=title+'<div class="chart-original-cells">'+items.map(([label,value])=>
+  '<div><small>'+html(label)+'</small><strong>'+html(value)+'</strong></div>').join("")+
+  '</div><p class="chart-original-reason">'+html(extra)+'</p>'+
+  '<small class="chart-original-note">Strategy '+html(diag.strategy??"UNVERIFIED")+
+  ' · timeframe '+html(diag.timeframe??"—")+' · scan checked '+html(date(diag.scannedAt))+
+  ' · retained-event counts can be incomplete'+
+  (diag.eventsAtCapacity?" (event journal at capacity)":"")+
+  '. This is PAPER ONLY; entries must not be invented.</small>'+contradict;
+}
 function renderMonitor(){
+  renderOriginalScannerStatus();
  const panel=el("overviewPanel");if(!panel)return;
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
  if(!model){
@@ -1929,7 +1992,7 @@ async function selectCoin(next){
   // before rendering the heavier research panels. No other coin's results
   // may remain visible while this coin's independent history is loading.
   window.BasitCoinLedger?.setCoin(coin,model);
-  renderEssentialCoinLedger();
+  renderEssentialCoinLedger();renderOriginalScannerStatus();
   window.BasitTradeChart?.setCoin(coin);
   renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   if(savedClosedHistory)renderSavedClosedHistory();

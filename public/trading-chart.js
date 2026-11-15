@@ -260,7 +260,7 @@ function renderPositionLines(data){
 // carry an epoch-millisecond string. Parse both instead of Number(ISO) -> NaN.
 function activityTimestamp(raw){
  const value=String(raw??"");
- if(/^\\d{13}$/.test(value)){
+ if(/^[0-9]{13}$/.test(value)){
   const ms=Number(value);return Number.isSafeInteger(ms)&&ms>0?ms:null;
  }
  const ms=Date.parse(value);

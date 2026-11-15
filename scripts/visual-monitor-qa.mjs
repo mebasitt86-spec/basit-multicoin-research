@@ -481,22 +481,24 @@ async function runDevice(browser,device){
     await page.locator("#chartCoinRecentTrades .chart-coin-recent-row").count()!==dogeExpected.length)
    throw Error(device+" DOGE CHART vs ORIGINAL TOTAL PnL/trade-record mismatch: "+
     JSON.stringify({dogeText,dogeRecordsTitle,dogeExpected}).slice(0,1350));
- // Chart liquidity is an OHLC SWING PROXY, not actual order book.
+ // Verify the current per-timeframe OHLC swing-zone implementation, not
+ // the superseded single BSL/SSL lines. Synthetic fixture is test-only.
+ await page.locator("#chartSwingLookback").selectOption("5");
  const lStatus=await page.locator("#chartLiquidityStatus").innerText();
  const zoneState=await page.evaluate(()=>window.BasitTradeChart?.getStatus());
  if(!zoneState.liquidityEnabled||zoneState.liquidityZones.length<2||
-    !zoneState.liquidityZones.some(z=>z.kind==="BSL"&&z.source==="CLOSED_OHLC_SWINGS_NOT_LIVE_ORDER_BOOK")||
+    !zoneState.liquidityZones.some(z=>z.kind==="BSL"&&z.source==="OHLC_WHOLE_BAR_VOLUME_NOT_ORDER_BOOK")||
     !zoneState.liquidityZones.some(z=>z.kind==="SSL")||
-    !lStatus.includes("DOGE")||!lStatus.includes("NOT live order-book liquidity"))
-  throw Error(device+" estimated DOGE liquidity BSL/SSL not displayed: "+
+    !lStatus.includes("DOGE")||!lStatus.includes("NOT real resting liquidity"))
+  throw Error(device+" confirmed DOGE swing liquidity BSL/SSL not displayed: "+
    JSON.stringify({zoneState,lStatus}).slice(0,1600));
  await page.locator("#chartShowLiquidity").uncheck({force:true});
  const zonesOff=await page.evaluate(()=>window.BasitTradeChart?.getStatus());
  if(zonesOff.liquidityEnabled||zonesOff.liquidityZones.length)
-  throw Error(device+" OHLC liquidity switch OFF did not remove chart overlays");
+  throw Error(device+" swing liquidity switch OFF did not remove chart overlays");
  await page.locator("#chartShowLiquidity").check({force:true});
  if((await page.evaluate(()=>window.BasitTradeChart?.getStatus())).liquidityZones.length<2)
-  throw Error(device+" OHLC liquidity switch ON did not restore BSL/SSL");
+  throw Error(device+" liquidity switch ON did not restore confirmed BSL/SSL zones");
  // Save the ACTUAL layout of this user's reported DOGE chart for manual review.
  await page.locator("#chartCoinDashboard").screenshot({
   path:"reports/live-browser/doge-original-pnl-"+device+".png"});

@@ -41,3 +41,30 @@ test("no quality data is not silently treated as a fresh quote",()=>{
  const q=evaluate(null);
  assert.match(q("ETH"),/not provided/);
 });
+
+test("all-asset review filters avoid counting unrelated engines or futures Spot quotes",()=>{
+ const begin=ledger.indexOf("function coverageReviewMatch(r,filter){");
+ const end=ledger.indexOf("function renderCoverage(){",begin);
+ assert.ok(begin>=0&&end>begin);
+ const match=runInNewContext(ledger.slice(begin,end)+"\ncoverageReviewMatch",{
+  currentModel:{marketQuotes:{
+   asOf:"2026-11-15T12:00:00Z",
+   qualityByCoin:{BTC:{state:"FRESH"},ICP:{state:"STALE_UNDER_10S"}}
+  }},
+  fresh:()=>true,Number,Object
+ });
+ const positive={coin:"BTC",kind:"SPOT",engines:{
+  baseline:{closed:5,realizedNetPnlUSDT:2},challenger:null}};
+ const negative={coin:"ICP",kind:"SPOT",engines:{
+  baseline:{closed:4,realizedNetPnlUSDT:-9}}};
+ const futures={coin:"XAG",kind:"FUTURES_PAPER",engines:{
+  metals_futures_paper:{closed:2,realizedNetPnlUSDT:-1}}};
+ assert.equal(match(positive,"negative"),false);
+ assert.equal(match(negative,"negative"),true);
+ assert.equal(match(futures,"negative"),true);
+ assert.equal(match(positive,"quote"),false);
+ assert.equal(match(negative,"quote"),true);
+ assert.equal(match(futures,"quote"),false);
+ assert.equal(match(positive,"sample"),true);
+ assert.equal(match(positive,"all"),true);
+});

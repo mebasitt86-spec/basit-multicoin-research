@@ -622,24 +622,24 @@ async function runDevice(browser,device){
  await page.waitForFunction(()=>!document.getElementById("monitorAllClosedList")?.classList.contains("hidden"),
    null,{timeout:9000});
  await page.locator("#monitorAllClosedList table").first().locator("tbody tr").first().waitFor({timeout:6000});
- // SUI's actual requested historical strategy records now appear FIRST.
- if(await page.locator("#monitorAllClosedList table").first().locator("tbody tr").count()!==1)
-  throw Error("SUI new historical trades are not the first visible record table");
- const allSuiTables=await page.locator("#monitorAllClosedList table").count();
- if(allSuiTables<3)throw Error("Missing separate historical, forward, and archived paper record tables");
+ // The user retired old SUI Original/Challenger entirely. The history view
+ // must show only NEW 4h backtest and NEW 4h forward (not old archives).
  await page.waitForFunction(()=>
    document.getElementById("monitorAllClosedList")?.innerText.includes("SUI NEW 4H STRATEGY")&&
    document.getElementById("monitorAllClosedList")?.innerText.includes("HISTORICAL BACKTEST RECORDS"),
    null,{timeout:10000});
+ const allSuiTables=await page.locator("#monitorAllClosedList table").count();
  const newSuiHistoryText=await page.locator("#monitorAllClosedList").innerText();
- if(!newSuiHistoryText.includes("TRAIN")||
-    !newSuiHistoryText.includes("Trailing stop")||
-    !newSuiHistoryText.includes("OLD SUI ORIGINAL")||
-    !newSuiHistoryText.includes("ARCHIVED SAVED PAPER EXITS")||
-    (await page.locator("#monitorAllClosedList [data-sui-history-at]").count())<2)
-  throw Error(device+" SUI archives/new backtest records or View-chart links missing: "+newSuiHistoryText.slice(0,500));
- await page.locator("#monitorAllClosedList [data-closed-coin]").first().click();
- await page.waitForTimeout(1600);
+ if(allSuiTables!==2||
+   !newSuiHistoryText.includes("TRAIN")||
+   !newSuiHistoryText.includes("Trailing stop")||
+   /OLD SUI ORIGINAL|SUI OLD|ARCHIVED SAVED PAPER EXITS|LEGACY SUI/i.test(newSuiHistoryText)||
+   await page.locator("#monitorAllClosedList [data-sui-history-at]").count()!==1)
+  throw Error(device+" New SUI strategy/backtest rows missing or obsolete paper history leaked: "+
+   JSON.stringify({allSuiTables,newSuiHistoryText}).slice(0,750));
+ // Open one NEW 4h historical simulated trade and inspect its verified candles.
+ await page.locator("#monitorAllClosedList [data-sui-history-kind='backtest']").first().click();
+ await page.waitForTimeout(1400);
  const canvas=await page.locator("#tvChart canvas").count();
  if(canvas<1)throw Error("TradingView interactive canvas missing");
  // Select SUI through the REAL UI so the chart, coin PnL, and history all
@@ -671,26 +671,23 @@ async function runDevice(browser,device){
    JSON.stringify({suiCoinRecord:suiCoinRecord.slice(0,450),suiCoinSummary:suiCoinSummary.slice(0,550)}));
  if(suiChart.engine!=="both"||suiChart.timeframe!=="4h"||!suiChart.disabled||
    suiChart.closed!==0||!suiChart.label.includes("SUI 4H")||
-   suiChart.archivedSuiTrades!==1||suiChart.newSuiHistoricalTrades!==1||
+   suiChart.newSuiHistoricalTrades!==1||
    suiChart.visibleSuiBacktestMarkers!==2||suiChart.historicalModeledLevelLines<4||
    !suiSummary.includes("1 simulated closed trades")||
    !suiSummary.includes("HISTORICAL ONLY")||
    await page.locator("#suiHistoryControls").evaluate(el=>el.classList.contains("hidden")))
   throw Error(device+" new SUI 4H historical trades not automatically visible: "+
    JSON.stringify({suiChart,suiSummary}));
- // Return to current candles: archived SUI paper markers remain separately inspectable.
+ // Returning to current candles MUST NOT resurrect retired SUI markers or
+ // an archived strategy toggle.
  await page.locator("#suiReturnLive").click({force:true});
  await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().coin==="SUI"&&
    window.BasitTradeChart?.getStatus().suiHistoricalFocus===false&&
-   window.BasitTradeChart?.getStatus().historicalCandleWindow===false&&
-   window.BasitTradeChart?.getStatus().archivedSuiMarkers===2,
+   window.BasitTradeChart?.getStatus().historicalCandleWindow===false,
    null,{timeout:12000});
- await page.locator("#suiShowArchive").uncheck({force:true});
- if((await page.evaluate(()=>window.BasitTradeChart.getStatus())).archivedSuiMarkers!==0)
-  throw Error(device+" disabling archived SUI paper overlay did not remove old markers");
- await page.locator("#suiShowArchive").check({force:true});
- if((await page.evaluate(()=>window.BasitTradeChart.getStatus())).archivedSuiMarkers!==2)
-  throw Error(device+" archived SUI overlay did not return when enabled");
+ if(await page.locator("#suiShowArchive").count()!==0||
+   /OLD SUI ORIGINAL|ARCHIVED SAVED PAPER EXITS/i.test(await page.locator("#monitorAllClosedList").innerText()))
+  throw Error(device+" old SUI archive controls/history remain visible despite 4h-only strategy routing");
  // Click an actual hypothetical historical trade's View-chart link. The fixture
  // uses real-shaped bounded Binance candles, NEVER synthesizes a saved paper fill.
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();

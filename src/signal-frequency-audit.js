@@ -68,7 +68,7 @@ export function savedSignalFrequencyAudit(original,challenger,suiBook,nightBook,
   }
   if(coin==="SUI"||coin==="NIGHT"){
    const book=coin==="SUI"?suiBook:nightBook;
-   const profile={enabled:!!book,timeframe:"4h",
+   const profile={enabled:true,timeframe:"4h",
     strategy:coin==="SUI"?"SUI_CHANNEL_RELATIVE_VOLUME_ATR":"NIGHT_UNQUALIFIED_VOLUME_ATR"};
    const detail=examine(coin,coin==="SUI"?"sui_volume_4h":"night_volume_4h",book,profile,now);
    rows.push({coin,kind:"DEDICATED_4H_PAPER",engines:[detail],code:detail.code,

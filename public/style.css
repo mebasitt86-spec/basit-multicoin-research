@@ -851,3 +851,18 @@ body.chart-overlay-open{overflow:hidden}
  .chart-original-cells>div:first-child{grid-column:1/-1}
  .chart-original-cells strong{font-size:12px}
 }
+
+/* Chart actions and liquidity checkbox occupy distinct grid rows.
+   This prevents label hit areas from obscuring Latest/Refresh on compact terminals. */
+body[data-workspace="overview"] .chart-controls > .chart-liquidity-option{
+ grid-column:1/-1;grid-row:auto;justify-self:stretch;min-width:0;max-width:100%;
+ min-height:36px;box-sizing:border-box;position:relative;z-index:0}
+body[data-workspace="overview"] .chart-controls > .chart-actions{
+ grid-column:1/-1;grid-row:auto;display:flex;flex-wrap:wrap;align-items:center;
+ position:relative;z-index:3;isolation:isolate;min-height:38px}
+body[data-workspace="overview"] .chart-controls > .chart-actions > button{
+ min-height:36px;position:relative;z-index:1;pointer-events:auto;flex:0 0 auto}
+@media(max-width:650px){
+ body[data-workspace="overview"] .chart-controls > .chart-actions > button{
+  flex:1 1 70px;min-width:65px;min-height:40px;font-size:11px}
+}

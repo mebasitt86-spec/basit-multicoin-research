@@ -44,7 +44,7 @@ function examine(coin,engine,book,profile,now){
  else if(pendingValid){code="SIGNAL_PENDING";reason="Saved closed-bar signal awaits a valid quote in its next-bar window";}
  else if(savedSignals===0){code="NO_SAVED_SIGNALS_7D";reason="No closed-bar signals appear in the retained 7-day event window";}
  else if(entryCount===0){code="SIGNALS_WITHOUT_SAVED_ENTRY";reason="Recorded signals but no saved paper entry; quote/entry gating history is incomplete";}
- else if(savedSignals<=1){code="LOW_SAVED_SIGNALS";reason="Only one retained closed-bar signal in seven days";}
+ else if(savedSignals<=3){code="LOW_SAVED_SIGNALS";reason="Only "+savedSignals+" retained closed-bar signals in seven days; descriptive alert, not evidence that relaxed rules would improve returns";}
  else{code="OBSERVED_SIGNAL_ACTIVITY";reason="Retained signal and paper-entry activity exists; trade frequency is strategy-dependent";}
  return {engine,timeframe:tf,strategy:profile?.strategy??null,
   direction:profile?.direction??null,enabled:true,code,reason,

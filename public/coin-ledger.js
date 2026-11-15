@@ -12,6 +12,16 @@ const fresh=(v,age=45000)=>{
  const t=typeof v==="number"?v:Date.parse(v??"");
  return Number.isFinite(t)&&t>0&&t<=Date.now()&&Date.now()-t<=age;
 };
+// The quote-age field was measured AT SERVER SNAPSHOT, not when the browser
+// renders. Add elapsed wall-clock age; a 1.4s-old snapshot containing a
+// 1.2s-old quote is NOT an executable quote now.
+function quoteFreshAtDisplay(asOf,quoteAgeMs,maxAgeMs=1500){
+ const snapshot=typeof asOf==="number"?asOf:Date.parse(asOf??"");
+ const elapsed=Date.now()-snapshot;
+ return Number.isFinite(snapshot)&&snapshot>0&&elapsed>=0&&
+  Number.isFinite(quoteAgeMs)&&quoteAgeMs>=0&&
+  elapsed+quoteAgeMs<=maxAgeMs;
+}
 const statusName={baseline:"Original paper",challenger:"Challenger paper",
  sui_volume_4h:"SUI active 4H forward paper",
  night_volume_4h:"NIGHT experimental 4H forward paper",
@@ -40,8 +50,8 @@ function openState(){
  if(active==="XAU"||active==="XAG"){
   const m=currentModel?.metals?.metals?.[active];
   if(m?.open){
-   const ok=m.quoteFresh===true&&fresh(currentModel.metals.asOf)&&fresh(m.quoteAt,15000)
-    &&valid(m.unrealizedNet);
+   const ok=m.quoteFresh===true&&fresh(currentModel.metals.asOf,15000)&&
+    fresh(m.quoteAt,15000)&&valid(m.unrealizedNet);
    rows.push({engine:"metals_futures_paper",side:m.side,entry:m.entry,stop:m.stop,
     net:ok?m.unrealizedNet:null,reason:ok?"FRESH INDICATIVE FUTURES MARK":"NOT PRICED"});
   }
@@ -51,7 +61,7 @@ function openState(){
   const a=active==="SUI"?currentModel?.suiFactorCanary:currentModel?.nightFactorPaper;
   if(a?.open){
    const mark=a.mark,ok=mark?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
-    fresh(mark.asOf,15000)&&valid(mark.estimatedNetPnlUSDT);
+    quoteFreshAtDisplay(mark.asOf,mark.quoteAgeMs)&&valid(mark.estimatedNetPnlUSDT);
    rows.push({engine:active==="SUI"?"sui_volume_4h":"night_volume_4h",
     side:a.open.side,entry:a.open.entry,stop:a.open.stop,
     net:ok?mark.estimatedNetPnlUSDT:null,reason:ok?"FRESH INDICATIVE SPOT MARK":"NOT PRICED"});
@@ -63,13 +73,13 @@ function openState(){
  const marked=Array.isArray(source?.positions)?source.positions.filter(p=>p.coin===active):[];
  const saved=Array.isArray(currentModel?.systemAudit?.positions)?
    currentModel.systemAudit.positions.filter(p=>p.coin===active):null;
- const base=saved??marked,okSnapshot=fresh(source?.at,45000);
+ const base=saved??marked;
  for(const p of base){
   const matches=marked.filter(q=>q.engine===p.engine&&q.coin===active);
   const mark=matches.length===1?matches[0]:null;
-  const ok=okSnapshot&&mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
-   Number.isFinite(mark.netUnrealizedUSDT)&&Number.isFinite(mark.quoteAgeMs)&&
-   mark.quoteAgeMs>=0&&mark.quoteAgeMs<=1500;
+  const ok=mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+   Number.isFinite(mark.netUnrealizedUSDT)&&
+   quoteFreshAtDisplay(source?.at,mark.quoteAgeMs);
   rows.push({engine:p.engine,side:p.side,entry:p.entry,stop:p.stop,
    net:ok?mark.netUnrealizedUSDT:null,reason:ok?"FRESH EXECUTABLE-SIDE ESTIMATE":
     matches.length===0?"MISSING QUOTE MARK":matches.length>1?

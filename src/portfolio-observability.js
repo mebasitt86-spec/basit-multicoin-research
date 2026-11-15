@@ -2,7 +2,10 @@ import {COINS,NON_BINANCE} from "./config.js";
 
 /** Summarize SAVED paper ledgers only. No network, trade action, risk change or synthetic marks. */
 export function paperPortfolioSnapshot(state,now=Date.now()){
- const active=COINS.filter(c=>!NON_BINANCE.has(c)&&state.coins?.[c]?.enabled===true);
+ // SUI and NIGHT trade only in their own dedicated 4H PAPER ledgers. The
+  // retired SUI Original book remains stored, but is not an active scanner.
+  const active=COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="SUI"&&c!=="NIGHT"&&
+   state.coins?.[c]?.enabled===true);
  const open=[],pending=[];let closed=0,realizedDelta=0,ledgerCount=0,unknownEquity=0;
  const scanAges=[];
  for(const coin of active){

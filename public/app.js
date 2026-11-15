@@ -972,7 +972,7 @@ function renderOriginalScannerStatus(){
  }
  const n=x=>Number.isSafeInteger(x)&&x>=0?String(x):"NOT VERIFIED";
  const date=x=>{
-  const stamp=Date.parse(x??"");
+  const stamp=typeof x==="number"?x:Date.parse(x??"");
   return Number.isFinite(stamp)&&stamp>0?
    new Date(stamp).toLocaleString("en-GB",{timeZone:"Asia/Riyadh",day:"2-digit",
     month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" KSA":"NOT VERIFIED";

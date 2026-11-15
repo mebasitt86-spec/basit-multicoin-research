@@ -451,6 +451,27 @@ function coverageCell(e){
   esc(review)+' · sample '+esc(closed)+
   '/30 minimum · NOT LIVE-QUALIFIED</small>';
 }
+// A saved paper ledger and a live quote are different evidence. Never
+// label a market executable just because historical P&L exists.
+function quoteEvidence(coin){
+ if(coin==="XAU"||coin==="XAG")
+  return '<small>Futures price evidence separate · no Spot quote claim</small>';
+ const feed=currentModel?.marketQuotes;
+ const q=feed?.qualityByCoin?.[coin];
+ if(!q)return '<small>Spot quote evidence not provided</small>';
+ if(!fresh(feed.asOf,12000))
+  return '<small class="monitor-red">Spot quote snapshot too old · execution UNVERIFIED</small>';
+ const state=String(q.state??"UNKNOWN"),age=Number(q.ageMs);
+ const ageLabel=Number.isFinite(age)&&age>=0?
+  " · "+Math.round(age)+" ms old AT SNAPSHOT":" · quote age not verified";
+ if(state==="FRESH")
+  return '<small>Observed Spot quote FRESH at snapshot'+esc(ageLabel)+
+   ' · 1.5s gate, NOT a broker fill</small>';
+ if(state==="NOT_OBSERVED")
+  return '<small class="monitor-red">No observed Spot quote · execution UNVERIFIED</small>';
+ return '<small class="monitor-red">Spot quote '+esc(state.replaceAll("_"," "))+esc(ageLabel)+
+  ' · no executable quote verified</small>';
+}
 function renderCoverage(){
  const host=$("coinCoverageList"),status=$("coinCoverageStatus");if(!host)return;
  const report=coverage.data,query=String($("coinCoverageSearch")?.value??"").trim().toUpperCase();
@@ -486,7 +507,8 @@ function renderCoverage(){
    (r.kind==="SPOT"?"":coverageCell(dedicated))+'</td>'+
    '<td>'+esc(r.records===null?"NOT VERIFIED":r.records)+'</td>'+
    '<td>'+esc(statusText)+
-   (r.kind==="DEDICATED_4H"?" · Historical backtests are separate":"")+'</td></tr>';
+   (r.kind==="DEDICATED_4H"?" · Historical backtests are separate":"")+
+   quoteEvidence(r.coin)+'</td></tr>';
  };
  const mobileCard=r=>{
   const engines=r.engines??{},original=engines.baseline,
@@ -514,7 +536,8 @@ function renderCoverage(){
     "FUTURES · NET REALIZED P&L":"NEW 4H · FORWARD NET REALIZED P&L",separate))+
    '</div><footer>'+esc(r.records===null?"SAVED EXITS NOT VERIFIED":r.records+" saved exits")+
    ' · '+esc(verification)+(r.kind==="DEDICATED_4H"?
-   " · historical backtests separate":"")+'</footer></article>';
+   " · historical backtests separate":"")+quoteEvidence(r.coin)+
+   '</footer></article>';
  };
  host.innerHTML=(coverage.error?'<p class="evidence-warning">'+
   esc(coverage.error)+' · Prior coverage may be stale.</p>':'')+
@@ -618,6 +641,9 @@ function update(model){
  currentModel=model;
  if(active){
   renderSummary();renderChartCoinDashboard();
+  // Recheck quote quality only when the expanded all-asset audit is visible.
+  // The quote snapshot arrives with each live-ticker poll; no extra API call.
+  if($("coinCoveragePanel")?.open&&coverage.data)renderCoverage();
   // Coin realized P&L changes on exits, not just on page selection.
   // The read-only history endpoint has its own 15s TTL + in-flight dedupe,
   // so 4s quote/mark updates cannot overload the server with requests.

@@ -91,7 +91,7 @@ test("terminal shows signal audit with no write controls and allows coin navigat
   openCoinChartFromTrade:()=>{}
  });
  show();
- assert.match(ui.innerHTML,/Coin signals/); // handled by page title below? 
+ assert.match(ui.innerHTML,/Saved event window:/);
  assert.match(ui.innerHTML,/BTC/);
  assert.match(ui.innerHTML,/TON/);
  assert.match(ui.innerHTML,/NO RETAINED SIGNAL/);

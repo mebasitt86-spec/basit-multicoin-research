@@ -123,12 +123,11 @@
 </details>
             <div id="suiHistoryControls" class="sui-history-controls hidden" aria-label="SUI historical chart overlays">
               <strong>SUI chart history</strong>
-              <label><input id="suiShowArchive" type="checkbox" checked> Old saved paper trades (archived)</label>
               <label><input id="suiShowBacktest" type="checkbox" checked> New 4H strategy historical backtest (hypothetical)</label>
               <div class="sui-backtest-shortcut" id="suiBacktestSummary" role="status" aria-live="polite">Loading new 4H strategy historical trades…</div>
               <button id="suiShowLatestBacktest" type="button" class="btn primary">Show new SUI 4H historical trades on chart</button>
               <button id="suiReturnLive" type="button" class="btn subtle">Return to live SUI chart</button>
-              <small>Historical simulated trades are shown from their real past dates, NOT as forward fills. Blue circles/squares: new 4H backtest · Gold: forward paper · Grey: old archived paper.</small>
+              <small>Historical simulated trades are shown on their actual past dates, not as forward fills. Blue circles/squares: new 4H backtest · Gold: new 4H forward paper.</small>
             </div>
             <section class="coin-ledger-summary" aria-label="Selected coin independent paper P and L">
               <div class="coin-ledger-head"><strong id="coinLedgerHeading">BTC · Paper trade performance</strong>
@@ -200,7 +199,7 @@
             <section class="coin-ledger-records" id="coinLedgerRecords" aria-label="Selected coin completed paper trades">
               <div class="coin-ledger-record-head">
                 <div><h4 id="coinLedgerRecordsTitle">BTC · Saved trade records</h4>
-                  <p>Full retained entry and exit records for the selected coin. Original, challenger, independent 4H, archived and backtest histories remain separately labeled.</p></div>
+                  <p>Full retained entry and exit records for the selected coin. Original, challenger, independent 4H and backtest histories are kept separate; inactive SUI archives are hidden.</p></div>
                 <div class="coin-ledger-toolbar">
                   <label>Paper engine <select id="coinLedgerEngine"><option value="all">All saved engines</option></select></label>
                   <button id="coinLedgerReload" class="btn subtle" type="button">Refresh records</button>

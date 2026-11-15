@@ -1080,7 +1080,7 @@ server.listen(PORT,HOST,()=>{
       const noSignals=scope.filter(x=>x.code==="NO_RETAINED_SIGNALS").map(x=>x.coin);
       const disabled=scope.filter(x=>x.code==="SCANNER_DISABLED").map(x=>x.coin);
       const few=scope.filter(x=>x.engines.some(e=>
-        e.enabled===true&&e.savedSignals7d!==null&&e.savedSignals7d<=1))
+        e.enabled===true&&e.savedSignals7d!==null&&e.savedSignals7d<=3))
         .map(x=>({coin:x.coin,engineSignals:x.engines.map(e=>({
           engine:e.engine,count:e.savedSignals7d,entries:e.savedEntries7d,
           unfilled:e.unfilledSignalWindows7d,open:e.open,code:e.code}))}));

@@ -341,7 +341,7 @@ function renderTable(rows,scope){
    '</td><td class="'+(t.netPnl<0?"monitor-red":t.netPnl>0?"monitor-green":"")+
    '">'+esc(signed(t.netPnl))+'</td><td>'+esc(t.reason??"UNVERIFIED")+
    '</td><td><button type="button" class="btn subtle" data-ledger-coin="'+
-   esc(active)+'" data-ledger-date="'+esc(t.exitAt??"")+'"'+
+   esc(active)+'" data-ledger-date="'+esc(t.exitAt??"")+'" data-ledger-engine="'+esc(t.engine??"")+'"'+
    (kind?' data-ledger-kind="'+kind+'"':'')+
    (canView?"":' disabled')+'>View chart</button></td></tr>';
  }).join("");
@@ -408,12 +408,6 @@ function renderRecords(){
    ' · NOT a forward paper trade or broker fill. Training/review/holdout are previously examined data.</p>'+
    renderTable(rows,"backtest")+'</div>';
  }
- if(active==="SUI"&&study?.archivedPaper){
-  const records=study.archivedPaper.trades??[];
-  extra+='<div class="coin-ledger-extra"><strong>SUI · OLD SAVED PAPER ARCHIVE · '+
-   records.length+' exits</strong><p class="small-note">Previous original/challenger models INACTIVE. Their P&L is not added to new 4H performance.</p>'+
-   renderTable(records,"archive")+'</div>';
- }
  if((active==="SUI"||active==="NIGHT")&&!study)
   extra='<p class="monitor-empty">Loading the separate '+esc(active)+
    ' historical strategy study; forward records remain available independently.</p>';
@@ -423,7 +417,7 @@ function renderRecords(){
   button.addEventListener("click",()=>{
    const ms=Date.parse(button.dataset.ledgerDate);
    if(Number.isFinite(ms)&&navigate)navigate(button.dataset.ledgerCoin,ms,
-    null,button.dataset.ledgerKind??null);
+    button.dataset.ledgerEngine??null,button.dataset.ledgerKind??null);
   });
  }
 }

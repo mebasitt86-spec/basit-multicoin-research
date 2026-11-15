@@ -12,9 +12,13 @@ const book=(events=[],extras={})=>({
  lastScanAt:new Date(now-10000).toISOString(),position:null,
  pendingSignal:0,events,trades:[],...extras
 });
-const original=()=>({coins:Object.fromEntries(COINS.map(c=>[c,defaultCoinConfig(c)])),
- paper:Object.fromEntries(COINS.filter(c=>!["XAU","XAG","SUI","NIGHT","TON"].includes(c))
-  .map(c=>[c,book([])]))});
+const original=()=>{
+ const coins=Object.fromEntries(COINS.map(c=>[c,defaultCoinConfig(c)]));
+ // Live saved TON profile has scanning disabled; defaults elsewhere may differ.
+ coins.TON={...coins.TON,enabled:false};
+ return {coins,paper:Object.fromEntries(COINS.filter(c=>
+  !["XAU","XAG","SUI","NIGHT","TON"].includes(c)).map(c=>[c,book([])]))};
+};
 test("31 asset signal audit never interprets TON/metal/SUI as ordinary Spot entries",()=>{
  const a=savedSignalFrequencyAudit(original(),{coins:{}},null,null,now);
  assert.equal(a.coins,31);

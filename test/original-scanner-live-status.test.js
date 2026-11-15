@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {runInNewContext} from "node:vm";
+
+const [app,html,server]=await Promise.all([
+ "public/app.js","public/index.html","src/server.js"
+].map(p=>readFile(new URL("../"+p,import.meta.url),"utf8")));
+
+const start=app.indexOf("function renderOriginalScannerStatus(){");
+const end=app.indexOf("function renderMonitor(){",start);
+assert.ok(start>=0&&end>start,"Original scanner panel renderer must exist");
+const source=app.slice(start,end)+"\nrenderOriginalScannerStatus()";
+function render(coin,model){
+ const target={innerHTML:"",textContent:""};
+ runInNewContext(source,{coin,model,el:()=>target,Date,Number,Array,
+  html:s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))
+ });
+ return target.innerHTML||target.textContent;
+}
+const timestamp=new Date().toISOString();
+const specimen=(code,open,coin="BTC")=>({
+ signalFrequency:{at:timestamp,rows:[{coin,kind:"SPOT",engines:[{
+  engine:"baseline",code,open,savedSignals7d:13,savedEntries7d:6,
+  strategy:"trend_pullback",timeframe:"30m",scannedAt:timestamp,
+  processedAt:timestamp,eventsAtCapacity:false}]}]},
+ paper:{[coin]:{open,tradeCount:7}}
+});
+test("Original user status explains saved open positions instead of claiming no trades",()=>{
+ const page=render("BTC",specimen("ALREADY_OPEN",true));
+ assert.match(page,/BTC · ORIGINAL TRADE ACTIVITY/);
+ assert.match(page,/OPEN POSITION · NO SECOND ORIGINAL ENTRY/);
+ assert.match(page,/SAVED ENTRIES · 7D/);
+ assert.match(page,/>6<\/strong>/);
+ assert.match(page,/CLOSED TRADES · TOTAL/);
+ assert.match(page,/>7<\/strong>/);
+ assert.match(page,/One Original position per coin/);
+});
+test("Original inactive coin explicitly explains awaiting signal and preserves real counts",()=>{
+ const page=render("DOGE",specimen("OBSERVED_SIGNAL_ACTIVITY",false,"DOGE"));
+ assert.match(page,/DOGE · ORIGINAL TRADE ACTIVITY/);
+ assert.match(page,/NO OPEN POSITION · AWAITING NEW SIGNAL/);
+ assert.match(page,/timely bid\/ask quote/);
+ assert.doesNotMatch(page,/ORIGINAL ENGINE DISABLED/);
+});
+test("old SUI Original trades are not exposed or restarted by the status panel",()=>{
+ const page=render("SUI",specimen("ALREADY_OPEN",true,"SUI"));
+ assert.match(page,/Old SUI Original is archived/);
+ assert.doesNotMatch(page,/SAVED ENTRIES · 7D/);
+});
+test("expired scanner audit is not misreported as zero entries or healthy scanner",()=>{
+ const d=specimen("ALREADY_OPEN",true);
+ d.signalFrequency.at=new Date(Date.now()-180000).toISOString();
+ const page=render("BTC",d);
+ assert.match(page,/AUDIT UNAVAILABLE OR OLD/);
+ assert.match(page,/not verified from a recent saved audit/);
+ assert.doesNotMatch(page,/NO OPEN POSITION · AWAITING NEW SIGNAL/);
+});
+test("UI and read-only Railway diagnostic summaries use active engines not archived SUI",()=>{
+ assert.match(html,/id="chartOriginalScanner"/);
+ assert.match(app,/renderEssentialCoinLedger\(\);renderOriginalScannerStatus\(\);/);
+ assert.match(server,/paperPortfolioSnapshot\(visibleBaseline\(\)\)/);
+ assert.match(server,/buildForwardLossDiagnostics\(visibleBaseline\(\),visibleChallengers\(\)\)/);
+ assert.match(server,/buildPaperSystemAudit\(visibleBaseline\(\),visibleChallengers\(\)\)/);
+ assert.doesNotMatch(server,/paperPortfolioSnapshot\(store\.state\)/);
+});

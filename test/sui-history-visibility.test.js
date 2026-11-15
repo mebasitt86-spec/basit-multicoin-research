@@ -59,3 +59,8 @@ test("every retained trade chart link supplies its saved engine",()=>{
  assert.match(ledger,/data-ledger-engine="/);
  assert.match(ledger,/navigate\(button\.dataset\.ledgerCoin,ms,\s*button\.dataset\.ledgerEngine/);
 });
+
+test("selected-coin script resolves under signed-in desk and direct backend",()=>{
+ assert.match(html,/<script src="coin-ledger\\.js" defer><\\/script>/);
+ assert.match(server,/\\"\\/coin-ledger\\.js\\"/);
+});

@@ -360,6 +360,98 @@ function renderNightSavedHistory(host,count){
  }));
  el("nightHistoryRetry")?.addEventListener("click",()=>void loadNightStrategyHistory(true));
 }
+// Gold and silver trades live in a separate FUTURES research service and
+// are deliberately omitted from the crypto /api/paper/all-trades response.
+// Query each metal's verified read-only source rather than showing false zero
+// results for a selected metal in the main History panel.
+const independentFuturesHistory=new Map(),independentFuturesInflight=new Map();
+let independentFuturesSession=0;
+function loadIndependentFuturesHistory(asset,force=false){
+ if(!["XAU","XAG"].includes(asset)||!model)return Promise.resolve();
+ const old=independentFuturesHistory.get(asset);
+ if(!force&&old&&Date.now()-old.checkedAt<30000)return Promise.resolve();
+ if(independentFuturesInflight.has(asset))return independentFuturesInflight.get(asset);
+ const session=independentFuturesSession;
+ const task=(async()=>{
+  try{
+   const data=await request("/api/paper/coin-history?coin="+asset);
+   if(data?.mode!=="READ_ONLY_COIN_PAPER_HISTORY"||data.coin!==asset||
+      data.liveOrders!==false||data.paperOnly!==true||
+      !Array.isArray(data.trades)||!Array.isArray(data.engines)||
+      data.trades.some(t=>t?.coin!==asset||t?.engine!=="metals_futures_paper"))
+     throw Error("Independent Futures history was not verified");
+   if(session===independentFuturesSession)
+    independentFuturesHistory.set(asset,{data,checkedAt:Date.now(),error:null});
+  }catch(e){
+   if(session===independentFuturesSession)
+    independentFuturesHistory.set(asset,{data:old?.data??null,
+      checkedAt:Date.now(),error:String(e?.message??e).slice(0,145)});
+  }finally{
+   if(independentFuturesInflight.get(asset)===task)independentFuturesInflight.delete(asset);
+   if(session===independentFuturesSession&&coin===asset&&savedClosedHistory&&model)
+    renderSavedClosedHistory();
+  }
+ })();
+ independentFuturesInflight.set(asset,task);
+ return task;
+}
+function renderIndependentFuturesSavedHistory(host,count){
+ const asset=coin,cached=independentFuturesHistory.get(asset);
+ if(!cached||Date.now()-cached.checkedAt>30000)
+  void loadIndependentFuturesHistory(asset);
+ const data=cached?.data;
+ const entries=(data?.trades??[]).filter(t=>t.coin===asset&&t.engine==="metals_futures_paper");
+ const ledger=(data?.engines??[]).find(x=>x.engine==="metals_futures_paper")??null;
+ const retained=entries.map(t=>t.netPnl).filter(Number.isFinite);
+ const retainedNet=retained.length?retained.reduce((n,v)=>n+v,0):null;
+ const realized=ledger?.realizedNetFromEquityUSDT;
+ const realNet=Number.isFinite(realized)?realized:null;
+ count.textContent=asset+" · "+(data?entries.length+" saved Futures exits":"Futures history loading");
+ const moneyNet=v=>Number.isFinite(v)?(v>=0?"+":"")+num(v,3)+" USDT":"NOT VERIFIED";
+ let body='<h3 class="subheading">'+html(asset)+' · SEPARATE FUTURES PAPER HISTORY</h3>'+
+  '<p class="small-note">Gold/silver Futures paper exits are independent of every crypto '+
+  'Original and Challenger ledger. No live orders. Funding, liquidation and broker '+
+  'execution are not verified.</p>';
+ if(cached?.error)
+  body+='<p class="evidence-warning">Futures history refresh failed: '+html(cached.error)+
+   ' · previously verified rows, if any, could be old.</p>';
+ if(!data){
+  host.innerHTML=body+'<p class="monitor-empty">'+(cached?.error?
+   "No verified Futures records available.":"Loading separate provider Futures exits…")+
+   '</p><button type="button" class="btn subtle" data-futures-retry="1">Retry Futures history</button>';
+ }else{
+  body+='<div class="evidence-row"><strong>Realized P&amp;L · Futures paper</strong><span>'+
+   html(moneyNet(realNet))+' · saved provider equity minus initial Futures seed</span></div>'+
+   '<div class="evidence-row"><strong>Retained completed exits</strong><span>'+
+   entries.length+' · retained-only P&amp;L '+html(moneyNet(retainedNet))+
+   (data.historyComplete===false?' · provider reports more exits than returned rows':'')+
+   '</span></div>'+
+   '<div class="table-scroll"><table class="data-table"><thead><tr>'+
+   '<th>Entry UTC</th><th>Exit UTC</th><th>Side</th><th>Entry</th>'+
+   '<th>Exit</th><th>Qty</th><th>Net P&amp;L</th><th>Reason</th><th>Chart</th>'+
+   '</tr></thead><tbody>'+entries.map(t=>{
+    const pnl=Number.isFinite(t.netPnl)?t.netPnl:null;
+    return '<tr><td>'+html(t.entryAt??"UNVERIFIED")+'</td>'+
+     '<td>'+html(t.exitAt??"UNVERIFIED")+'</td><td>'+
+     html(t.side??"UNVERIFIED")+'</td><td>'+px(t.entryPrice)+'</td>'+
+     '<td>'+px(t.exitPrice)+'</td><td>'+px(t.quantity)+'</td>'+
+     '<td class="'+(pnl===null?"":pnl<0?"monitor-red":"monitor-green")+'">'+
+     html(moneyNet(pnl))+'</td><td>'+html(humanExitReason(t.reason))+
+     '</td><td><button type="button" class="btn subtle" data-futures-chart="'+
+     html(asset)+'">Current chart</button></td></tr>';
+   }).join("")+
+   (entries.length?"":'<tr><td colspan="9">No verified retained Futures exits from the provider.</td></tr>')+
+   '</tbody></table></div>'+
+   '<p class="small-note">The current chart button shows available Futures OHLC; '+
+   'it does not claim to replay a historical trade or guarantee old candles.</p>'+
+   '<button type="button" class="btn subtle" data-futures-retry="1">Refresh Futures history</button>';
+  host.innerHTML=body;
+ }
+ host.querySelectorAll("[data-futures-chart]").forEach(button=>
+  button.addEventListener("click",()=>openCoinChartFromTrade(button.dataset.futuresChart)));
+ host.querySelectorAll("[data-futures-retry]").forEach(button=>
+  button.addEventListener("click",()=>void loadIndependentFuturesHistory(asset,true)));
+}
 function renderOrdinaryCoinSavedHistory(host,count){
  // Selecting an ordinary coin must NEVER open the independent SUI study.
  // Retained completed exits come only from the current selected paper coin;
@@ -423,6 +515,7 @@ function renderSavedClosedHistory(){
  const host=el("monitorAllClosedList"),count=el("monitorFullCount");
  if(!host||!savedClosedHistory)return;
  if(coin==="NIGHT")return renderNightSavedHistory(host,count);
+ if(coin==="XAU"||coin==="XAG")return renderIndependentFuturesSavedHistory(host,count);
  if(coin!=="SUI")return renderOrdinaryCoinSavedHistory(host,count);
  // Frontend defense in depth: only the NEW 4h SUI forward ledger may render.
  const all=(savedClosedHistory.trades??[]).filter(t=>t.coin!=="SUI"||t.engine==="sui_volume_4h");
@@ -1758,6 +1851,7 @@ async function load(){
     priorOpenTradeKeys=null;priorExitTradeKeys=null;
     activePaperAlert=null;queuedPaperAlerts=[];el("monitorNewTrade")?.classList.add("hidden");
     savedClosedHistory=null;suiStrategyHistory=null;suiHistoryError=null;
+    independentFuturesSession++;independentFuturesHistory.clear();independentFuturesInflight.clear();
     window.BasitTradeChart?.setSuiHistory(null);
     window.BasitCoinLedger?.reset?.();
     nightStrategyHistory=null;nightHistoryError=null;
@@ -1785,7 +1879,8 @@ async function load(){
     el("serverState").textContent=signInRequired?"SIGN IN":"RECONNECTING";
     el("serverState").style.color="#f7b95e";
     if(help)help.classList.toggle("hidden",!signInRequired);
-    model=null;window.BasitCoinLedger?.reset?.();renderMonitor();
+    model=null;independentFuturesSession++;independentFuturesHistory.clear();
+    independentFuturesInflight.clear();window.BasitCoinLedger?.reset?.();renderMonitor();
     if(!signInRequired){
       const status=el("monitorUpdated");
       if(status)status.textContent="Paper service is restarting or unavailable. Retrying read-only connection; your saved paper trades are not changed.";

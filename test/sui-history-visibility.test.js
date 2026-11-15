@@ -61,7 +61,7 @@ test("every retained trade chart link supplies its saved engine",()=>{
 });
 
 test("selected-coin script resolves under signed-in desk and direct backend",()=>{
- assert.ok(html.includes('<script src="coin-ledger.js" defer></script>'));
+ assert.ok(html.includes('<script src="/coin-ledger.js" defer></script>')); // /desk login gateway rewrites absolute static asset paths
  assert.ok(server.includes('"/coin-ledger.js"'));
 });
 

@@ -616,6 +616,12 @@ async function runDevice(browser,device){
  }
  await page.waitForFunction(()=>document.querySelectorAll(".monitor-trade-card").length===2,
    null,{timeout:8000});
+ // History always belongs to the SELECTED coin. Choose SUI through the same
+ // live chart control before inspecting its independent 4H history.
+ await page.locator("#chartCoin").selectOption("SUI");
+ await page.waitForFunction(()=>window.BasitCoinLedger?.getStatus().coin==="SUI"&&
+   window.BasitCoinLedger?.getStatus().historyLoaded===true,
+   null,{timeout:11000});
  if(mobile)await page.locator('.mobile-terminal-nav [data-terminal-view="history"]').click();
  else await page.locator('.terminal-side-tab[data-side-view="history"]').click();
  // Navigating to History automatically opens the saved ledger; do not click its toggle twice.

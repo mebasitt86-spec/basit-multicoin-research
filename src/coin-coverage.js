@@ -6,15 +6,31 @@ const OUTPUTS=["baseline","challenger","sui_volume_4h","night_volume_4h","metals
 function record(x){
  if(!x)return null;
  const verified=finite(x.realizedNetFromEquityUSDT);
- const retained=finite(x.netPnl);
- return {engine:x.engine,closed:x.closed,
-  realizedNetPnlUSDT:verified??retained,
+ const retained=finite(x.netPnl),realized=verified??retained;
+ const closed=Number.isSafeInteger(x.closed)&&x.closed>=0?x.closed:null;
+ const reconciliation=x.equityReconciliation??"NOT_AVAILABLE";
+ // A positive paper P&L with fewer than 30 exits is NOT a qualified strategy.
+ // This is descriptive audit evidence only; it never changes scanner settings.
+ const reviewStatus=closed===null?"CLOSED_COUNT_UNVERIFIED":
+  closed===0?"NO_SAVED_EXITS":
+  reconciliation==="INCOMPLETE_OR_DUPLICATE_SAVED_EXITS"||
+  reconciliation==="RETAINED_EXITS_DO_NOT_MATCH_LEDGER_EQUITY"?
+   "RECONCILIATION_REVIEW":
+  realized!==null&&realized<0?"NEGATIVE_SAVED_PNL":
+  closed<30?"SMALL_FORWARD_SAMPLE":"FORWARD_VALIDATION_REQUIRED";
+ return {engine:x.engine,closed,
+  realizedNetPnlUSDT:realized,
   pnlSource:verified!==null?"SAVED_EQUITY_DELTA":
    retained!==null?"RETAINED_COMPLETED_EXITS":"NOT_VERIFIED",
   retainedExitNetUSDT:retained,
-  equityReconciliation:x.equityReconciliation??"NOT_AVAILABLE",
+  equityReconciliation:reconciliation,
   wins:x.wins,losses:x.losses,unpricedClosed:x.unpricedClosed,
-  duplicates:x.duplicateCandidateExits??0};
+  duplicates:x.duplicateCandidateExits??0,
+  winRatePct:finite(x.winRatePct),profitFactor:finite(x.profitFactor),
+  expectancyUSDT:finite(x.expectancy),maxClosedDrawdownUSDT:finite(x.maxClosedDrawdownUSDT),
+  stopExits:x.stops??null,observedSpotExitQuotes:x.recordedQuotes??null,
+  reviewStatus,reviewMinimumExits:30,
+  notQualifiedForLiveTrading:true};
 }
 export function paperCoinCoverageRow(coin,kind,history,{
  scannerEnabled=null,error=null}={}){

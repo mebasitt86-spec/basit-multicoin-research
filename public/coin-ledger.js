@@ -472,6 +472,20 @@ function quoteEvidence(coin){
  return '<small class="monitor-red">Spot quote '+esc(state.replaceAll("_"," "))+esc(ageLabel)+
   ' · no executable quote verified</small>';
 }
+function coverageReviewMatch(r,filter){
+ const saved=Object.values(r.engines??{}).filter(Boolean);
+ if(filter==="negative")
+  return saved.some(e=>Number.isFinite(e.realizedNetPnlUSDT)&&e.realizedNetPnlUSDT<0);
+ if(filter==="sample")
+  return saved.some(e=>Number.isInteger(e.closed)&&e.closed>=0&&e.closed<30);
+ if(filter==="quote"){
+  if(r.kind==="FUTURES_PAPER")return false; // independent non-Spot feed
+  const feed=currentModel?.marketQuotes;
+  if(!feed||!fresh(feed.asOf,12000))return true;
+  return feed.qualityByCoin?.[r.coin]?.state!=="FRESH";
+ }
+ return true;
+}
 function renderCoverage(){
  const host=$("coinCoverageList"),status=$("coinCoverageStatus");if(!host)return;
  const report=coverage.data,query=String($("coinCoverageSearch")?.value??"").trim().toUpperCase();
@@ -484,7 +498,8 @@ function renderCoverage(){
   host.innerHTML='<p class="monitor-empty">'+esc(coverage.error??"Loading read-only trade data for all configured assets…")+'</p>';
   return;
  }
- const results=report.rows.filter(r=>r.coin.includes(query));
+ const review=$("coinCoverageReviewFilter")?.value??"all";
+ const results=report.rows.filter(r=>r.coin.includes(query)&&coverageReviewMatch(r,review));
  const rowText=r=>{
   const engine=r.engines??{};
   const original=engine.baseline,challenger=engine.challenger,
@@ -544,7 +559,7 @@ function renderCoverage(){
   '<p class="coin-coverage-overview">'+report.configured+
   ' configured assets · '+report.withSavedLedgers+
   ' with saved paper ledgers · '+report.unavailable.length+
-  ' unavailable checks · selected asset '+esc(active??"NONE")+
+  ' unavailable checks · '+results.length+' shown by current filter · selected asset '+esc(active??"NONE")+
   '. Figures are independent paper results, NOT portfolio returns.</p>'+
   '<div class="coin-coverage-scroll"><table class="coin-coverage-table"><thead><tr>'+
   '<th>Coin</th><th>Market / scanner</th><th>Original net P&amp;L</th>'+
@@ -616,6 +631,7 @@ function init(request,openChart,coin,model,onSelectCoin=null){
   $("chartCoinAllTrades")?.addEventListener("click",()=>$("coinLedgerRecords")?.scrollIntoView({behavior:"smooth",block:"start"}));
   $("coinCoverageReload")?.addEventListener("click",()=>void refreshCoverage(true));
   $("coinCoverageSearch")?.addEventListener("input",renderCoverage);
+  $("coinCoverageReviewFilter")?.addEventListener("change",renderCoverage);
   $("coinLedgerEngine")?.addEventListener("change",e=>{
    selectedEngine=e.target.value;renderRecords();});
   initialized=true;

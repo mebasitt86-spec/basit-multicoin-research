@@ -151,7 +151,10 @@ function renderLiquidityOverlay(){
  const scale=chart.timeScale(),maxX=host.clientWidth-70,maxY=host.clientHeight-28;
  if(maxX<=0||maxY<=0)return;
  for(const z of state.liquidityZones){
-  const start=scale.timeToCoordinate(z.originTime),end=scale.timeToCoordinate(z.endTime);
+  // Do not draw the zone back onto candles before the required right-side
+  // pivot bars had actually CLOSED. The pivot began at originTime, but it
+  // only became actionable at confirmedTime; no look-ahead visuals.
+  const start=scale.timeToCoordinate(z.confirmedTime),end=scale.timeToCoordinate(z.endTime);
   const top=candles.priceToCoordinate(z.top),bottom=candles.priceToCoordinate(z.bottom);
   if(![start,end,top,bottom].every(Number.isFinite))continue;
   const x=Math.min(maxX,Math.max(0,start)),right=Math.min(maxX,Math.max(0,end));
@@ -215,7 +218,9 @@ function renderLiquidityLines(data){
    (z.broken?' · BROKEN':' · ACTIVE')+'</span>').join("")+'</div>'+
   (!zones.length?'<span>No confirmed swing zones for this timeframe/filter; try pivot lookback 5.</span>':'')+
   '<small>Pivots confirmed '+opts.lookback+' CLOSED '+esc(state.timeframe)+
-  ' candles later. Whole-candle volume is NOT verified resting liquidity, intrabar volume or a standalone trading signal.</small>';
+  ' candles later. Zone bands start at confirmation, NOT at the earlier swing candle. '+
+  'Horizontal price lines are guides, not historical executable signals. Whole-candle '+
+  'volume is NOT verified resting liquidity or intrabar volume.</small>';
 }
 function renderPositionLines(data){
  const lib=L();removeLines();

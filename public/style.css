@@ -827,3 +827,27 @@ body.chart-overlay-open{overflow:hidden}
 .chart-liq-zone-summary{flex-basis:100%;display:flex;flex-wrap:wrap;gap:7px}
 .chart-liq-zone-summary span{border:1px solid #4a6070;background:#11283a;border-radius:6px;padding:4px 7px;font-size:10px}
 @media(max-width:650px){.chart-liquidity-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.chart-liq-label{font-size:8px;max-width:105px}.chart-liq-zone-summary span{font-size:9px}}
+
+/* Source-backed explanation of Original trade activity in selected-coin Chart view. */
+.chart-original-scanner{margin:8px 0 12px;padding:11px 13px;border:1px solid #456775;
+ border-radius:11px;background:#142936;color:#c9e3ee}
+.chart-original-scanner-head{display:flex;align-items:center;justify-content:space-between;
+ gap:8px;flex-wrap:wrap}
+.chart-original-scanner-head strong{color:#e4f4ff;font-size:13px}
+.chart-original-scanner-head small{color:#a6bac5;font-size:10px}
+.chart-original-cells{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:9px}
+.chart-original-cells>div{display:flex;flex-direction:column;gap:5px;min-width:0;padding:8px;
+ border:1px solid #3c5566;background:#172f3e;border-radius:7px}
+.chart-original-cells small{font-size:9px;color:#a9c5d1;line-height:1.3}
+.chart-original-cells strong{font-size:12px;color:#e3f5fa;overflow-wrap:anywhere}
+.chart-original-reason{margin:9px 0 0;font-size:11px;line-height:1.6;color:#cfe1eb}
+.chart-original-note{font-size:10px;color:#9dbcca;line-height:1.5;display:block;margin-top:7px}
+.chart-original-error{color:#ffac9e;font-size:12px;font-weight:750}
+@media(max-width:900px){.chart-original-cells{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){
+ .chart-original-scanner{padding:9px;margin:7px 0}
+ .chart-original-scanner-head strong{font-size:12px}
+ .chart-original-cells{gap:5px}
+ .chart-original-cells>div:first-child{grid-column:1/-1}
+ .chart-original-cells strong{font-size:12px}
+}

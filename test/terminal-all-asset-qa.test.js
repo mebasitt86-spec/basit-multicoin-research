@@ -75,9 +75,13 @@ test("coverage UI labels research, not broker PnL or automatically approved stra
  assert.match(ledger,/profitFactor/);
  assert.match(ledger,/maxClosedDrawdownUSDT/);
  assert.match(ledger,/NOT LIVE-QUALIFIED/);
- const ui=runInNewContext(ledger+"\n({coverageCell})",{
-  window:{},document:{getElementById:()=>null},
-  Date,Number,Math,Intl,console
+ const start=ledger.indexOf("function coverageCell(e){");
+ const end=ledger.indexOf("function renderCoverage(){",start);
+ assert.ok(start>0&&end>start);
+ const ui=runInNewContext(ledger.slice(start,end)+"\n({coverageCell})",{
+  Number,esc:String,
+  money:(n,d=2)=>Number.isFinite(n)?n.toFixed(d):"—",
+  signed:n=>Number.isFinite(n)?(n>0?"+":"")+n.toFixed(2)+" USDT":"NOT VERIFIED"
  });
  const one=ui.coverageCell({closed:1,realizedNetPnlUSDT:-2,
   pnlSource:"SAVED_EQUITY_DELTA",reviewStatus:"NEGATIVE_SAVED_PNL",

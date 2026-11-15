@@ -1087,7 +1087,13 @@ server.listen(PORT,HOST,()=>{
       console.log("PAPER_SAVED_SIGNAL_FREQUENCY_AUDIT "+JSON.stringify({
         at:report.at,windowDays:report.windowDays,coins:report.coins,
         noRetainedSignalsAcrossEngines:noSignals,disabled,
-        lowSignalCoins:few,dedicated:report.rows.filter(x=>x.kind==="DEDICATED_4H_PAPER")
+        lowSignalCoins:few,
+        perSpotCoin:scope.map(x=>({coin:x.coin,
+          engines:x.engines.map(e=>({engine:e.engine,
+            signals:e.savedSignals7d,entries:e.savedEntries7d,
+            unfilled:e.unfilledSignalWindows7d,exits:e.savedExits7d,
+            open:e.open,code:e.code,atCapacity:e.eventsAtCapacity}))})),
+        dedicated:report.rows.filter(x=>x.kind==="DEDICATED_4H_PAPER")
           .map(x=>({coin:x.coin,engines:x.engines.map(e=>({
             signals:e.savedSignals7d,entries:e.savedEntries7d,
             exits:e.savedExits7d,code:e.code}))})),

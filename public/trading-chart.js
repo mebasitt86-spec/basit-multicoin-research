@@ -314,7 +314,7 @@ function focusTrade(coin,at,engine=null,historyKind=null){
  const match=options.find(([tf,ms])=>diff<270*ms)??options.at(-1);
  state.timeframe=coin==="SUI"?"4h":match[0];
  if(byId("chartTimeframe"))byId("chartTimeframe").value=state.timeframe;
- setCoin(coin);
+ setCoin(coin,true);
  if(coin==="SUI"&&historyKind==="backtest"){
   state.suiHistoricalFocus=true;state.activity="closed";
   state.selectedSuiBacktest=historyKind==="backtest"?
@@ -641,11 +641,17 @@ function applyMarketCapabilities(coin){
   if(all)all.textContent=sui?coin+" 4H ACTIVE + HISTORY":"Original + challenger";
  }
 }
-function setCoin(coin){
+function setCoin(coin,preserveFocusedEngine=false){
  if(!isValidCoin(coin)||!byId("chartCoin"))return;
  const options=[...byId("chartCoin").options];
  if(!options.some(o=>o.value===coin))return;
  const changed=state.coin!==coin;
+ // Historical Challenger focus must never leak into a newly selected coin.
+ if(changed&&!preserveFocusedEngine){
+  state.engine="both";
+  if(byId("chartEngine"))byId("chartEngine").value="both";
+  window.BasitCoinLedger?.setEngine("both");
+ }
  if(changed){state.historyEndAt=null;state.pendingFocusAt=null;
   state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;}
  state.coin=coin;byId("chartCoin").value=coin;state.lastKey=null;if(changed)resetLiquidityPresentation();
@@ -679,6 +685,13 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   applyMarketCapabilities(preferred);
   select.addEventListener("change",()=>{
    const changed=state.coin!==select.value;
+   // On manual coin selection restore both independent paper accounts.
+   // Do not inherit an engine selected only to inspect an older saved exit.
+   if(changed){
+    state.engine="both";
+    if(byId("chartEngine"))byId("chartEngine").value="both";
+    window.BasitCoinLedger?.setEngine("both");
+   }
    state.coin=select.value;state.lastKey=null;resetLiquidityPresentation();
    if(changed){state.historyEndAt=null;state.pendingFocusAt=null;
     state.suiHistoricalFocus=false;state.selectedSuiBacktest=null;}

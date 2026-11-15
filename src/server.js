@@ -22,7 +22,7 @@ import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
-import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartArchivedSuiPaper} from "./trade-chart.js";
+import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
 import {buildCoinHistory} from "./coin-terminal-history.js";
 import {paperCoinCoverageRow,paperCoinCoverageReport} from "./coin-coverage.js";
@@ -716,12 +716,10 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{mode:"READ_ONLY_NEW_SUI_4H_PAPER_AND_HISTORICAL_HISTORY",
         active:suiStrategyRoute(),paperOnly:true,liveOrders:false,
         historicalBacktest:historical,historyError,
-        archivedPaper:archivedSuiTradeHistory(store.state.paper?.SUI,
-          challengers.state.coins?.SUI?.book),
         forwardPaper:{tradeCount:forward.length,trades:forward,
           initialCapitalUSDT:1000,
           realizedEquityUSDT:suiCanary?.state?.book?.realizedEquity??1000},
-        warning:"New 4h paper, historical OHLC backtests and archived old SUI exits are separate labeled READ-ONLY records. Old ledgers remain inactive and unchanged."});
+        warning:"Only the new SUI 4h paper and its separately labeled OHLC historical backtest are exposed. Earlier SUI strategy records remain retained internally but are excluded from all user-facing endpoints."});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/night-strategy-history"){
       const forward=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper)
@@ -771,13 +769,10 @@ const server=http.createServer(async(req,res)=>{
         activeSui?null:challengers.state.coins[coin]?.book,engine);
       const independentSui=coin==="SUI"&&engine==="both"&&suiCanary?.state?.book?
         chartIndependentSuiCanary(coin,timeframe,priceBars,suiCanary.state.book):null;
-      const archivedSui=coin==="SUI"&&engine==="both"?
-        chartArchivedSuiPaper("SUI",timeframe,priceBars,
-          store.state.paper?.SUI,challengers.state.coins?.SUI?.book):null;
       const independentNight=coin==="NIGHT"&&nightPaper?.state?.book?
         chartIndependentNightPaper(coin,timeframe,priceBars,nightPaper.state.book):null;
       const enabled=coin==="NIGHT"?!!nightPaper:store.state.coins[coin]?.enabled===true;
-      return json(res,200,{...data,suiCanary:independentSui,suiArchive:archivedSui,nightPaper:independentNight,
+      return json(res,200,{...data,suiCanary:independentSui,nightPaper:independentNight,
         nightStrategyRouting:coin==="NIGHT"?nightStrategyRoute():null,
         suiStrategyRouting:coin==="SUI"?suiStrategyRoute():null,
         paperScannerEnabled:enabled,

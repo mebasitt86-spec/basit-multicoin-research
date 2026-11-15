@@ -1091,6 +1091,10 @@ server.listen(PORT,HOST,()=>{
         perSpotCoin:scope.map(x=>[x.coin,...x.engines.map(e=>[
           e.engine==="baseline"?"O":"C",e.savedSignals7d,e.savedEntries7d,
           e.unfilledSignalWindows7d,e.savedExits7d,e.open?1:0,e.code])]),
+        sampledEntryGates:[...challengers.entryGateWindows].map(([coin,windows])=>[
+          coin,...windows.slice(-2).map(w=>({
+            signalAt:w.signalAt,sampled:w.samples,reasons:w.reasonSamples,
+            source:"BOUNDED_IN_MEMORY_ONLY"}))]),
         dedicated:report.rows.filter(x=>x.kind==="DEDICATED_4H_PAPER")
           .map(x=>({coin:x.coin,engines:x.engines.map(e=>({
             signals:e.savedSignals7d,entries:e.savedEntries7d,

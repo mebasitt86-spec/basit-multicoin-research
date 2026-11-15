@@ -489,7 +489,7 @@ async function runDevice(browser,device){
  if(!zoneState.liquidityEnabled||zoneState.liquidityZones.length<2||
     !zoneState.liquidityZones.some(z=>z.kind==="BSL"&&z.source==="OHLC_WHOLE_BAR_VOLUME_NOT_ORDER_BOOK")||
     !zoneState.liquidityZones.some(z=>z.kind==="SSL")||
-    !lStatus.includes("DOGE")||!lStatus.includes("NOT real resting liquidity"))
+    !lStatus.includes("DOGE")||!lStatus.includes("NOT verified resting liquidity"))
   throw Error(device+" confirmed DOGE swing liquidity BSL/SSL not displayed: "+
    JSON.stringify({zoneState,lStatus}).slice(0,1600));
  await page.locator("#chartShowLiquidity").uncheck({force:true});

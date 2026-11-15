@@ -10,6 +10,9 @@ RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund \
     && node scripts/install-charts.mjs \
     && test -s public/vendor/lightweight-charts.js
 COPY src/ ./src/
+# Required by the NIGHT TradingView research contract tests. The Pine source
+# is reference-only; Docker never executes Pine or places broker orders.
+COPY tradingview/ ./tradingview/
 # Fail the production build if terminal, trade-history, quote-freshness or
 # liquidity regressions do not pass. No data volumes or broker credentials are
 # mounted during this read-only validation stage.

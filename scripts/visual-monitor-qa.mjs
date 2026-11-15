@@ -489,6 +489,7 @@ async function runDevice(browser,device){
     JSON.stringify({dogeText,dogeRecordsTitle,dogeExpected}).slice(0,1350));
  // Verify the current per-timeframe OHLC swing-zone implementation, not
  // the superseded single BSL/SSL lines. Synthetic fixture is test-only.
+ await page.locator("#chartLiquiditySettings summary").click();
  await page.locator("#chartSwingLookback").selectOption("5");
  const lStatus=await page.locator("#chartLiquidityStatus").innerText();
  const zoneState=await page.evaluate(()=>window.BasitTradeChart?.getStatus());

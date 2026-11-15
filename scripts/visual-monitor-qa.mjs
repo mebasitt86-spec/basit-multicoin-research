@@ -443,7 +443,10 @@ async function runDevice(browser,device){
  const oldETH=await page.evaluate(()=>window.BasitTradeChart.getStatus());
  if(oldETH.livePriceLineVisible||oldETH.priceLineSource!=="LAST_CLOSED_CANDLE_DELAYED")
   throw Error(device+" older ETH paper chart incorrectly showed a live price: "+JSON.stringify(oldETH));
- await page.locator("#chartLatest").click({force:true});
+ // A real pointer click must reach Latest, not the nearby liquidity checkbox.
+ // The old force-click could mask an overlapping control on narrow desktop.
+ const liquidityBefore=await page.evaluate(()=>window.BasitTradeChart?.getStatus().liquidityEnabled);
+ await page.locator("#chartLatest").click({timeout:9500});
  try{
   await page.waitForFunction(()=>window.BasitTradeChart?.getStatus().historicalCandleWindow===false,
    null,{timeout:15000});
@@ -455,6 +458,9 @@ async function runDevice(browser,device){
   throw Error(device+" Latest action did not clear historical candle window: "+
    JSON.stringify(snapshot).slice(0,1700));
  }
+ const liquidityAfter=await page.evaluate(()=>window.BasitTradeChart?.getStatus().liquidityEnabled);
+ if(liquidityAfter!==liquidityBefore)
+  throw Error(device+" Latest control also toggled the liquidity checkbox; chart hit regions overlap");
  // Exact Android screenshot regression: DOGE candles and OPEN P&L previously
  // appeared above a BTC closed-trade title. On Chart itself, insist that
  // DOGE ORIGINAL total realized P&L, total closed exits, latest completed

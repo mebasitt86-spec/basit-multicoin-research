@@ -31,6 +31,7 @@ import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
 import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
 import {multifactorTradeAudit} from "./multifactor-research.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
+import {savedSignalFrequencyAudit} from "./signal-frequency-audit.js";
 import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
 import {fetchMetalsChart,fetchMetalsStatus,fetchYieldCorrelationEvidence,fetchMetalsPaperTradeHistory} from "./metals-terminal-feed.js";
@@ -836,6 +837,8 @@ const server=http.createServer(async(req,res)=>{
         nightStrategyRouting:nightStrategyRoute(),
         strategyHealth:perCoinStrategyHealth(st,cs,when,
           {suiPrimaryProfile:SUI_CANARY_PROFILE,nightPrimaryProfile:NIGHT_PAPER_PROFILE}),
+        signalFrequency:savedSignalFrequencyAudit(st,cs,
+          suiCanary?.state?.book,nightPaper?.state?.book,when),
         btcResearchPilot:BTC_PILOT_RESULTS,
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
         systemAudit,paperMarks,stopGateAudit,
@@ -1069,6 +1072,31 @@ server.listen(PORT,HOST,()=>{
     setTimeout(printQuoteHealth,12000).unref();
     setInterval(printQuoteHealth,300000).unref();
   }
+  const printSignalFrequency=()=>{
+    try{
+      const report=savedSignalFrequencyAudit(store.state,challengers.state,
+        suiCanary?.state?.book,nightPaper?.state?.book);
+      const scope=report.rows.filter(x=>x.kind==="SPOT");
+      const noSignals=scope.filter(x=>x.code==="NO_RETAINED_SIGNALS").map(x=>x.coin);
+      const disabled=scope.filter(x=>x.code==="SCANNER_DISABLED").map(x=>x.coin);
+      const few=scope.filter(x=>x.engines.some(e=>
+        e.enabled===true&&e.savedSignals7d!==null&&e.savedSignals7d<=1))
+        .map(x=>({coin:x.coin,engineSignals:x.engines.map(e=>({
+          engine:e.engine,count:e.savedSignals7d,entries:e.savedEntries7d,
+          unfilled:e.unfilledSignalWindows7d,open:e.open,code:e.code}))}));
+      console.log("PAPER_SAVED_SIGNAL_FREQUENCY_AUDIT "+JSON.stringify({
+        at:report.at,windowDays:report.windowDays,coins:report.coins,
+        noRetainedSignalsAcrossEngines:noSignals,disabled,
+        lowSignalCoins:few,dedicated:report.rows.filter(x=>x.kind==="DEDICATED_4H_PAPER")
+          .map(x=>({coin:x.coin,engines:x.engines.map(e=>({
+            signals:e.savedSignals7d,entries:e.savedEntries7d,
+            exits:e.savedExits7d,code:e.code}))})),
+        source:"BOUNDED_RETAINED_SAVED_FORWARD_EVENTS_ONLY",noStrategyChanges:true
+      }).slice(0,7000));
+    }catch(err){console.warn("SIGNAL_FREQUENCY_AUDIT_WARNING "+String(err?.message||err).slice(0,170));}
+  };
+  setTimeout(printSignalFrequency,13000).unref();
+  setInterval(printSignalFrequency,300000).unref();
   const printPaperMarks=()=>{
     try{
       const a=paperMarkToMarket(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS);

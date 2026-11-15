@@ -1074,7 +1074,7 @@ server.listen(PORT,HOST,()=>{
   }
   const printSignalFrequency=()=>{
     try{
-      const report=savedSignalFrequencyAudit(store.state,challengers.state,
+      const report=savedSignalFrequencyAudit(visibleBaseline(),visibleChallengers(),
         suiCanary?.state?.book,nightPaper?.state?.book);
       const scope=report.rows.filter(x=>x.kind==="SPOT");
       const noSignals=scope.filter(x=>x.code==="NO_RETAINED_SIGNALS").map(x=>x.coin);
@@ -1107,7 +1107,7 @@ server.listen(PORT,HOST,()=>{
   setInterval(printSignalFrequency,300000).unref();
   const printPaperMarks=()=>{
     try{
-      const a=paperMarkToMarket(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS);
+      const a=paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS);
       console.log("PAPER_UNREALIZED_AUDIT "+JSON.stringify({
         at:a.at,positions:a.overallOpen,byEngine:a.byEngine,
         current:a.positions.map(x=>({
@@ -1123,7 +1123,7 @@ server.listen(PORT,HOST,()=>{
   setInterval(printPaperMarks,300000).unref();
   const printStopGateAudit=()=>{
    try{
-     const a=auditPaperStopGates(store.state,challengers.state,quoteObserver.quotes,DEFAULT_COSTS);
+     const a=auditPaperStopGates(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS);
      console.log("PAPER_STOP_GATE_HEALTH "+JSON.stringify({
        at:a.at,open:a.openPositions,freshQuotes:a.freshQuotes,
        quoteUncertain:a.quoteUncertain,blockedTouchCount:a.blockedTouchCount,
@@ -1139,7 +1139,7 @@ server.listen(PORT,HOST,()=>{
   setInterval(printStopGateAudit,60000).unref();
   const printSystemAudit=()=>{
     try{
-      const a=buildPaperSystemAudit(store.state,challengers.state);
+      const a=buildPaperSystemAudit(visibleBaseline(),visibleChallengers());
       console.log("PAPER_SYSTEM_AUDIT "+JSON.stringify({
         at:a.asOf,baselineClosed:a.ledgerSets.baseline.closed,
         challengerClosed:a.challengerClosed,open:a.open,
@@ -1156,7 +1156,7 @@ server.listen(PORT,HOST,()=>{
   // Actual recorded forward exits only. Aggregate cohorts; never change paper books.
   const printForwardConditions=()=>{
     try{
-      const d=buildForwardLossDiagnostics(store.state,challengers.state);
+      const d=buildForwardLossDiagnostics(visibleBaseline(),visibleChallengers());
       const dims=["byDirection","byExitReason","byQuoteEvidence",
         "byExecutionRoundTrip","byEntryUTCSession","byHoldingDuration"];
       const groups={};
@@ -1192,7 +1192,7 @@ server.listen(PORT,HOST,()=>{
   setInterval(printForwardConditions,300000).unref();
   const printPortfolio=()=>{
     try{
-      const report=paperPortfolioSnapshot(store.state);
+      const report=paperPortfolioSnapshot(visibleBaseline());
       console.log("PAPER_PORTFOLIO_SNAPSHOT "+JSON.stringify(report).slice(0,7500));
     }catch(e){console.warn("PAPER_PORTFOLIO_SNAPSHOT_ERROR "+String(e?.message||e).slice(0,140));}
   };

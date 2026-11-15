@@ -32,12 +32,20 @@ try{
   page.on("console",m=>{if(m.type()==="error")errors.push(m.text().slice(0,200));});
   await page.route("**/desk/**",async route=>{
    const url=new URL(route.request().url()),path=url.pathname;
-   if(path==="/desk/"){
-    const r=await page.request.get(base+"/");
-    return route.fulfill({status:200,contentType:"text/html",body:await r.text()});
-   }
-   if(!path.startsWith("/desk/api/"))return route.fulfill({status:404,body:"not found"});
-   bridgeCalls.push({path,hasSessionHeader:route.request().headers()["x-basit-ui"]==="1"});
+   const staticPaths=new Set(["/style.css","/app.js","/trading-chart.js",
+   "/coin-ledger.js","/vendor/lightweight-charts.js"]);
+  if(path==="/desk/"){
+   const r=await page.request.get(base+"/");let html=await r.text();
+   // Exact production-style asset rewrite. Relative paths previously 404.
+   for(const p of staticPaths)html=html.replaceAll('="'+p+'"','="/desk'+p+'"');
+   return route.fulfill({status:200,contentType:"text/html",body:html});
+  }
+  if(staticPaths.has(path.slice("/desk".length))){
+   const r=await page.request.get(base+path.slice("/desk".length));
+   return route.fulfill({status:r.status(),contentType:r.headers()["content-type"]??"text/plain",body:await r.body()});
+  }
+  if(!path.startsWith("/desk/api/"))return route.fulfill({status:404,body:"Unknown desk static asset"});
+  bridgeCalls.push({path,hasSessionHeader:route.request().headers()["x-basit-ui"]==="1"});
    if(!bridgeCalls.at(-1).hasSessionHeader)throw Error("Session action header not used for "+path);
    if(path==="/desk/api/chart"){
     const coin=url.searchParams.get("coin"),tf=url.searchParams.get("tf")??"5m";
@@ -77,16 +85,20 @@ try{
   console.log("SAME_LOGIN_DEBUG "+JSON.stringify({device,debug,errors,
     bridge:bridgeCalls.slice(-12),serverLog:stderr.slice(-500)}));
   await page.waitForFunction(()=>document.getElementById("serverState")?.textContent==="CONNECTED",null,{timeout:7000});
+  await page.waitForFunction(()=>typeof window.BasitCoinLedger?.getStatus==="function",null,{timeout:9000});
   const controls=await page.evaluate(()=>({
    mainTab:document.querySelector(".tab.active")?.textContent,
    tokenHidden:!document.querySelector(".advanced-access")||getComputedStyle(document.querySelector(".advanced-access")).display==="none",
    classic:document.querySelector(".portal-link")?.getAttribute("href"),
    signOut:[...document.querySelectorAll("button")].some(x=>x.textContent==="Sign out"),
    chart:typeof window.BasitTradeChart?.getStatus==="function",
+   savedCoinLedger:typeof window.BasitCoinLedger?.getStatus==="function",
+   coinLedgerScript:document.querySelector('script[src*="coin-ledger.js"]')?.getAttribute("src")??null,
    monitor:document.getElementById("monitorStatus")?.textContent,
    chartStatus:window.BasitTradeChart?.getStatus()
   }));
-  if(!controls.tokenHidden||controls.classic||!controls.signOut||!controls.chart)
+  if(!controls.tokenHidden||controls.classic||!controls.signOut||!controls.chart||
+    !controls.savedCoinLedger||controls.coinLedgerScript!=="/desk/coin-ledger.js")
    throw Error("Portal session UX mismatch "+JSON.stringify(controls));
   if(!bridgeCalls.some(c=>c.path==="/desk/api/status"))
    throw Error("Protected new desk must use same-login API base");

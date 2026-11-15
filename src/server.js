@@ -1200,7 +1200,7 @@ server.listen(PORT,HOST,()=>{
   setInterval(printPortfolio,300000).unref();
   if(FORWARD_CHALLENGERS){
     const printChallengers=()=>{try{
-      const snap=challengers.snapshot(),open=Object.values(snap.coins).filter(x=>x.open);
+      const snap=visibleChallengerSnapshot(),open=Object.values(snap.coins).filter(x=>x.open);
       console.log("CHALLENGER_PAPER_HEALTH "+JSON.stringify({
         initialized:snap.initialized,markets:snap.markets,openCount:snap.openCount,
         trailArmed:snap.trailArmed,closedTrades:snap.closedTrades,

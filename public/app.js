@@ -1967,7 +1967,10 @@ function renderEssentialCoinLedger(){
       'Checking saved Original trade rows; realized total above comes from saved equity.')+'</p>');
   }
  }
- if(!dedicated&&!metal&&!essentialInFlight.has(c)&&(!item||Date.now()-item.at>15000)){
+ // Only fetch the direct saved-book fallback if the complete selected-coin
+ // ledger controller is absent. Competing requests can overwrite accurate
+ // Original headings and display a false error after coin switching.
+ if(!window.BasitCoinLedger&&!dedicated&&!metal&&!essentialInFlight.has(c)&&(!item||Date.now()-item.at>15000)){
   const selected=c;
   const task=request("/api/paper/"+selected).then(d=>{
    if(d?.ledger?.coin!==selected||!Array.isArray(d.ledger.trades))

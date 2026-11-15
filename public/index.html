@@ -272,6 +272,14 @@
             <section class="monitor-surface"><div class="monitor-head"><div><small>ENTRY DECISIONS</small><h3>Why is a trade waiting?</h3></div><span id="monitorSetupCount" class="monitor-count">—</span></div>
               <div id="monitorSetups"><p class="monitor-empty">Pending setup signals and their quote checks appear here.</p></div>
             </section>
+            <section class="monitor-surface"><div class="monitor-head"><div><small>7-DAY SAVED EVENT AUDIT · ALL 31 ASSETS</small><h3>Coin signals &amp; why trades are scarce</h3></div><span id="signalAuditCount" class="monitor-count">Checking</span></div>
+              <p class="small-note">Counts are retained closed-bar paper signals, saved quote-based entries, and unfilled next-bar windows. They are NOT reconstructed market opportunities or live broker fills. Existing positions block a second same-engine entry.</p>
+              <div class="monitor-filters">
+                <label>Show<select id="signalAuditFilter"><option value="low">Low / blocked first</option><option value="all">All engines</option><option value="none">No retained signals</option><option value="unfilled">Signals without entries</option></select></label>
+                <label>Coin<input id="signalAuditSearch" type="search" placeholder="BTC, SUI, NIGHT..." aria-label="Find signal audit coin"></label>
+              </div>
+              <div id="monitorSignalAudit" class="table-scroll"><p class="monitor-empty">Sign in to inspect 7-day saved paper signals.</p></div>
+            </section>
           </div>
 
               </div>

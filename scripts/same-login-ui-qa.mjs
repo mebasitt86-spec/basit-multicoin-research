@@ -27,7 +27,14 @@ try{
  for(const mobile of [false,true]){
   const device=mobile?"mobile":"desktop",viewport=mobile?{width:390,height:844}:{width:1440,height:900};
   const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
-  const page=await ctx.newPage(),errors=[],bridgeCalls=[];
+  const page=await ctx.newPage(),errors=[],bridgeCalls=[],missingDeskAssets=[];
+  // Fail on actual missing signed-session scripts; don't silently fall back
+  // to incomplete original trade-history rendering.
+  page.on("response",r=>{
+   const path=new URL(r.url()).pathname;
+   if(path.startsWith("/desk/")&&!path.startsWith("/desk/api/")&&r.status()>=400)
+    missingDeskAssets.push({path,status:r.status()});
+  });
   page.on("pageerror",e=>errors.push(String(e.message)));
   page.on("console",m=>{if(m.type()==="error")errors.push(m.text().slice(0,200));});
   await page.route("**/desk/**",async route=>{
@@ -102,10 +109,12 @@ try{
    throw Error("Portal session UX mismatch "+JSON.stringify(controls));
   if(!bridgeCalls.some(c=>c.path==="/desk/api/status"))
    throw Error("Protected new desk must use same-login API base");
-  if(errors.length)throw Error("Browser errors "+errors.join(" | ").slice(0,600));
+  if(errors.length||missingDeskAssets.length)throw Error("Signed /desk browser errors "+
+    JSON.stringify({errors,missingDeskAssets}).slice(0,650));
   await mkdir("reports/live-browser",{recursive:true});
   await page.screenshot({path:"reports/live-browser/same-login-"+device+".png",fullPage:true,animations:"disabled"});
-  const row={device,...controls,proxyRequests:bridgeCalls.length,errors,source:"LOCAL_SESSION_BRIDGE_FIXTURE_NOT_LIVE_PORTAL"};
+  const row={device,...controls,proxyRequests:bridgeCalls.length,errors,
+    missingDeskAssets,source:"LOCAL_SESSION_BRIDGE_FIXTURE_NOT_LIVE_PORTAL"};
   results.push(row);console.log("SAME_LOGIN_CHROME_QA "+JSON.stringify(row));
   await ctx.close();
  }

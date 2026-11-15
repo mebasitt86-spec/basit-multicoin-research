@@ -44,10 +44,10 @@ test("switching to BTC changes the history instead of showing a SUI heading",()=
  assert.match(html,/BTC · SELECTED-COIN SAVED PAPER TRADE HISTORY/);
  assert.doesNotMatch(html,/DOGE|SUI 4H|999/);
 });
-test("metals are disclosed as separate futures paper, not empty spot profit",()=>{
- const {html}=display("XAG");
- assert.match(html,/Metals futures run in a separate paper provider/);
- assert.match(html,/No retained completed paper exits/);
+test("metals bypass the ordinary crypto history view",()=>{
+ assert.match(source,/if\\(coin==="XAU"\\|\\|coin==="XAG"\\)return renderIndependentFuturesSavedHistory\\(host,count\\);/);
+ // The isolated Futures provider history is checked separately.
+ assert.doesNotMatch(display("DOGE").html,/XAU · SEPARATE FUTURES PAPER HISTORY/);
 });
 test("SUI-only view defaults to new 4H history, never retired baseline",()=>{
  assert.match(source,/let suiNewHistoryOnly=true;/);

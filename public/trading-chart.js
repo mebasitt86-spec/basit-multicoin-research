@@ -256,6 +256,16 @@ function renderPositionLines(data){
  }
  renderLiquidityLines(data);
 }
+// Activity buttons carry ISO timestamps for saved entries/exits; backtests may
+// carry an epoch-millisecond string. Parse both instead of Number(ISO) -> NaN.
+function activityTimestamp(raw){
+ const value=String(raw??"");
+ if(/^\\d{13}$/.test(value)){
+  const ms=Number(value);return Number.isSafeInteger(ms)&&ms>0?ms:null;
+ }
+ const ms=Date.parse(value);
+ return Number.isFinite(ms)&&ms>0?ms:null;
+}
 function jumpTo(at){
  const interval={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[state.timeframe];
  const t=Math.floor(at/1000/interval)*interval,first=state.lastData?.candles?.[0]?.time,
@@ -503,7 +513,8 @@ function renderActivities(data){
      '</div>'+area.innerHTML;
   }
   area.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
-   const at=Number(button.dataset.jump);
+   const at=activityTimestamp(button.dataset.jump);
+   if(at===null)return;
    if(button.dataset.suiBacktest==="1")showSuiHistoricalTrade(at);
    else jumpTo(at);
   }));
@@ -637,12 +648,9 @@ function setCoin(coin){
   state.timeframe="4h";
   if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
  }
- if(coin==="SUI"&&changed&&state.suiHistorical?.trades?.length){
-  state.activity="closed";
-  state.suiHistoricalFocus=true;
-  state.selectedSuiBacktest=state.suiHistorical.trades[0];
-  state.pendingFocusAt=Date.parse(state.selectedSuiBacktest.exitAt);
- }
+ // Selecting SUI always starts on LIVE forward-paper candles and open
+ // positions. Backtests are opt-in using the dedicated history button.
+ if(changed)state.activity="open";
  applyMarketCapabilities(coin);updateSuiHistorySummary();renderLivePositions();
  // Programmatic setCoin() previously changed the chart but left the selected
  // coin's independent P&L and journal on the PREVIOUS symbol.
@@ -673,13 +681,9 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
     state.timeframe="4h";
     if(byId("chartTimeframe"))byId("chartTimeframe").value="4h";
    }
-   // A real select-change updates state BEFORE the parent setCoin call.
-   // Therefore initialize new SUI historical focus HERE as well.
-   if(changed&&state.coin==="SUI"&&state.suiHistorical?.trades?.length){
-    state.activity="closed";state.suiHistoricalFocus=true;
-    state.selectedSuiBacktest=state.suiHistorical.trades[0];
-    state.pendingFocusAt=Date.parse(state.selectedSuiBacktest.exitAt);
-   }
+   // Normal coin switching returns to active positions, including SUI.
+   // Historical simulations are never opened automatically.
+   if(changed)state.activity="open";
    applyMarketCapabilities(state.coin);updateSuiHistorySummary();renderLivePositions();
    // A chart coin change must update ALL selected-coin evidence, not only candles.
    // The parent callback calls setCoin -> refresh; avoid duplicate overlapping requests.
@@ -846,10 +850,9 @@ function setSuiHistory(history){
  state.suiHistorical=history?.historicalBacktest?.trades&&Array.isArray(history.historicalBacktest.trades)?
    history.historicalBacktest:null;
  updateSuiHistorySummary();
- if(state.coin==="SUI"&&state.suiHistorical?.trades?.length){
-  if(!state.suiHistoricalFocus)showLatestSuiHistoricalTrade();
-  else if(state.lastData&&state.initialized)draw(state.lastData,state.lastKey,false);
- }else if(state.coin==="SUI"&&state.lastData&&state.initialized)
+ // Loading historical research must not move a live selected coin into an
+ // old candle window. Redraw only if the chart already exists.
+ if(state.coin==="SUI"&&state.lastData&&state.initialized)
   draw(state.lastData,state.lastKey,false);
 }
 window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,showSuiHistoricalTrade,showLatestSuiHistoricalTrade,returnToLiveSui,updateLiveQuote,getStatus:()=>({

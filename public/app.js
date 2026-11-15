@@ -149,7 +149,7 @@ let priorExitTradeKeys=null;
 let activePaperAlert=null;
 let queuedPaperAlerts=[];
 let savedClosedHistory=null;
-let suiNewHistoryOnly=false;
+let suiNewHistoryOnly=true;
 let suiStrategyHistory=null,suiStrategyHistoryBusy=false,suiHistoryError=null;
 async function loadSuiStrategyHistory(force=false){
  if(!model||suiStrategyHistoryBusy||(suiStrategyHistory&&!force))return;
@@ -360,10 +360,70 @@ function renderNightSavedHistory(host,count){
  }));
  el("nightHistoryRetry")?.addEventListener("click",()=>void loadNightStrategyHistory(true));
 }
+function renderOrdinaryCoinSavedHistory(host,count){
+ // Selecting an ordinary coin must NEVER open the independent SUI study.
+ // Retained completed exits come only from the current selected paper coin;
+ // original and challenger results remain separate.
+ const selected=coin,records=Array.isArray(savedClosedHistory?.trades)?
+  savedClosedHistory.trades.filter(t=>t?.coin===selected&&
+   (t.engine==="baseline"||t.engine==="challenger")):[];
+ const original=records.filter(t=>t.engine==="baseline");
+ const challenger=records.filter(t=>t.engine==="challenger");
+ const net=rows=>{
+  const values=rows.map(t=>t.netPnl).filter(Number.isFinite);
+  return values.length?(values.reduce((n,x)=>n+x,0)>=0?"+":"")+
+    num(values.reduce((n,x)=>n+x,0),3)+" USDT":"NO RECORDED EXITS";
+ };
+ const metal=selected==="XAU"||selected==="XAG";
+ count.textContent=selected+" · saved exits "+records.length+
+   " · Original "+original.length+" · Challenger "+challenger.length;
+ const heading='<h3 class="subheading">'+html(selected)+
+  ' · SELECTED-COIN SAVED PAPER TRADE HISTORY</h3>'+
+  '<p class="small-note">Only this coin appears here. Original and Challenger are '+
+  'independent simulated ledgers, NOT a single portfolio. Saved exits are '+
+  'retained records, not an assurance of complete lifetime history.</p>'+
+  (metal?'<p class="evidence-warning">Metals futures run in a separate paper provider. '+
+    'Open the selected-coin ledger for XAU/XAG futures exits, not this Spot journal.</p>':'')+
+  '<div class="evidence-row"><strong>ORIGINAL · '+original.length+' saved exits</strong>'+
+  '<span>Retained net '+html(net(original))+' · not Challenger profit</span></div>'+
+  '<div class="evidence-row"><strong>CHALLENGER · '+challenger.length+' saved exits</strong>'+
+  '<span>Retained net '+html(net(challenger))+' · not Original profit</span></div>';
+ const table='<div class="table-scroll"><table class="data-table"><thead><tr>'+
+  '<th>Engine</th><th>Entry UTC</th><th>Exit UTC</th><th>Side</th>'+
+  '<th>Entry</th><th>Exit</th><th>Net P&amp;L</th><th>Reason</th><th>Chart</th>'+
+  '</tr></thead><tbody>'+records.slice().sort((a,b)=>
+    Date.parse(b.exitAt??"")-Date.parse(a.exitAt??"")).map(t=>{
+   const pnl=Number.isFinite(t.netPnl)?t.netPnl:null;
+   const validTime=Number.isFinite(Date.parse(t.exitAt??""));
+   return '<tr><td>'+html(t.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
+    '</td><td>'+html(t.entryAt??"UNVERIFIED")+'</td>'+
+    '<td>'+html(t.exitAt??"UNVERIFIED")+'</td>'+
+    '<td>'+html(t.side??"UNVERIFIED")+'</td>'+
+    '<td>'+px(t.entryPrice)+'</td><td>'+px(t.exitPrice)+'</td>'+
+    '<td class="'+(pnl===null?"":pnl<0?"monitor-red":"monitor-green")+'">'+
+    html(pnl===null?"NOT VERIFIED":(pnl>=0?"+":"")+num(pnl,4)+" USDT")+
+    '</td><td>'+html(humanExitReason(t.reason))+'</td>'+
+    '<td><button type="button" class="btn subtle"'+
+    (validTime?'':' disabled')+' data-selected-exit-coin="'+html(selected)+
+    '" data-selected-exit-engine="'+html(t.engine)+
+    '" data-selected-exit-at="'+html(t.exitAt??"")+'">View chart</button></td></tr>';
+  }).join("")+
+  (records.length?"":'<tr><td colspan="9">No retained completed paper exits '+
+   'for this selected coin. Open positions are shown separately.</td></tr>')+
+  '</tbody></table></div>';
+ host.innerHTML=heading+table;
+ host.querySelectorAll("[data-selected-exit-at]").forEach(button=>
+  button.addEventListener("click",()=>{
+   const symbol=button.dataset.selectedExitCoin,at=Date.parse(button.dataset.selectedExitAt);
+   if(symbol===coin&&Number.isFinite(at))
+    openCoinChartFromTrade(symbol,at,button.dataset.selectedExitEngine);
+  }));
+}
 function renderSavedClosedHistory(){
  const host=el("monitorAllClosedList"),count=el("monitorFullCount");
  if(!host||!savedClosedHistory)return;
  if(coin==="NIGHT")return renderNightSavedHistory(host,count);
+ if(coin!=="SUI")return renderOrdinaryCoinSavedHistory(host,count);
  // Frontend defense in depth: only the NEW 4h SUI forward ledger may render.
  const all=(savedClosedHistory.trades??[]).filter(t=>t.coin!=="SUI"||t.engine==="sui_volume_4h");
  const forward=all.filter(t=>t.coin==="SUI");

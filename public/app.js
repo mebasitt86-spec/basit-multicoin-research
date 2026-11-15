@@ -916,7 +916,18 @@ function renderSignalFrequencyAudit(){
   const status=r.code==="NO_SAVED_SIGNALS_7D"?"NO RETAINED SIGNAL":
     r.code==="SIGNALS_WITHOUT_SAVED_ENTRY"?"SIGNAL WITHOUT ENTRY":
     r.code==="SCAN_BEHIND"?"SCANNER LAG":r.code.replaceAll("_"," ");
-  const note=r.reason+(r.eventsAtCapacity?" · JOURNAL AT CAPACITY; COUNTS PARTIAL":"");
+  const sampledGate=r.engine==="challenger"?
+    model?.forwardChallengers?.coins?.[r.coin]?.recentEntryGateWindows?.at(-1):null;
+  const sampleDesc=sampledGate?
+    " · Observed gate samples SINCE RESTART for signal "+
+    formatAt(sampledGate.signalAt)+": "+
+    Object.entries(sampledGate.reasonSamples??{}).sort((a,b)=>b[1]-a[1])
+     .map(([reason,n])=>reason.replaceAll("_"," ")+" × "+n).join(", ")+
+    " (NOT rejected trade counts)":
+    r.engine==="challenger"&&r.savedSignals7d>0&&r.savedEntries7d===0?
+      " · Historical quote-gate reasons were not retained; awaiting new eligible signal":"";
+  const note=r.reason+(r.eventsAtCapacity?" · JOURNAL AT CAPACITY; COUNTS PARTIAL":"")+
+    sampleDesc;
   return '<tr><td><button class="btn subtle" type="button" data-signal-coin="'+
    html(r.coin)+'">'+html(r.coin)+'</button></td><td>'+html(kind(r.engine))+
    '<small> '+html(r.timeframe??"")+'</small></td><td>'+num7(r.savedSignals7d)+
@@ -930,8 +941,10 @@ function renderSignalFrequencyAudit(){
  output+=(selected.length?"":'<tr><td colspan="10">No saved engines match the selected filter.</td></tr>')+
   '</tbody></table>'+
   '<p class="small-note">Unfilled windows are retained NEXT-bar signal windows that ended '+
-  'without a saved quote-based entry. Spread/depth/risk/quote failures are not all '+
-  'persisted; do not assume the reason or increase signals just to boost volume. '+
+  'without a saved quote-based entry. Historical spread/depth/risk/quote '+
+  'gate reasons are incomplete. New Challenger gate observations are sampled '+
+  'in memory during valid signal windows, reset on deployment and do not '+
+  'represent individual missed fills. Do not loosen rules based on counts. '+
   'No new strategy or live order was applied.</p>';
  host.innerHTML=output;
  host.querySelectorAll("[data-signal-coin]").forEach(b=>b.addEventListener("click",

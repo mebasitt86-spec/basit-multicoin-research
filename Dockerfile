@@ -24,7 +24,8 @@ RUN node --check public/app.js \
        test/terminal-all-asset-qa.test.js \
        test/coin-quote-evidence.test.js \
        test/liquidity-confirmation-visual.test.js \
-       test/live-quote-ttl.test.js
+       test/live-quote-ttl.test.js \
+       test/selected-coin-saved-history.test.js
 RUN apk add --no-cache su-exec \
     && mkdir -p /data \
     && chown -R node:node /app

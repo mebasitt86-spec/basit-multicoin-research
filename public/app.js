@@ -994,6 +994,36 @@ function renderOriginalScannerStatus(){
   diag.code==="SCAN_BEHIND"?"Saved candle processing is behind; investigate before expecting new entries.":
   "No Original position or pending signal is saved now. The next entry needs a newly closed strategy signal, a timely bid/ask quote and passing spread, depth and cost checks.";
  const saved=model.paper?.[coin];
+ const entryObs=model.originalEntryGateObservations?.rows?.find(r=>r.coin===coin);
+ const latestObs=entryObs?.windows?.at(-1);
+ const liveGate=model.pendingEntryGates?.find(r=>r.coin===coin);
+ const gateHuman=reason=>({
+  NO_FRESH_SPOT_QUOTE:"QUOTE TOO OLD",
+  SPREAD_TOO_WIDE:"SPREAD TOO WIDE",
+  INSUFFICIENT_TOP_OF_BOOK_DEPTH:"NOT ENOUGH VISIBLE DEPTH",
+  BELOW_MINIMUM_NOTIONAL_OR_INVALID_COST_AWARE_RISK:"COST-AWARE RISK SIZE INVALID",
+  INVALID_RISK_OR_ATR:"RISK / ATR INVALID",
+  ENTRY_GATE_ELIGIBLE:"ENTRY GATES PASSED IN OBSERVED SAMPLE",
+  SIGNAL_EXPIRED:"NEXT-BAR SIGNAL EXPIRED",
+  SIGNAL_CANDLE_STILL_OPEN:"SIGNAL CANDLE NOT CLOSED",
+  NO_VERIFIED_CLOSED_SIGNAL:"NO CLOSED STRATEGY SIGNAL"
+ }[reason]??String(reason??"NOT VERIFIED").replaceAll("_"," "));
+ const sampledReasons=latestObs?.reasonSamples??{};
+ const sorted=Object.entries(sampledReasons).sort((a,b)=>b[1]-a[1]);
+ const sampleDescription=latestObs?
+  '<p class="chart-original-reason"><strong>OBSERVED ENTRY GATE · '+html(date(latestObs.lastSampleAt))+
+  '</strong> · '+n(latestObs.samples)+' sampled quote checks on the latest observed signal ('+
+  html(date(latestObs.signalAt))+'). '+
+  (sorted.length?sorted.slice(0,4).map(([reason,count])=>
+   html(gateHuman(reason))+' × '+n(count)).join(' · '):'No gate reasons recorded')+
+  '. '+(latestObs.savedEntryAt?'SAVED PAPER ENTRY at '+html(date(latestObs.savedEntryAt)):
+     'No saved entry confirmed by this sample history')+'.</p>':
+  '<p class="chart-original-reason">No Original entry-gate samples retained since this Railway start. This does not prove any trades were missed.</p>';
+ const currentGate=liveGate?
+  '<p class="chart-original-reason"><strong>RIGHT NOW / PENDING SIGNAL:</strong> '+
+   html(gateHuman(liveGate.gate))+
+   (Number.isFinite(liveGate.quoteAgeMs)?' · quote age '+Math.max(0,Math.round(liveGate.quoteAgeMs))+' ms':'')+
+   ' · expires '+html(date(liveGate.expiresAt))+'</p>':'';
  const contradict=typeof saved?.open==="boolean"&&saved.open!==diag.open?
   '<p class="chart-original-error">Inconsistent open-position audit. Refresh; do not assume a new trade.</p>':"";
  const items=[
@@ -1010,7 +1040,9 @@ function renderOriginalScannerStatus(){
   ' · timeframe '+html(diag.timeframe??"—")+' · scan checked '+html(date(diag.scannedAt))+
   ' · retained-event counts can be incomplete'+
   (diag.eventsAtCapacity?" (event journal at capacity)":"")+
-  '. This is PAPER ONLY; entries must not be invented.</small>'+contradict;
+  '. This is PAPER ONLY; entries must not be invented.</small>'+
+  currentGate+sampleDescription+
+  '<small class="chart-original-note">Entry-gate counters are capped, in-memory checks since deployment. They are NOT separate missed trades, real fills, or reconstructed historical quotes.</small>'+contradict;
 }
 function renderMonitor(){
   renderOriginalScannerStatus();
@@ -2078,6 +2110,7 @@ async function refreshPaperFast(manual=false){
     model.nightFactorPaper=data.nightFactorPaper??model.nightFactorPaper;
     model.nightStrategyRouting=data.nightStrategyRouting??model.nightStrategyRouting;
     model.pendingEntryGates=data.pendingEntryGates??[];
+    model.originalEntryGateObservations=data.originalEntryGateObservations??model.originalEntryGateObservations;
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();
     updateWatchlistLive();

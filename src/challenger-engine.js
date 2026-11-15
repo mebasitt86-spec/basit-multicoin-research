@@ -19,7 +19,10 @@ function limitsForEntry(book,quote,profile){
 }
 export class ForwardChallengerStore{
  constructor(dir){this.dir=resolve(dir);this.file=join(this.dir,"coin-challengers.json");
-  this.state=null;this.chain=Promise.resolve();this.lastGates=new Map();}
+  this.state=null;this.chain=Promise.resolve();this.lastGates=new Map();
+  // Ephemeral bounded observations of entry gates DURING a valid next-bar
+  // window. No mutation of saved paper ledgers, orders, or strategy profiles.
+  this.entryGateWindows=new Map();}
  async init(){
   await mkdir(this.dir,{recursive:true});
   let s=initial();
@@ -61,6 +64,29 @@ export class ForwardChallengerStore{
   this.chain=job.catch(()=>{});
   return job;
  }
+ // Record why an OBSERVED quote did not convert a confirmed signal into a
+ // saved paper entry. Sample a repeated reason at most once every 10 seconds;
+ // these are observations, never independent trade opportunities. Windows
+ // disappear on process restart and are NEVER reconstructed as historical data.
+ recordEntryGate(coin,book,profile,reason,now=Date.now()){
+  const interval=INTERVAL_MS[profile?.timeframe],signalAt=Number(book?.pendingSignalTime);
+  if(!interval||![-1,1].includes(Number(book?.pendingSignal))||
+    !Number.isSafeInteger(signalAt)||signalAt<=0||!Number.isFinite(now)||
+    now<signalAt+interval||now>=signalAt+2*interval)return false;
+  const label=String(reason??"UNKNOWN").replace(/[^A-Z0-9_]/g,"").slice(0,64)||"UNKNOWN";
+  const history=this.entryGateWindows.get(coin)??[];
+  let row=history.at(-1);
+  if(!row||row.signalAt!==signalAt){
+   row={signalAt,expiresAt:signalAt+2*interval,side:Number(book.pendingSignal)===1?"LONG":"SHORT",
+    reasonSamples:{},lastReason:null,lastSampleAt:null,samples:0,
+    source:"EPHEMERAL_OBSERVED_QUOTES_ONLY"};
+   this.entryGateWindows.set(coin,[...history,row].slice(-6));
+  }
+  if(row.lastReason===label&&row.lastSampleAt!==null&&now-row.lastSampleAt<10000)return false;
+  row.reasonSamples[label]=(row.reasonSamples[label]??0)+1;
+  row.samples++;row.lastReason=label;row.lastSampleAt=now;
+  return true;
+ }
  needsScan(coin,now=Date.now()){
   const v=this.state?.coins?.[coin];
   return !!v&&hasUnprocessedClosedBar(v.book?.lastProcessedTime??null,v.profile.timeframe,now);
@@ -90,6 +116,9 @@ export class ForwardChallengerStore{
   const preview=book.position?
     applySpotPaperExit(book,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
     applySpotPaperEntry(book,quote,item.profile,costs,now,limits);
+  if(!book.position)
+   this.recordEntryGate(coin,book,item.profile,
+    preview.changed?"ENTRY_GATE_ELIGIBLE":preview.reason,now);
   if(!preview.changed){
    this.lastGates.set(coin,{at:now,reason:preview.reason,spreadBps:quote.spreadBps});
    return {changed:false,reason:preview.reason};
@@ -122,6 +151,8 @@ export class ForwardChallengerStore{
     evidence:item.status,train:item.train,review:item.review,holdout:item.holdout,
     initialized:!!book,lastScanAt:book?.lastScanAt??null,
     currentGate:this.lastGates.get(coin)??null,
+    // Counters are sampled during this process only; never persisted as fills.
+    recentEntryGateWindows:this.entryGateWindows.get(coin)??[],
     pendingSignal:book?.pendingSignal===1?"LONG":book?.pendingSignal===-1?"SHORT":null,
     open:p?{side:p.side===1?"LONG":"SHORT",entry:p.entry,stop:p.stop,
       target:p.target,targetActive:p.exitMode!=="atr_trail",trailArmed:!!p.trailActive,

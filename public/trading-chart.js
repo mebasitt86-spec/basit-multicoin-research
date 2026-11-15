@@ -12,7 +12,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const isValidCoin=coin=>typeof coin==="string"&&/^[A-Z0-9]{2,16}$/.test(coin);
 const state={coin:"BTC",timeframe:"5m",engine:"both",activity:"open",connected:false,loading:false,
  fetcher:null,chart:null,candles:null,volume:null,markers:null,lastKey:null,lastData:null,
- lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiArchive:true,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null,
+ lines:[],quoteLine:null,quoteLineSource:null,currentBar:null,initialized:false,requestSeq:0,lastFetchAt:0,resizeObserver:null,queuedRefresh:false,pendingFocusAt:null,historyEndAt:null,suiHistorical:null,suiHistoricalFocus:false,selectedSuiBacktest:null,showSuiBacktest:true,liveMarks:null,liveMetals:null,onCoinChanged:null,
  liquidityEnabled:true,liquidityZones:[],liquidityLayer:null,liquiditySettings:{lookback:14,area:"wick",filter:"all",threshold:2,showBroken:true}};
 const L=()=>window.LightweightCharts;
 const isShown=()=>{const p=byId("overviewPanel");return !!p&&!p.classList.contains("hidden")&&!document.hidden;};
@@ -62,7 +62,7 @@ function initialize(){
   });
   state.chart.subscribeClick(p=>{
    if(!p?.time||!state.lastData)return;
-   const list=[...(state.lastData.markers??[]),...(state.lastData.suiCanary?.markers??[]),...(state.lastData.nightPaper?.markers??[]),...suiArchiveMarkers(state.lastData),...suiBacktestLayer(state.lastData).markers]
+   const list=[...(state.lastData.markers??[]),...(state.lastData.suiCanary?.markers??[]),...(state.lastData.nightPaper?.markers??[]),...suiBacktestLayer(state.lastData).markers]
      .filter(m=>m.time===p.time);
    if(list.length)notice(list.slice(0,4).map(m=>m.label+" · "+m.exactTime+" · "+m.detail).join(" | "));
   });
@@ -287,7 +287,7 @@ function jumpTo(at){
 }
 function focusTrade(coin,at,engine=null,historyKind=null){
  if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
- // Archived SUI records are a view-only overlay; only its NEW 4h ledger is active.
+ // SUI uses only its new independent 4H paper strategy and matching backtest.
  if(coin==="SUI"||coin==="NIGHT")engine="both";
  if(["both","baseline","challenger"].includes(engine)){
   state.engine=engine;
@@ -300,7 +300,7 @@ function focusTrade(coin,at,engine=null,historyKind=null){
  state.timeframe=coin==="SUI"?"4h":match[0];
  if(byId("chartTimeframe"))byId("chartTimeframe").value=state.timeframe;
  setCoin(coin);
- if(coin==="SUI"&&(historyKind==="backtest"||historyKind==="archive")){
+ if(coin==="SUI"&&historyKind==="backtest"){
   state.suiHistoricalFocus=true;state.activity="closed";
   state.selectedSuiBacktest=historyKind==="backtest"?
     (state.suiHistorical?.trades??[]).find(t=>Date.parse(t.exitAt)===Number(at))??null:null;
@@ -397,10 +397,6 @@ function renderLivePositions(){
  }).join("")+canaryCard;
 }
 
-function suiArchiveMarkers(data){
- return data?.coin==="SUI"&&state.showSuiArchive?
-   (data.suiArchive?.markers??[]):[];
-}
 // Historical backtest is NEVER a saved forward paper fill. We align each
 // hypothetical event to an already-returned genuine Binance price candle.
 function suiBacktestLayer(data){
@@ -436,26 +432,19 @@ function suiBacktestLayer(data){
 
 function renderActivities(data){
  const positions=state.historyEndAt!==null?[]:(data.positions??[]),trades=data.trades??[],
-  archive=data.coin==="SUI"&&state.showSuiArchive?data.suiArchive:null,
   backtest=suiBacktestLayer(data),
   canary=state.engine==="both"&&state.historyEndAt===null&&!state.suiHistoricalFocus?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
   name=data.coin==="NIGHT"?"NIGHT 4H EXPERIMENT":"SUI 4H CANARY",
   count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
- if(count)count.textContent=positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+
-  " original/challenger price-bar arrows"+
-  (canary?" · "+name+": "+canary.positions.length+" open, "+canary.trades.length+
-    " saved exits, "+canary.markers.length+" chart arrows (SEPARATE)":"")+
-  (data.coin==="SUI"?" · OLD ARCHIVE "+(data.suiArchive?.trades?.length??0)+
-    " exits ("+(archive?.markers?.length??0)+" visible markers) · NEW 4H BACKTEST "+
-    (state.suiHistorical?.trades?.length??0)+" simulated exits ("+
-    backtest.markers.length+" visible markers)":"");
- if(data.coin==="SUI"&&count)count.textContent=
+ if(count)count.textContent=data.coin==="SUI"?
   "NEW SUI 4H HISTORICAL: "+(state.suiHistorical?.trades?.length??0)+
-  " simulated closed trades · "+backtest.markers.length+
-  " arrows on currently loaded real candles · FORWARD: "+(data.suiCanary?.trades?.length??0)+
-  " saved closed paper trades · OLD ARCHIVE: "+(data.suiArchive?.trades?.length??0)+
-  " saved previous-strategy exits";
+  " hypothetical closed trades · "+backtest.markers.length+
+  " arrows on verified candles · FORWARD: "+(data.suiCanary?.trades?.length??0)+
+  " saved closed paper trades":
+  positions.length+" open · "+trades.length+" closed · "+(data.markers?.length??0)+
+  " chart arrows"+(canary?" · "+name+": "+canary.positions.length+
+  " open, "+canary.trades.length+" saved exits":"");
  if(summary)summary.innerHTML=positions.length?positions.map(p=>
   '<div class="chart-active-level"><strong>'+esc(data.assetClass==="METALS_FUTURES"?"METALS PAPER":p.engine==="baseline"?"ORIGINAL":"CHALLENGER")+
   ' '+esc(p.side)+'</strong><span>Entry: '+esc(showPrice(p.entryPrice))+
@@ -500,13 +489,6 @@ function renderActivities(data){
       ' saved yet.</p>')+'</div>'+area.innerHTML;
   }
   if(data.coin==="SUI"&&state.activity==="closed"){
-   const oldRows=(archive?.trades??[]).slice(0,35).map(t=>
-    '<button class="chart-event" type="button" data-sui-archive="1" data-jump="'+esc(t.exitAt)+'">'+
-    '<strong>OLD SUI '+(t.engine==="sui_legacy_baseline"?"ORIGINAL":"CHALLENGER")+
-    ' · '+esc(t.side)+' CLOSED · ARCHIVED</strong>'+
-    '<small>Recorded '+esc(t.reason)+' · net '+
-    esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"NOT VERIFIED")+
-    ' · no longer active</small></button>').join("");
    const btRows=backtest.trades.map(t=>
     '<button class="chart-event" type="button" data-sui-backtest="1" data-jump="'+esc(Date.parse(t.exitAt))+'">'+
     '<strong>NEW SUI 4H · '+esc(t.period??"UNKNOWN")+' · '+esc(t.side)+
@@ -516,25 +498,19 @@ function renderActivities(data){
     ' · '+esc(t.reason??"EXIT")+' · hypothetical net '+
     esc(Number.isFinite(t.netPnl)?t.netPnl.toFixed(4)+" USDT":"UNKNOWN")+
     ' · not a saved forward fill</small></button>').join("");
-   area.innerHTML='<div class="chart-canary-activity"><strong>OLD SUI PAPER · ARCHIVED RECORDS</strong>'+
-     (oldRows||'<p class="monitor-empty">No archived SUI closed exits stored.</p>')+
-     '</div><div class="chart-canary-activity"><strong>NEW SUI 4H HISTORICAL BACKTEST · NOT PAPER FILLS</strong>'+
+   area.innerHTML='<div class="chart-canary-activity"><strong>NEW SUI 4H HISTORICAL BACKTEST · NOT PAPER FILLS</strong>'+
      (btRows||'<p class="monitor-empty">Historical backtest loading or no simulated exits.</p>')+
      '</div>'+area.innerHTML;
   }
   area.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
    const at=Number(button.dataset.jump);
    if(button.dataset.suiBacktest==="1")showSuiHistoricalTrade(at);
-   else if(button.dataset.suiArchive==="1"){
-    state.suiHistoricalFocus=true;state.selectedSuiBacktest=null;
-    if(state.lastData)draw(state.lastData,state.lastKey,false);
-    jumpTo(at);
-   }else jumpTo(at);
+   else jumpTo(at);
   }));
  }
  if(unplaced){
   const missing=(data.unplacedMarkers??0)+(canary?.unplacedMarkers??0)+
-   (archive?.unplacedMarkers??0)+backtest.unplacedMarkers;
+   backtest.unplacedMarkers;
   unplaced.textContent=missing?missing+
     " recorded entry/exit annotations are outside this verified candle window. Select an older trade to load its genuine Binance candles (except metals); no synthetic price bar was created.":"";}
  byId("chartOpenTab")?.classList.toggle("selected",state.activity==="open");
@@ -563,7 +539,7 @@ function draw(data,key,reset){
     color:last.close>=last.open?"#255f53":"#633d4f"});
  }
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
- const markers=[...(data.markers??[]),...(data.suiCanary?.markers??[]),...(data.nightPaper?.markers??[]),...suiArchiveMarkers(data),...suiBacktestLayer(data).markers]
+ const markers=[...(data.markers??[]),...(data.suiCanary?.markers??[]),...(data.nightPaper?.markers??[]),...suiBacktestLayer(data).markers]
    .sort((a,b)=>a.time-b.time||a.label.localeCompare(b.label)).slice(-120).map(m=>({
   time:m.time,position:m.position,shape:m.shape,color:m.color,text:m.label,size:1.2
  }));
@@ -588,7 +564,7 @@ function draw(data,key,reset){
  if(source)source.textContent=data.assetClass==="METALS_FUTURES"?
    "Binance USD-M TradFi Futures OHLC · separate metals paper ledger · no real orders":
    data.coin==="SUI"?
-   "SUI: new forward 4h paper (gold), archived old paper (grey), historical OHLC backtest (blue) — distinct and SIMULATED":
+   "SUI: new forward 4h paper (gold) and new 4H historical OHLC backtest (blue) — separate SIMULATED records":
    data.coin==="NIGHT"?
    "NIGHT 4h unqualified volume breakout · saved forward paper ONLY":
    "Binance Spot public OHLC · separately simulated original/challenger paper fills";
@@ -742,10 +718,6 @@ function init(fetcher,coins,preferredCoin=null,onCoinChanged=null){
   byId("chartZoomOut")?.addEventListener("click",()=>state.chart?.timeScale().setVisibleLogicalRange(zoom(1.4)));
   byId("chartOpenTab")?.addEventListener("click",()=>{state.activity="open";if(state.lastData)renderActivities(state.lastData);});
   byId("chartClosedTab")?.addEventListener("click",()=>{state.activity="closed";if(state.lastData)renderActivities(state.lastData);});
-  byId("suiShowArchive")?.addEventListener("change",e=>{
-   state.showSuiArchive=e.target.checked;
-   if(state.lastData&&state.coin==="SUI")draw(state.lastData,state.lastKey,false);
-  });
   byId("suiShowBacktest")?.addEventListener("change",e=>{
    state.showSuiBacktest=e.target.checked;
    if(state.lastData&&state.coin==="SUI")draw(state.lastData,state.lastKey,false);
@@ -884,8 +856,6 @@ window.BasitTradeChart={init,refresh,setCoin,focusTrade,setSuiHistory,showSuiHis
  coin:state.coin,timeframe:state.timeframe,engine:state.engine,connected:state.connected,
  initialized:state.initialized,lastFetchAt:state.lastFetchAt,dataCoin:state.lastData?.coin??null,
  candles:state.lastData?.candles?.length??0,visibleTradeMarkers:state.lastData?.markers?.length??0,
- archivedSuiTrades:state.lastData?.suiArchive?.trades?.length??0,
- archivedSuiMarkers:suiArchiveMarkers(state.lastData).length,
  newSuiHistoricalTrades:state.suiHistorical?.trades?.length??0,
  suiHistoricalFocus:state.suiHistoricalFocus,
  selectedSuiHistoricalExit:state.selectedSuiBacktest?.exitAt??null,

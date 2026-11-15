@@ -64,3 +64,24 @@ test("UI and read-only Railway diagnostic summaries use active engines not archi
  assert.match(server,/buildPaperSystemAudit\(visibleBaseline\(\),visibleChallengers\(\)\)/);
  assert.doesNotMatch(server,/paperPortfolioSnapshot\(store\.state\)/);
 });
+
+test("numeric Original quote-gate samples explain why a new paper entry did not save",()=>{
+ const now=Date.now(),coin="DOGE",d=specimen("SIGNAL_PENDING",false,coin);
+ d.pendingEntryGates=[{coin,gate:"SPREAD_TOO_WIDE",quoteAgeMs:170,
+  expiresAt:now+600000}];
+ d.originalEntryGateObservations={
+  mode:"READ_ONLY_ORIGINAL_ENTRY_GATE_OBSERVATIONS",ephemeral:true,
+  rows:[{coin,windows:[{signalAt:now-1800000,side:"SHORT",
+   lastSampleAt:now-5000,samples:6,savedEntryAt:null,
+   reasonSamples:{SPREAD_TOO_WIDE:4,NO_FRESH_SPOT_QUOTE:2}}]}]};
+ const page=render(coin,d);
+ assert.match(page,/WAITING FOR VERIFIED NEXT-BAR QUOTE/);
+ assert.match(page,/RIGHT NOW \/ PENDING SIGNAL/);
+ assert.match(page,/SPREAD TOO WIDE × 4/);
+ assert.match(page,/QUOTE TOO OLD × 2/);
+ assert.match(page,/6 sampled quote checks/);
+ assert.match(page,/checks since deployment/);
+ assert.match(page,/NOT separate missed trades/);
+ assert.doesNotMatch(page,/NOT VERIFIED · NOT VERIFIED/);
+ assert.doesNotMatch(page,/NaN|Invalid Date/);
+});

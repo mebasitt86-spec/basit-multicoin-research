@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const [server,ledger,chart,html]=await Promise.all([
+const [server,ledger,chart,html,app]=await Promise.all([
  "../src/server.js","../public/coin-ledger.js",
- "../public/trading-chart.js","../public/index.html"
+ "../public/trading-chart.js","../public/index.html","../public/app.js"
 ].map(path=>readFile(new URL(path,import.meta.url),"utf8")));
 
 test("old SUI strategy records are not exposed through paper or chart API routes",()=>{
@@ -63,4 +63,12 @@ test("every retained trade chart link supplies its saved engine",()=>{
 test("selected-coin script resolves under signed-in desk and direct backend",()=>{
  assert.ok(html.includes('<script src="coin-ledger.js" defer></script>'));
  assert.ok(server.includes('"/coin-ledger.js"'));
+});
+
+test("no retired SUI strategy archive can render in the main application",()=>{
+ assert.doesNotMatch(app,/suiStrategyHistory\\?\\.archivedPaper|archivedTrades|archiveBlock|OLD SUI ORIGINAL|View old SUI archive|No old SUI closed paper trades/);
+ assert.match(app,/SUI NEW 4H HISTORICAL:/);
+ assert.match(app,/View new SUI 4h historical and forward-paper records/);
+ // Retired SUI rows are excluded from the shared all-coin trade history.
+ assert.match(app,/\.filter\(t=>t\.coin!==\"SUI\"\|\|t\.engine===\"sui_volume_4h\"\)/);
 });

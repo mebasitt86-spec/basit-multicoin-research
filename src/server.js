@@ -1088,17 +1088,15 @@ server.listen(PORT,HOST,()=>{
         at:report.at,windowDays:report.windowDays,coins:report.coins,
         noRetainedSignalsAcrossEngines:noSignals,disabled,
         lowSignalCoins:few,
-        perSpotCoin:scope.map(x=>({coin:x.coin,
-          engines:x.engines.map(e=>({engine:e.engine,
-            signals:e.savedSignals7d,entries:e.savedEntries7d,
-            unfilled:e.unfilledSignalWindows7d,exits:e.savedExits7d,
-            open:e.open,code:e.code,atCapacity:e.eventsAtCapacity}))})),
+        perSpotCoin:scope.map(x=>[x.coin,...x.engines.map(e=>[
+          e.engine==="baseline"?"O":"C",e.savedSignals7d,e.savedEntries7d,
+          e.unfilledSignalWindows7d,e.savedExits7d,e.open?1:0,e.code])]),
         dedicated:report.rows.filter(x=>x.kind==="DEDICATED_4H_PAPER")
           .map(x=>({coin:x.coin,engines:x.engines.map(e=>({
             signals:e.savedSignals7d,entries:e.savedEntries7d,
             exits:e.savedExits7d,code:e.code}))})),
         source:"BOUNDED_RETAINED_SAVED_FORWARD_EVENTS_ONLY",noStrategyChanges:true
-      }).slice(0,7000));
+      }));
     }catch(err){console.warn("SIGNAL_FREQUENCY_AUDIT_WARNING "+String(err?.message||err).slice(0,170));}
   };
   setTimeout(printSignalFrequency,13000).unref();

@@ -32,6 +32,7 @@ import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
 import {multifactorTradeAudit} from "./multifactor-research.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {savedSignalFrequencyAudit} from "./signal-frequency-audit.js";
+import {OriginalEntryGateObservations} from "./original-entry-gate-observations.js";
 import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
 import {fetchMetalsChart,fetchMetalsStatus,fetchYieldCorrelationEvidence,fetchMetalsPaperTradeHistory} from "./metals-terminal-feed.js";
@@ -332,6 +333,7 @@ const jobs=new Map();
 const JOB_LIMIT=8;
 const spotExitStats={checks:0,executed:0,errors:0,lastExitAt:null,lastError:null};
 const spotEntryStats={executed:0,errors:0,lastEntryAt:null,lastError:null};
+const originalEntryGateObservations=new OriginalEntryGateObservations();
 let spotExitSweepBusy=false;
 
 function pendingEntryGates(state, now=Date.now()){
@@ -421,6 +423,10 @@ async function sweepSpotPaperExits(){
         if(legacySui(coin)||coin==="NIGHT")continue; // dedicated books do not use baseline entries
         const profile=store.state.coins[coin];
         const preEntry=applySpotPaperEntry(current,q,profile,DEFAULT_COSTS,Date.now());
+        // Every sampled reason is an observed quote-gate evaluation, NOT a
+        // missed fill. Telemetry cannot modify the strategy or saved books.
+        originalEntryGateObservations.observe(coin,current,
+          preEntry.changed?"ENTRY_GATE_ELIGIBLE":preEntry.reason,Date.now());
         if(preEntry.changed){
           try{
             const opened=await store.update(state=>{
@@ -433,6 +439,7 @@ async function sweepSpotPaperExits(){
                 signalCandle:r.position.signalCandleStart,notional:r.notional};
             });
             if(opened){
+              originalEntryGateObservations.saved(coin,Number(opened.signalCandle),opened.entryTime);
               spotEntryStats.executed++;spotEntryStats.lastEntryAt=new Date(opened.entryTime).toISOString();
               console.log("SPOT_FORWARD_PAPER_ENTRY "+JSON.stringify({
                 coin,side:opened.side===1?"LONG":"SHORT",entryAt:spotEntryStats.lastEntryAt,
@@ -799,6 +806,7 @@ const server=http.createServer(async(req,res)=>{
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         pendingEntryGates:pendingEntryGates(st,when),
+        originalEntryGateObservations:originalEntryGateObservations.snapshot(),
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when)});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
@@ -830,6 +838,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
+        originalEntryGateObservations:originalEntryGateObservations.snapshot(),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         suiStrategyRouting:suiStrategyRoute(),
@@ -1091,6 +1100,8 @@ server.listen(PORT,HOST,()=>{
         perSpotCoin:scope.map(x=>[x.coin,...x.engines.map(e=>[
           e.engine==="baseline"?"O":"C",e.savedSignals7d,e.savedEntries7d,
           e.unfilledSignalWindows7d,e.savedExits7d,e.open?1:0,e.code])]),
+        sampledOriginalEntryGates:originalEntryGateObservations.snapshot().rows.filter(x=>x.windows.length)
+          .map(x=>({coin:x.coin,latest:x.windows.at(-1)})).slice(-26),
         sampledEntryGates:[...challengers.entryGateWindows].map(([coin,windows])=>[
           coin,...windows.slice(-2).map(w=>({
             signalAt:w.signalAt,sampled:w.samples,reasons:w.reasonSamples,

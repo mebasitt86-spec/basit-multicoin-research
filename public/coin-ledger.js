@@ -434,10 +434,13 @@ function coverageCell(e){
   CLOSED_COUNT_UNVERIFIED:"Trade count unavailable"}[e.reviewStatus]??
   "Forward paper evidence unqualified";
  const quality=closed>0?
-  "Win "+(Number.isFinite(e.winRatePct)?money(e.winRatePct,1)+"%":"—")+
+  "W "+esc(e.wins??"?")+" / L "+esc(e.losses??"?")+
+  " · Win "+(Number.isFinite(e.winRatePct)?money(e.winRatePct,1)+"%":"—")+
   " · PF "+(Number.isFinite(e.profitFactor)?money(e.profitFactor,2):"N/A")+
   " · Closed DD "+(Number.isFinite(e.maxClosedDrawdownUSDT)?
-   money(e.maxClosedDrawdownUSDT,2)+" USDT":"unknown"):
+   money(e.maxClosedDrawdownUSDT,2)+" USDT":"unknown")+
+  " · observed Spot exits "+(Number.isFinite(e.observedSpotExitQuotes)?
+   e.observedSpotExitQuotes+"/"+closed:"unknown"):
   "No completed forward-paper trade to assess";
  return '<span class="'+(Number.isFinite(value)?value<0?"monitor-red":"monitor-green":"coin-coverage-na")+
   '">'+esc(signed(value))+'</span><small>'+esc(closed)+

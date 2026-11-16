@@ -10,10 +10,10 @@ const saved={
   BTC:{capital:1000,realizedEquity:997,position:{side:-1},trades:[
    {exitTime:"2026-11-14T10:00:00Z",netPnl:7,side:"SHORT",reason:"TARGET",
     entryFee:.1,exitFee:.1,entryExecutionSource:"OBSERVED_SPOT_BOOK",
-    executionSource:"OBSERVED_SPOT_BOOK"},
+    executionSource:"BINANCE_SPOT_BEST_BID_ASK"},
    {exitTime:"2026-11-15T18:00:00Z",netPnl:-10,side:"LONG",reason:"STOP",
     entryFee:.1,exitFee:.1,entryExecutionSource:"OBSERVED_SPOT_BOOK",
-    executionSource:"OBSERVED_SPOT_BOOK"}]},
+    executionSource:"BINANCE_SPOT_BEST_BID_ASK"}]},
   ETH:{capital:1000,realizedEquity:998,position:null,trades:[
    {exitTime:"2026-11-14T11:00:00Z",netPnl:-2,side:"LONG",reason:"STOP",
     entryFee:null,exitFee:.1,entryExecutionSource:"LEGACY_OR_UNVERIFIED_ENTRY",
@@ -36,11 +36,20 @@ test("saved original before/after checkpoint agrees with both count and independ
  assert.equal(r.afterCheckpoint.stops,1);
  assert.equal(r.checkpointRetained.missingCostFields,1);
  assert.equal(r.checkpointRetained.byExecutionSource.BOTH_OBSERVED_QUOTES,1);
+ assert.equal(r.checkpointRetained.byExecutionSource.UNVERIFIED_ENTRY_CANDLE_EXIT,1);
+ assert.equal(r.afterCheckpoint.byExecutionSource.BOTH_OBSERVED_QUOTES,1);
  assert.equal(r.exactCheckpointReconciled,true);
  assert.equal(r.comparisonStatus,"SAVED_CHECKPOINT_MATCH");
  assert.equal(r.autoChangeStrategy,false);
  assert.equal(r.liveOrders,false);
  assert.deepEqual(saved,original,"Audit must never mutate positions, profiles or trade history");
+});
+test("legacy entry with real observed exit is not mislabeled as a verified round trip",()=>{
+ const copy=structuredClone(saved);
+ copy.paper.BTC.trades[1].entryExecutionSource="LEGACY_OR_UNVERIFIED_ENTRY";
+ const result=originalPerformanceDrift(copy,ref);
+ assert.equal(result.afterCheckpoint.byExecutionSource.UNVERIFIED_ENTRY_OBSERVED_EXIT,1);
+ assert.equal(result.afterCheckpoint.byExecutionSource.BOTH_OBSERVED_QUOTES,undefined);
 });
 test("incomplete retained history cannot be claimed to match old snapshots",()=>{
  const partial=structuredClone(saved);

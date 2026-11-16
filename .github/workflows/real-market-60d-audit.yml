@@ -1,3 +1,4 @@
+# Fresh read-only profitability recheck: 2026-11-16; simulation only; never auto-promote or place orders.
 name: 28-Coin Historical Audit (Read Only)
 on:
   push:

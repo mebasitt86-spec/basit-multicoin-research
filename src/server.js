@@ -1166,6 +1166,34 @@ server.listen(PORT,HOST,()=>{
   };
   setTimeout(printSignalFrequency,13000).unref();
   setInterval(printSignalFrequency,300000).unref();
+  // Verify the real closed-candle historical comparison once after startup.
+  // Strictly read-only: no strategy setting, position or paper ledger writes.
+  setTimeout(async()=>{
+    try{
+      const profile=visibleBaseline(store.snapshot()).coins?.BTC;
+      if(!profile?.enabled){console.log("ORIGINAL_EXIT_COMPARISON_SMOKE SKIPPED_DISABLED");return;}
+      const bars=await fetchCandles("BTC",profile.timeframe,2400);
+      const study=compareOriginalExitModes(bars,profile,
+        {...DEFAULT_COSTS,startingCapital:1000});
+      console.log("ORIGINAL_EXIT_COMPARISON_SMOKE "+JSON.stringify({
+        at:study.at,coin:study.coin,timeframe:study.timeframe,
+        candles:study.candles,currentExitMode:study.currentSavedExitMode,
+        train:{fixed:study.runs.fixed.train.netPnlUSDT,
+          trailing:study.runs.atr_trail.train.netPnlUSDT},
+        review:{fixed:study.runs.fixed.review.netPnlUSDT,
+          trailing:study.runs.atr_trail.review.netPnlUSDT,
+          fixedExits:study.runs.fixed.review.trades,
+          trailExits:study.runs.atr_trail.review.trades},
+        holdout:{fixed:study.runs.fixed.holdout.netPnlUSDT,
+          trailing:study.runs.atr_trail.holdout.netPnlUSDT,
+          fixedExits:study.runs.fixed.holdout.trades,
+          trailExits:study.runs.atr_trail.holdout.trades},
+        decision:study.decision,model:study.mode,autoApply:study.autoApply,
+        source:"REAL_CLOSED_SPOT_CANDLES_HISTORICAL_ONLY_NO_TRADES_CHANGED"
+      }));
+    }catch(err){console.warn("ORIGINAL_EXIT_COMPARISON_SMOKE_WARNING "+
+      String(err?.message??err).slice(0,190));}
+  },25000).unref();
   const printPaperMarks=()=>{
     try{
       const a=paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS);

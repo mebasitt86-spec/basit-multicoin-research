@@ -1177,6 +1177,81 @@ async function loadOriginalExitComparison(){
   if(selected===coin)renderOriginalExitResearch();
  }
 }
+// Independent forward canaries are research-only and NEVER count as
+// Original/Challenger exits, capital, or open positions.
+function renderStrictShortCanary(){
+ const host=el("monitorStrictShort"),selected=el("shortRegimeSelected");
+ const state=model?.shortRegimePaper,history=model?.shortRegimeHistorical;
+ const verified=state?.mode==="INDEPENDENT_FORWARD_SHORT_REGIME_PAPER"&&
+   state.autoPromotion===false&&state.liveOrders===false&&
+   Array.isArray(state.coins)&&state.coins.length===2;
+ const usd=n=>Number.isFinite(n)?(n>=0?"+":"")+num(n,3)+" USDT":"NOT VERIFIED";
+ const research=c=>history?.mode==="READ_ONLY_SHORT_REGIME_HISTORICAL_CACHE"&&
+  history.autoApply===false?history.results?.[c]:null;
+ if(host){
+  if(!verified){
+   host.innerHTML='<p class="monitor-empty">Separate SHORT canary state not yet verified.</p>';
+  }else{
+   const lines=state.coins.map(r=>{
+    const back=research(r.coin),hold=back?.periods?.holdout;
+    const label=!r.configured?"NOT CONFIGURED":!r.initialized?"WAIT FIRST CLOSED CANDLE":
+     r.open?"OPEN SHORT":r.pendingSignal?"PENDING SHORT":"WAITING FOR SIGNAL";
+    const modeled=x=>x&&Number.isFinite(x.netPnlUSDT)?
+     usd(x.netPnlUSDT)+" / "+x.trades+" history exits":"NOT VERIFIED";
+    return '<tr><td><button type="button" class="btn subtle" data-strict-coin="'+
+     html(r.coin)+'">'+html(r.coin)+'</button></td>'+
+     '<td>'+html(label)+'</td><td>'+html(r.closed)+'</td>'+
+     '<td class="'+(r.netPnlUSDT<0?"monitor-red":"")+'">'+
+      html(r.configured?usd(r.netPnlUSDT):"—")+'</td>'+
+     '<td>'+html(r.open?"SHORT · SL "+px(r.open.stop):"NONE")+'</td>'+
+     '<td>'+html(r.originalSettingsMatch?"MATCHED":"ORIGINAL CONFIG DIFFERS / NOT READY")+'</td>'+
+     '<td>'+html(modeled(hold?.unfiltered))+'</td>'+
+     '<td>'+html(modeled(hold?.strict))+'</td></tr>';
+   }).join("");
+   host.innerHTML='<div class="table-scroll"><table class="data-table"><thead><tr>'+
+    '<th>Coin</th><th>Separate forward status</th><th>Closed</th>'+
+    '<th>Saved forward P&L</th><th>Open SHORT</th><th>Config check</th>'+
+    '<th>Holdout: unfiltered (historical)</th><th>Holdout: strict (historical)</th>'+
+    '</tr></thead><tbody>'+lines+'</tbody></table></div>'+
+    '<p class="small-note">Each NEW forward ledger starts at 1,000 simulated USDT with at most 0.25% risk and 8% exposure. No historical entries are imported. Historical holdout is modeled OHLC, NOT forward fills, and is never a reason to auto-promote a rule.</p>';
+   host.querySelectorAll("[data-strict-coin]").forEach(b=>b.addEventListener("click",
+     ()=>openCoinChartFromTrade(b.dataset.strictCoin)));
+  }
+ }
+ if(!selected)return;
+ if(!["LINK","NEAR"].includes(coin)){
+   selected.style.display="none";selected.innerHTML="";return;
+ }
+ selected.style.display="";
+ const item=verified?state.coins.find(x=>x.coin===coin):null,back=research(coin);
+ if(!item){
+   selected.innerHTML='<p class="small-note">Separate '+html(coin)+
+     ' short canary has no verified forward status.</p>';return;
+ }
+ const rows=back?.periods?["train","review","holdout"].map(period=>{
+   const x=back.periods[period];
+   return '<tr><td>'+html(period.toUpperCase())+'</td>'+
+    '<td>'+html(x.shortSignalsBeforeFilter)+'</td>'+
+    '<td>'+html(x.shortSignalsAfterFilter)+'</td>'+
+    '<td>'+html(usd(x.unfiltered.netPnlUSDT))+' / '+x.unfiltered.trades+'</td>'+
+    '<td>'+html(usd(x.strict.netPnlUSDT))+' / '+x.strict.trades+'</td></tr>';
+ }).join(""):null;
+ selected.innerHTML='<div class="original-exit-head"><div><small>RESEARCH ONLY · NOT ORIGINAL CAPITAL</small>'+
+  '<strong>'+html(coin)+' · Separate stricter SHORT-entry paper</strong></div></div>'+
+  '<p class="small-note">Independent forward CLOSED '+html(item.closed)+
+  ' · saved realized '+html(item.configured?usd(item.netPnlUSDT):"NOT VERIFIED")+
+  ' · '+html(item.open?"OPEN SHORT, SL "+px(item.open.stop):
+     item.pendingSignal?"SHORT SIGNAL PENDING VALID QUOTE":"NO OPEN FORWARD TRADE")+
+  '. Fixed TP/SL and smaller independent simulated risk. Original positions and stops are unchanged.</p>'+
+  (rows?'<div class="table-scroll"><table class="data-table original-exit-table">'+
+   '<thead><tr><th>Period</th><th>Raw short signals</th><th>Strict accepted</th>'+
+   '<th>Raw modeled net / exits</th><th>Strict modeled net / exits</th></tr></thead>'+
+   '<tbody>'+rows+'</tbody></table></div>'+
+   '<p class="original-research-warning">'+html(back.decision.replaceAll("_"," "))+
+   ' · Modeled historical trade results are not saved forward fills or profit proof.</p>':
+   '<p class="small-note">Historical train/review/holdout evidence not yet verified.</p>')+
+  '<p class="small-note">No automatic change to Original/Challenger and no Telegram alerts from this unqualified experimental account.</p>';
+}
 function renderOriginalScannerStatus(){
  const host=el("chartOriginalScanner");if(!host)return;
  if(!model||!coin){host.textContent="Sign in to check Original paper trade signals.";return;}

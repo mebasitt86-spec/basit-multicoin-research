@@ -88,7 +88,8 @@ test("UI exposes Original paper open count and net P&L without adding Challenger
   model,el:id=>id==="originalPulseValues"?host:id==="originalPulseNote"?note:null,
   html:s=>String(s),num:(x,d)=>Number(x).toFixed(d),
   isFreshObservedTime:(value,now,maxAgeMs)=>Date.parse(value)<=now&&
-    now-Date.parse(value)<maxAgeMs,Date,Number,Object
+    now-Date.parse(value)<maxAgeMs,
+  renderOriginalDriftStatus:()=>{},Date,Number,Object
  });
  render();
  assert.match(host.innerHTML,/ORIGINAL OPEN|OPEN ORIGINAL/);
@@ -117,7 +118,7 @@ test("stale snapshot cannot be shown as current Original unrealized P&L",async()
   model,el:id=>id==="originalPulseValues"?host:{textContent:""},
   html:s=>String(s),num:(x,d)=>Number(x).toFixed(d),
   isFreshObservedTime:(value,now,maxAgeMs)=>now-Date.parse(value)<maxAgeMs,
-  Date,Number,Object
+  renderOriginalDriftStatus:()=>{},Date,Number,Object
  });
  render();
  assert.match(host.innerHTML,/NOT PRICED/);

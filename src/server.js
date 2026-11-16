@@ -7,6 +7,7 @@ import {COINS,TIMEFRAMES,EXIT_MODES,NON_BINANCE,STRATEGIES,validateCoinConfig} f
 import {Store} from "./storage.js";
 import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
+import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
@@ -655,6 +656,8 @@ function scheduleInitialBootstrap(){
   }catch(e){console.error("Bootstrap not started:",e.message);}
 }
 
+// Research cache only; NEVER stores paper fills, open positions or new profiles.
+const originalExitComparisonCache=new Map();
 const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,"http://localhost");
@@ -900,6 +903,30 @@ const server=http.createServer(async(req,res)=>{
         (store.snapshot().coins[coin][k]??null)!==(validated[k]??null)))
         return json(res,409,{error:"Close this coin's existing paper position before changing its execution rules. No state was changed."});
       await store.update(s=>{s.coins[coin]=validated;});return json(res,200,{profile:validated});
+    }
+    if(req.method==="GET"&&url.pathname==="/api/research/original-exits"){
+      const coin=String(url.searchParams.get("coin")??"").toUpperCase();
+      if(!COINS.includes(coin))return json(res,400,{error:"Unknown research asset"});
+      if(legacySui(coin)||coin==="NIGHT"||NON_BINANCE.has(coin)||coin==="TON")
+       return json(res,409,{error:"This coin does not use an active Original Spot paper strategy. Use its independent paper audit."});
+      const profile=visibleBaseline(store.snapshot()).coins[coin];
+      if(profile?.enabled!==true)
+       return json(res,409,{error:"Original paper scanner is disabled for this coin"});
+      const cacheKey=coin+"|"+JSON.stringify(profile);
+      const old=originalExitComparisonCache.get(coin);
+      if(old?.key===cacheKey&&Date.now()-old.startedAt<300000){
+       const snapshot=await old.promise;
+       return json(res,200,snapshot);
+      }
+      const promise=(async()=>{
+       const bars=await fetchCandles(coin,profile.timeframe,2400);
+       return compareOriginalExitModes(bars,profile,DEFAULT_COSTS);
+      })();
+      originalExitComparisonCache.set(coin,{key:cacheKey,startedAt:Date.now(),promise});
+      try{return json(res,200,await promise);}
+      catch(err){if(originalExitComparisonCache.get(coin)?.promise===promise)
+        originalExitComparisonCache.delete(coin);
+       throw err;}
     }
     if(req.method==="POST"&&url.pathname==="/api/research/compare"){
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();

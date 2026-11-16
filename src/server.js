@@ -30,6 +30,8 @@ import {paperCoinCoverageRow,paperCoinCoverageReport} from "./coin-coverage.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
 import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
+import {ShortRegimePaper,SHORT_REGIME_COINS} from "./short-regime-paper.js";
+import {compareShortRegimeHistory} from "./short-regime-research.js";
 import {multifactorTradeAudit} from "./multifactor-research.js";
 import {perCoinStrategyHealth} from "./coin-strategy-health.js";
 import {savedSignalFrequencyAudit} from "./signal-frequency-audit.js";
@@ -61,6 +63,8 @@ const FORWARD_CHALLENGERS=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
   process.env.CHALLENGER_FORWARD_PAPER!=="false";
 const SUI_CANARY_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
   process.env.SUI_FACTOR_CANARY_ENABLED==="true";
+const SHORT_REGIME_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
+  process.env.SHORT_REGIME_FORWARD_CANARY!=="false";
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
@@ -77,6 +81,17 @@ const SUI_PRIMARY_VOLUME_PAPER=!!suiCanary;
 const NIGHT_PAPER_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES;
 const nightPaper=NIGHT_PAPER_ENABLED?
   await new NightVolumePaper(process.env.DATA_DIR??join(ROOT,"data")).init():null;
+// Lower-risk LINK/NEAR strict-SHORT accounts use their own independent file.
+const shortRegimePaper=SHORT_REGIME_ENABLED?
+  await new ShortRegimePaper(process.env.DATA_DIR??join(ROOT,"data")).init(store.state.coins):null;
+const shortRegimeResearch=new Map();
+console.log("SHORT_REGIME_FORWARD_ISOLATION "+JSON.stringify({
+ enabled:!!shortRegimePaper,coins:shortRegimePaper?
+  Object.keys(shortRegimePaper.state?.profiles??{}):[],
+ originalUntouched:true,challengerUntouched:true,
+ separateStateFile:"short-regime-link-near-v1.json",liveOrders:false,
+ provenProfit:false,autoPromotion:false
+}));
 const suiArchiveBootAudit=archivedSuiTradeHistory(store.state.paper?.SUI,
   challengers.state.coins?.SUI?.book);
 console.log("SUI_HISTORY_LAYER_AUDIT "+JSON.stringify({
@@ -498,6 +513,22 @@ async function sweepSpotPaperExits(){
         }catch(e){console.warn("NIGHT_PAPER_QUOTE_WARNING "+String(e?.message||e).slice(0,155));}
       }
     }
+    // Isolated LINK/NEAR stricter SHORT forward canaries; no Original or
+    // Challenger book reads or writes in the candidate execution path.
+    if(shortRegimePaper){
+      for(const coin of SHORT_REGIME_COINS){
+        if(!shortRegimePaper.state?.profiles?.[coin])continue;
+        const quote=quoteObserver.quotes.get(coin);if(!quote)continue;
+        try{
+          const result=await shortRegimePaper.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
+          if(result.changed)console.log("STRICT_SHORT_CANARY_PAPER_"+result.kind+" "+JSON.stringify({
+            ...result,account:"SHORT_REGIME_CANARY",originalUntouched:true,
+            challengerUntouched:true,liveOrders:false
+          }));
+        }catch(err){console.warn("STRICT_SHORT_CANARY_QUOTE_WARNING "+coin+" "+
+          String(err?.message??err).slice(0,155));}
+      }
+    }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
     if(suiCanary&&store.state.coins?.SUI?.enabled===true){
       const suiQuote=quoteObserver.quotes.get("SUI");
@@ -583,6 +614,32 @@ async function scanNightPaper(update){
   return {status:"FAILED_SAFE_NO_RESET",error:String(e?.message??e).slice(0,160)};
  }
 }
+async function scanShortRegimePaper(update){
+ if(!shortRegimePaper)return {enabled:false,coins:0};
+ const report={enabled:true,coins:0,scanned:0,upToDate:0,errors:[]};
+ for(const coin of SHORT_REGIME_COINS){
+  const profile=shortRegimePaper.state?.profiles?.[coin];
+  if(!profile)continue;report.coins++;
+  try{
+   if(!shortRegimePaper.needsScan(coin)){report.upToDate++;continue;}
+   const last=shortRegimePaper.state.books[coin]?.lastProcessedTime;
+   const missed=last==null?0:Math.ceil((Date.now()-last)/1800000);
+   if(missed>5900)throw Error("More than 5900 missed 30m candles; separate paper ledger preserved");
+   const bars=await fetchCandles(coin,"30m",
+     Math.max(500,Math.min(6000,missed+120)),{noCache:true});
+   const outcome=await shortRegimePaper.scan(coin,bars,DEFAULT_COSTS);
+   if(outcome.changed){
+    report.scanned++;
+    console.log("STRICT_SHORT_CANARY_SCAN "+JSON.stringify({...outcome,
+      independentPaper:true,originalUnchanged:true,challengerUnchanged:true,
+      liveOrders:false}));
+   }else report.upToDate++;
+  }catch(err){const message=String(err?.message??err).slice(0,160);
+   report.errors.push({coin,message});
+   console.warn("STRICT_SHORT_CANARY_SCAN_WARNING "+coin+" "+message);}
+ }
+ return report;
+}
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT"&&c!=="SUI")){
@@ -627,7 +684,9 @@ async function scanAllEnabled(update){
   const challenger=FORWARD_CHALLENGERS?await scanAllChallengers(update):null;
   const suiCandidate=await scanSuiFactorCanary(update);
   const nightCandidate=await scanNightPaper(update);
-  return {summary,challenger,suiCandidate,nightCandidate,warning:"Paper-only scan. Independent research cannot modify incumbent ledgers or place orders."};
+  const strictShortCandidate=await scanShortRegimePaper(update);
+  return {summary,challenger,suiCandidate,nightCandidate,strictShortCandidate,
+    warning:"Separate paper research cannot modify Original, Challenger or live orders."};
 }
 
 function scheduleAutoScan(){
@@ -668,7 +727,8 @@ const server=http.createServer(async(req,res)=>{
       spotQuoteObserverEnabled:PAPER_SPOT_QUOTE_OBSERVER,
       spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT,
       spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES,
-      independentForwardChallengersEnabled:FORWARD_CHALLENGERS});
+      independentForwardChallengersEnabled:FORWARD_CHALLENGERS,
+      independentShortRegimePaperEnabled:!!shortRegimePaper});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
@@ -815,7 +875,11 @@ const server=http.createServer(async(req,res)=>{
         pendingEntryGates:pendingEntryGates(st,when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
-        originalPerformanceDrift:originalPerformanceDrift(st)});
+        originalPerformanceDrift:originalPerformanceDrift(st),
+        shortRegimePaper:shortRegimePaper?.snapshot(st.coins,when)??null,
+        shortRegimeHistorical:{mode:"READ_ONLY_SHORT_REGIME_HISTORICAL_CACHE",
+          at:new Date(when).toISOString(),results:Object.fromEntries(shortRegimeResearch),
+          autoApply:false,liveOrders:false}});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
       return json(res,200,paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS));
@@ -859,6 +923,10 @@ const server=http.createServer(async(req,res)=>{
         btcResearchPilot:BTC_PILOT_RESULTS,
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
         originalPerformanceDrift:originalPerformanceDrift(st),
+        shortRegimePaper:shortRegimePaper?.snapshot(st.coins,when)??null,
+        shortRegimeHistorical:{mode:"READ_ONLY_SHORT_REGIME_HISTORICAL_CACHE",
+          at:new Date(when).toISOString(),results:Object.fromEntries(shortRegimeResearch),
+          autoApply:false,liveOrders:false},
         systemAudit,paperMarks,stopGateAudit,
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
@@ -1220,6 +1288,44 @@ server.listen(PORT,HOST,()=>{
     }catch(err){console.warn("ORIGINAL_EXIT_COMPARISON_SMOKE_WARNING "+
       String(err?.message??err).slice(0,190));}
   },25000).unref();
+  // Predeclared filter research is always READ-ONLY and NOT a live strategy switch.
+  const auditShortRegimeHistory=async()=>{
+   if(!shortRegimePaper)return;
+   for(const coin of SHORT_REGIME_COINS){
+    const cfg=shortRegimePaper.state.profiles?.[coin];if(!cfg)continue;
+    try{
+      const bars=await fetchCandles(coin,"30m",2400);
+      const result=compareShortRegimeHistory(coin,bars,cfg,
+        {...DEFAULT_COSTS,startingCapital:1000});
+      shortRegimeResearch.set(coin,result);
+      const {train,review,holdout}=result.periods;
+      const summarize=x=>({unfilteredNet:x.unfiltered.netPnlUSDT,
+        strictNet:x.strict.netPnlUSDT,unfilteredExits:x.unfiltered.trades,
+        strictExits:x.strict.trades,rawSignals:x.shortSignalsBeforeFilter,
+        acceptedSignals:x.shortSignalsAfterFilter});
+      console.log("STRICT_SHORT_REGIME_HISTORY_AUDIT "+JSON.stringify({
+        coin,at:result.at,candles:result.candles,train:summarize(train),
+        review:summarize(review),holdout:summarize(holdout),
+        decision:result.decision,autoApply:false,provenProfit:false
+      }));
+    }catch(err){console.warn("STRICT_SHORT_REGIME_HISTORY_WARNING "+coin+" "+
+      String(err?.message??err).slice(0,165));}
+   }
+  };
+  if(shortRegimePaper)setTimeout(auditShortRegimeHistory,20000).unref();
+  const auditShortRegimeForward=()=>{
+   if(!shortRegimePaper)return;
+   const result=shortRegimePaper.snapshot(store.state.coins);
+   console.log("STRICT_SHORT_REGIME_FORWARD_AUDIT "+JSON.stringify({
+    at:result.asOf,enabled:result.enabled,coins:result.coins.map(x=>({
+      coin:x.coin,initialized:x.initialized,closed:x.closed,net:x.netPnlUSDT,
+      open:!!x.open,pending:x.pendingSignal,originalSettingsMatch:x.originalSettingsMatch,
+      lastProcessedAt:x.lastProcessedAt,gate:x.lastGate?.reason??null
+    })),noHistoryImported:true,baselineUntouched:true,liveOrders:false
+   }));
+  };
+  if(shortRegimePaper){setTimeout(auditShortRegimeForward,28000).unref();
+    setInterval(auditShortRegimeForward,300000).unref();}
   const printPaperMarks=()=>{
     try{
       const a=paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS);

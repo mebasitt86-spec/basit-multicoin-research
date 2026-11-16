@@ -894,8 +894,11 @@ function renderSignalFrequencyAudit(){
  if(filter==="low")selected.sort((a,b)=>score(a)-score(b)||a.coin.localeCompare(b.coin));
  else selected.sort((a,b)=>a.coin.localeCompare(b.coin)||a.engine.localeCompare(b.engine));
  const num7=v=>Number.isFinite(v)?String(v):"—";
- const formatAt=x=>x&&Number.isFinite(Date.parse(x))?
-  new Date(x).toISOString().slice(5,16).replace("T"," ")+" UTC":"—";
+ const formatAt=x=>{
+  const millis=typeof x==="number"?x:Date.parse(x??"");
+  return Number.isFinite(millis)&&millis>0?
+   new Date(millis).toISOString().slice(5,16).replace("T"," ")+" UTC":"—";
+ };
  const kind=e=>e==="baseline"?"ORIGINAL":e==="challenger"?"CHALLENGER":
   e==="sui_volume_4h"?"SUI 4H":e==="night_volume_4h"?"NIGHT 4H":"SEPARATE FUTURES";
  const active=countRows.filter(r=>r.enabled===true);

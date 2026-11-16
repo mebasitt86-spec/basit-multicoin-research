@@ -60,21 +60,36 @@ export function originalPerformanceDrift(state,reference=REFERENCE){
   !Number.isFinite(reference.netUSDT))throw Error("Invalid read-only checkpoint");
  const earlier=stored.filter(x=>x.exitAt<=checkpointAt),later=stored.filter(x=>x.exitAt>checkpointAt);
  const old=tally(earlier),recent=tally(later),total=tally(stored);
+ // Exit timestamps can disagree with the journal snapshot boundary.
+ // Independently compare the FIRST N saved exits in chronological order.
+ const bySavedCountOld=tally(stored.slice(0,reference.closed));
+ const bySavedCountNew=tally(stored.slice(reference.closed));
  const equityMatch=invalid===0&&Math.abs(total.netUSDT-bookNet)<0.05;
- const checkpointMatch=equityMatch&&old.count===reference.closed&&
+ const timestampMatch=equityMatch&&old.count===reference.closed&&
   Math.abs(old.netUSDT-reference.netUSDT)<0.05;
+ const countOrderMatch=equityMatch&&stored.length>=reference.closed&&
+  bySavedCountOld.count===reference.closed&&
+  Math.abs(bySavedCountOld.netUSDT-reference.netUSDT)<0.05;
+ const checkpointMatch=timestampMatch||countOrderMatch;
  return {mode:"READ_ONLY_ORIGINAL_PAPER_PERFORMANCE_DRIFT",
   at:new Date().toISOString(),checkpoint:reference,
   evidence:"RETAINED_SAVED_ORIGINAL_FORWARD_PAPER_EXITS_ONLY",
   currentSavedNetUSDT:round(bookNet),currentOpen:open,
-  retained:total,checkpointRetained:old,afterCheckpoint:recent,
+  retained:total,checkpointRetained:checkpointMatch&&countOrderMatch?
+    bySavedCountOld:old,
+  afterCheckpoint:checkpointMatch&&countOrderMatch?bySavedCountNew:recent,
+  timestampCohort:{before:old,after:recent,matched:timestampMatch},
+  countOrderedCohort:{before:bySavedCountOld,after:bySavedCountNew,matched:countOrderMatch},
+  comparisonMethod:timestampMatch?"EXACT_EXIT_TIMESTAMP_AND_EQUITY":
+   countOrderMatch?"SAVED_TRADE_COUNT_AND_EQUITY_NOT_TIMESTAMP":"NO_EXACT_COHORT_MATCH",
   independentLedgerEquityMatched:equityMatch,
   exactCheckpointReconciled:checkpointMatch,
   excludedBooks:excluded,invalidTradeRows:invalid,
-  comparisonStatus:checkpointMatch?"SAVED_CHECKPOINT_MATCH":
+  comparisonStatus:timestampMatch?"SAVED_CHECKPOINT_MATCH":
+    countOrderMatch?"SAVED_CHECKPOINT_MATCH_BY_TRADE_COUNT_NOT_EXIT_TIME":
     !equityMatch?"RETAINED_EXITS_DO_NOT_RECONCILE_TO_LEDGER_EQUITY":
     "CHECKPOINT_DOES_NOT_MATCH_RETAINED_HISTORY",
   canAttributeNewLossesToCodeChange:false,
   autoChangeStrategy:false,liveOrders:false,paperOnly:true,
-  warning:"A later P&L decline is not evidence that a code release caused losses. Compare dated saved trade cohorts and execution sources, then test potential entry/exit changes on independent forward paper. Missing verified fills, funding, borrow, spread and changing market regime limit causality. No existing paper position or strategy was changed."};
+  warning:"A later P&L decline is not evidence that a code release caused losses. Trade-count-ordered cohorts are explicitly labeled and cannot substitute for matching actual exit timestamps. Compare independent trade cohorts and quote-source evidence, then test changes only on separate forward paper. Missing verified fills, funding, borrow, spread and changing market regime limit causality. No existing position or strategy was changed."};
 }

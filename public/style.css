@@ -910,3 +910,19 @@ body[data-workspace="overview"] .chart-controls > .chart-actions > button{
  .original-exit-research{padding:10px}
  .original-exit-head button{width:100%;min-height:42px}
 }
+/* Reconciled Original trade-drift evidence, without retrospective auto-tuning. */
+.original-drift-status{margin-top:11px;padding:11px 12px;border:1px solid #31566a;
+ border-radius:9px;background:#0d2230;min-width:0}
+.original-drift-title{font-size:11px;font-weight:850;letter-spacing:.4px;color:#d6f0ef;
+ display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}
+.original-drift-title small{font-size:9px;color:#93baaf}
+.original-drift-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.original-drift-grid>div{display:flex;flex-direction:column;min-width:0;gap:5px;
+ border:1px solid #315063;border-radius:7px;background:#193041;padding:9px}
+.original-drift-grid small{font-size:9px;color:#a6c6d1}
+.original-drift-grid strong{font-size:17px;line-height:1.2;color:#ebf7f4;
+ font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.original-drift-grid span{font-size:10px;color:#acc3d0;line-height:1.5}
+@media(max-width:700px){.original-drift-grid{grid-template-columns:1fr 1fr}
+.original-drift-grid>div:last-child{grid-column:1/-1}
+.original-drift-grid strong{font-size:16px}}

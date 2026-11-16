@@ -84,6 +84,14 @@
           </section>
           <div class="terminal-frame" id="terminalFrame">
             <div class="terminal-center" id="terminalCenter">
+              <section id="originalPortfolioPulse" class="original-portfolio-pulse" aria-label="Original paper trading performance and positions" aria-live="polite">
+                <div class="original-pulse-head">
+                  <div><small>ORIGINAL PAPER ONLY · ALL 26 SPOT STRATEGIES</small><strong>Open trades, realized &amp; unrealized P&amp;L</strong></div>
+                  <button type="button" id="originalShowOpen" class="btn subtle">View Original open trades</button>
+                </div>
+                <div id="originalPulseValues" class="original-pulse-grid"><p class="monitor-empty">Checking saved Original positions and valid quote marks…</p></div>
+                <small id="originalPulseNote" class="original-pulse-note">Separate paper accounts; unrealized marks can be partial or unavailable. Never represents an actual exchange balance.</small>
+              </section>
               <section class="monitor-chart-section" id="terminalChart" aria-labelledby="chartHeading">
             <div class="monitor-head"><div><small>LIVE CANDLES · SAVED PAPER ENTRIES + EXITS</small>
               <h3 id="chartHeading">Interactive market chart</h3>
@@ -169,6 +177,12 @@
               </div>
               <section id="chartOriginalScanner" class="chart-original-scanner" role="status" aria-live="polite" aria-label="Selected coin Original paper scanner and saved entry status">
                 <p class="monitor-empty">Checking Original strategy signals and latest saved entries…</p>
+              </section>
+              <section id="originalExitResearch" class="original-exit-research" aria-label="Read-only Original fixed versus ATR trailing historical comparison">
+                <div class="original-exit-head"><div><small>RESEARCH ONLY · NO STRATEGY CHANGES</small><strong id="originalExitHeading">Selected coin · Fixed vs ATR trailing</strong></div>
+                  <button type="button" id="originalCompareExits" class="btn subtle">Test exits on historical candles</button>
+                </div>
+                <div id="originalExitResults" aria-live="polite"><p class="small-note">Compare the current Original signal model using fixed targets and ATR trailing across train, review and holdout history. Existing forward trades remain untouched.</p></div>
               </section>
               <div id="chartCoinOpenDetails" class="chart-coin-open-details" role="region" aria-label="Selected coin saved open paper positions" aria-live="polite">
                 <p class="monitor-empty">Checking saved Original and Challenger open positions for this coin…</p>

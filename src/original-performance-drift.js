@@ -20,12 +20,19 @@ function tally(items){
   if(!Number.isFinite(t.entryFee)||!Number.isFinite(t.exitFee))result.missingCostFields++;
   const dir=t.side==="LONG"?"LONG":t.side==="SHORT"?"SHORT":null;
   if(dir){result.byDirection[dir].count++;result.byDirection[dir].netUSDT+=t.netPnl;}
+  // Saved quote-driven exits are stamped BINANCE_SPOT_BEST_BID_ASK,
+  // not OBSERVED_SPOT_BOOK (that value identifies the saved entry).
+  // Do not silently classify quote exits as unknown.
   const source=t.entryExecutionSource==="OBSERVED_SPOT_BOOK"?
-   t.executionSource==="OBSERVED_SPOT_BOOK"?"BOTH_OBSERVED_QUOTES":
+   t.executionSource==="BINANCE_SPOT_BEST_BID_ASK"?"BOTH_OBSERVED_QUOTES":
    t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"?"OBSERVED_ENTRY_CANDLE_EXIT":
     "OBSERVED_ENTRY_EXIT_SOURCE_UNKNOWN":
    t.entryExecutionSource==="LEGACY_OR_UNVERIFIED_ENTRY"?
-    "ENTRY_NOT_VERIFIED":"ENTRY_SOURCE_NOT_RECORDED";
+    t.executionSource==="BINANCE_SPOT_BEST_BID_ASK"?
+     "UNVERIFIED_ENTRY_OBSERVED_EXIT":
+    t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"?
+     "UNVERIFIED_ENTRY_CANDLE_EXIT":"ENTRY_NOT_VERIFIED":
+    "ENTRY_SOURCE_NOT_RECORDED";
   result.byExecutionSource[source]=(result.byExecutionSource[source]??0)+1;
   let item=coins.get(t.coin);if(!item){item={coin:t.coin,count:0,netUSDT:0,stops:0};coins.set(t.coin,item);}
   item.count++;item.netUSDT+=t.netPnl;if(reason.includes("STOP"))item.stops++;

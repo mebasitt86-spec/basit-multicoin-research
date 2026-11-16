@@ -219,6 +219,19 @@ async function runDevice(browser,device){
      /Failed to load resource:.*502/.test(message)){expectedGatewayErrorLogCount++;return;}
   errors.push("CONSOLE "+message.slice(0,200));
  });
+ // The 15-second full-status poll must use the SAME deterministic paper
+ // fixture as 4-second and 1.2-second quote polls. The local dev backend has
+ // empty paper ledgers, which can otherwise overwrite these synthetic QA
+ // positions while the browser clicks through a long multi-step test.
+ await page.route("**/api/status",async route=>{
+  const response=await route.fetch();
+  if(!response.ok())return route.fulfill({response});
+  const saved=await response.json(),sample=liveTicker();
+  return route.fulfill({status:200,contentType:"application/json",
+   body:JSON.stringify({...saved,systemAudit:sample.systemAudit,
+    paperMarks:sample.paperMarks,marketQuotes:sample.marketQuotes,
+    stopGateAudit:sample.stopGateAudit})});
+ });
  await page.route("**/api/chart?*",route=>{
   const url=new URL(route.request().url());
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(chartData(url))});

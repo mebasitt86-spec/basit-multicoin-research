@@ -41,6 +41,12 @@ export function compareShortRegimeHistory(coin,bars,original,costs={},now=Date.n
   holdout:evaluate(split.holdout,profile,c,split.holdoutStart)};
  const bothPeriods=["review","holdout"].every(n=>
   periods[n].unfiltered.trades>=10&&periods[n].strict.trades>=10);
+ const strictOutOfSampleProfitChecksPassed=bothPeriods&&
+  ["review","holdout"].every(n=>{
+   const m=periods[n].strict;
+   return m.netPnlUSDT>0&&m.profitFactor!==null&&m.profitFactor>=1.2&&
+    m.maxClosedDrawdownPct<=5;
+  });
  return {mode:"READ_ONLY_SHORT_ENTRY_STRICT_FILTER_HISTORICAL_COMPARISON",
   coin,at:new Date(now).toISOString(),candles:bars.length,
   timeframe:profile.timeframe,strategy:profile.strategy,
@@ -55,8 +61,10 @@ export function compareShortRegimeHistory(coin,bars,original,costs={},now=Date.n
   sharedIndependentCapitalUSDT:c.startingCapital,
   signalRule:"Identical Original-style 30m trend_pullback SHORT signals; strict uses EMA55 DOWN over 4 closed bars, close below EMA55 by 0.2 ATR, and RSI14 28–49",
   trainingTuned:false,periods,
+  strictOutOfSampleProfitChecksPassed,
   noAutoPromotion:true,originalUnchanged:true,liveOrders:false,paperOnly:true,
   decision:!bothPeriods?"INSUFFICIENT_REVIEW_AND_HOLDOUT_EXITS":
+   !strictOutOfSampleProfitChecksPassed?"STRICT_SHORT_FAILED_OUT_OF_SAMPLE_PROFIT_CHECK":
    "HISTORICAL_OBSERVATION_ONLY_REQUIRES_INDEPENDENT_FORWARD_EXITS",
   warning:"Both simulated models trade only SHORT and use the same reduced per-coin paper risk. Not directly comparable to the existing Original ledger with both LONG and SHORT entries or 0.75% risk. History uses next-bar OHLC fills, modeled fees/slippage, no verified orderbook fills, borrow, funding or real derivatives costs. Multiple tested variants can overfit. Never auto-promote on this report."};
 }

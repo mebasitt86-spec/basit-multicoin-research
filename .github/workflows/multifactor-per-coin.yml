@@ -1,3 +1,4 @@
+# 2026-11-16 repeat: separate train/review/holdout with fee and slippage stress; read-only research.
 name: Multi-Factor Coin-by-Coin Historical Test (Read Only)
 on:
   push:

@@ -977,6 +977,43 @@ function renderSignalFrequencyAudit(){
 // Source-checked ORIGINAL account summary, independent from Challenger.
 // Prices are only snapshot estimates for MARKED positions and are never
 // represented as an aggregate of the missing/unpriced positions.
+function renderOriginalDriftStatus(){
+ const host=el("originalDriftStatus");if(!host)return;
+ const data=model?.originalPerformanceDrift;
+ if(!data||data.mode!=="READ_ONLY_ORIGINAL_PAPER_PERFORMANCE_DRIFT"||
+  data.liveOrders!==false||data.autoChangeStrategy!==false){
+  host.innerHTML='<p class="small-note">Original performance-change evidence is not yet verified. Saved trade history is never reset.</p>';
+  return;
+ }
+ const esc=html;
+ const money=x=>Number.isFinite(x)?(x>=0?"+":"")+num(x,2)+" USDT":"NOT VERIFIED";
+ if(!data.exactCheckpointReconciled){
+  host.innerHTML='<div class="original-drift-title">ORIGINAL · HISTORICAL PERFORMANCE CHANGE</div>'+
+   '<p class="original-research-warning">The previous profitable checkpoint cannot be reconciled exactly to retained saved trade rows ('+
+   esc(data.comparisonStatus.replaceAll("_"," "))+'). Current saved equity: '+
+   esc(money(data.currentSavedNetUSDT))+
+   '. Do not assume a precise before/after trade attribution or change the strategy based on incomplete records.</p>';
+  return;
+ }
+ const old=data.checkpointRetained,recent=data.afterCheckpoint;
+ const worst=(recent.byCoin??[]).filter(x=>x.netUSDT<0).slice(0,3)
+  .map(x=>x.coin+" "+money(x.netUSDT)+" ("+x.count+" exits)").join(" · ");
+ host.innerHTML='<div class="original-drift-title">ORIGINAL · WHY RECORDED P&L CHANGED <small>RECONCILED RETAINED PAPER EXITS</small></div>'+
+  '<div class="original-drift-grid">'+
+  '<div><small>BEFORE · '+esc(old.count)+' exits</small><strong>'+
+   esc(money(old.netUSDT))+'</strong></div>'+
+  '<div><small>AFTER · '+esc(recent.count)+' exits</small><strong class="'+
+   (recent.netUSDT<0?'monitor-red':'')+'">'+esc(money(recent.netUSDT))+'</strong></div>'+
+  '<div><small>AFTER · LONG / SHORT</small><strong>'+
+   esc(recent.byDirection.LONG.count+" L / "+recent.byDirection.SHORT.count+" S")+
+   '</strong><span>Long '+esc(money(recent.byDirection.LONG.netUSDT))+
+   ' · Short '+esc(money(recent.byDirection.SHORT.netUSDT))+'</span></div>'+
+  '</div><p class="original-pulse-note">After-checkpoint: '+recent.stops+
+   ' saved stop exits, '+recent.targets+' saved target exits · '+recent.missingCostFields+
+   ' exits missing complete fee fields.'+
+   (worst?' Largest losing coins: '+esc(worst)+'.':'')+
+   ' Retrospective paper cohorts are not proof that a code update caused losses. Some older fills are unverified; no strategy changes were made.</p>';
+}
 function renderOriginalPulse(){
  const host=el("originalPulseValues"),note=el("originalPulseNote");
  if(!host)return;
@@ -1034,6 +1071,7 @@ function renderOriginalPulse(){
    ". Unrealized P&L is partial unless every Original open has a fresh, sufficient-depth quote. "+
    "No live broker orders; SHORT trades are hypothetical derivatives.";
  }
+ renderOriginalDriftStatus();
 }
 const originalExitCompareCache=new Map(),originalExitCompareInflight=new Map();
 function originalExitProfileKey(profile){
@@ -2279,6 +2317,8 @@ async function refreshPaperFast(manual=false){
     model.systemAudit=data.systemAudit;
     model.riskRadar=data.riskRadar??null;
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
+    model.originalPerformanceDrift=data.originalPerformanceDrift??
+      model.originalPerformanceDrift;
     model.stopGateAudit=data.stopGateAudit;
     model.suiFactorCanary=data.suiFactorCanary??model.suiFactorCanary;
     model.suiStrategyRouting=data.suiStrategyRouting??model.suiStrategyRouting;
@@ -2326,6 +2366,8 @@ async function refreshPaper(manual=false){
     model.forwardChallengers=latest.forwardChallengers;
     model.strategyHealth=latest.strategyHealth;
     model.signalFrequency=latest.signalFrequency??model.signalFrequency;
+    model.originalPerformanceDrift=latest.originalPerformanceDrift??
+      model.originalPerformanceDrift;
     model.originalEntryGateObservations=latest.originalEntryGateObservations??
       model.originalEntryGateObservations;
     model.btcResearchPilot=latest.btcResearchPilot??model.btcResearchPilot;

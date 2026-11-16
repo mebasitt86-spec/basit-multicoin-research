@@ -230,7 +230,10 @@ async function runDevice(browser,device){
   return route.fulfill({status:200,contentType:"application/json",
    body:JSON.stringify({...saved,systemAudit:sample.systemAudit,
     paperMarks:sample.paperMarks,marketQuotes:sample.marketQuotes,
-    stopGateAudit:sample.stopGateAudit})});
+    stopGateAudit:sample.stopGateAudit,
+    nightFactorPaper:sample.nightFactorPaper,
+    nightStrategyRouting:sample.nightStrategyRouting,
+    pendingEntryGates:sample.pendingEntryGates})});
  });
  await page.route("**/api/chart?*",route=>{
   const url=new URL(route.request().url());

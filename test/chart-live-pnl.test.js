@@ -111,3 +111,33 @@ test("SUI canary chart card lists ONLY independently saved forward exits, preser
  assert.doesNotMatch(host.innerHTML,/0\.000 USDT/);
  assert.match(host.innerHTML,/No open saved position in the selected paper engine/);
 });
+
+test("2.5-second cached mark must not show live Original P&L despite a valid server quote-age field",()=>{
+ const {host,chart}=setup();
+ const old=new Date(Date.now()-2500).toISOString();
+ chart.updateLiveQuote({at:old,positions:[paper("baseline","FRESH_EXECUTABLE_SIDE_ESTIMATE",123.45)]},null,null);
+ assert.match(host.innerHTML,/ORIGINAL/);
+ assert.match(host.innerHTML,/NOT PRICED/);
+ assert.match(host.innerHTML,/QUOTE EXPIRED AT DISPLAY/);
+ assert.doesNotMatch(host.innerHTML,/\+123\.450 USDT/);
+});
+test("fresh executable-side mark remains visible after combined-age validation",()=>{
+ const {host,chart}=setup();
+ chart.updateLiveQuote({at:new Date().toISOString(),
+  positions:[paper("baseline","FRESH_EXECUTABLE_SIDE_ESTIMATE",2.25)]},null,null);
+ assert.match(host.innerHTML,/\+2\.250 USDT/);
+ assert.match(host.innerHTML,/FRESH EXIT-SIDE ESTIMATE/);
+});
+test("stale SUI quote as-of cannot masquerade as live paper profit",()=>{
+ const {host,chart}=setup();
+ chart.setCoin("SUI");
+ const old=new Date(Date.now()-3300).toISOString();
+ chart.updateLiveQuote({at:new Date().toISOString(),positions:[]},null,null,{
+  enabled:true,open:{side:"LONG",entry:1,stop:.95,qty:30},
+  mark:{asOf:old,quoteAgeMs:120,status:"FRESH_EXECUTABLE_SIDE_ESTIMATE",
+    estimatedNetPnlUSDT:65.123}
+ });
+ assert.match(host.innerHTML,/SEPARATE 4H CANARY/);
+ assert.match(host.innerHTML,/NOT PRICED/);
+ assert.doesNotMatch(host.innerHTML,/\+65\.123 USDT/);
+});

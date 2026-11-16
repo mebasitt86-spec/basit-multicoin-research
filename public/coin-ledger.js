@@ -676,6 +676,12 @@ function update(model){
   if(model&&fetcher){void refresh();void refreshCoverage();}
  }
 }
+// Reprice the selected coin WITHOUT refetching historical exits or all-coin
+// coverage on every quote. Realized P&L remains saved ledger equity-based.
+function updatePriceMarks(nextModel){
+ currentModel=nextModel;
+ if(active){renderSummary();renderChartCoinDashboard();}
+}
 function setHistorical(coin,data){
  if(!["SUI","NIGHT"].includes(coin))return;
  historical[coin]=data??null;
@@ -696,7 +702,7 @@ function reset(){
  if(panel)panel.innerHTML='<p class="monitor-empty">Sign in to check all configured assets.</p>';
  if(status)status.textContent="Sign in to inspect all assets";
 }
-window.BasitCoinLedger={init,setCoin,setEngine,refresh,update,setHistorical,reset,getStatus:()=>({
+window.BasitCoinLedger={init,setCoin,setEngine,refresh,update,updatePriceMarks,setHistorical,reset,getStatus:()=>({
  coin:active,selectedEngine,records:latest.get(active)?.value?.records??null,
  chartSummaryCoin:$("chartCoinLedgerTitle")?.textContent?.split(" · ")[0]??null,
  chartRecentTradeRows:$("chartCoinRecentTrades")?.querySelectorAll(".chart-coin-recent-row").length??0,

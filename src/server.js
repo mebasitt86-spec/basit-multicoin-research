@@ -881,8 +881,13 @@ const server=http.createServer(async(req,res)=>{
           at:new Date(when).toISOString(),results:Object.fromEntries(shortRegimeResearch),
           autoApply:false,liveOrders:false}});
     }
-    if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
-      return json(res,200,paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS));
+    if(req.method==="GET"&&url.pathname==="/api/paper/unrealized"){
+      // Lightweight, authenticated, read-only mark + underlying market quote.
+      // The identical receipt timestamp protects the chart against stale marks.
+      const when=Date.now();
+      return json(res,200,{...paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS,when),
+        marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when)});
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/stop-gates")
       return json(res,200,auditPaperStopGates(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS));
     if(req.method==="GET"&&url.pathname==="/api/paper/system-audit")

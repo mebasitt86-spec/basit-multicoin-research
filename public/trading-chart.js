@@ -329,6 +329,14 @@ function renderLivePositions(){
  const now=Date.now(),coin=state.coin,metal=coin==="XAU"||coin==="XAG";
  const freshAt=(value,ms)=>{const t=typeof value==="number"?value:Date.parse(value??"");
    return Number.isFinite(t)&&t>0&&now>=t&&now-t<=ms;};
+ // Quote-age at the server snapshot is NOT the full wall-clock age.
+ // Refuse stale prices instead of presenting them as executable live P&L.
+ const quoteFresh=(asOf,ageMs,ttl=1500)=>{
+  const stamp=typeof asOf==="number"?asOf:Date.parse(asOf??"");
+  const elapsed=now-stamp;
+  return Number.isFinite(stamp)&&stamp>0&&elapsed>=0&&
+    Number.isFinite(ageMs)&&ageMs>=0&&elapsed+ageMs<=ttl;
+ };
  const selected=engine=>state.engine==="both"||state.engine===engine;
  if(state.historyEndAt!==null||coin==="SUI"&&state.suiHistoricalFocus){
   host.innerHTML='<div class="chart-live-empty">HISTORICAL SUI CANDLE WINDOW · NOT LIVE. '+
@@ -356,7 +364,7 @@ function renderLivePositions(){
  const canaryCard=canary?.enabled?(()=>{
    const p=canary.open,m=canary.mark;
    const valid=!!p&&m?.status==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
-     Number.isFinite(m.estimatedNetPnlUSDT)&&Number.isFinite(m.quoteAgeMs)&&m.quoteAgeMs<=1500&&freshAt(m.asOf,5500);
+     Number.isFinite(m.estimatedNetPnlUSDT)&&quoteFresh(m.asOf,m.quoteAgeMs);
    const val=!p?"NO OPEN TRADE":valid?
      (m.estimatedNetPnlUSDT>=0?"+":"")+m.estimatedNetPnlUSDT.toFixed(3)+" USDT":"NOT PRICED";
    const cls=!valid?"chart-live-pnl-unknown":m.estimatedNetPnlUSDT<0?"chart-live-pnl-down":"chart-live-pnl-up";
@@ -394,20 +402,21 @@ function renderLivePositions(){
   ' Scanner runs independently of the browser.</div>'+canaryCard;return;}
  host.innerHTML=rows.map(p=>{
    const reliable=live&&p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(p.netUnrealizedUSDT)&&
-     Number.isFinite(p.quoteAgeMs)&&p.quoteAgeMs>=0&&p.quoteAgeMs<=1500;
+     quoteFresh(snapshot?.at,p.quoteAgeMs);
    const value=reliable?(p.netUnrealizedUSDT>=0?"+":"")+p.netUnrealizedUSDT.toFixed(3)+" USDT":"NOT PRICED";
    const cls=!reliable?"chart-live-pnl-unknown":p.netUnrealizedUSDT<0?"chart-live-pnl-down":"chart-live-pnl-up";
    const engine=p.engine==="baseline"?"ORIGINAL":"CHALLENGER",entry=p.entry??p.entryPrice;
    const quote=reliable?showPrice(p.observedExitQuote):"UNVERIFIED",target=p.target??p.targetReference;
    const status=!live?"EXPIRED SNAPSHOT":!p.markStatus?"MARK NOT YET AVAILABLE":
-     p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?"FRESH EXIT-SIDE ESTIMATE":p.markStatus.replaceAll("_"," ");
+     p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?
+     (reliable?"FRESH EXIT-SIDE ESTIMATE":"QUOTE EXPIRED AT DISPLAY"):p.markStatus.replaceAll("_"," ");
    return '<div class="chart-live-position '+(p.engine==="challenger"?"challenger":"")+'">'+
     '<div class="chart-live-position-top"><b>'+engine+' · '+esc(p.side)+'</b>'+
     '<strong class="'+cls+'">'+esc(value)+'</strong></div>'+
     '<small>Entry '+esc(showPrice(entry))+' · '+esc(p.side==="SHORT"?"Ask to exit ":"Bid to exit ")+
     esc(quote)+' · SL '+esc(showPrice(p.stop))+' · '+(p.target==null?"Trail ref ":"TP ")+esc(showPrice(target))+'</small>'+
     '<small>'+esc(status)+' · '+(live&&Number.isFinite(p.quoteAgeMs)?
-      'Quote '+Math.round(p.quoteAgeMs)+' ms old at snapshot':"Price freshness unverified")+
+      'Quote '+Math.round(p.quoteAgeMs+Math.max(0,now-Date.parse(snapshot?.at??"")))+' ms old at display':"Price freshness unverified")+
     ' · Simulated net after modeled fees/slippage</small></div>';
  }).join("")+canaryCard;
 }

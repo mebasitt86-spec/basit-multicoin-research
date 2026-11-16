@@ -2387,6 +2387,37 @@ async function load(){
   }finally{bootstrapBusy=false;}
 }
 let fastPaperBusy=false;
+ // Fast READ-ONLY price refresh, without refreshing expensive 4-second audits.
+ // Do not widen the 1.5-second quote-age requirement or alter saved trades.
+ let quoteRefreshBusy=false;
+ async function refreshQuoteMarks(){
+  if(quoteRefreshBusy||!model||document.hidden||
+     (activeTab!=="overview"&&activeTab!=="paper"))return;
+  quoteRefreshBusy=true;
+  try{
+   const quotes=await request("/api/paper/unrealized");
+   const at=Date.parse(quotes?.at??""),previous=Date.parse(model?.paperMarks?.at??"");
+   if(!model||quotes?.mode!=="READ_ONLY_FORWARD_SPOT_MARK_TO_MARKET"||
+      quotes.paperOnly!==true||quotes.liveOrders!==false||
+      !Array.isArray(quotes.positions)||!Number.isFinite(at)||
+      at>Date.now()+1000||Date.now()-at>3500||
+      (Number.isFinite(previous)&&at<=previous))return;
+   model.paperMarks=quotes;
+   if(quotes.marketQuotes?.mode==="READ_ONLY_SPOT_BEST_BID_ASK"&&
+      quotes.marketQuotes.liveOrders===false)model.marketQuotes=quotes.marketQuotes;
+   window.BasitCoinLedger?.updatePriceMarks?.(model);
+   window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,
+     model.metals,model.suiFactorCanary,model.nightFactorPaper);
+  }catch{
+   // Expire obsolete marks on failure instead of showing cached profit as live.
+   if(model){
+    window.BasitCoinLedger?.updatePriceMarks?.(model);
+    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,
+      model.metals,model.suiFactorCanary,model.nightFactorPaper);
+   }
+  }finally{quoteRefreshBusy=false;}
+ }
+
 let lastFastDataAt=null;
 async function refreshPaperFast(manual=false){
   if(fastPaperBusy||!model||(!manual&&document.hidden)||(!manual&&activeTab!=="overview"&&activeTab!=="paper"))return;
@@ -2400,8 +2431,13 @@ async function refreshPaperFast(manual=false){
       throw Error("Market snapshot timestamp invalid or expired");
     if(lastFastDataAt&&receivedAt<lastFastDataAt)throw Error("Older live snapshot ignored");
     lastFastDataAt=receivedAt;
-    model.paperMarks=data.paperMarks;
-    model.marketQuotes=data.marketQuotes??null;
+    // A slower full audit must not replace a newer quote-only result.
+    const nextAt=Date.parse(data.paperMarks?.at??"");
+    const currentAt=Date.parse(model.paperMarks?.at??"");
+    if(Number.isFinite(nextAt)&&(!Number.isFinite(currentAt)||nextAt>=currentAt)){
+     model.paperMarks=data.paperMarks;
+     model.marketQuotes=data.marketQuotes??null;
+    }
     model.systemAudit=data.systemAudit;
     model.riskRadar=data.riskRadar??null;
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
@@ -2663,6 +2699,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   setInterval(refreshMetals,15000);
   setInterval(refreshMacroContext,300000);
   setInterval(refreshPaperFast,4000);
+  setInterval(refreshQuoteMarks,1200);
   setInterval(()=>window.BasitTradeChart?.refresh(),12000);
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden)return;
@@ -2674,7 +2711,8 @@ document.addEventListener("DOMContentLoaded",()=>{
     // immediately, before the next successful provider update.
     renderMonitor();renderMetalsTerminal();updateWatchlistLive();
     window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,model.suiFactorCanary,model.nightFactorPaper);
-    void refreshPaperFast(true);void refreshMetals(true);void refreshMacroContext(true);
+    void refreshPaperFast(true);void refreshQuoteMarks();
+    void refreshMetals(true);void refreshMacroContext(true);
     window.BasitTradeChart?.refresh(true);
   });
 });

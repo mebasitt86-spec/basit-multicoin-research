@@ -46,6 +46,13 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     assert.equal(shadowAlerts.coins.length,0,"no invented ledger before startup initialization");
     const ticker=await (await fetch(origin+"/api/paper/live-ticker")).json();
     assert.equal(ticker.lossDiagnostics.mode,"READ_ONLY_SAVED_PAPER_LOSS_DIAGNOSTICS");
+    const priceOnly=await (await fetch(origin+"/api/paper/unrealized")).json();
+    assert.equal(priceOnly.mode,"READ_ONLY_FORWARD_SPOT_MARK_TO_MARKET");
+    assert.equal(priceOnly.paperOnly,true);
+    assert.equal(priceOnly.liveOrders,false);
+    assert.ok(Array.isArray(priceOnly.positions));
+    assert.equal(priceOnly.marketQuotes.mode,"READ_ONLY_SPOT_BEST_BID_ASK");
+    assert.equal(priceOnly.marketQuotes.liveOrders,false);
     const patch=await fetch(origin+"/api/coins/BTC",{method:"PATCH",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({timeframe:"1h",strategy:"rsi_reversion",direction:"reverse",exitMode:"atr_trail",trailAtr:2.4,trailActivateR:1.5,enabled:true})});
     assert.equal(patch.status,200);

@@ -36,6 +36,7 @@ import {savedSignalFrequencyAudit} from "./signal-frequency-audit.js";
 import {OriginalEntryGateObservations} from "./original-entry-gate-observations.js";
 import {BTC_PILOT_RESULTS} from "./btc-pilot-results.js";
 import {buildForwardLossDiagnostics} from "./forward-loss-diagnostics.js";
+import {originalPerformanceDrift} from "./original-performance-drift.js";
 import {fetchMetalsChart,fetchMetalsStatus,fetchYieldCorrelationEvidence,fetchMetalsPaperTradeHistory} from "./metals-terminal-feed.js";
 import {readCryptoMarketContext} from "./macro-context.js";
 import {readDailyTreasuryYield} from "./daily-treasury-yield.js";
@@ -813,7 +814,8 @@ const server=http.createServer(async(req,res)=>{
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         pendingEntryGates:pendingEntryGates(st,when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
-        lossDiagnostics:buildForwardLossDiagnostics(st,cs,when)});
+        lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
+        originalPerformanceDrift:originalPerformanceDrift(st)});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/unrealized")
       return json(res,200,paperMarkToMarket(visibleBaseline(),visibleChallengers(),quoteObserver.quotes,DEFAULT_COSTS));
@@ -856,6 +858,7 @@ const server=http.createServer(async(req,res)=>{
           suiCanary?.state?.book,nightPaper?.state?.book,when),
         btcResearchPilot:BTC_PILOT_RESULTS,
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
+        originalPerformanceDrift:originalPerformanceDrift(st),
         systemAudit,paperMarks,stopGateAudit,
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
@@ -1125,6 +1128,25 @@ server.listen(PORT,HOST,()=>{
           unfilled:e.unfilledSignalWindows7d,open:e.open,code:e.code}))}));
       const original=scope.map(x=>({coin:x.coin,
         row:x.engines.find(e=>e.engine==="baseline")})).filter(x=>x.row?.enabled);
+      const drift=originalPerformanceDrift(visibleBaseline());
+      console.log("PAPER_ORIGINAL_PERFORMANCE_DRIFT_AUDIT "+JSON.stringify({
+        at:drift.at,checkpoint:drift.checkpoint,
+        status:drift.comparisonStatus,checkpointReconciled:drift.exactCheckpointReconciled,
+        savedEquityReconciled:drift.independentLedgerEquityMatched,
+        currentSavedNetUSDT:drift.currentSavedNetUSDT,currentOpen:drift.currentOpen,
+        old:{count:drift.checkpointRetained.count,net:drift.checkpointRetained.netUSDT,
+          long:drift.checkpointRetained.byDirection.LONG,
+          short:drift.checkpointRetained.byDirection.SHORT},
+        since:{count:drift.afterCheckpoint.count,net:drift.afterCheckpoint.netUSDT,
+          long:drift.afterCheckpoint.byDirection.LONG,
+          short:drift.afterCheckpoint.byDirection.SHORT,
+          stops:drift.afterCheckpoint.stops,targets:drift.afterCheckpoint.targets,
+          missingCosts:drift.afterCheckpoint.missingCostFields,
+          sources:drift.afterCheckpoint.byExecutionSource,
+          worst:drift.afterCheckpoint.byCoin.slice(0,10)},
+        invalid:drift.invalidTradeRows,open:drift.currentOpen,
+        noStrategyChanges:true,autoChangeStrategy:false
+      }));
       console.log("PAPER_ORIGINAL_TRAILING_AUDIT "+JSON.stringify({
         at:report.at,coinCount:original.length,
         configuredFixed:original.filter(x=>x.row.configuredExitMode==="fixed").length,

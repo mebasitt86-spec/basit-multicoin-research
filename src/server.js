@@ -12,6 +12,7 @@ import {advancePaper} from "./paper.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
+import {originalLossRiskProfile,originalLossRiskReport} from "./original-loss-risk-guard.js";
 import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {buildChallengerNotifierSnapshot} from "./challenger-notifier-snapshot.js";
 import {summarizePaperBook} from "./paper-performance.js";
@@ -322,6 +323,13 @@ function suiStrategyRoute(){
   activePaperLedgerOnly:true,visibility:"NEW_SUI_4H_ONLY",noRealOrders:true};
 }
 // New SUI/NIGHT forward paper accounts cannot inherit a retired Original flag.
+console.log("ORIGINAL_DEFENSIVE_ENTRY_RISK_GUARD "+JSON.stringify({
+  appliesTo:"NEW_ORIGINAL_PAPER_ENTRIES_ONLY",
+  requiredConsecutiveVerifiedLosses:3,
+  riskCapPct:0.25,exposureCapPct:7.5,
+  noEntryCooldown:true,noTradeSignalChanges:true,
+  existingPositionsUnchanged:true,storedProfilesUnchanged:true,liveOrders:false
+}));
 const quoteObserver=new SpotQuoteObserver({
   coins:COINS.filter(c=>!NON_BINANCE.has(c)&&shouldObserveSpotCoin(c,store.state?.coins,{
     suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
@@ -379,7 +387,7 @@ function pendingEntryGates(state, now=Date.now()){
     const expiresAt=eligibleAt==null?null:eligibleAt+interval;
     const quote=quoteObserver.quotes.get(coin);
     const decision=PAPER_SPOT_QUOTE_ENTRIES?
-      applySpotPaperEntry(book,quote,profile,DEFAULT_COSTS,now):
+      applySpotPaperEntry(book,quote,originalLossRiskProfile(book,profile,now).profile,DEFAULT_COSTS,now):
       {changed:false,reason:"QUOTE_ENTRIES_DISABLED"};
     pending.push({coin,side:side===1?"LONG":"SHORT",timeframe:profile.timeframe,
       signalAt:eligibleAt==null?null:signalAt,eligibleAt,expiresAt,
@@ -454,7 +462,9 @@ async function sweepSpotPaperExits(){
       if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position){
         if(legacySui(coin)||coin==="NIGHT")continue; // dedicated books do not use baseline entries
         const profile=store.state.coins[coin];
-        const preEntry=applySpotPaperEntry(current,q,profile,DEFAULT_COSTS,Date.now());
+        const preAt=Date.now();
+        const preRisk=originalLossRiskProfile(current,profile,preAt);
+        const preEntry=applySpotPaperEntry(current,q,preRisk.profile,DEFAULT_COSTS,preAt);
         // Every sampled reason is an observed quote-gate evaluation, NOT a
         // missed fill. Telemetry cannot modify the strategy or saved books.
         originalEntryGateObservations.observe(coin,current,
@@ -464,11 +474,18 @@ async function sweepSpotPaperExits(){
             const opened=await store.update(state=>{
               const liveProfile=state.coins[coin],liveBook=state.paper[coin];
               if(liveProfile?.enabled!==true||!liveBook)return null;
-              const r=applySpotPaperEntry(liveBook,q,liveProfile,DEFAULT_COSTS,Date.now());
+              const liveAt=Date.now();
+              const effective=originalLossRiskProfile(liveBook,liveProfile,liveAt);
+              const r=applySpotPaperEntry(liveBook,q,effective.profile,DEFAULT_COSTS,liveAt);
               if(!r.changed)return null;
               state.paper[coin]=r.book;
               return {entryTime:r.position.entryTime,side:r.position.side,entryPrice:r.position.entry,
-                signalCandle:r.position.signalCandleStart,notional:r.notional};
+                signalCandle:r.position.signalCandleStart,notional:r.notional,
+                defensiveRiskActive:effective.active,verifiedLosses:effective.verifiedLosses,
+                effectiveRiskPct:effective.profile.riskPct,
+                effectiveExposurePct:effective.profile.maxExposurePct,
+                configuredRiskPct:liveProfile.riskPct,
+                configuredExposurePct:liveProfile.maxExposurePct};
             });
             if(opened){
               originalEntryGateObservations.saved(coin,Number(opened.signalCandle),opened.entryTime);
@@ -476,6 +493,12 @@ async function sweepSpotPaperExits(){
               console.log("SPOT_FORWARD_PAPER_ENTRY "+JSON.stringify({
                 coin,side:opened.side===1?"LONG":"SHORT",entryAt:spotEntryStats.lastEntryAt,
                 price:opened.entryPrice,notional:opened.notional,signalCandle:opened.signalCandle,
+                defensiveRiskActive:opened.defensiveRiskActive,
+                verifiedLosses:opened.verifiedLosses,
+                effectiveRiskPct:opened.effectiveRiskPct,
+                effectiveExposurePct:opened.effectiveExposurePct,
+                configuredRiskPct:opened.configuredRiskPct,
+                configuredExposurePct:opened.configuredExposurePct,
                 simulated:true,noOrders:true}));
             }
           }catch(e){spotEntryStats.errors++;spotEntryStats.lastError=String(e?.message||e).slice(0,180);
@@ -887,6 +910,7 @@ const server=http.createServer(async(req,res)=>{
         nightStrategyRouting:nightStrategyRoute(),
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
+        originalRiskGuards:originalLossRiskReport(st,when),
         pendingEntryGates:pendingEntryGates(st,when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
@@ -950,6 +974,7 @@ const server=http.createServer(async(req,res)=>{
         systemAudit,paperMarks,stopGateAudit,
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
+        originalRiskGuards:originalLossRiskReport(st,when),
         restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",

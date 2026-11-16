@@ -1131,8 +1131,12 @@ server.listen(PORT,HOST,()=>{
       const drift=originalPerformanceDrift(visibleBaseline());
       console.log("PAPER_ORIGINAL_PERFORMANCE_DRIFT_AUDIT "+JSON.stringify({
         at:drift.at,checkpoint:drift.checkpoint,
-        status:drift.comparisonStatus,checkpointReconciled:drift.exactCheckpointReconciled,
+        status:drift.comparisonStatus,comparisonMethod:drift.comparisonMethod,
+        checkpointReconciled:drift.exactCheckpointReconciled,
         savedEquityReconciled:drift.independentLedgerEquityMatched,
+        timestampCohort:{beforeCount:drift.timestampCohort.before.count,
+          afterCount:drift.timestampCohort.after.count,
+          afterNet:drift.timestampCohort.after.netUSDT},
         currentSavedNetUSDT:drift.currentSavedNetUSDT,currentOpen:drift.currentOpen,
         old:{count:drift.checkpointRetained.count,net:drift.checkpointRetained.netUSDT,
           long:drift.checkpointRetained.byDirection.LONG,

@@ -91,6 +91,41 @@ test("independent SUI and NIGHT frequency only reads dedicated books",()=>{
  assert.equal(nightRow.savedSignals7d,0);
  assert.equal(nightRow.code,"NO_SAVED_SIGNALS_7D");
 });
+test("signals emitted while a retained position was open are not counted as free entry chances",()=>{
+ const s=original();
+ s.coins.BTC={...s.coins.BTC,exitMode:"atr_trail"};
+ const entryTime=new Date(now-6*3600000).toISOString();
+ const exitTime=new Date(now-3*3600000).toISOString();
+ s.paper.BTC=book([
+  evt("CLOSED_BAR_SIGNAL",5), // position already open
+  evt("TRAIL_ARMED",4),
+  evt("TRAIL_STOP_UPDATED",3.5),
+  evt("PAPER_EXIT",3),
+  evt("CLOSED_BAR_SIGNAL",2) // no retained open position
+ ],{trades:[{entryTime,exitTime,reason:"TRAIL_STOP",netPnl:1}]});
+ const result=savedSignalFrequencyAudit(s,{coins:{}},null,null,now);
+ const row=result.rows.find(x=>x.coin==="BTC").engines[0];
+ assert.equal(row.savedSignals7d,2);
+ assert.equal(row.signalsDuringSavedOpenPosition7d,1);
+ assert.equal(row.configuredExitMode,"atr_trail");
+ assert.equal(row.trailArmEvents7d,1);
+ assert.equal(row.trailUpdateEvents7d,1);
+ assert.equal(row.trailStopExits7d,1);
+ assert.equal(row.openTrailArmed,null);
+});
+test("a later fixed profile cannot turn an existing saved ATR-trailing stop into fixed TP",()=>{
+ const s=original();s.coins.ETH={...s.coins.ETH,exitMode:"fixed"};
+ s.paper.ETH=book([evt("CLOSED_BAR_SIGNAL",1)],{
+  position:{side:1,entry:100,stop:105,entryTime:now-8*3600000,
+   exitMode:"atr_trail",trailActive:true}});
+ const r=savedSignalFrequencyAudit(s,{coins:{}},null,null,now);
+ const row=r.rows.find(x=>x.coin==="ETH").engines[0];
+ assert.equal(row.configuredExitMode,"fixed");
+ assert.equal(row.openExitMode,"atr_trail");
+ assert.equal(row.openTrailArmed,true);
+ assert.equal(row.openStop,105);
+ assert.equal(row.signalsDuringSavedOpenPosition7d,1);
+});
 test("terminal shows signal audit with no write controls and allows coin navigation",async()=>{
  const code=await readFile(new URL("../public/app.js",import.meta.url),"utf8");
  const html=await readFile(new URL("../public/index.html",import.meta.url),"utf8");
@@ -107,6 +142,9 @@ test("terminal shows signal audit with no write controls and allows coin navigat
  });
  show();
  assert.match(ui.innerHTML,/Saved event window:/);
+ assert.match(ui.innerHTML,/Signals while open/);
+ assert.match(ui.innerHTML,/Exit &amp; trail/);
+ assert.match(ui.innerHTML,/FIXED TP\/SL/);
  assert.match(ui.innerHTML,/BTC/);
  assert.match(ui.innerHTML,/TON/);
  assert.match(ui.innerHTML,/NO RETAINED SIGNAL/);

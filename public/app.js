@@ -1357,7 +1357,7 @@ function renderMonitor(){
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
  const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal();
- renderLossDiagnostics();renderSignalFrequencyAudit();
+ renderLossDiagnostics();renderSignalFrequencyAudit();renderStrictShortCanary();
  const asOf=m.at??a.asOf??null;
  const freshData=isFreshTerminalSnapshot(m);
  trackNewPaperPositions([...(a.positions??[]),...dedicated.positions],
@@ -2328,7 +2328,7 @@ async function selectCoin(next){
   // before rendering the heavier research panels. No other coin's results
   // may remain visible while this coin's independent history is loading.
   window.BasitCoinLedger?.setCoin(coin,model);
-  renderEssentialCoinLedger();renderOriginalScannerStatus();renderOriginalExitResearch();
+  renderEssentialCoinLedger();renderOriginalScannerStatus();renderOriginalExitResearch();renderStrictShortCanary();
   window.BasitTradeChart?.setCoin(coin);
   renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   if(savedClosedHistory)renderSavedClosedHistory();
@@ -2407,6 +2407,8 @@ async function refreshPaperFast(manual=false){
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.originalPerformanceDrift=data.originalPerformanceDrift??
       model.originalPerformanceDrift;
+    model.shortRegimePaper=data.shortRegimePaper??model.shortRegimePaper;
+    model.shortRegimeHistorical=data.shortRegimeHistorical??model.shortRegimeHistorical;
     model.stopGateAudit=data.stopGateAudit;
     model.suiFactorCanary=data.suiFactorCanary??model.suiFactorCanary;
     model.suiStrategyRouting=data.suiStrategyRouting??model.suiStrategyRouting;
@@ -2452,6 +2454,8 @@ async function refreshPaper(manual=false){
     model.paper=latest.paper;model.performance=latest.performance??{};
     model.realtimeLeadLag=latest.realtimeLeadLag;
     model.forwardChallengers=latest.forwardChallengers;
+    model.shortRegimePaper=latest.shortRegimePaper??model.shortRegimePaper;
+    model.shortRegimeHistorical=latest.shortRegimeHistorical??model.shortRegimeHistorical;
     model.strategyHealth=latest.strategyHealth;
     model.signalFrequency=latest.signalFrequency??model.signalFrequency;
     model.originalPerformanceDrift=latest.originalPerformanceDrift??

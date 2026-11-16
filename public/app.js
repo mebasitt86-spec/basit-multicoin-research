@@ -974,6 +974,158 @@ function renderSignalFrequencyAudit(){
   ()=>openCoinChartFromTrade(b.dataset.signalCoin)));
 }
 
+// Source-checked ORIGINAL account summary, independent from Challenger.
+// Prices are only snapshot estimates for MARKED positions and are never
+// represented as an aggregate of the missing/unpriced positions.
+function renderOriginalPulse(){
+ const host=el("originalPulseValues"),note=el("originalPulseNote");
+ if(!host)return;
+ if(!model){host.innerHTML='<p class="monitor-empty">Sign in to check Original paper positions.</p>';return;}
+ const marks=model.paperMarks??{},audit=model.systemAudit??{};
+ const books=model.paper??{},profiles=model.profiles??{};
+ const active=Object.entries(books).filter(([coin,b])=>
+  profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
+ const realized=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:
+  active.length?active.reduce((sum,[,b])=>sum+b.realizedEquity-(
+   Number.isFinite(b.capital)?b.capital:1000),0):null;
+ const opens=Number.isSafeInteger(marks.byEngine?.baseline?.openCount)?
+  marks.byEngine.baseline.openCount:
+  (audit.positions??[]).filter(p=>p.engine==="baseline").length;
+ const closed=audit.ledgerSets?.baseline?.closed;
+ const marked=marks.byEngine?.baseline?.markedCount??0;
+ const pnl=marks.byEngine?.baseline?.netForMarkedOnlyUSDT;
+ const asOf=marks.at, fresh=isFreshObservedTime(asOf,Date.now(),15000);
+ const coverage=Number.isSafeInteger(opens)&&Number.isSafeInteger(marked)?
+  marked+" of "+opens+" marked":"Coverage not verified";
+ const quoteNet=opens===0?"NO OPEN TRADES":fresh&&marked>0&&Number.isFinite(pnl)?
+  (pnl>=0?"+":"")+num(pnl,3)+" USDT":"NOT PRICED";
+ const directions=(marks.positions??[]).filter(x=>x.engine==="baseline");
+ const counts={LONG:directions.filter(x=>x.side==="LONG").length,
+  SHORT:directions.filter(x=>x.side==="SHORT").length};
+ const enabled=Object.values(profiles).filter(x=>x?.enabled===true&&
+  x.coin!=="SUI"&&x.coin!=="NIGHT"&&x.coin!=="TON"&&
+  x.coin!=="XAU"&&x.coin!=="XAG");
+ const atr=enabled.filter(x=>x.exitMode==="atr_trail").length;
+ const cells=[
+  ["OPEN ORIGINAL",String(opens),counts.LONG+" LONG / "+counts.SHORT+" SHORT",""],
+  ["CLOSED ORIGINAL",Number.isSafeInteger(closed)?String(closed):"NOT VERIFIED",
+    "Saved exits · not Challenger history",""],
+  ["REALIZED P&L",Number.isFinite(realized)?
+    (realized>=0?"+":"")+num(realized,2)+" USDT":"NOT VERIFIED",
+    "Saved independent Original equity delta",realized<0?"loss":""],
+  ["UNREALIZED · MARKED",quoteNet,
+    opens===0?"No saved open Original position":
+    coverage+" · "+(marked<opens?"PARTIAL, missing is not zero":"all marked"),
+    fresh&&Number.isFinite(pnl)&&pnl<0?"loss":""],
+  ["ORIGINAL TRAILING",atr+" / "+enabled.length,
+    (enabled.length-atr)+" fixed TP/SL · current profiles",""]
+ ];
+ host.innerHTML=cells.map(([label,value,sub,css])=>
+  '<div class="original-pulse-cell '+css+'"><small>'+html(label)+
+  '</small><strong>'+html(value)+'</strong><span>'+html(sub)+
+  '</span></div>').join("");
+ if(note){
+  const when=asOf&&Number.isFinite(Date.parse(asOf))?
+   new Date(asOf).toLocaleString("en-GB",{timeZone:"Asia/Riyadh",
+     day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit",
+     hour12:false})+" KSA":"time not verified";
+  note.textContent="Paper-only independent coin ledgers · Market marks as of "+
+   when+" · "+(fresh?"snapshot age under 15 seconds":"snapshot expired")+
+   ". Unrealized P&L is partial unless every Original open has a fresh, sufficient-depth quote. "+
+   "No live broker orders; SHORT trades are hypothetical derivatives.";
+ }
+}
+const originalExitCompareCache=new Map(),originalExitCompareInflight=new Map();
+function originalExitProfileKey(profile){
+ return JSON.stringify(["timeframe","strategy","direction","riskPct","maxExposurePct",
+  "stopAtr","targetAtr","maxHoldingBars","exitMode","trailAtr","trailActivateR"]
+  .map(k=>profile?.[k]));
+}
+function renderOriginalExitResearch(){
+ const host=el("originalExitResults"),button=el("originalCompareExits"),
+  heading=el("originalExitHeading");
+ if(!host||!button)return;
+ if(heading)heading.textContent=coin+" · FIXED TP/SL vs ATR TRAILING";
+ const profile=model?.profiles?.[coin];
+ const supported=!!profile?.enabled&&
+  !["SUI","NIGHT","TON","XAU","XAG"].includes(coin);
+ const cached=originalExitCompareCache.get(coin);
+ const profileKey=originalExitProfileKey(profile);
+ const isCurrent=cached?.profileKey===profileKey;
+ const pending=originalExitCompareInflight.has(coin);
+ button.disabled=!supported||pending;
+ button.textContent=pending?"Comparing historical exits…":
+   isCurrent?"Run comparison again":"Compare fixed vs ATR trail";
+ if(!model){host.innerHTML='<p class="small-note">Sign in to inspect historical research.</p>';return;}
+ if(!supported){
+  host.innerHTML='<p class="small-note">'+html(coin)+
+    ' does not use an active Original Spot model. Independent paper strategies are not changed.</p>';
+  return;
+ }
+ if(!isCurrent){
+  host.innerHTML='<p class="small-note">Current Original model: '+
+   html(String(profile.strategy).replaceAll("_"," "))+' · '+html(profile.timeframe)+
+   ' · saved exit mode '+html(profile.exitMode)+
+   '. Run a read-only 2,400 closed-candle comparison. No profiles, saved trades or open stops are changed.</p>';
+  return;
+ }
+ if(cached.error){
+  host.innerHTML='<p class="original-research-warning">Comparison failed: '+
+   html(cached.error)+'. Retry when the historical feed is available.</p>';return;
+ }
+ const r=cached.value;
+ if(!r){host.innerHTML='<p class="small-note">Comparing recorded historical candles…</p>';return;}
+ const rows=["train","review","holdout"].map(k=>{
+  const fixed=r.runs.fixed[k],atr=r.runs.atr_trail[k],diff=r.differences[k];
+  const color=(v)=>v===null?"":v<0?"monitor-red":"monitor-green";
+  const money=(v)=>Number.isFinite(v)?(v>=0?"+":"")+num(v,2):"NOT VERIFIED";
+  return '<tr><td>'+html(k.toUpperCase())+'</td>'+
+   '<td>'+html(fixed.trades)+'</td><td class="'+color(fixed.netPnlUSDT)+'">'+
+    html(money(fixed.netPnlUSDT))+'</td>'+
+   '<td>'+html(atr.trades)+'</td><td class="'+color(atr.netPnlUSDT)+'">'+
+    html(money(atr.netPnlUSDT))+'</td>'+
+   '<td class="'+color(diff.atrTrailMinusFixedUSDT)+'">'+
+    html(money(diff.atrTrailMinusFixedUSDT))+'</td>'+
+   '<td>'+html(diff.sufficientPairedEvidence?"10+ exits each":"INSUFFICIENT EXITS")+
+    '</td></tr>';
+ }).join("");
+ host.innerHTML='<p class="small-note">'+html(r.candles)+
+  ' closed Binance Spot '+html(r.timeframe)+' candles · strategy '+
+  html(String(r.strategy).replaceAll("_"," "))+' · '+html(r.direction)+
+  ' · current Original exit '+html(r.currentSavedExitMode)+
+  ' · historical seed 1,000 USDT · '+html(r.assumptions.feeBpsPerSide)+
+  ' bps fee + '+html(r.assumptions.slippageBpsPerSide)+
+  ' bps slippage per side.</p>'+
+  '<div class="table-scroll"><table class="data-table original-exit-table">'+
+  '<thead><tr><th>Period</th><th>Fixed exits</th><th>Fixed net USDT</th>'+
+  '<th>Trail exits</th><th>Trail net USDT</th><th>Trail − fixed</th>'+
+  '<th>Evidence</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<p class="small-note">ATR trail arming is based on favorable CLOSED candles. Both models use the same strategy signals, but different hold times can produce different entries. Neither is a saved Original forward trade.</p>'+
+  '<p class="original-research-warning"><strong>'+html(r.decision.replaceAll("_"," "))+
+  '</strong> · No automatic switch. Historical candle fills cannot verify next-day performance, bid/ask execution or futures funding. Train/review/holdout samples are not independent forward validation.</p>';
+}
+async function loadOriginalExitComparison(){
+ const selected=coin,profile=model?.profiles?.[selected];
+ if(!profile?.enabled||["SUI","NIGHT","TON","XAU","XAG"].includes(selected)||
+  originalExitCompareInflight.has(selected))return;
+ const profileKey=originalExitProfileKey(profile);
+ originalExitCompareInflight.set(selected,true);
+ renderOriginalExitResearch();
+ try{
+  const result=await request("/api/research/original-exits?coin="+encodeURIComponent(selected));
+  if(result?.mode!=="READ_ONLY_ORIGINAL_FIXED_VS_ATR_TRAIL_HISTORY"||
+   result.coin!==selected||result.liveOrders!==false||
+   result.autoApply!==false||!result.runs?.fixed||!result.runs?.atr_trail||
+   !result.differences?.holdout)throw Error("Historical comparison response failed validation");
+  originalExitCompareCache.set(selected,{value:result,profileKey,error:null});
+ }catch(err){
+  originalExitCompareCache.set(selected,{profileKey,value:null,
+   error:String(err?.message??err).slice(0,200)});
+ }finally{
+  originalExitCompareInflight.delete(selected);
+  if(selected===coin)renderOriginalExitResearch();
+ }
+}
 function renderOriginalScannerStatus(){
  const host=el("chartOriginalScanner");if(!host)return;
  if(!model||!coin){host.textContent="Sign in to check Original paper trade signals.";return;}
@@ -1068,7 +1220,7 @@ function renderOriginalScannerStatus(){
   '<small class="chart-original-note">Entry-gate counters are capped, in-memory checks since deployment. They are NOT separate missed trades, real fills, or reconstructed historical quotes.</small>'+contradict;
 }
 function renderMonitor(){
-  renderOriginalScannerStatus();
+  renderOriginalPulse();renderOriginalExitResearch();renderOriginalScannerStatus();
  const panel=el("overviewPanel");if(!panel)return;
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
  if(!model){
@@ -2050,7 +2202,7 @@ async function selectCoin(next){
   // before rendering the heavier research panels. No other coin's results
   // may remain visible while this coin's independent history is loading.
   window.BasitCoinLedger?.setCoin(coin,model);
-  renderEssentialCoinLedger();renderOriginalScannerStatus();
+  renderEssentialCoinLedger();renderOriginalScannerStatus();renderOriginalExitResearch();
   window.BasitTradeChart?.setCoin(coin);
   renderCoins();renderProfile();renderResearch();renderPaper();renderCoinEvidence();
   if(savedClosedHistory)renderSavedClosedHistory();
@@ -2282,6 +2434,15 @@ document.addEventListener("DOMContentLoaded",()=>{
   for(const button of document.querySelectorAll(".mobile-terminal-nav [data-terminal-view]")){
     button.addEventListener("click",()=>{setTab("overview");setMobileTerminalView(button.dataset.terminalView);});
   }
+  el("originalCompareExits")?.addEventListener("click",()=>void loadOriginalExitComparison());
+  el("originalShowOpen")?.addEventListener("click",()=>{
+    setTab("overview");setTerminalSide("positions");
+    el("monitorEngine").value="baseline";el("monitorSide").value="all";
+    el("monitorCoinSearch").value="";renderMonitor();
+    if(window.matchMedia("(max-width:900px)").matches)
+      setMobileTerminalView("positions");
+    else el("terminalRight")?.scrollIntoView({block:"nearest",behavior:"smooth"});
+  });
   setTerminalSide("positions");
   setMobileTerminalView("chart");
   for(const id of ["monitorEngine","monitorSide","monitorSort"])

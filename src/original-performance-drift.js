@@ -1,0 +1,80 @@
+// Retrospective, READ-ONLY comparison against a recorded historical Original
+// checkpoint. All numbers come from the SAVED paper ledgers, never invented
+// entries or reconstructed fills. A checkpoint is MATCHED only when both its
+// retained trade count and retained net agree with the external snapshot.
+const REFERENCE=Object.freeze({
+ at:"2026-11-15T13:01:15.000Z",closed:177,netUSDT:73.042
+});
+const round=n=>Number.isFinite(n)?Math.round(n*1000)/1000:null;
+const sum=items=>items.reduce((n,t)=>n+t.netPnl,0);
+function tally(items){
+ const result={count:items.length,netUSDT:round(sum(items)),wins:0,losses:0,
+  stops:0,targets:0,missingCostFields:0,byDirection:{LONG:{count:0,netUSDT:0},SHORT:{count:0,netUSDT:0}},
+  byExecutionSource:{},byCoin:[]};
+ const coins=new Map();
+ for(const t of items){
+  if(t.netPnl>0)result.wins++;else if(t.netPnl<0)result.losses++;
+  const reason=String(t.reason??"").toUpperCase();
+  if(reason.includes("STOP")||reason.includes("TRAIL"))result.stops++;
+  if(reason.includes("TARGET"))result.targets++;
+  if(!Number.isFinite(t.entryFee)||!Number.isFinite(t.exitFee))result.missingCostFields++;
+  const dir=t.side==="LONG"?"LONG":t.side==="SHORT"?"SHORT":null;
+  if(dir){result.byDirection[dir].count++;result.byDirection[dir].netUSDT+=t.netPnl;}
+  const source=t.entryExecutionSource==="OBSERVED_SPOT_BOOK"?
+   t.executionSource==="OBSERVED_SPOT_BOOK"?"BOTH_OBSERVED_QUOTES":
+   t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK"?"OBSERVED_ENTRY_CANDLE_EXIT":
+    "OBSERVED_ENTRY_EXIT_SOURCE_UNKNOWN":
+   t.entryExecutionSource==="LEGACY_OR_UNVERIFIED_ENTRY"?
+    "ENTRY_NOT_VERIFIED":"ENTRY_SOURCE_NOT_RECORDED";
+  result.byExecutionSource[source]=(result.byExecutionSource[source]??0)+1;
+  let item=coins.get(t.coin);if(!item){item={coin:t.coin,count:0,netUSDT:0,stops:0};coins.set(t.coin,item);}
+  item.count++;item.netUSDT+=t.netPnl;if(reason.includes("STOP"))item.stops++;
+ }
+ result.byDirection.LONG.netUSDT=round(result.byDirection.LONG.netUSDT);
+ result.byDirection.SHORT.netUSDT=round(result.byDirection.SHORT.netUSDT);
+ result.byCoin=[...coins.values()].map(x=>({...x,netUSDT:round(x.netUSDT)}))
+  .sort((a,b)=>a.netUSDT-b.netUSDT||a.coin.localeCompare(b.coin));
+ return result;
+}
+export function originalPerformanceDrift(state,reference=REFERENCE){
+ const stored=[];
+ let bookNet=0,invalid=0,open=0,excluded=0;
+ for(const [coin,profile] of Object.entries(state?.coins??{})){
+  if(profile?.enabled!==true||["SUI","NIGHT","XAU","XAG","TON"].includes(coin))continue;
+  const book=state?.paper?.[coin];
+  if(!book){excluded++;continue;}
+  if(book.position)open++;
+  const realized=Number(book.realizedEquity)-Number(book.capital??1000);
+  if(Number.isFinite(realized))bookNet+=realized;
+  for(const tr of book.trades??[]){
+   const net=tr?.netPnl,at=Date.parse(String(tr?.exitTime??""));
+   if(typeof net!=="number"||!Number.isFinite(net)||!Number.isFinite(at)){invalid++;continue;}
+   stored.push({coin,side:tr.side,reason:tr.reason,netPnl:net,exitAt:at,
+    entryFee:tr.entryFee,exitFee:tr.exitFee,
+    entryExecutionSource:tr.entryExecutionSource,executionSource:tr.executionSource});
+  }
+ }
+ stored.sort((a,b)=>a.exitAt-b.exitAt||a.coin.localeCompare(b.coin));
+ const checkpointAt=Date.parse(reference.at);
+ if(!Number.isFinite(checkpointAt)||!Number.isSafeInteger(reference.closed)||
+  !Number.isFinite(reference.netUSDT))throw Error("Invalid read-only checkpoint");
+ const earlier=stored.filter(x=>x.exitAt<=checkpointAt),later=stored.filter(x=>x.exitAt>checkpointAt);
+ const old=tally(earlier),recent=tally(later),total=tally(stored);
+ const equityMatch=invalid===0&&Math.abs(total.netUSDT-bookNet)<0.05;
+ const checkpointMatch=equityMatch&&old.count===reference.closed&&
+  Math.abs(old.netUSDT-reference.netUSDT)<0.05;
+ return {mode:"READ_ONLY_ORIGINAL_PAPER_PERFORMANCE_DRIFT",
+  at:new Date().toISOString(),checkpoint:reference,
+  evidence:"RETAINED_SAVED_ORIGINAL_FORWARD_PAPER_EXITS_ONLY",
+  currentSavedNetUSDT:round(bookNet),currentOpen:open,
+  retained:total,checkpointRetained:old,afterCheckpoint:recent,
+  independentLedgerEquityMatched:equityMatch,
+  exactCheckpointReconciled:checkpointMatch,
+  excludedBooks:excluded,invalidTradeRows:invalid,
+  comparisonStatus:checkpointMatch?"SAVED_CHECKPOINT_MATCH":
+    !equityMatch?"RETAINED_EXITS_DO_NOT_RECONCILE_TO_LEDGER_EQUITY":
+    "CHECKPOINT_DOES_NOT_MATCH_RETAINED_HISTORY",
+  canAttributeNewLossesToCodeChange:false,
+  autoChangeStrategy:false,liveOrders:false,paperOnly:true,
+  warning:"A later P&L decline is not evidence that a code release caused losses. Compare dated saved trade cohorts and execution sources, then test potential entry/exit changes on independent forward paper. Missing verified fills, funding, borrow, spread and changing market regime limit causality. No existing paper position or strategy was changed."};
+}

@@ -920,7 +920,7 @@ const server=http.createServer(async(req,res)=>{
       }
       const promise=(async()=>{
        const bars=await fetchCandles(coin,profile.timeframe,2400);
-       return compareOriginalExitModes(bars,profile,DEFAULT_COSTS);
+       return compareOriginalExitModes(bars,profile,{...DEFAULT_COSTS,startingCapital:1000});
       })();
       originalExitComparisonCache.set(coin,{key:cacheKey,startedAt:Date.now(),promise});
       try{return json(res,200,await promise);}

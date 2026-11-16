@@ -50,6 +50,18 @@ test("incomplete retained history cannot be claimed to match old snapshots",()=>
  assert.equal(r.independentLedgerEquityMatched,false);
  assert.equal(r.comparisonStatus,"RETAINED_EXITS_DO_NOT_RECONCILE_TO_LEDGER_EQUITY");
 });
+test("saved 2-close prefix can reconcile exactly when the dated checkpoint misses a saved exit",()=>{
+ const r=originalPerformanceDrift(saved,{...ref,at:"2026-11-14T10:30:00Z"});
+ assert.equal(r.independentLedgerEquityMatched,true);
+ assert.equal(r.timestampCohort.before.count,1);
+ assert.equal(r.timestampCohort.before.netUSDT,7);
+ assert.equal(r.countOrderedCohort.before.count,2);
+ assert.equal(r.countOrderedCohort.before.netUSDT,5);
+ assert.equal(r.countOrderedCohort.after.netUSDT,-10);
+ assert.equal(r.exactCheckpointReconciled,true);
+ assert.equal(r.comparisonStatus,"SAVED_CHECKPOINT_MATCH_BY_TRADE_COUNT_NOT_EXIT_TIME");
+ assert.equal(r.comparisonMethod,"SAVED_TRADE_COUNT_AND_EQUITY_NOT_TIMESTAMP");
+});
 test("matching equity but mismatched historical checkpoint remains explicitly uncertain",()=>{
  const r=originalPerformanceDrift(saved,{...ref,netUSDT:7});
  assert.equal(r.independentLedgerEquityMatched,true);

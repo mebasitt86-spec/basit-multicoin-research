@@ -29,6 +29,7 @@ import {buildCoinHistory} from "./coin-terminal-history.js";
 import {paperCoinCoverageRow,paperCoinCoverageReport} from "./coin-coverage.js";
 import {ForwardChallengerStore} from "./challenger-engine.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
+import {shouldObserveSpotCoin,quotePaperPosition} from "./dedicated-spot-routing.js";
 import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
 import {ShortRegimePaper,SHORT_REGIME_COINS} from "./short-regime-paper.js";
 import {compareShortRegimeHistory} from "./short-regime-research.js";
@@ -320,10 +321,23 @@ function suiStrategyRoute(){
   researchOnly:true,simulated:true,liveOrders:false,forwardProfitabilityProven:false,
   activePaperLedgerOnly:true,visibility:"NEW_SUI_4H_ONLY",noRealOrders:true};
 }
+// New SUI/NIGHT forward paper accounts cannot inherit a retired Original flag.
 const quoteObserver=new SpotQuoteObserver({
-  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&(store.state?.coins?.[c]?.enabled||(c==="NIGHT"&&!!nightPaper))),
-  getPosition:coin=>store.state?.paper?.[coin]?.position??null
+  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&shouldObserveSpotCoin(c,store.state?.coins,{
+    suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
+  })),
+  getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
+    suiCanary?.state?.book,nightPaper?.state?.book)
 });
+console.log("DEDICATED_PAPER_SPOT_ROUTE_AUDIT "+JSON.stringify({
+  suiCanaryEnabled:!!suiCanary,
+  suiLegacyProfileEnabled:store.state?.coins?.SUI?.enabled===true,
+  suiQuoteSubscribed:quoteObserver.coins.includes("SUI"),
+  nightPaperEnabled:!!nightPaper,
+  nightLegacyProfileEnabled:store.state?.coins?.NIGHT?.enabled===true,
+  nightQuoteSubscribed:quoteObserver.coins.includes("NIGHT"),
+  archivedOriginalSuiUnchanged:true,autoPromote:false,liveOrders:false
+}));
 const leadLagResearch=new SpotLeadLagResearch({coins:quoteObserver.coins,leader:"BTC"});
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
@@ -530,7 +544,7 @@ async function sweepSpotPaperExits(){
       }
     }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
-    if(suiCanary&&store.state.coins?.SUI?.enabled===true){
+    if(suiCanary){
       const suiQuote=quoteObserver.quotes.get("SUI");
       if(suiQuote){
         try{
@@ -577,7 +591,8 @@ async function scanAllChallengers(update){
 
 async function scanSuiFactorCanary(update){
  if(!suiCanary)return null;
- if(store.state.coins?.SUI?.enabled!==true)return {status:"DISABLED_SPOT_PROFILE"};
+ // Dedicated 4h SUI scanner is gated only by the SUI canary flag above.
+ // The archived old SUI profile may be disabled by design.
  if(!suiCanary.needsScan())return {status:"UP_TO_DATE"};
  update("SUI 4h independent volume breakout forward paper canary");
  try{
@@ -1050,17 +1065,20 @@ const server=http.createServer(async(req,res)=>{
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))throw new Error("Unsupported coin for live data scan");
       const state=store.snapshot(),p=state.coins[coin];
-      if(!p.enabled)throw new Error("Enable this coin profile before scanning");
+      // Independent engines must not consult the retired Original enable flag.
       if(coin==="NIGHT"){
+        if(!nightPaper)return json(res,409,{error:"Independent NIGHT paper engine disabled"});
         const id=spawnJob("NIGHT_4H_EXPERIMENTAL_PAPER_SCAN",async update=>scanNightPaper(update));
         return json(res,202,{jobId:id,activeStrategy:"NIGHT_4H_UNQUALIFIED_PAPER",qualified:false});
       }
       if(legacySui(coin)){
+        if(!suiCanary)return json(res,409,{error:"Independent SUI paper engine disabled"});
         const id=spawnJob("SUI_VOLUME_4H_PAPER_SCAN",async update=>
           scanSuiFactorCanary(update));
         return json(res,202,{jobId:id,activeStrategy:"SUI_VOLUME_4H_ONLY",
           oldSuiLedgers:"ARCHIVED_NOT_SCANNED_FOR_NEW_SIGNALS"});
       }
+      if(!p.enabled)throw new Error("Enable this coin profile before scanning");
       const id=spawnJob("PAPER_SCAN",async update=>{
         update(`Reading CLOSED ${coin} ${p.timeframe} candles`);
         const previous=store.snapshot().paper[coin]??null;

@@ -240,3 +240,26 @@ test("SUI terminal exposes only the new 4h paper engine and separately labeled b
  assert.match(chart,/state.timeframe="4h"/);
  assert.match(app,/model\.suiStrategyRouting=data\.suiStrategyRouting/);
 });
+
+test("display-time paper total refuses expired, duplicate or unverified unrealized marks",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ const begin=app.indexOf("function browserSidePaperTotals(");
+ const end=app.indexOf("const el=id=>document.getElementById(id);",begin);
+ assert.ok(begin>=0&&end>begin);
+ const f=runInNewContext(app.slice(begin,end)+"\nbrowserSidePaperTotals",{Date,Math,Number,Array,Map,Set});
+ const now=Date.now(),at=new Date(now-250).toISOString();
+ const mark=(coin,net,age)=>({coin,engine:"baseline",quoteAgeMs:age,
+   markStatus:"FRESH_EXECUTABLE_SIDE_ESTIMATE",netUnrealizedUSDT:net});
+ const good=mark("BTC",2,100),bad=mark("ETH",1000,1400);
+ const snap={at,positions:[good,bad],byEngine:{baseline:{openCount:2},challenger:{openCount:0}}};
+ const priced=f(snap,now);
+ assert.equal(priced.byEngine.baseline.markedCount,1);
+ assert.equal(priced.byEngine.baseline.unmarkedCount,1);
+ assert.equal(priced.byEngine.baseline.netForMarkedOnlyUSDT,2);
+ assert.equal(priced.verifiedPositions.has(bad),false);
+ const stale=f({...snap,at:new Date(now-2600).toISOString()},now);
+ assert.equal(stale.snapshotFresh,false);
+ assert.equal(stale.byEngine.baseline.netForMarkedOnlyUSDT,null);
+ const duplicate=f({...snap,positions:[good,{...good}]},now);
+ assert.equal(duplicate.byEngine.baseline.markedCount,0);
+});

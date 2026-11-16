@@ -41,6 +41,32 @@ const NIGHT_MACRO_HYBRID_AUDIT=Object.freeze({
  {period:"HOLDOUT",trades:2,gross:-1.187278,costs:0.137332,net:-1.324611,
   stopped:1,stressNet:-1.387988,pf:0.15777}
  ]});
+
+function browserSidePaperTotals(m,now=Date.now()){
+ // Ignore server-computed profits whose quote has expired on the client.
+ // Never invent values for missing/duplicated positions.
+ const stamp=Date.parse(m?.at??""),elapsed=now-stamp;
+ const snapshotFresh=Number.isFinite(stamp)&&stamp>0&&elapsed>=0&&elapsed<=1500;
+ const rows=Array.isArray(m?.positions)?m.positions:[];
+ const byEngine={},verifiedPositions=new Set();
+ for(const engine of ["baseline","challenger"]){
+  const entries=rows.filter(x=>x.engine===engine),seen=new Map();
+  for(const p of entries)seen.set(p.coin,(seen.get(p.coin)??0)+1);
+  const valid=entries.filter(p=>snapshotFresh&&seen.get(p.coin)===1&&
+    p.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+    Number.isFinite(p.netUnrealizedUSDT)&&Number.isFinite(p.quoteAgeMs)&&
+    p.quoteAgeMs>=0&&p.quoteAgeMs+elapsed<=1500);
+  for(const p of valid)verifiedPositions.add(p);
+  const reported=m?.byEngine?.[engine]?.openCount;
+  const openCount=Number.isSafeInteger(reported)&&reported>=0?
+    Math.max(reported,seen.size):seen.size;
+  byEngine[engine]={openCount,markedCount:valid.length,
+    unmarkedCount:Math.max(0,openCount-valid.length),
+    netForMarkedOnlyUSDT:valid.length?
+      valid.reduce((sum,p)=>sum+p.netUnrealizedUSDT,0):null};
+ }
+ return {snapshotFresh,byEngine,verifiedPositions};
+}
 const el=id=>document.getElementById(id);
 // Expire simulated mark-to-market data as a whole, not only the headline
 // warning. A cached "FRESH" quote from 45+ seconds ago is no longer live.
@@ -1359,7 +1385,7 @@ function renderMonitor(){
  const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal();
  renderLossDiagnostics();renderSignalFrequencyAudit();renderStrictShortCanary();
  const asOf=m.at??a.asOf??null;
- const freshData=isFreshTerminalSnapshot(m);
+ const browserMarks=browserSidePaperTotals(m),freshData=browserMarks.snapshotFresh;
  trackNewPaperPositions([...(a.positions??[]),...dedicated.positions],
    [...(a.latestExits??[]),...dedicated.exits]);
  const blocked=g.blockedTouchCount??0,unconfirmed=g.quoteUncertain??0,invalid=(a.invalidPositions??[]).length;
@@ -1369,11 +1395,11 @@ function renderMonitor(){
  if(closedBadge)closedBadge.textContent=String(
   (a.ledgerSets?.baseline?.closed??0)+(a.ledgerSets?.challenger?.closed??0)+dedicatedClosed);
  const independentBaseOpen=a.open??m.overallOpen??0;
- const totalOpen=independentBaseOpen+dedicated.positions.length,marks=(m.byEngine?.baseline?.markedCount??0)+(m.byEngine?.challenger?.markedCount??0);
+ const totalOpen=independentBaseOpen+dedicated.positions.length,marks=browserMarks.byEngine.baseline.markedCount+browserMarks.byEngine.challenger.markedCount;
  const nMarked=(m.byEngine?.baseline?.openCount??0)+(m.byEngine?.challenger?.openCount??0);
  const riskLong=risk?.long??a.sides?.long??null,riskShort=risk?.short??a.sides?.short??null;
- const riskMarked=risk?.quoteMarked??marks,riskTotal=risk?.open??nMarked;
- const riskOpenUnpriced=risk?.quoteUnmarked??Math.max(0,riskTotal-riskMarked);
+ const riskMarked=marks,riskTotal=risk?.open??nMarked;
+ const riskOpenUnpriced=Math.max(0,riskTotal-riskMarked);
  const riskCrowding=risk?.concentration??a.crowding??false;
  const riskStop=risk?.estimatedRecordedStopLossUSDT??a.estimatedStopLossAcrossIndependentLedgersUSDT;
  const overrunAudit=a.riskBudgetAudit??{};
@@ -1417,7 +1443,7 @@ function renderMonitor(){
  status.textContent=!freshData?"DATA NEEDS REFRESH":blocked||invalid?"STOP / DATA ALERT":overrunCount?"PAPER RISK REVIEW":unconfirmed||a.crowding||mismatch?"MONITOR CLOSELY":"PAPER MODE RUNNING";
  status.className="monitor-state "+(!freshData||blocked||invalid?"monitor-state-danger":overrunCount||unconfirmed||a.crowding||mismatch?"monitor-state-watch":"monitor-state-okay");
  updated.textContent=asOf&&Number.isFinite(Date.parse(asOf))?
-   "Last market snapshot: "+new Date(asOf).toLocaleString()+" · "+(freshData?"Paper P&L updates about every 4 seconds":"Snapshot older than 45 seconds — refresh data"):
+   "Last market snapshot: "+new Date(asOf).toLocaleString()+" · "+(freshData?"Read-only quote checks every 1.2 seconds":"Quote mark older than 1.5 seconds — P&L not live"):
    "No reliable live data timestamp available.";
  function metric(title,value,sub,cls=""){
   return '<div class="monitor-kpi"><small>'+html(title)+'</small><strong class="'+cls+'">'+html(value)+'</strong><span>'+html(sub)+'</span></div>';
@@ -1434,17 +1460,17 @@ function renderMonitor(){
     !freshData?"Last market snapshot expired; old quote marks are excluded":
     "Partial unrealized: "+(marks<nMarked?"some P&L cannot be priced":"all observed positions priced")),
   metric("Original · unrealized",!freshData?"NOT PRICED":
-    m.byEngine?.baseline?.netForMarkedOnlyUSDT==null?"Unknown":
-      num(m.byEngine.baseline.netForMarkedOnlyUSDT)+" USDT",
+    browserMarks.byEngine.baseline.netForMarkedOnlyUSDT==null?"NOT PRICED":
+      num(browserMarks.byEngine.baseline.netForMarkedOnlyUSDT)+" USDT",
     !freshData?"Expired quote snapshot — refresh required":
-    "Fresh and sufficient-depth quotes only · "+(m.byEngine?.baseline?.unmarkedCount??"—")+" excluded",
-    freshData&&m.byEngine?.baseline?.netForMarkedOnlyUSDT<0?"loss":""),
+    "Browser-verified quote age and depth · "+browserMarks.byEngine.baseline.unmarkedCount+" excluded",
+    freshData&&browserMarks.byEngine.baseline.netForMarkedOnlyUSDT<0?"loss":""),
   metric("Challengers · unrealized",!freshData?"NOT PRICED":
-    m.byEngine?.challenger?.netForMarkedOnlyUSDT==null?"Unknown":
-      num(m.byEngine.challenger.netForMarkedOnlyUSDT)+" USDT",
+    browserMarks.byEngine.challenger.netForMarkedOnlyUSDT==null?"NOT PRICED":
+      num(browserMarks.byEngine.challenger.netForMarkedOnlyUSDT)+" USDT",
     !freshData?"Expired quote snapshot — refresh required":
-    "Fresh and sufficient-depth quotes only · "+(m.byEngine?.challenger?.unmarkedCount??"—")+" excluded",
-    freshData&&m.byEngine?.challenger?.netForMarkedOnlyUSDT<0?"loss":""),
+    "Browser-verified quote age and depth · "+browserMarks.byEngine.challenger.unmarkedCount+" excluded",
+    freshData&&browserMarks.byEngine.challenger.netForMarkedOnlyUSDT<0?"loss":""),
   ...dedicated.accounts.map(x=>{
    const realized=Number.isFinite(x.realizedEquity)?x.realizedEquity-1000:null;
    const pos=dedicated.positions.find(p=>p.coin===x.coin);
@@ -1507,8 +1533,9 @@ function renderMonitor(){
  const allPositions=[...(m.positions??[]),...dedicated.positions];
  const positions=allPositions.filter(x=>(engine==="all"||x.engine===engine)&&
    (side==="all"||x.side===side)&&x.coin.includes(query)).slice();
- const isFresh=x=>freshData&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
-   Number.isFinite(x.netUnrealizedUSDT);
+ const isFresh=x=>["baseline","challenger"].includes(x.engine)?
+   browserMarks.verifiedPositions.has(x):
+   freshData&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(x.netUnrealizedUSDT);
  const safePnL=x=>isFresh(x)?x.netUnrealizedUSDT:null;
  const priority=x=>isFresh(x)?2:!x.observedExitQuote?0:1;
  positions.sort((x,y)=>{
@@ -1520,9 +1547,12 @@ function renderMonitor(){
  el("monitorTradeCount").textContent=positions.length+" SHOWN / "+allPositions.length+" OPEN";
  el("monitorTrades").innerHTML=positions.length?positions.map(x=>{
   const reliable=isFresh(x),pnl=safePnL(x);
-  const markText=!freshData?"EXPIRED SNAPSHOT · NOT LIVE":humanMonitorStatus(x.markStatus);
+  const markText=!freshData?"EXPIRED SNAPSHOT · NOT LIVE":
+   !reliable&&x.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?
+    "QUOTE EXPIRED AT DISPLAY":humanMonitorStatus(x.markStatus);
   const sign=x.side==="LONG"?"long":"short",age=!freshData?"Expired":
-    x.quoteAgeMs==null?"No quote":num(x.quoteAgeMs,0)+" ms";
+    x.quoteAgeMs==null?"No quote":num(x.quoteAgeMs+
+   Math.max(0,Date.now()-Date.parse(m.at??"")),0)+" ms at display";
   const profit=pnl==null?"NOT PRICED":(pnl>=0?"+":"")+num(pnl,4)+" USDT";
   const target=x.target==null?"ATR trail (reference "+px(x.targetReference)+")":px(x.target);
   const classPnL=!reliable?"monitor-unknown":pnl<0?"monitor-red":"monitor-green";
@@ -2390,6 +2420,13 @@ let fastPaperBusy=false;
  // Fast READ-ONLY price refresh, without refreshing expensive 4-second audits.
  // Do not widen the 1.5-second quote-age requirement or alter saved trades.
  let quoteRefreshBusy=false;
+ function repaintQuoteSurfaces(){
+  if(!model)return;
+  renderMonitor();updateWatchlistLive();
+  window.BasitCoinLedger?.updatePriceMarks?.(model);
+  window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,model.metals,
+   model.suiFactorCanary,model.nightFactorPaper);
+ }
  async function refreshQuoteMarks(){
   if(quoteRefreshBusy||!model||document.hidden||
      (activeTab!=="overview"&&activeTab!=="paper"))return;
@@ -2401,20 +2438,14 @@ let fastPaperBusy=false;
       quotes.paperOnly!==true||quotes.liveOrders!==false||
       !Array.isArray(quotes.positions)||!Number.isFinite(at)||
       at>Date.now()+1000||Date.now()-at>3500||
-      (Number.isFinite(previous)&&at<=previous))return;
+      (Number.isFinite(previous)&&at<=previous)){repaintQuoteSurfaces();return;}
    model.paperMarks=quotes;
    if(quotes.marketQuotes?.mode==="READ_ONLY_SPOT_BEST_BID_ASK"&&
       quotes.marketQuotes.liveOrders===false)model.marketQuotes=quotes.marketQuotes;
-   window.BasitCoinLedger?.updatePriceMarks?.(model);
-   window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,
-     model.metals,model.suiFactorCanary,model.nightFactorPaper);
+   repaintQuoteSurfaces();
   }catch{
    // Expire obsolete marks on failure instead of showing cached profit as live.
-   if(model){
-    window.BasitCoinLedger?.updatePriceMarks?.(model);
-    window.BasitTradeChart?.updateLiveQuote(model.paperMarks,model.marketQuotes,
-      model.metals,model.suiFactorCanary,model.nightFactorPaper);
-   }
+   repaintQuoteSurfaces();
   }finally{quoteRefreshBusy=false;}
  }
 

@@ -231,6 +231,16 @@ async function runDevice(browser,device){
   }
   return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(liveTicker())});
  });
+
+ // New quote-only polling must be mocked as well as the 4s full snapshot.
+ // The local test server has no real Spot observer, by design.
+ await page.route("**/api/paper/unrealized",route=>{
+  const data=liveTicker();
+  return route.fulfill({status:200,contentType:"application/json",
+   body:JSON.stringify({...data.paperMarks,
+    mode:"READ_ONLY_FORWARD_SPOT_MARK_TO_MARKET",paperOnly:true,liveOrders:false,
+    marketQuotes:{...data.marketQuotes,liveOrders:false}})});
+ });
  await page.route("**/api/markets/metals",route=>
   route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(metalsSnapshot())}));
  await page.route("**/api/paper/coin-coverage",route=>{

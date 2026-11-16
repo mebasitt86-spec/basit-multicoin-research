@@ -1096,6 +1096,26 @@ server.listen(PORT,HOST,()=>{
         .map(x=>({coin:x.coin,engineSignals:x.engines.map(e=>({
           engine:e.engine,count:e.savedSignals7d,entries:e.savedEntries7d,
           unfilled:e.unfilledSignalWindows7d,open:e.open,code:e.code}))}));
+      const original=scope.map(x=>({coin:x.coin,
+        row:x.engines.find(e=>e.engine==="baseline")})).filter(x=>x.row?.enabled);
+      console.log("PAPER_ORIGINAL_TRAILING_AUDIT "+JSON.stringify({
+        at:report.at,coinCount:original.length,
+        configuredFixed:original.filter(x=>x.row.configuredExitMode==="fixed").length,
+        configuredAtrTrail:original.filter(x=>x.row.configuredExitMode==="atr_trail").length,
+        openFixed:original.filter(x=>x.row.openExitMode==="fixed").length,
+        openAtrUnarmed:original.filter(x=>x.row.openExitMode==="atr_trail"&&
+          x.row.openTrailArmed!==true).length,
+        openAtrArmed:original.filter(x=>x.row.openExitMode==="atr_trail"&&
+          x.row.openTrailArmed===true).length,
+        savedArmEvents7d:original.reduce((n,x)=>n+(x.row.trailArmEvents7d??0),0),
+        savedMoveEvents7d:original.reduce((n,x)=>n+(x.row.trailUpdateEvents7d??0),0),
+        savedTrailExits7d:original.reduce((n,x)=>n+(x.row.trailStopExits7d??0),0),
+        rows:original.map(x=>[x.coin,x.row.configuredExitMode,
+          x.row.openExitMode,x.row.openTrailArmed,x.row.savedSignals7d,
+          x.row.signalsDuringSavedOpenPosition7d,x.row.savedEntries7d,
+          x.row.trailArmEvents7d,x.row.trailUpdateEvents7d,x.row.trailStopExits7d]),
+        paperOnly:true,changedProfiles:false,quoteChecksAreNotMissedTrades:true
+      }));
       console.log("PAPER_SAVED_SIGNAL_FREQUENCY_AUDIT "+JSON.stringify({
         at:report.at,windowDays:report.windowDays,coins:report.coins,
         noRetainedSignalsAcrossEngines:noSignals,disabled,

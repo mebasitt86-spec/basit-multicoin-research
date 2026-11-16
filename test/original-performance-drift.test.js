@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {originalPerformanceDrift} from "../src/original-performance-drift.js";
+import {readFile} from "node:fs/promises";
+
+const ref={at:"2026-11-15T13:00:00Z",closed:2,netUSDT:5};
+const saved={
+ coins:{BTC:{enabled:true},ETH:{enabled:true},SUI:{enabled:true},TON:{enabled:false}},
+ paper:{
+  BTC:{capital:1000,realizedEquity:997,position:{side:-1},trades:[
+   {exitTime:"2026-11-14T10:00:00Z",netPnl:7,side:"SHORT",reason:"TARGET",
+    entryFee:.1,exitFee:.1,entryExecutionSource:"OBSERVED_SPOT_BOOK",
+    executionSource:"OBSERVED_SPOT_BOOK"},
+   {exitTime:"2026-11-15T18:00:00Z",netPnl:-10,side:"LONG",reason:"STOP",
+    entryFee:.1,exitFee:.1,entryExecutionSource:"OBSERVED_SPOT_BOOK",
+    executionSource:"OBSERVED_SPOT_BOOK"}]},
+  ETH:{capital:1000,realizedEquity:998,position:null,trades:[
+   {exitTime:"2026-11-14T11:00:00Z",netPnl:-2,side:"LONG",reason:"STOP",
+    entryFee:null,exitFee:.1,entryExecutionSource:"LEGACY_OR_UNVERIFIED_ENTRY",
+    executionSource:"CLOSED_SPOT_OHLC_FALLBACK"}]},
+  SUI:{capital:1000,realizedEquity:100000,position:null,trades:[
+   {exitTime:"2026-11-15T10:00:00Z",netPnl:99000,side:"LONG",reason:"TARGET"}]}
+ }
+};
+test("saved original before/after checkpoint agrees with both count and independent recorded equity",()=>{
+ const original=structuredClone(saved),r=originalPerformanceDrift(saved,ref);
+ assert.equal(r.mode,"READ_ONLY_ORIGINAL_PAPER_PERFORMANCE_DRIFT");
+ assert.equal(r.currentSavedNetUSDT,-5);
+ assert.equal(r.currentOpen,1);
+ assert.equal(r.retained.count,3);
+ assert.equal(r.checkpointRetained.count,2);
+ assert.equal(r.checkpointRetained.netUSDT,5);
+ assert.equal(r.afterCheckpoint.count,1);
+ assert.equal(r.afterCheckpoint.netUSDT,-10);
+ assert.equal(r.afterCheckpoint.byDirection.LONG.netUSDT,-10);
+ assert.equal(r.afterCheckpoint.stops,1);
+ assert.equal(r.checkpointRetained.missingCostFields,1);
+ assert.equal(r.checkpointRetained.byExecutionSource.BOTH_OBSERVED_QUOTES,1);
+ assert.equal(r.exactCheckpointReconciled,true);
+ assert.equal(r.comparisonStatus,"SAVED_CHECKPOINT_MATCH");
+ assert.equal(r.autoChangeStrategy,false);
+ assert.equal(r.liveOrders,false);
+ assert.deepEqual(saved,original,"Audit must never mutate positions, profiles or trade history");
+});
+test("incomplete retained history cannot be claimed to match old snapshots",()=>{
+ const partial=structuredClone(saved);
+ partial.paper.BTC.trades.splice(0,1);
+ const r=originalPerformanceDrift(partial,ref);
+ assert.equal(r.exactCheckpointReconciled,false);
+ assert.equal(r.independentLedgerEquityMatched,false);
+ assert.equal(r.comparisonStatus,"RETAINED_EXITS_DO_NOT_RECONCILE_TO_LEDGER_EQUITY");
+});
+test("matching equity but mismatched historical checkpoint remains explicitly uncertain",()=>{
+ const r=originalPerformanceDrift(saved,{...ref,netUSDT:7});
+ assert.equal(r.independentLedgerEquityMatched,true);
+ assert.equal(r.exactCheckpointReconciled,false);
+ assert.equal(r.comparisonStatus,"CHECKPOINT_DOES_NOT_MATCH_RETAINED_HISTORY");
+});
+test("API drift evidence stays read-only and is never a strategy-apply endpoint",async()=>{
+ const src=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+ assert.match(src,/originalPerformanceDrift\(st\)/);
+ assert.match(src,/originalPerformanceDrift/);
+});

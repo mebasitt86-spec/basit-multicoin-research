@@ -988,11 +988,22 @@ function renderOriginalDriftStatus(){
  const esc=html;
  const money=x=>Number.isFinite(x)?(x>=0?"+":"")+num(x,2)+" USDT":"NOT VERIFIED";
  if(!data.exactCheckpointReconciled){
-  host.innerHTML='<div class="original-drift-title">ORIGINAL · HISTORICAL PERFORMANCE CHANGE</div>'+
-   '<p class="original-research-warning">The previous profitable checkpoint cannot be reconciled exactly to retained saved trade rows ('+
-   esc(data.comparisonStatus.replaceAll("_"," "))+'). Current saved equity: '+
-   esc(money(data.currentSavedNetUSDT))+
-   '. Do not assume a precise before/after trade attribution or change the strategy based on incomplete records.</p>';
+  const dated=data.timestampCohort?.after??data.afterCheckpoint;
+  const short=dated?.byDirection?.SHORT,long=dated?.byDirection?.LONG;
+  host.innerHTML='<div class="original-drift-title">ORIGINAL · DATE-BASED LOSS INVESTIGATION <small>CHECKPOINT NOT EXACTLY RECONCILED</small></div>'+
+   '<p class="original-research-warning">The prior profitable checkpoint cannot be matched exactly to retained exit timestamps ('+
+   esc(data.comparisonStatus.replaceAll("_"," "))+'). Saved current net: '+
+   esc(money(data.currentSavedNetUSDT))+'.</p>'+
+   (dated?'<div class="original-drift-grid">'+
+     '<div><small>EXITS AFTER DATE</small><strong>'+esc(dated.count)+
+     '</strong><span>Not the precise saved-count cohort</span></div>'+
+     '<div><small>DATED NET P&L</small><strong class="'+
+      (dated.netUSDT<0?'monitor-red':'')+'">'+esc(money(dated.netUSDT))+'</strong></div>'+
+     '<div><small>SHORT / LONG DATED NET</small><strong>'+
+      esc(money(short?.netUSDT))+' / '+esc(money(long?.netUSDT))+
+      '</strong><span>'+esc(dated.stops)+' stop exits · '+esc(dated.targets)+
+      ' target exits</span></div></div>':'')+
+   '<p class="original-pulse-note">These are retained trades dated after the checkpoint, NOT the exact change between two saved snapshots. Do not assume causation or alter open stops based on this partial comparison.</p>';
   return;
  }
  const old=data.checkpointRetained,recent=data.afterCheckpoint;
@@ -1012,6 +1023,8 @@ function renderOriginalDriftStatus(){
    ' saved stop exits, '+recent.targets+' saved target exits · '+recent.missingCostFields+
    ' exits missing complete fee fields.'+
    (worst?' Largest losing coins: '+esc(worst)+'.':'')+
+   (data.comparisonMethod==="SAVED_TRADE_COUNT_AND_EQUITY_NOT_TIMESTAMP"?
+     ' The trade-count/equity checkpoint matched, but exact exit timestamps did NOT align.':'')+
    ' Retrospective paper cohorts are not proof that a code update caused losses. Some older fills are unverified; no strategy changes were made.</p>';
 }
 function renderOriginalPulse(){

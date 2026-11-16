@@ -910,22 +910,37 @@ function renderSignalFrequencyAudit(){
   "Events can be truncated. TON is disabled; metals use independent Futures paper.</p>";
  output+='<table class="data-table"><thead><tr><th>Coin</th><th>Engine</th>'+
    '<th>Signals 7d</th><th>Long / Short</th><th>Saved entries</th>'+
-   '<th>Unfilled windows</th><th>Saved exits</th><th>Open</th>'+
+   '<th>Signals while open*</th><th>Unfilled windows</th><th>Saved exits</th>'+
+   '<th>Exit &amp; trail</th><th>Open</th>'+
    '<th>Cause / state</th><th>Last processed</th></tr></thead><tbody>';
  output+=selected.map(r=>{
   const status=r.code==="NO_SAVED_SIGNALS_7D"?"NO RETAINED SIGNAL":
     r.code==="SIGNALS_WITHOUT_SAVED_ENTRY"?"SIGNAL WITHOUT ENTRY":
     r.code==="SCAN_BEHIND"?"SCANNER LAG":r.code.replaceAll("_"," ");
   const sampledGate=r.engine==="challenger"?
-    model?.forwardChallengers?.coins?.[r.coin]?.recentEntryGateWindows?.at(-1):null;
+    model?.forwardChallengers?.coins?.[r.coin]?.recentEntryGateWindows?.at(-1):
+    r.engine==="baseline"?
+      model?.originalEntryGateObservations?.rows?.find(x=>x.coin===r.coin)?.windows?.at(-1):null;
   const sampleDesc=sampledGate?
     " · Observed gate samples SINCE RESTART for signal "+
     formatAt(sampledGate.signalAt)+": "+
     Object.entries(sampledGate.reasonSamples??{}).sort((a,b)=>b[1]-a[1])
      .map(([reason,n])=>reason.replaceAll("_"," ")+" × "+n).join(", ")+
-    " (NOT rejected trade counts)":
-    r.engine==="challenger"&&r.savedSignals7d>0&&r.savedEntries7d===0?
+    " (QUOTE CHECKS, NOT rejected trade counts)":
+    r.savedSignals7d>0&&r.savedEntries7d===0?
       " · Historical quote-gate reasons were not retained; awaiting new eligible signal":"";
+  const activeTrail=r.openExitMode==="atr_trail"?
+    (r.openTrailArmed===true?"ARMED":"WAITING FOR FAVORABLE MOVE"):
+    r.openExitMode==="fixed"?"FIXED TP/SL":"";
+  const trailDesc=r.configuredExitMode?
+    (r.configuredExitMode==="atr_trail"?"ATR TRAIL":"FIXED TP/SL")+
+    (r.openExitMode&&r.openExitMode!==r.configuredExitMode?
+      " · open uses "+r.openExitMode:"")+
+    (activeTrail?" · "+activeTrail:"")+
+    " · arm "+num7(r.trailArmEvents7d)+
+    " · moves "+num7(r.trailUpdateEvents7d)+
+    " · trail exits "+num7(r.trailStopExits7d):
+    "NOT VERIFIED";
   const note=r.reason+(r.eventsAtCapacity?" · JOURNAL AT CAPACITY; COUNTS PARTIAL":"")+
     sampleDesc;
   return '<tr><td><button class="btn subtle" type="button" data-signal-coin="'+
@@ -933,18 +948,23 @@ function renderSignalFrequencyAudit(){
    '<small> '+html(r.timeframe??"")+'</small></td><td>'+num7(r.savedSignals7d)+
    '</td><td>'+num7(r.savedLongSignals7d)+' / '+num7(r.savedShortSignals7d)+
    '</td><td>'+num7(r.savedEntries7d)+'</td><td>'+
+   num7(r.signalsDuringSavedOpenPosition7d)+'</td><td>'+
    num7(r.unfilledSignalWindows7d)+'</td><td>'+num7(r.savedExits7d)+
-   '</td><td>'+(r.open?"OPEN":r.pendingSignal?"PENDING "+html(r.pendingSignal):"—")+
+   '</td><td>'+html(trailDesc)+'</td><td>'+
+   (r.open?"OPEN":r.pendingSignal?"PENDING "+html(r.pendingSignal):"—")+
    '</td><td><strong>'+html(status)+'</strong><small> · '+html(note)+
    '</small></td><td>'+formatAt(r.processedAt)+'</td></tr>';
  }).join("");
- output+=(selected.length?"":'<tr><td colspan="10">No saved engines match the selected filter.</td></tr>')+
+ output+=(selected.length?"":'<tr><td colspan="12">No saved engines match the selected filter.</td></tr>')+
   '</tbody></table>'+
   '<p class="small-note">Unfilled windows are retained NEXT-bar signal windows that ended '+
   'without a saved quote-based entry. Historical spread/depth/risk/quote '+
   'gate reasons are incomplete. New Challenger gate observations are sampled '+
   'in memory during valid signal windows, reset on deployment and do not '+
-  'represent individual missed fills. Do not loosen rules based on counts. '+
+  'represent individual missed fills. *Signals while open counts only matches '+
+  'in retained saved entry/exit intervals; other signals are NOT confirmed usable '+
+  'entry opportunities. Trail moves apply from the NEXT closed candle and can '+
+  'only improve the stop. Do not loosen rules based on counts. '+
   'No new strategy or live order was applied.</p>';
  host.innerHTML=output;
  host.querySelectorAll("[data-signal-coin]").forEach(b=>b.addEventListener("click",
@@ -2110,6 +2130,8 @@ async function refreshPaperFast(manual=false){
     model.nightFactorPaper=data.nightFactorPaper??model.nightFactorPaper;
     model.nightStrategyRouting=data.nightStrategyRouting??model.nightStrategyRouting;
     model.pendingEntryGates=data.pendingEntryGates??[];
+    model.originalEntryGateObservations=data.originalEntryGateObservations??
+       model.originalEntryGateObservations;
     model.originalEntryGateObservations=data.originalEntryGateObservations??model.originalEntryGateObservations;
     if(Number.isFinite(data.baselineRealizedNet))model._baselineRealizedNet=data.baselineRealizedNet;
     renderMonitor();
@@ -2149,6 +2171,8 @@ async function refreshPaper(manual=false){
     model.forwardChallengers=latest.forwardChallengers;
     model.strategyHealth=latest.strategyHealth;
     model.signalFrequency=latest.signalFrequency??model.signalFrequency;
+    model.originalEntryGateObservations=latest.originalEntryGateObservations??
+      model.originalEntryGateObservations;
     model.btcResearchPilot=latest.btcResearchPilot??model.btcResearchPilot;
     model.suiFactorCanary=latest.suiFactorCanary??model.suiFactorCanary;
     model.nightFactorPaper=latest.nightFactorPaper??model.nightFactorPaper;

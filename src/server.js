@@ -330,6 +330,8 @@ console.log("ORIGINAL_DEFENSIVE_ENTRY_RISK_GUARD "+JSON.stringify({
   noEntryCooldown:true,noTradeSignalChanges:true,
   existingPositionsUnchanged:true,storedProfilesUnchanged:true,liveOrders:false
 }));
+console.log("ORIGINAL_DEFENSIVE_RISK_ACTIVE_AT_BOOT "+JSON.stringify(
+  originalLossRiskReport(store.state)));
 const quoteObserver=new SpotQuoteObserver({
   coins:COINS.filter(c=>!NON_BINANCE.has(c)&&shouldObserveSpotCoin(c,store.state?.coins,{
     suiEnabled:!!suiCanary,nightEnabled:!!nightPaper

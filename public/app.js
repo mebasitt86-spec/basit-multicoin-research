@@ -1382,7 +1382,8 @@ function renderMonitor(){
  }
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
- const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal();
+ const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal(),
+  originalRiskGuards=model.originalRiskGuards??null;
  renderLossDiagnostics();renderSignalFrequencyAudit();renderStrictShortCanary();
  const asOf=m.at??a.asOf??null;
  const browserMarks=browserSidePaperTotals(m),freshData=browserMarks.snapshotFresh;
@@ -1435,6 +1436,15 @@ function renderMonitor(){
       num(overrunLatest.overBudgetPct,2)+"%)":"Inspect paper journal")):
       "No recorded excess in assessed fee-aware exits; gaps and unassessed legacy exits remain uncertain",
       overrunCount>0);
+ }
+ if(radar&&originalRiskGuards?.mode==="READ_ONLY_ORIGINAL_NEW_ENTRY_DEFENSIVE_SIZE"){
+  const guarded=(originalRiskGuards.activeCoins??[]).join(", ");
+  radar.innerHTML+='<div class="risk-radar-cell'+
+   (originalRiskGuards.activeCount>0?' risk-radar-watch':'')+'">'+
+   '<small>Original loss-streak position sizing</small><strong>'+
+   html(originalRiskGuards.activeCount+' CAPPED COINS')+'</strong>'+
+   '<span>'+html(guarded||'None currently')+
+   ' · Following 3 verified consecutive losing paper exits: new-entry risk capped at 0.25%, exposure capped at 7.5%. No signal cooldown; existing positions and stored settings unchanged. Not a guarantee of profit.</span></div>';
  }
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
  const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
@@ -2471,6 +2481,7 @@ async function refreshPaperFast(manual=false){
     }
     model.systemAudit=data.systemAudit;
     model.riskRadar=data.riskRadar??null;
+    model.originalRiskGuards=data.originalRiskGuards??model.originalRiskGuards;
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.originalPerformanceDrift=data.originalPerformanceDrift??
       model.originalPerformanceDrift;
@@ -2534,6 +2545,7 @@ async function refreshPaper(manual=false){
     model.nightFactorPaper=latest.nightFactorPaper??model.nightFactorPaper;
     model.nightStrategyRouting=latest.nightStrategyRouting??model.nightStrategyRouting;
     model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
+    model.originalRiskGuards=latest.originalRiskGuards??model.originalRiskGuards;
     model.scheduler=latest.scheduler;
     if(acceptQuoteUpdate){
       model.lossDiagnostics=latest.lossDiagnostics;model.systemAudit=latest.systemAudit;

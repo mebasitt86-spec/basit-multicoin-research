@@ -25,11 +25,29 @@ function examine(coin,engine,book,profile,now){
  const count=type=>recent.filter(e=>e?.type===type).length;
  const entryCount=count("PAPER_ENTRY"),savedSignals=count("CLOSED_BAR_SIGNAL"),
   unfilled=count("CLOSED_SIGNAL_UNFILLED");
+ const armed=count("TRAIL_ARMED"),trailUpdates=count("TRAIL_STOP_UPDATED");
+ // Count only time intervals PROVEN by retained closed trades or a currently
+ // open position. Signals outside this coverage are NOT necessarily tradable.
+ const intervals=(Array.isArray(book.trades)?book.trades:[]).map(t=>({
+   start:safeTime(t?.entryTime),end:safeTime(t?.exitTime)
+  })).filter(p=>p.start!==null&&p.end!==null&&p.end>=p.start);
+ if(book.position){
+  const start=safeTime(book.position.entryTime);
+  if(start!==null)intervals.push({start,end:now});
+ }
+ const signalsDuringSavedOpenPosition7d=recent.filter(e=>{
+  if(e.type!=="CLOSED_BAR_SIGNAL")return false;
+  const when=safeTime(e.time);
+  return when!==null&&intervals.some(p=>p.start<=when&&when<p.end);
+ }).length;
  const trades=Array.isArray(book.trades)?book.trades:[];
- const closed=trades.filter(t=>{
+ const recentTrades=trades.filter(t=>{
   const at=safeTime(t?.exitTime);
   return at!==null&&at>=cutoff&&at<=now;
- }).length;
+ });
+ const closed=recentTrades.length;
+ const trailExits=recentTrades.filter(t=>
+  String(t.reason??"").toUpperCase().includes("TRAIL_STOP")).length;
  const processed=safeTime(book.lastProcessedTime),lastScanAt=safeTime(book.lastScanAt);
  const lag=processed===null?null:now-processed;
  const scanStale=!!interval&&(processed===null||lag>2*interval+900000);
@@ -48,6 +66,15 @@ function examine(coin,engine,book,profile,now){
  else{code="OBSERVED_SIGNAL_ACTIVITY";reason="Retained signal and paper-entry activity exists; trade frequency is strategy-dependent";}
  return {engine,timeframe:tf,strategy:profile?.strategy??null,
   direction:profile?.direction??null,enabled:true,code,reason,
+  // Actual current position mode can differ from a later edited profile.
+  configuredExitMode:profile?.exitMode??null,
+  openExitMode:open?(book.position.exitMode??"UNKNOWN"):null,
+  openTrailArmed:open?book.position.trailActive===true:null,
+  openStop:open&&Number.isFinite(Number(book.position.stop))?
+    Number(book.position.stop):null,
+  trailArmEvents7d:armed,trailUpdateEvents7d:trailUpdates,
+  trailStopExits7d:trailExits,
+  signalsDuringSavedOpenPosition7d,
   open,pendingSignal:inWindow,
   savedSignals7d:savedSignals,savedLongSignals7d:recent.filter(e=>
    e?.type==="CLOSED_BAR_SIGNAL"&&e.side==="LONG").length,
@@ -68,7 +95,7 @@ export function savedSignalFrequencyAudit(original,challenger,suiBook,nightBook,
   }
   if(coin==="SUI"||coin==="NIGHT"){
    const book=coin==="SUI"?suiBook:nightBook;
-   const profile={enabled:true,timeframe:"4h",
+   const profile={enabled:true,timeframe:"4h",exitMode:"atr_trail",
     strategy:coin==="SUI"?"SUI_CHANNEL_RELATIVE_VOLUME_ATR":"NIGHT_UNQUALIFIED_VOLUME_ATR"};
    const detail=examine(coin,coin==="SUI"?"sui_volume_4h":"night_volume_4h",book,profile,now);
    rows.push({coin,kind:"DEDICATED_4H_PAPER",engines:[detail],code:detail.code,
@@ -92,5 +119,5 @@ export function savedSignalFrequencyAudit(original,challenger,suiBook,nightBook,
  return {mode:"READ_ONLY_SAVED_SIGNAL_FREQUENCY_AUDIT",at:new Date(now).toISOString(),
   since:new Date(now-WEEK_MS).toISOString(),windowDays:7,coins:rows.length,rows,
   liveOrders:false,paperOnly:true,autoChangedProfiles:false,
-  warning:"Counts are from capped saved forward paper events, not full reconstructed candles. Entries require a new closed-bar signal, fresh observed bid/ask, spread/depth/cost checks, and no saved open same-engine position. Signals are not guaranteed fills. SUI/NIGHT are independent experimental 4H strategies; XAU/XAG are separate Futures paper. No automatic strategy/risk change."};
+  warning:"Counts are from capped saved forward paper events, not full reconstructed candles. Entries require a new closed-bar signal, fresh observed bid/ask, spread/depth/cost checks, and no saved open same-engine position. Some signals happened while saved positions were open, so never divide entries by all signals to claim missed trades. Trailing events are retained samples and may have been truncated. Signals are not guaranteed fills. SUI/NIGHT are independent experimental 4H strategies; XAU/XAG are separate Futures paper. No automatic strategy/risk change."};
 }

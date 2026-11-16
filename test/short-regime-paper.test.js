@@ -61,6 +61,22 @@ test("research compares strict short and unfiltered short on same profile and no
  assert.throws(()=>compareShortRegimeHistory("BTC",bars(1200),baseline.coins.BTC,costs,NOW),/Only LINK\/NEAR/);
  assert.throws(()=>compareShortRegimeHistory("LINK",bars(100),baseline.coins.LINK,costs,NOW),/900/);
 });
+test("out-of-sample strict-SHORT evidence must pass both review and holdout profit/cost checks",()=>{
+ const report=compareShortRegimeHistory("NEAR",bars(1200,"NEAR"),
+  baseline.coins.NEAR,costs,NOW);
+ const review=report.periods.review.strict,holdout=report.periods.holdout.strict;
+ const enough=report.periods.review.unfiltered.trades>=10&&review.trades>=10&&
+  report.periods.holdout.unfiltered.trades>=10&&holdout.trades>=10;
+ const qualified=enough&&[review,holdout].every(m=>m.netPnlUSDT>0&&
+  m.profitFactor!==null&&m.profitFactor>=1.2&&m.maxClosedDrawdownPct<=5);
+ assert.equal(report.strictOutOfSampleProfitChecksPassed,qualified);
+ if(enough&&!qualified)
+  assert.equal(report.decision,"STRICT_SHORT_FAILED_OUT_OF_SAMPLE_PROFIT_CHECK");
+ if(!enough)
+  assert.equal(report.decision,"INSUFFICIENT_REVIEW_AND_HOLDOUT_EXITS");
+ assert.equal(report.noAutoPromotion,true);
+ assert.equal(report.originalUnchanged,true);
+});
 test("new forward-only LINK and NEAR persistent ledgers start from one CLOSED candle, never backfill trades",async()=>{
  const dir=await mkdtemp(join(tmpdir(),"short-regime-forward-"));
  const original=structuredClone(baseline);

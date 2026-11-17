@@ -296,6 +296,11 @@
             <section class="monitor-surface"><div class="monitor-head"><div><small>ENTRY DECISIONS</small><h3>Why is a trade waiting?</h3></div><span id="monitorSetupCount" class="monitor-count">—</span></div>
               <div id="monitorSetups"><p class="monitor-empty">Pending setup signals and their quote checks appear here.</p></div>
             </section>
+            <section class="monitor-surface" aria-label="Forward-only cross-coin opportunity ranking">
+              <div class="monitor-head"><div><small>FRESH SPOT QUOTES · PAPER ONLY</small><h3>Eligible setups ranked across coins</h3></div><span id="monitorPriorityCount" class="monitor-count">—</span></div>
+              <p class="small-note">Original and Challenger are ranked separately by modeled reward relative to stop risk, after costs. Existing exits are processed first. Ranking is not a profit forecast or a broker order.</p>
+              <div id="monitorOpportunityRank" aria-live="polite"><p class="monitor-empty">Fresh per-coin decision priorities appear after sign-in.</p></div>
+            </section>
             <section class="monitor-surface"><div class="monitor-head"><div><small>7-DAY SAVED EVENT AUDIT · ALL 31 ASSETS</small><h3>Coin signals &amp; why trades are scarce</h3></div><span id="signalAuditCount" class="monitor-count">Checking</span></div>
               <p class="small-note">Counts are retained closed-bar paper signals, saved quote-based entries, and unfilled next-bar windows. They are NOT reconstructed market opportunities or live broker fills. Existing positions block a second same-engine entry.</p>
               <div class="monitor-filters">

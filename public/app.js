@@ -1324,6 +1324,11 @@ function renderOriginalScannerStatus(){
  const entryObs=model.originalEntryGateObservations?.rows?.find(r=>r.coin===coin);
  const latestObs=entryObs?.windows?.at(-1);
  const liveGate=model.pendingEntryGates?.find(r=>r.coin===coin);
+ const priorityData=model.originalEntryRanking;
+ const priorityFresh=priorityData&&Number.isFinite(Date.parse(priorityData.at))&&
+  Date.now()-Date.parse(priorityData.at)>=0&&Date.now()-Date.parse(priorityData.at)<12000;
+ const ownPriority=priorityFresh?
+  priorityData.ready?.find(r=>r.coin===coin)??priorityData.blocked?.find(r=>r.coin===coin):null;
  const gateHuman=reason=>({
   NO_FRESH_SPOT_QUOTE:"QUOTE TOO OLD",
   SPREAD_TOO_WIDE:"SPREAD TOO WIDE",
@@ -1351,6 +1356,13 @@ function renderOriginalScannerStatus(){
    html(gateHuman(liveGate.gate))+
    (Number.isFinite(liveGate.quoteAgeMs)?' · quote age '+Math.max(0,Math.round(liveGate.quoteAgeMs))+' ms':'')+
    ' · expires '+html(date(liveGate.expiresAt))+'</p>':'';
+ const ownOpportunity=ownPriority?
+  '<p class="chart-original-reason"><strong>CROSS-COIN ENTRY PRIORITY:</strong> '+
+   (ownPriority.state==="READY"?"Rank #"+n(ownPriority.priority)+" · modeled net reference "+
+     num(ownPriority.netReferenceR,2)+"R · "+html(ownPriority.side):
+    "Entry blocked: "+html(String(ownPriority.reason).replaceAll("_"," ")))+
+   ' · '+(priorityData.entryCapacity?.allowed===false?
+   "No new slot available; existing positions must close first.":"Current snapshot; no guaranteed fill.")+'</p>':'';
  const contradict=typeof saved?.open==="boolean"&&saved.open!==diag.open?
   '<p class="chart-original-error">Inconsistent open-position audit. Refresh; do not assume a new trade.</p>':"";
  const items=[
@@ -1368,7 +1380,7 @@ function renderOriginalScannerStatus(){
   ' · retained-event counts can be incomplete'+
   (diag.eventsAtCapacity?" (event journal at capacity)":"")+
   '. This is PAPER ONLY; entries must not be invented.</small>'+
-  currentGate+sampleDescription+
+  currentGate+ownOpportunity+sampleDescription+
   '<small class="chart-original-note">Entry-gate counters are capped, in-memory checks since deployment. They are NOT separate missed trades, real fills, or reconstructed historical quotes.</small>'+contradict;
 }
 function renderMonitor(){
@@ -1538,6 +1550,39 @@ function renderMonitor(){
    '<small>'+html(x.timeframe)+' · '+html(String(x.gate??"UNKNOWN").replaceAll("_"," "))+'</small></div>'+
    '<span>'+html(x.quoteAgeMs==null?"No quote":num(x.quoteAgeMs/1000,1)+" sec old")+'</span></div>').join(""):
   '<div class="monitor-issue issue-neutral"><strong>No saved pending entry signals now</strong><p>Strategies wait for valid closed-candle setups. Entries also require fresh quotes and enough depth. No trades are forced.</p></div>';
+ // Observed quote-based, current-candle entry queue; no backdated fills.
+ const opportunityHost=el("monitorOpportunityRank"),priorityCount=el("monitorPriorityCount");
+ if(opportunityHost&&priorityCount){
+  const engines=[["ORIGINAL",model.originalEntryRanking],
+   ["CHALLENGER",model.challengerEntryRanking]];
+  const isFresh=x=>x&&Number.isFinite(Date.parse(x.at))&&
+   Date.now()-Date.parse(x.at)>=0&&Date.now()-Date.parse(x.at)<12000;
+  const fresh=engines.filter(([,x])=>isFresh(x));
+  const totalReady=fresh.reduce((n,[,x])=>n+(x.ready?.length??0),0);
+  priorityCount.textContent=fresh.length===2?totalReady+" ELIGIBLE":"STALE / UNAVAILABLE";
+  opportunityHost.innerHTML=engines.map(([label,x])=>{
+   if(!isFresh(x))return '<div class="monitor-issue issue-watch"><strong>'+
+    html(label)+' · ranking unavailable</strong><p>Refresh to check current quote eligibility. Old ranking is not valid for new trades.</p></div>';
+   const ready=x.ready??[],count=x.openPositionCoins?.length??0;
+   const candidates=ready.slice(0,4).map(r=>
+    '<div class="monitor-pending"><div><strong>#'+num(r.priority)+' '+html(r.coin)+' · '+
+     html(r.side)+'</strong><small>Net reference '+num(r.netReferenceR,2)+
+     'R · spread '+num(r.spreadBps,1)+' bps · quote age '+
+     num(r.quoteAgeMs,0)+' ms</small></div>'+
+     '<span>'+(x.entryCapacity?.allowed===false?
+      "CAPACITY FULL · WAITING":"ELIGIBLE · NOT FILLED")+'</span></div>').join("");
+   const blocks=Object.entries(x.blockedByReason??{}).sort((a,b)=>b[1]-a[1]).slice(0,3);
+   const explanations=blocks.map(([reason,c])=>html(reason.replaceAll("_"," "))+' × '+num(c)).join(' · ');
+   return '<div class="monitor-issue issue-neutral"><strong>'+html(label)+' · '+
+    num(x.comparedCoins)+' checked · '+ready.length+' eligible · '+count+
+    ' positions / '+num(x.entryCapacity?.limit??5)+' slots</strong><p>'+(ready.length?
+     'Ranked by modeled net reward relative to planned stop risk, after costs.':
+     'No new entry passes the fresh quote and closed-candle gates right now.')+
+    '</p></div>'+candidates+
+    '<p class="small-note">Top blockers: '+(explanations||'None recorded')+
+    '. Separate paper ledger; ranking is not predicted profit.</p>';
+  }).join("");
+ }
  const engine=el("monitorEngine").value,side=el("monitorSide").value,
    sort=el("monitorSort").value,query=el("monitorCoinSearch").value.trim().toUpperCase();
  const allPositions=[...(m.positions??[]),...dedicated.positions];
@@ -2493,6 +2538,8 @@ async function refreshPaperFast(manual=false){
     model.nightFactorPaper=data.nightFactorPaper??model.nightFactorPaper;
     model.nightStrategyRouting=data.nightStrategyRouting??model.nightStrategyRouting;
     model.pendingEntryGates=data.pendingEntryGates??[];
+     model.originalEntryRanking=data.originalEntryRanking??null;
+     model.challengerEntryRanking=data.challengerEntryRanking??null;
     model.originalEntryGateObservations=data.originalEntryGateObservations??
        model.originalEntryGateObservations;
     model.originalEntryGateObservations=data.originalEntryGateObservations??model.originalEntryGateObservations;
@@ -2546,6 +2593,8 @@ async function refreshPaper(manual=false){
     model.nightStrategyRouting=latest.nightStrategyRouting??model.nightStrategyRouting;
     model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
     model.originalRiskGuards=latest.originalRiskGuards??model.originalRiskGuards;
+    model.originalEntryRanking=latest.originalEntryRanking??model.originalEntryRanking;
+    model.challengerEntryRanking=latest.challengerEntryRanking??model.challengerEntryRanking;
     model.scheduler=latest.scheduler;
     if(acceptQuoteUpdate){
       model.lossDiagnostics=latest.lossDiagnostics;model.systemAudit=latest.systemAudit;

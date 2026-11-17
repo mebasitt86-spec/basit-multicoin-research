@@ -30,7 +30,8 @@ import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper} f
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
 import {buildCoinHistory} from "./coin-terminal-history.js";
 import {paperCoinCoverageRow,paperCoinCoverageReport} from "./coin-coverage.js";
-import {ForwardChallengerStore} from "./challenger-engine.js";
+import {ForwardChallengerStore,limitsForEntry as challengerEntryLimits} from "./challenger-engine.js";
+import {rankPaperQuoteEntries} from "./paper-entry-ranking.js";
 import {SuiVolumeCanary,SUI_CANARY_PROFILE} from "./sui-volume-canary.js";
 import {shouldObserveSpotCoin,quotePaperPosition} from "./dedicated-spot-routing.js";
 import {NightVolumePaper,NIGHT_PAPER_PROFILE} from "./night-volume-paper.js";
@@ -386,6 +387,23 @@ const spotEntryStats={executed:0,errors:0,lastEntryAt:null,lastError:null};
 const originalEntryGateObservations=new OriginalEntryGateObservations();
 let spotExitSweepBusy=false;
 
+// Previews all eligible saved forward signals at observed executable prices.
+// The same eligibility and cost assumptions are rechecked when a saved entry
+// is made. Never ranks historical signals or simulates past order fills.
+function originalEntryRanking(now=Date.now()){
+ return rankPaperQuoteEntries(quoteObserver.coins,{
+  books:store.state.paper,profiles:store.state.coins,
+  quotes:quoteObserver.quotes,costs:DEFAULT_COSTS,now});
+}
+function challengerEntryRanking(now=Date.now()){
+ const items=challengers.state?.coins??{};
+ const books=Object.fromEntries(Object.entries(items).map(([coin,item])=>[coin,item.book]));
+ const profiles=Object.fromEntries(Object.entries(items).map(([coin,item])=>[coin,item.profile]));
+ return rankPaperQuoteEntries(quoteObserver.coins,{books,profiles,
+  quotes:quoteObserver.quotes,costs:DEFAULT_COSTS,now,
+  limitsForCoin:(_coin,book,quote,profile)=>challengerEntryLimits(book,quote,profile)});
+}
+
 function pendingEntryGates(state, now=Date.now()){
   const pending=[];
   for(const coin of COINS){
@@ -469,7 +487,10 @@ async function sweepSpotPaperExits(){
   spotExitSweepBusy=true;
   try{
     spotExitStats.checks++;
-    for(const coin of quoteObserver.coins){
+    // Process all EXISTING exits first, then prioritize fresh eligible entries
+    // by after-cost modeled R rather than alphabetic/socket subscription order.
+    const originalPriority=originalEntryRanking();
+    for(const coin of originalPriority.order){
       if(legacySui(coin)||coin==="NIGHT")continue; // dedicated 4h books only
       const q=quoteObserver.quotes.get(coin),current=store.state?.paper?.[coin];
       if(!current||!q)continue;
@@ -544,7 +565,8 @@ async function sweepSpotPaperExits(){
       }
     }
     if(FORWARD_CHALLENGERS){
-      for(const coin of quoteObserver.coins){
+      const challengerPriority=challengerEntryRanking();
+      for(const coin of challengerPriority.order){
         if(legacySui(coin)||coin==="NIGHT")continue; // archived challenger excluded
         if(store.state.coins[coin]?.enabled!==true)continue;
         const q=quoteObserver.quotes.get(coin);
@@ -984,6 +1006,8 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
         originalEntryCapacity:paperEngineAdmission(st.paper),
+        originalEntryRanking:originalEntryRanking(when),
+        challengerEntryRanking:challengerEntryRanking(when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},

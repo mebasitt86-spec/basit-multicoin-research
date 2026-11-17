@@ -13,7 +13,8 @@ import {advancePaper} from "./paper.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
-import {originalLossRiskProfile,originalLossRiskReport} from "./original-loss-risk-guard.js";
+import {originalLossRiskReport} from "./original-loss-risk-guard.js";
+import {engineEntryRiskProfile,engineSideRiskReport} from "./engine-side-loss-guard.js";
 import {paperEngineAdmission} from "./paper-admission.js";
 import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {buildChallengerNotifierSnapshot} from "./challenger-notifier-snapshot.js";
@@ -420,7 +421,7 @@ function pendingEntryGates(state, now=Date.now()){
     const capacity=paperEngineAdmission(state.paper);
     const decision=PAPER_SPOT_QUOTE_ENTRIES?
       capacity.allowed?
-        applySpotPaperEntry(book,quote,originalLossRiskProfile(book,profile,now).profile,DEFAULT_COSTS,now):
+        applySpotPaperEntry(book,quote,engineEntryRiskProfile(state.paper,coin,profile,now).profile,DEFAULT_COSTS,now):
         {changed:false,reason:capacity.reason}:
       {changed:false,reason:"QUOTE_ENTRIES_DISABLED"};
     pending.push({coin,side:side===1?"LONG":"SHORT",timeframe:profile.timeframe,
@@ -500,7 +501,7 @@ async function sweepSpotPaperExits(){
         if(legacySui(coin)||coin==="NIGHT")continue; // dedicated books do not use baseline entries
         const profile=store.state.coins[coin];
         const preAt=Date.now();
-        const preRisk=originalLossRiskProfile(current,profile,preAt);
+        const preRisk=engineEntryRiskProfile(store.state.paper,coin,profile,preAt);
         const preCapacity=paperEngineAdmission(store.state.paper);
         const preEntry=preCapacity.allowed?
           applySpotPaperEntry(current,q,preRisk.profile,DEFAULT_COSTS,preAt):
@@ -518,13 +519,15 @@ async function sweepSpotPaperExits(){
               // Existing positions and exits remain untouched.
               if(!paperEngineAdmission(state.paper).allowed)return null;
               const liveAt=Date.now();
-              const effective=originalLossRiskProfile(liveBook,liveProfile,liveAt);
+              const effective=engineEntryRiskProfile(state.paper,coin,liveProfile,liveAt);
               const r=applySpotPaperEntry(liveBook,q,effective.profile,DEFAULT_COSTS,liveAt);
               if(!r.changed)return null;
               state.paper[coin]=r.book;
               return {entryTime:r.position.entryTime,side:r.position.side,entryPrice:r.position.entry,
                 signalCandle:r.position.signalCandleStart,notional:r.notional,
                 defensiveRiskActive:effective.active,verifiedLosses:effective.verifiedLosses,
+                crossCoinLossRiskReduced:effective.engineLossCluster?.active===true,
+                crossCoinLossSide:effective.engineLossCluster?.side??null,
                 effectiveRiskPct:effective.profile.riskPct,
                 effectiveExposurePct:effective.profile.maxExposurePct,
                 configuredRiskPct:liveProfile.riskPct,
@@ -537,6 +540,8 @@ async function sweepSpotPaperExits(){
                 coin,side:opened.side===1?"LONG":"SHORT",entryAt:spotEntryStats.lastEntryAt,
                 price:opened.entryPrice,notional:opened.notional,signalCandle:opened.signalCandle,
                 defensiveRiskActive:opened.defensiveRiskActive,
+                crossCoinLossRiskReduced:opened.crossCoinLossRiskReduced,
+                crossCoinLossSide:opened.crossCoinLossSide,
                 verifiedLosses:opened.verifiedLosses,
                 effectiveRiskPct:opened.effectiveRiskPct,
                 effectiveExposurePct:opened.effectiveExposurePct,
@@ -964,6 +969,9 @@ const server=http.createServer(async(req,res)=>{
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         originalRiskGuards:originalLossRiskReport(st,when),
+        engineSideRisk:{original:engineSideRiskReport(st.paper,when),
+          challenger:engineSideRiskReport(Object.fromEntries(
+           Object.entries(challengers.state?.coins??{}).map(([coin,item])=>[coin,item.book])),when)},
         pendingEntryGates:pendingEntryGates(st,when),
         // Keep the visible opportunity queue fresh on the terminal's fast
         // 4-second paper snapshot, never just the slow full-page refresh.
@@ -1035,6 +1043,9 @@ const server=http.createServer(async(req,res)=>{
         marketQuotes:spotMarketQuoteSnapshot(quoteObserver.coins,quoteObserver.quotes,when),
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         originalRiskGuards:originalLossRiskReport(st,when),
+        engineSideRisk:{original:engineSideRiskReport(st.paper,when),
+          challenger:engineSideRiskReport(Object.fromEntries(
+           Object.entries(challengers.state?.coins??{}).map(([coin,item])=>[coin,item.book])),when)},
         restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",

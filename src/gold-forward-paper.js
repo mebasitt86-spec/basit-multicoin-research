@@ -6,6 +6,7 @@ import {join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {goldSweepConfirm,planGoldSweepPaperEntry} from "./gold-sweep-challenger.js";
 import {GoldOrderflowResearch,assessGoldCostAndRisk} from "./gold-orderflow-risk.js";
+import {summarizeGoldForwardEvidence} from "./gold-forward-metrics.js";
 
 const TF=1800000,PAIR="XAUUSDT";
 const HISTORY_URL="https://basit-futures-research-lab-production.up.railway.app/metals/api/candles?coin=XAU&tf=30m";
@@ -249,6 +250,7 @@ export class GoldSweepForwardPaper {
   return {...structuredClone(g),enabled:this.running&&!this.disabled,
    quoteFresh:!!q,marketPriceFresh:!!q,
    orderflow:this.orderflow.snapshot(this.clock()),
+   forwardEvidence:summarizeGoldForwardEvidence(g),
    riskPolicy:{maxCostAdjustedStopRiskPct:0.25,minEstimatedNetRewardRisk:1.20,
     maxSpreadPct:0.035,maxRealizedDailyLossPct:1,maxClosedTradesPerDay:5,
     threeLossesTodayLock:true,autoOptimized:false},

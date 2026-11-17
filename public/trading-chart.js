@@ -639,8 +639,21 @@ async function refresh(force=false){
     "Read-only candle evidence, NOT confirmed pending orders or a new buy/sell signal."
    );
   }
+  const candidateNote=byId("chartGoldChallenger"),g=data.goldChallenger;
+  if(candidateNote){
+   candidateNote.hidden=state.coin!=="XAU"||!g;
+   candidateNote.textContent=!g?"":(
+     "GOLD CHALLENGER · ACTIVE FORWARD PAPER STRATEGY (NOT PROVEN PROFITABLE) · "+
+     "Sweep + completed-candle confirmation · "+
+     "Closed "+(g.closed??"unknown")+" · Net realized "+(g.realizedPnl??"unknown")+" USDT · "+
+     (g.open?"OPEN "+g.side+" entry "+g.entry+" SL "+g.stop+" TP "+g.target:
+      g.pending?"PENDING "+g.pending:"No open trade")+
+     ". Independent paper ledger; no live exchange orders."
+   );
+  }
   notice("");
  }catch(error){
+  const candidateNote=byId("chartGoldChallenger");if(candidateNote){candidateNote.hidden=true;candidateNote.textContent="";}
   const goldNote=byId("chartGoldReview");if(goldNote){goldNote.hidden=true;goldNote.textContent="";}
   if(link)link.textContent="CHART DATA UNAVAILABLE";
   notice("Chart could not refresh: "+String(error?.message||error).slice(0,160)+

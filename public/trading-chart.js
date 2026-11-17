@@ -622,8 +622,26 @@ async function refresh(force=false){
      data.engine!==state.engine||data.timeframe!==state.timeframe||!Array.isArray(data.candles))
    throw Error("Chart data did not match selected coin and engine");
   draw(data,key,force&&old!==key);
+  const goldNote=byId("chartGoldReview"),goldReview=data.goldEntryReview;
+  if(goldNote){
+   const isGold=state.coin==="XAU"&&state.timeframe==="30m"&&state.engine!=="challenger";
+   goldNote.hidden=!isGold||!goldReview;
+   goldNote.textContent=!isGold||!goldReview?"":(
+    "GOLD ORIGINAL · SAVED PAPER ENTRY REVIEW · "+
+    (goldReview.riskFlags?.includes("LOWER_SWEEP_REJECTION_AGAINST_SHORT")?
+      "Lower-price sweep rejected; SHORT had reversal risk. ":"")+
+    (goldReview.riskFlags?.includes("UPPER_SWEEP_REJECTION_AGAINST_LONG")?
+      "Upper-price sweep rejected; LONG had reversal risk. ":"")+
+    (goldReview.riskFlags?.includes("WEAK_EMA20_EMA50_SEPARATION")?
+      "EMA20/50 trend separation was weak. ":"")+
+    "Wick "+goldReview.lowerWickPct+"% lower / "+goldReview.upperWickPct+"% upper; "+
+    "relative volume "+(goldReview.relativeVolume??"unknown")+"x. "+
+    "Read-only candle evidence, NOT confirmed pending orders or a new buy/sell signal."
+   );
+  }
   notice("");
  }catch(error){
+  const goldNote=byId("chartGoldReview");if(goldNote){goldNote.hidden=true;goldNote.textContent="";}
   if(link)link.textContent="CHART DATA UNAVAILABLE";
   notice("Chart could not refresh: "+String(error?.message||error).slice(0,160)+
     ". Existing chart (if any) is historic, not live.",true);

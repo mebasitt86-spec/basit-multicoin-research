@@ -926,3 +926,7 @@ body[data-workspace="overview"] .chart-controls > .chart-actions > button{
 @media(max-width:700px){.original-drift-grid{grid-template-columns:1fr 1fr}
 .original-drift-grid>div:last-child{grid-column:1/-1}
 .original-drift-grid strong{font-size:16px}}
+
+/* XAU saved-original entry explanation: neutral, read-only evidence line. */
+.chart-gold-review {margin:8px 0 2px; padding:8px 0; border-top:1px solid rgba(160,180,197,.22); font-size:12px; line-height:1.5; color:var(--muted, #b4c4d0)}
+.chart-gold-review[hidden]{display:none!important}

@@ -1,6 +1,7 @@
 // Verified, read-only gateway for the EXISTING independent metals PAPER futures lab.
 // No fills are created, trades never cross ledgers, no broker orders are possible.
 import {chartTradingData} from "./trade-chart.js";
+import {explainGoldPaperEntry} from "./gold-liquidity-review.js";
 const LAB="https://basit-futures-research-lab-production.up.railway.app";
 export const METAL_TF={XAU:["30m","1h","4h"],XAG:["15m","30m","1h","4h"]};
 export const METALS=["XAU","XAG"];
@@ -155,12 +156,20 @@ export function metalChartPayload(coin,timeframe,engine,candlePayload,statusPayl
  // Keep the request response truthful and do not insert synthetic challenger trades.
  const data=chartTradingData(coin,timeframe,bars,
    engine==="challenger"?null:book,null,engine);
- return {...data,assetClass:"METALS_FUTURES",source:candlePayload.source,
+ // Read-only explanation of the most recent SAVED original XAU paper entry.
+ // No position or entry is ever created from this candle-based diagnostic.
+ const goldEntryReview=coin==="XAU"&&timeframe==="30m"&&engine!=="challenger"?
+   explainGoldPaperEntry(bars,asset.position??sourceTrades.at(-1)??null):null;
+ return {...data,goldEntryReview,assetClass:"METALS_FUTURES",source:candlePayload.source,
   feedFresh:asset.marketPriceFresh===true,
   quoteMark:asset.marketPriceFresh===true?asset.quote?.mark??null:null,
   assetLedger:metalMarketStatus(statusPayload).metals[coin],
   warnings:["Binance USD-M TradFi Futures candles (not Binance Spot); recorded metal positions and exits belong to the SEPARATE metals paper ledger.",
    "Metals paper strategy is NOT qualified profitable; funding and liquidation are unmodeled; paper trades are not exchange fills.",
+   ...(goldEntryReview?.riskFlags.length?[
+     "Gold ORIGINAL entry-quality review: "+goldEntryReview.riskFlags.join(" + ")+
+     ". These are candle-based warnings, NOT actual pending orders or a reversal signal."
+    ]:[]),
    ...data.warnings.filter(x=>!x.includes("Binance Spot")&&!x.includes("Hypothetical Spot"))]};
 }
 export async function fetchMetalsChart(coin,timeframe,engine,fetcher=fetch){

@@ -8,6 +8,8 @@ import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
+import {paperEngineAdmission} from "./paper-admission.js";
+import {originalLossRiskProfile} from "./original-loss-risk-guard.js";
 
 const initial=()=>({version:1,createdAt:new Date().toISOString(),auditDate:AUDIT_DATE,coins:{}});
 function limitsForEntry(book,quote,profile){
@@ -113,9 +115,12 @@ export class ForwardChallengerStore{
    return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
   if(!book||!quote)return {changed:false,reason:"WAITING_FOR_CLOSED_CANDLE_OR_QUOTE"};
   const limits=limitsForEntry(book,quote,item.profile);
+  const capacity=book.position?null:this.entryCapacity();
+  const risk=book.position?null:originalLossRiskProfile(book,item.profile,now);
   const preview=book.position?
     applySpotPaperExit(book,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
-    applySpotPaperEntry(book,quote,item.profile,costs,now,limits);
+    capacity.allowed?applySpotPaperEntry(book,quote,risk.profile,costs,now,limits):
+      {changed:false,reason:capacity.reason};
   if(!book.position)
    this.recordEntryGate(coin,book,item.profile,
     preview.changed?"ENTRY_GATE_ELIGIBLE":preview.reason,now);
@@ -127,9 +132,14 @@ export class ForwardChallengerStore{
    const before=live.book;if(!before)return {changed:false,reason:"NO_SAVED_BOOK"};
    if(options.exitOnly===true&&!before.position)
     return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
+   // Recheck after queued ledger writes so parallel quote ticks cannot exceed cap.
+   const capacity=before.position?null:this.entryCapacity();
+   const effective=before.position?null:originalLossRiskProfile(before,live.profile,now);
    const change=before.position?
      applySpotPaperExit(before,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
-     applySpotPaperEntry(before,quote,live.profile,costs,now,limitsForEntry(before,quote,live.profile));
+     capacity.allowed?applySpotPaperEntry(before,quote,effective.profile,costs,now,
+       limitsForEntry(before,quote,live.profile)):
+       {changed:false,reason:capacity.reason};
    if(!change.changed)return {changed:false,reason:change.reason};
    live.book=change.book;
    this.lastGates.set(coin,{at:now,reason:change.reason,spreadBps:quote.spreadBps});
@@ -137,6 +147,11 @@ export class ForwardChallengerStore{
     side:change.position?.side??null,entry:change.position?.entry??null,
     exit:change.trade?.exitPrice??null,netPnl:change.trade?.netPnl??null,reason:change.reason};
   });
+ }
+ entryCapacity(){
+  // SUI/NIGHT challenger histories are inactive archives and cannot take slots.
+  return paperEngineAdmission(Object.fromEntries(
+   Object.entries(this.state?.coins??{}).map(([coin,item])=>[coin,item.book])));
  }
  snapshot(now=Date.now()){
   const coins={};let openCount=0,trailArmed=0,closed=0,ready=0;
@@ -148,6 +163,7 @@ export class ForwardChallengerStore{
    coins[coin]={coin,timeframe:profile.timeframe,strategy:profile.strategy,
     direction:profile.direction,exitMode:profile.exitMode,
     riskPct:profile.riskPct,maxExposurePct:profile.maxExposurePct,
+    effectiveNextEntryRiskPct:originalLossRiskProfile(book,profile,now).profile.riskPct,
     evidence:item.status,train:item.train,review:item.review,holdout:item.holdout,
     initialized:!!book,lastScanAt:book?.lastScanAt??null,
     currentGate:this.lastGates.get(coin)??null,
@@ -162,6 +178,7 @@ export class ForwardChallengerStore{
   return {mode:"INDEPENDENT_FORWARD_CHALLENGER_PAPER_ONLY",paperOnly:true,
    sourceAuditAt:AUDIT_DATE,at:new Date(now).toISOString(),
    markets:Object.keys(coins).length,initialized:ready,openCount,trailArmed,closedTrades:closed,
+   entryCapacity:this.entryCapacity(),
    originalPaperPositionsModified:false,autoPromotion:false,
    testStatus:"NONE_OF_THE_HISTORICAL_CANDIDATES_WERE_QUALIFIED",
    coins,warnings:["Each coin starts in its OWN 1,000 USDT simulated ledger; balances are NOT one funded portfolio.",

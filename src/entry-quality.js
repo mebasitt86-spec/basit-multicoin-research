@@ -20,8 +20,13 @@ export function evaluatePaperEntryQuality({side,entry,qty,entryFee,referenceDist
   return {eligible:false,reason:"INVALID_MODELED_REFERENCE_REWARD"};
  // Structural condition, NOT an optimized profit threshold: avoid a paper entry
  // if even its hypothetical favorable reference price loses after modeled costs.
- const eligible=modeledNetRewardUSDT>0;
- return {eligible,reason:eligible?"COST_AWARE_REFERENCE_POSITIVE":"MODELED_COSTS_EXCEED_REFERENCE_REWARD",
+ // For a new paper entry to justify its planned stop risk, even the favorable
+ // target (or trailing-arming reference) must offer at least 1R AFTER costs.
+ // This is a structural risk rule, not an estimate of win probability.
+ const eligible=modeledNetRewardUSDT>0&&referenceRewardRisk>=1;
+ const reason=modeledNetRewardUSDT<=0?"MODELED_COSTS_EXCEED_REFERENCE_REWARD":
+   referenceRewardRisk<1?"NET_REFERENCE_REWARD_BELOW_STOP_RISK":"COST_AWARE_REFERENCE_POSITIVE";
+ return {eligible,reason,minimumModeledReferenceRewardRisk:1,
   referenceKind,referenceQuote,modeledNetRewardUSDT,modeledExitFee,
   referenceRewardRisk,modelIncludesEntryFee:true,modelIncludesExitFee:true,
   modelIncludesExitSlippage:true,

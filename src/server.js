@@ -14,6 +14,7 @@ import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {originalLossRiskProfile,originalLossRiskReport} from "./original-loss-risk-guard.js";
+import {paperEngineAdmission} from "./paper-admission.js";
 import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {buildChallengerNotifierSnapshot} from "./challenger-notifier-snapshot.js";
 import {summarizePaperBook} from "./paper-performance.js";
@@ -396,8 +397,11 @@ function pendingEntryGates(state, now=Date.now()){
     const eligibleAt=Number.isSafeInteger(signalAt)&&signalAt>0&&interval?signalAt+interval:null;
     const expiresAt=eligibleAt==null?null:eligibleAt+interval;
     const quote=quoteObserver.quotes.get(coin);
+    const capacity=paperEngineAdmission(state.paper);
     const decision=PAPER_SPOT_QUOTE_ENTRIES?
-      applySpotPaperEntry(book,quote,originalLossRiskProfile(book,profile,now).profile,DEFAULT_COSTS,now):
+      capacity.allowed?
+        applySpotPaperEntry(book,quote,originalLossRiskProfile(book,profile,now).profile,DEFAULT_COSTS,now):
+        {changed:false,reason:capacity.reason}:
       {changed:false,reason:"QUOTE_ENTRIES_DISABLED"};
     pending.push({coin,side:side===1?"LONG":"SHORT",timeframe:profile.timeframe,
       signalAt:eligibleAt==null?null:signalAt,eligibleAt,expiresAt,
@@ -474,7 +478,10 @@ async function sweepSpotPaperExits(){
         const profile=store.state.coins[coin];
         const preAt=Date.now();
         const preRisk=originalLossRiskProfile(current,profile,preAt);
-        const preEntry=applySpotPaperEntry(current,q,preRisk.profile,DEFAULT_COSTS,preAt);
+        const preCapacity=paperEngineAdmission(store.state.paper);
+        const preEntry=preCapacity.allowed?
+          applySpotPaperEntry(current,q,preRisk.profile,DEFAULT_COSTS,preAt):
+          {changed:false,reason:preCapacity.reason};
         // Every sampled reason is an observed quote-gate evaluation, NOT a
         // missed fill. Telemetry cannot modify the strategy or saved books.
         originalEntryGateObservations.observe(coin,current,
@@ -484,6 +491,9 @@ async function sweepSpotPaperExits(){
             const opened=await store.update(state=>{
               const liveProfile=state.coins[coin],liveBook=state.paper[coin];
               if(liveProfile?.enabled!==true||!liveBook)return null;
+              // Serialized recheck prevents concurrent quotes exceeding cap.
+              // Existing positions and exits remain untouched.
+              if(!paperEngineAdmission(state.paper).allowed)return null;
               const liveAt=Date.now();
               const effective=originalLossRiskProfile(liveBook,liveProfile,liveAt);
               const r=applySpotPaperEntry(liveBook,q,effective.profile,DEFAULT_COSTS,liveAt);
@@ -973,6 +983,7 @@ const server=http.createServer(async(req,res)=>{
         forwardSpotPaperExits:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
         forwardSpotPaperEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
         pendingEntryGates:pendingEntryGates(st),
+        originalEntryCapacity:paperEngineAdmission(st.paper),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},

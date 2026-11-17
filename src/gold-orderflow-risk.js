@@ -55,7 +55,12 @@ export class GoldOrderflowResearch {
   this.lastTradeId=id;
   this.tape.push({at,qty,side:d.m?"SELL":"BUY"});
   this.totalTrades++;this.lastDataAt=now;
-  this.tape=this.tape.filter(t=>t.at>=now-300000).slice(-30000);
+  // Avoid O(n) filtering for every tick when trading activity surges.
+  if(this.tape.length>30000)this.tape=this.tape.slice(-20000);
+  if(!this.lastPruneAt||now-this.lastPruneAt>=2000){
+   this.tape=this.tape.filter(t=>t.at>=now-300000);
+   this.lastPruneAt=now;
+  }
   return true;
  }
  snapshot(now=Date.now()){
@@ -86,7 +91,8 @@ export function assessGoldCostAndRisk({equity,plan,signal,quote,trades,now=Date.
   return {allowed:false,reasons:["INVALID_EQUITY"],netRewardRisk:null,estimatedWorstLossUSDT:null};
  if(!plan||!signal||!["LONG","SHORT"].includes(plan.side)||plan.side!==signal.side)
   return {allowed:false,reasons:["INVALID_PLAN_OR_SIGNAL"],netRewardRisk:null,estimatedWorstLossUSDT:null};
- if(!quote||!(quote.ask>=quote.bid&&quote.bid>0&&quote.mark>0)&&quote!==null)
+ if(!quote||![quote.ask,quote.bid,quote.mark].every(valid)||
+    !(quote.ask>=quote.bid&&quote.bid>0&&quote.mark>0))
   reasons.push("INVALID_QUOTE");
  const side=plan.side,open=plan.entry,stop=plan.stop,target=plan.target,qty=plan.qty;
  if(![open,stop,target,qty].every(valid)||qty<=0||!(side==="LONG"?stop<open&&target>open:stop>open&&target<open))

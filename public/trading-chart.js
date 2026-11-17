@@ -651,8 +651,37 @@ async function refresh(force=false){
      ". Independent paper ledger; no live exchange orders."
    );
   }
+  const flowNote=byId("chartGoldOrderflow"),flow=data.goldChallenger?.orderflow;
+  if(flowNote){
+   const show=state.coin==="XAU"&&!!data.goldChallenger;
+   flowNote.hidden=!show;
+   if(show){
+    const d=flow?.depth,t=flow?.taker60s,m=data.goldChallenger.forwardEvidence;
+    const fmt=n=>typeof n==="number"&&Number.isFinite(n)?n.toFixed(3):"—";
+    const depthText=d?"Visible Binance XAU top-"+d.levels+" order-book levels (not hidden stops): "+
+      "buy-limit qty "+fmt(d.bidQty20)+" / sell-limit qty "+fmt(d.askQty20)+
+      " · depth imbalance "+fmt(d.imbalance20):
+      "No verified fresh order-book depth available";
+    const takerText=t&&t.evidenceReady?"Executed 60s taker BUY "+
+      fmt(t.buyQty)+" / SELL "+fmt(t.sellQty)+" · delta "+fmt(t.aggressiveDelta):
+      "Taker-flow sample not yet reliable";
+    const forwardText=m?"Saved forward trades "+m.includedVerifiedClosed+
+      " · Net/trade "+fmt(m.overall?.expectancyUSDT)+" USDT"+
+      " · Profit factor "+fmt(m.overall?.profitFactor)+
+      " · Max closed-trade drawdown "+fmt(m.overall?.maxClosedEquityDrawdownUSDT)+" USDT"+
+      " · "+m.evidenceStatus:"";
+    const guard=data.goldChallenger.lastRiskReview;
+    const gate=guard?.allowed===false?" · Last paper entry blocked: "+
+      (guard.reasons??[]).join(", "):"";
+    flowNote.textContent="GOLD ORDER FLOW · "+depthText+" · "+takerText+
+      " · "+forwardText+gate+
+      " · Observational exchange data; no prediction or proven profitability.";
+   }else flowNote.textContent="";
+  }
   notice("");
  }catch(error){
+  const flowNote=byId("chartGoldOrderflow");
+  if(flowNote){flowNote.hidden=true;flowNote.textContent="";}
   const candidateNote=byId("chartGoldChallenger");if(candidateNote){candidateNote.hidden=true;candidateNote.textContent="";}
   const goldNote=byId("chartGoldReview");if(goldNote){goldNote.hidden=true;goldNote.textContent="";}
   if(link)link.textContent="CHART DATA UNAVAILABLE";

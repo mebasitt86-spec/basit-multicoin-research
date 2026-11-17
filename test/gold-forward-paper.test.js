@@ -73,3 +73,33 @@ test("archive bootstrap resyncs the ledger without backfilling historical paper 
  assert.equal(p.state.position,null);assert.equal(p.state.pending,null);
  assert.ok(p.state.events.some(x=>x.type==="NO_RETROACTIVE_BOOTSTRAP"));
 });
+
+test("Futures depth and taker trades are observed but cannot directly trigger an entry",async()=>{
+ let now=T+M+5000;
+ const opened=[];
+ class FakeSocket {
+  constructor(url){this.url=url;opened.push(this);}
+ }
+ const dir=await mkdtemp(join(tmpdir(),"gold-micro-"));
+ const p=await new GoldSweepForwardPaper(dir,{clock:()=>now,WebSocketCtor:FakeSocket}).init();
+ p.running=true;p.connect("market");p.connect("book");
+ assert.equal(opened.length,2);
+ assert.ok(opened[0].url.includes("@aggTrade"));
+ assert.ok(opened[1].url.includes("@depth20"));
+ opened.forEach(x=>x.onopen());
+ const depth={e:"depthUpdate",s:"XAUUSDT",E:now,u:1234,
+  b:Array.from({length:20},(_,i)=>[(3860-i*.01).toFixed(2),"5"]),
+  a:Array.from({length:20},(_,i)=>[(3860.01+i*.01).toFixed(2),"2"])};
+ opened[1].onmessage({data:JSON.stringify({data:depth})});
+ for(let i=0;i<35;i++){
+  const v={e:"aggTrade",s:"XAUUSDT",E:now,a:1000+i,p:"3860",q:"3",m:i%3===0};
+  opened[0].onmessage({data:JSON.stringify({data:v})});
+ }
+ const status=p.snapshot();
+ assert.equal(status.orderflow.depth.levels,20);
+ assert.equal(status.orderflow.taker60s.trades,35);
+ assert.equal(status.orderflow.useForAutoEntries,false);
+ assert.equal(status.position,null);
+ assert.equal(status.tradeCount,0);
+ assert.equal(status.realOrders,false);
+});

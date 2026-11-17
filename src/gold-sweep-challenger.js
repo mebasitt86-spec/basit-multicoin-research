@@ -52,11 +52,18 @@ export function planGoldSweepPaperEntry(signal,bid,ask,equity,options={}) {
   const stop=signal.sweepExtreme+(side==="LONG"?-1:1)*signal.atr*0.10;
   const risk=(side==="LONG"?entry-stop:stop-entry);
   if(!(risk>=0.7*signal.atr&&risk<=3.0*signal.atr&&risk/entry<=0.012))return null;
-  const qty=Math.floor(Math.min(maxNotional/entry,(equity*riskPct/100)/risk)*1000)/1000;
+  // Account for BOTH entry and a pessimistic stop exit. A 0.25% budget
+  // based only on price distance understates loss after fees/slippage.
+  const stopExitCost=stop*(feeRate+slippageRate),entryFeeUnit=entry*feeRate;
+  const costAdjustedRiskPerUnit=risk+entryFeeUnit+stopExitCost;
+  const qty=Math.floor(Math.min(maxNotional/entry,
+    (equity*riskPct/100)/costAdjustedRiskPerUnit)*1000)/1000;
   if(!(qty>=0.001&&qty*entry>=5&&qty*entry*feeRate<equity*.05))return null;
   const target=entry+(side==="LONG"?1:-1)*targetR*risk,r=n=>Math.round(n*1e8)/1e8;
   return {side,qty,entry:r(entry),stop:r(stop),target:r(target),initialRisk:r(risk),
-   atr:signal.atr,entryFee:r(qty*entry*feeRate),
+   atr:signal.atr,costAdjustedRiskPerUnit:r(costAdjustedRiskPerUnit),
+   estimatedFullStopRisk:r(qty*costAdjustedRiskPerUnit),
+   entryFee:r(qty*entry*feeRate),
    notional:r(qty*entry),initialMargin:r(qty*entry/2),riskPct,
    researchOnly:true,paperOnly:true};
 }

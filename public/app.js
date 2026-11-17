@@ -1565,17 +1565,17 @@ function renderMonitor(){
     html(label)+' · ranking unavailable</strong><p>Refresh to check current quote eligibility. Old ranking is not valid for new trades.</p></div>';
    const ready=x.ready??[],count=x.openPositionCoins?.length??0;
    const candidates=ready.slice(0,4).map(r=>
-    '<div class="monitor-pending"><div><strong>#'+n(r.priority)+' '+html(r.coin)+' · '+
+    '<div class="monitor-pending"><div><strong>#'+num(r.priority)+' '+html(r.coin)+' · '+
      html(r.side)+'</strong><small>Net reference '+num(r.netReferenceR,2)+
      'R · spread '+num(r.spreadBps,1)+' bps · quote age '+
      num(r.quoteAgeMs,0)+' ms</small></div>'+
      '<span>'+(x.entryCapacity?.allowed===false?
       "CAPACITY FULL · WAITING":"ELIGIBLE · NOT FILLED")+'</span></div>').join("");
    const blocks=Object.entries(x.blockedByReason??{}).sort((a,b)=>b[1]-a[1]).slice(0,3);
-   const explanations=blocks.map(([reason,c])=>html(reason.replaceAll("_"," "))+' × '+n(c)).join(' · ');
+   const explanations=blocks.map(([reason,c])=>html(reason.replaceAll("_"," "))+' × '+num(c)).join(' · ');
    return '<div class="monitor-issue issue-neutral"><strong>'+html(label)+' · '+
-    n(x.comparedCoins)+' checked · '+ready.length+' eligible · '+count+
-    ' positions / '+n(x.entryCapacity?.limit??5)+' slots</strong><p>'+(ready.length?
+    num(x.comparedCoins)+' checked · '+ready.length+' eligible · '+count+
+    ' positions / '+num(x.entryCapacity?.limit??5)+' slots</strong><p>'+(ready.length?
      'Ranked by modeled net reward relative to planned stop risk, after costs.':
      'No new entry passes the fresh quote and closed-candle gates right now.')+
     '</p></div>'+candidates+

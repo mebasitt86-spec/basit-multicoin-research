@@ -9,7 +9,7 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {paperEngineAdmission} from "./paper-admission.js";
-import {originalLossRiskProfile} from "./original-loss-risk-guard.js";
+import {engineEntryRiskProfile} from "./engine-side-loss-guard.js";
 
 const initial=()=>({version:1,createdAt:new Date().toISOString(),auditDate:AUDIT_DATE,coins:{}});
 export function limitsForEntry(book,quote,profile){
@@ -116,7 +116,7 @@ export class ForwardChallengerStore{
   if(!book||!quote)return {changed:false,reason:"WAITING_FOR_CLOSED_CANDLE_OR_QUOTE"};
   const limits=limitsForEntry(book,quote,item.profile);
   const capacity=book.position?null:this.entryCapacity();
-  const risk=book.position?null:originalLossRiskProfile(book,item.profile,now);
+  const risk=book.position?null:engineEntryRiskProfile(this.entryBooks(),coin,item.profile,now);
   const preview=book.position?
     applySpotPaperExit(book,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
     capacity.allowed?applySpotPaperEntry(book,quote,risk.profile,costs,now,limits):
@@ -134,7 +134,7 @@ export class ForwardChallengerStore{
     return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
    // Recheck after queued ledger writes so parallel quote ticks cannot exceed cap.
    const capacity=before.position?null:this.entryCapacity();
-   const effective=before.position?null:originalLossRiskProfile(before,live.profile,now);
+   const effective=before.position?null:engineEntryRiskProfile(this.entryBooks(),coin,live.profile,now);
    const change=before.position?
      applySpotPaperExit(before,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
      capacity.allowed?applySpotPaperEntry(before,quote,effective.profile,costs,now,
@@ -148,10 +148,12 @@ export class ForwardChallengerStore{
     exit:change.trade?.exitPrice??null,netPnl:change.trade?.netPnl??null,reason:change.reason};
   });
  }
+ entryBooks(){
+  return Object.fromEntries(Object.entries(this.state?.coins??{}).map(([coin,item])=>[coin,item.book]));
+ }
  entryCapacity(){
   // SUI/NIGHT challenger histories are inactive archives and cannot take slots.
-  return paperEngineAdmission(Object.fromEntries(
-   Object.entries(this.state?.coins??{}).map(([coin,item])=>[coin,item.book])));
+  return paperEngineAdmission(this.entryBooks());
  }
  snapshot(now=Date.now()){
   const coins={};let openCount=0,trailArmed=0,closed=0,ready=0;
@@ -163,7 +165,7 @@ export class ForwardChallengerStore{
    coins[coin]={coin,timeframe:profile.timeframe,strategy:profile.strategy,
     direction:profile.direction,exitMode:profile.exitMode,
     riskPct:profile.riskPct,maxExposurePct:profile.maxExposurePct,
-    effectiveNextEntryRiskPct:originalLossRiskProfile(book,profile,now).profile.riskPct,
+    effectiveNextEntryRiskPct:engineEntryRiskProfile(this.entryBooks(),coin,profile,now).profile.riskPct,
     evidence:item.status,train:item.train,review:item.review,holdout:item.holdout,
     initialized:!!book,lastScanAt:book?.lastScanAt??null,
     currentGate:this.lastGates.get(coin)??null,

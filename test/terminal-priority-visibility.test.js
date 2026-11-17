@@ -14,6 +14,16 @@ test("terminal Alerts exposes separately ranked Original and Challenger opportun
  assert.match(js,/Date\.now\(\)-Date\.parse\(x\.at\)<12000/);
  assert.match(js,/Top blockers:/);
 });
+test("ranking uses the monitor's shared formatter, not a scanner-local helper",async()=>{
+ const js=await text("../public/app.js");
+ const begin=js.indexOf('const opportunityHost=el("monitorOpportunityRank")');
+ const end=js.indexOf('const engine=el("monitorEngine").value,side=el("monitorSide").value,',begin);
+ assert.ok(begin>0&&end>begin);
+ const view=js.slice(begin,end);
+ assert.doesNotMatch(view,/\\bn\\(/,"n is only scanner-local; the monitor would fail bootstrap");
+ assert.match(view,/num\\(r\\.priority\\)/);
+ assert.match(view,/num\\(x\\.comparedCoins\\)/);
+});
 test("both full and fast endpoint expose current priority snapshots without changing ledgers",async()=>{
  const js=await text("../src/server.js");
  const live=js.slice(js.indexOf('url.pathname==="/api/paper/live-ticker"'),

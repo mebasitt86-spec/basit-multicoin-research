@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {goldSweepConfirm,planGoldSweepPaperEntry} from "../src/gold-sweep-challenger.js";
 const T=Date.parse("2026-11-17T14:00:00Z"),M=1800000;
 function example(){
- const bars=Array.from({length:80},(_,i)=>({t:T-(79-i)*M,o:3868,h:3871,l:3859,c:3867,v:500}));
+ const bars=Array.from({length:80},(_,i)=>({t:T-(80-i)*M,o:3868,h:3871,l:3859,c:3867,v:500}));
  bars[78]={t:T-2*M,o:3867,h:3870.71,l:3859.51,c:3864.09,v:12196.969};
  bars[79]={t:T-M,o:3864.07,h:3864.07,l:3842.81,c:3857.21,v:28711.643};
  bars.push({t:T,o:3857.21,h:3870.19,l:3856.88,c:3867.73,v:22368.569});

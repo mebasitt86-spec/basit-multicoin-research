@@ -87,3 +87,32 @@ test("if separate metals provider fails, return unavailable and never block pape
  assert.equal(result.state,"NOT_AVAILABLE");
  assert.equal(result.canTrade,false);
 });
+
+test("XAU confirmed-sweep challenger is independent and visible in both/selected chart, ORIGINAL untouched",()=>{
+ const baseline=data();
+ const c=candles();
+ const at=new Date(base+25*1800000+30000).toISOString();
+ const candidate={strategy:"gold_sweep_confirmation_v1",paperOnly:true,realOrders:false,
+  equity:999.5,realizedPnl:-0.5,tradeCount:1,
+  position:{side:"LONG",entry:100,stop:97,target:105,qty:1,
+   entryTime:at,trailArmed:false,trailingUpdates:0},
+  trades:[{side:"SHORT",entry:100,entryPrice:100,exitPrice:99,qty:1,
+   entryTime:at,exitTime:new Date(base+30*1800000).toISOString(),
+   netPnl:0.4,reason:"TARGET"}],pending:null};
+ const raw={...baseline,goldChallenger:candidate};
+ const status=metalMarketStatus(raw);
+ assert.equal(status.goldChallenger.strategy,"gold_sweep_confirmation_v1");
+ assert.equal(status.goldChallenger.equity,999.5);
+ assert.equal(status.metals.XAU.closed,0);
+ const both=metalChartPayload("XAU","30m","both",c,raw);
+ assert.equal(both.positions.length,1);
+ assert.equal(both.positions[0].engine,"challenger");
+ assert.equal(both.trades.filter(t=>t.engine==="challenger").length,1);
+ const original=metalChartPayload("XAU","30m","baseline",c,raw);
+ assert.equal(original.positions.length,0);
+ assert.equal(original.trades.filter(t=>t.engine==="challenger").length,0);
+ const silver=metalChartPayload("XAG","15m","both",candles("XAG","15m"),raw);
+ assert.equal(silver.goldChallenger,null);
+ const noNew=metalMarketStatus({...baseline,goldChallenger:{...candidate,realOrders:true}});
+ assert.equal(noNew.goldChallenger,null);
+});

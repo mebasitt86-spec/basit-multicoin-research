@@ -23,7 +23,7 @@ const costs={feeBps:10,slippageBps:5};
 
 test("evaluates every eligible coin, ranks strongest modeled net R before symbol order",()=>{
  const books={BTC:book("BTC"),ETH:book("ETH"),SOL:book("SOL")};
- const profiles={BTC:profile("BTC",2.3),ETH:profile("ETH",4),SOL:profile("SOL",3)};
+ const profiles={BTC:profile("BTC",2.8),ETH:profile("ETH",4),SOL:profile("SOL",3.3)};
  const quotes=new Map(Object.keys(books).map(c=>[c,quote(c)]));
  const prior=structuredClone(books);
  const r=rankPaperQuoteEntries(["BTC","SOL","ETH"],{books,profiles,quotes,costs,now});

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {goldSweepConfirm,planGoldSweepPaperEntry} from "../src/gold-sweep-challenger.js";
-const T=Date.parse("2026-11-17T13:30:00Z"),M=1800000;
+const T=Date.parse("2026-11-17T14:00:00Z"),M=1800000;
 function example(){
  const bars=Array.from({length:80},(_,i)=>({t:T-(79-i)*M,o:3868,h:3871,l:3859,c:3867,v:500}));
  bars[78]={t:T-2*M,o:3867,h:3870.71,l:3859.51,c:3864.09,v:12196.969};

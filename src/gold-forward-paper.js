@@ -5,6 +5,7 @@ import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {goldSweepConfirm,planGoldSweepPaperEntry} from "./gold-sweep-challenger.js";
+import {GoldOrderflowResearch,assessGoldCostAndRisk} from "./gold-orderflow-risk.js";
 
 const TF=1800000,PAIR="XAUUSDT";
 const HISTORY_URL="https://basit-futures-research-lab-production.up.railway.app/metals/api/candles?coin=XAU&tf=30m";
@@ -27,6 +28,7 @@ export class GoldSweepForwardPaper {
   this.directory=directory;this.file=join(directory,"gold-sweep-forward-v1.json");
   this.fetcher=fetcher;this.clock=clock;this.WebSocketCtor=WebSocketCtor;
   this.state=null;this.bars=[];this.market=null;this.book=null;
+  this.orderflow=new GoldOrderflowResearch();
   this.sockets={market:false,book:false};this.running=false;this.disabled=false;
   this.lastError=null;this.lastCandleAt=null;this.lastQuoteAt=null;this.writeQueue=Promise.resolve();
  }
@@ -95,7 +97,8 @@ export class GoldSweepForwardPaper {
  connect(kind){
   if(!this.running||this.disabled||!this.WebSocketCtor)return;
   const streams=kind==="market"?
-   "xauusdt@markPrice@1s/xauusdt@kline_30m":"xauusdt@bookTicker";
+   "xauusdt@markPrice@1s/xauusdt@kline_30m/xauusdt@aggTrade":
+   "xauusdt@bookTicker/xauusdt@depth20@100ms";
   const url="wss://fstream.binance.com/"+(kind==="market"?"market":"public")+"/stream?streams="+streams;
   try{
    const socket=new this.WebSocketCtor(url);
@@ -109,7 +112,15 @@ export class GoldSweepForwardPaper {
       t:Number(d.k.t),o:+d.k.o,h:+d.k.h,l:+d.k.l,c:+d.k.c,v:+d.k.v});
      return;
     }
-    const at=Number(d.E??d.T),now=this.clock();
+    const now=this.clock();
+    if(kind==="market"&&d.e==="aggTrade"){
+     this.orderflow.ingestAggTrade(d,now);return;
+    }
+    if(kind==="book"&&(d.e==="depthUpdate"||
+       Array.isArray(d.b)&&Array.isArray(d.a))){
+     this.orderflow.ingestDepth(d,now);return;
+    }
+    const at=Number(d.E??d.T);
     if(!Number.isSafeInteger(at)||Math.abs(now-at)>4500)return;
     if(kind==="market"&&d.e==="markPriceUpdate"&&Number(d.p)>0)
       this.market={price:+d.p,at};
@@ -142,7 +153,8 @@ export class GoldSweepForwardPaper {
    const signal=goldSweepConfirm(this.bars);
    if(signal){
     this.state.pending={...signal,expiresAt:signal.closeAt+90000};
-    this.state.lastSignal={...signal,detectedAt:new Date(this.clock()).toISOString()};
+    this.state.lastSignal={...signal,detectedAt:new Date(this.clock()).toISOString(),
+     preEntryOrderflow:this.orderflow.snapshot(this.clock())};
     this.event("CONFIRMED_SWEEP_SIGNAL",{side:signal.side,sweepAt:signal.sweepAt,
       sweepLevel:signal.sweepLevel,confirmationAt:signal.signalAt});
    }
@@ -156,7 +168,8 @@ export class GoldSweepForwardPaper {
    now<a.at||now<b.at||now-a.at>4500||now-b.at>4500||Math.abs(a.at-b.at)>2200)
    return null;
   const spreadPct=(b.ask-b.bid)/a.price*100;
-  if(!(spreadPct>=0&&spreadPct<=0.12))return null;
+  // 0.035% = 3.5 bps; do not open a paper position through a wide gold spread.
+  if(!(spreadPct>=0&&spreadPct<=0.035))return null;
   return {mark:a.price,bid:b.bid,ask:b.ask,spreadPct};
  }
  tick(){
@@ -199,9 +212,16 @@ export class GoldSweepForwardPaper {
    const sig=g.pending;
    const plan=planGoldSweepPaperEntry(sig,q.bid,q.ask,g.equity,{
     riskPct:0.25,maxNotional:1200,feeRate:0.0005,slippageRate:0.00025,targetR:1.6});
+   const review=assessGoldCostAndRisk({
+    equity:g.equity,startingCapital:g.initialCapital,plan,signal:sig,
+    quote:q,trades:g.trades,now,riskPct:0.25
+   });
+   g.lastRiskReview={...review,at:new Date(now).toISOString(),signalAt:sig.signalAt};
    g.pending=null;
-   if(!plan)this.event("ENTRY_SKIPPED_RISK",{side:sig.side});
-   else{
+   if(!plan||!review.allowed){
+    this.event("ENTRY_SKIPPED_RISK_OR_COST",{side:sig.side,
+     reasons:review.reasons,estimatedWorstLossUSDT:review.estimatedWorstLossUSDT});
+   }else{
     g.position={coin:"XAU",symbol:PAIR,side:plan.side,qty:plan.qty,
      entry:plan.entry,entryPrice:plan.entry,stop:plan.stop,initialStop:plan.stop,
      target:plan.target,initialRisk:plan.initialRisk,atr:plan.atr,
@@ -209,7 +229,9 @@ export class GoldSweepForwardPaper {
      leverage:2,trailingUpdates:0,entryTime:new Date(now).toISOString(),
      timeframe:"30m",strategy:"gold_sweep_confirmation_v1",
      source:"BINANCE_FUTURES_OBSERVED_QUOTE_PAPER",fundingModeled:false,
-     liquidationModeled:false,paperOnly:true,sweepAt:sig.sweepAt,
+     liquidationModeled:false,paperOnly:true,
+     riskReview:review,entryOrderflow:this.orderflow.snapshot(now),
+     sweepAt:sig.sweepAt,
      sweepLevel:sig.sweepLevel,confirmationAt:sig.signalAt};
     this.event("PAPER_ENTRY",{side:plan.side,entry:plan.entry,
      stop:plan.stop,target:plan.target});
@@ -226,6 +248,10 @@ export class GoldSweepForwardPaper {
   }
   return {...structuredClone(g),enabled:this.running&&!this.disabled,
    quoteFresh:!!q,marketPriceFresh:!!q,
+   orderflow:this.orderflow.snapshot(this.clock()),
+   riskPolicy:{maxCostAdjustedStopRiskPct:0.25,minEstimatedNetRewardRisk:1.20,
+    maxSpreadPct:0.035,maxRealizedDailyLossPct:1,maxClosedTradesPerDay:5,
+    threeLossesTodayLock:true,autoOptimized:false},
    unrealizedNetExitEstimateUSDT:net,
    markedEquityUSDT:net===null?null:round(g.equity+net),
    issues:this.lastError?[this.lastError]:[],

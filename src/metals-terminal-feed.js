@@ -89,8 +89,9 @@ export async function fetchMetalsPaperTradeHistory(coin,fetcher=fetch){
   trades:rows};
 }
 
-export async function fetchMetalsStatus(fetcher=fetch){
- return metalMarketStatus(await get("/metals/api/status",fetcher));
+export async function fetchMetalsStatus(fetcher=fetch,goldForward=null){
+ const source=await get("/metals/api/status",fetcher);
+ return metalMarketStatus(goldForward?{...source,goldChallenger:goldForward}:source);
 }
 
 // Daily observational US10Y correlations ALREADY computed by the separate metals
@@ -200,11 +201,12 @@ export function metalChartPayload(coin,timeframe,engine,candlePayload,statusPayl
     ]:[]),
    ...data.warnings.filter(x=>!x.includes("Binance Spot")&&!x.includes("Hypothetical Spot"))]};
 }
-export async function fetchMetalsChart(coin,timeframe,engine,fetcher=fetch){
+export async function fetchMetalsChart(coin,timeframe,engine,fetcher=fetch,goldForward=null){
  if(!METAL_TF[coin]?.includes(timeframe))throw Error("Metal uses timeframe "+(coin==="XAU"?"30m, 1h or 4h":"15m, 30m, 1h or 4h"));
  const [candles,status]=await Promise.all([
   get("/metals/api/candles?coin="+coin+"&tf="+timeframe,fetcher),
   get("/metals/api/status",fetcher)
  ]);
- return metalChartPayload(coin,timeframe,engine,candles,status);
+ return metalChartPayload(coin,timeframe,engine,candles,
+   coin==="XAU"&&goldForward?{...status,goldChallenger:goldForward}:status);
 }

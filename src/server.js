@@ -391,17 +391,19 @@ let spotExitSweepBusy=false;
 // The same eligibility and cost assumptions are rechecked when a saved entry
 // is made. Never ranks historical signals or simulates past order fills.
 function originalEntryRanking(now=Date.now()){
- return rankPaperQuoteEntries(quoteObserver.coins,{
+ return {...rankPaperQuoteEntries(quoteObserver.coins,{
   books:store.state.paper,profiles:store.state.coins,
-  quotes:quoteObserver.quotes,costs:DEFAULT_COSTS,now});
+  quotes:quoteObserver.quotes,costs:DEFAULT_COSTS,now}),
+  entryCapacity:paperEngineAdmission(store.state.paper)};
 }
 function challengerEntryRanking(now=Date.now()){
  const items=challengers.state?.coins??{};
  const books=Object.fromEntries(Object.entries(items).map(([coin,item])=>[coin,item.book]));
  const profiles=Object.fromEntries(Object.entries(items).map(([coin,item])=>[coin,item.profile]));
- return rankPaperQuoteEntries(quoteObserver.coins,{books,profiles,
+ return {...rankPaperQuoteEntries(quoteObserver.coins,{books,profiles,
   quotes:quoteObserver.quotes,costs:DEFAULT_COSTS,now,
-  limitsForCoin:(_coin,book,quote,profile)=>challengerEntryLimits(book,quote,profile)});
+  limitsForCoin:(_coin,book,quote,profile)=>challengerEntryLimits(book,quote,profile)}),
+  entryCapacity:challengers.entryCapacity()};
 }
 
 function pendingEntryGates(state, now=Date.now()){

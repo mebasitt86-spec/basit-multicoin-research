@@ -1361,7 +1361,8 @@ function renderOriginalScannerStatus(){
    (ownPriority.state==="READY"?"Rank #"+n(ownPriority.priority)+" · modeled net reference "+
      num(ownPriority.netReferenceR,2)+"R · "+html(ownPriority.side):
     "Entry blocked: "+html(String(ownPriority.reason).replaceAll("_"," ")))+
-   ' · snapshot only, no guaranteed fill.</p>':'';
+   ' · '+(priorityData.entryCapacity?.allowed===false?
+   "No new slot available; existing positions must close first.":"Current snapshot; no guaranteed fill.")+'</p>':'';
  const contradict=typeof saved?.open==="boolean"&&saved.open!==diag.open?
   '<p class="chart-original-error">Inconsistent open-position audit. Refresh; do not assume a new trade.</p>':"";
  const items=[
@@ -1568,12 +1569,13 @@ function renderMonitor(){
      html(r.side)+'</strong><small>Net reference '+num(r.netReferenceR,2)+
      'R · spread '+num(r.spreadBps,1)+' bps · quote age '+
      num(r.quoteAgeMs,0)+' ms</small></div>'+
-     '<span>ELIGIBLE · NOT FILLED</span></div>').join("");
+     '<span>'+(x.entryCapacity?.allowed===false?
+      "CAPACITY FULL · WAITING":"ELIGIBLE · NOT FILLED")+'</span></div>').join("");
    const blocks=Object.entries(x.blockedByReason??{}).sort((a,b)=>b[1]-a[1]).slice(0,3);
    const explanations=blocks.map(([reason,c])=>html(reason.replaceAll("_"," "))+' × '+n(c)).join(' · ');
    return '<div class="monitor-issue issue-neutral"><strong>'+html(label)+' · '+
     n(x.comparedCoins)+' checked · '+ready.length+' eligible · '+count+
-    ' positions</strong><p>'+(ready.length?
+    ' positions / '+n(x.entryCapacity?.limit??5)+' slots</strong><p>'+(ready.length?
      'Ranked by modeled net reward relative to planned stop risk, after costs.':
      'No new entry passes the fresh quote and closed-candle gates right now.')+
     '</p></div>'+candidates+

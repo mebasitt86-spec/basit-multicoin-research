@@ -37,14 +37,14 @@ test("does not use future candles, real orders, or fabricated unmatched entries"
  assert.equal(explainGoldPaperEntry(b,{...saved,side:"BUY"}),null);
 });
 test("read-only metal chart carries the latest saved ORIGINAL quality warning, never invents challenger positions",()=>{
- const rows=candles().concat(Array.from({length:35},(_,i)=>({
+ const rows=candles().concat(Array.from({length:5},(_,i)=>({
   time:at+(i+1)*MS,open:3868,high:3873,low:3862,close:3870,volume:600,provisional:false
  })));
  const c={coin:"XAU",tf:"30m",paperOnly:true,realOrders:false,
   source:"Binance USD-M TradFi Futures OHLC",
   bars:rows.map(x=>({time:x.time/1000,open:x.open,high:x.high,low:x.low,close:x.close,volume:x.volume}))};
  const status={mode:"PAPER_ONLY",realOrders:false,profiles:{XAU:{timeframe:"30m",strategy:"gold_trend_breakout"},XAG:{timeframe:"15m"}},
-  assets:{XAU:{position:null,trades:[saved],tradeCount:1,marketPriceFresh:false,
+  assets:{XAU:{position:null,trades:[{...saved,exitTime:"2026-11-17T14:30:00Z",exitPrice:3875,netPnl:-3.1,reason:"STOP"}],tradeCount:1,marketPriceFresh:false,
     initialCapitalUSDT:1000,realizedEquityUSDT:996},
    XAG:{position:null,trades:[],tradeCount:0,marketPriceFresh:false,
     initialCapitalUSDT:1000,realizedEquityUSDT:1000}}};

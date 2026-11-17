@@ -776,7 +776,13 @@ const server=http.createServer(async(req,res)=>{
       spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT,
       spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES,
       independentForwardChallengersEnabled:FORWARD_CHALLENGERS,
-      independentShortRegimePaperEnabled:!!shortRegimePaper});
+      independentShortRegimePaperEnabled:!!shortRegimePaper,
+      goldSweepForwardPaper:{
+       enabled:goldForward.running&&!goldForward.disabled,
+       historyReady:goldForward.bars.length>=80,
+       quoteFresh:!!goldForward.freshQuote(),
+       source:"BINANCE_XAU_FUTURES",realOrders:false
+      }});
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});

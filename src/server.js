@@ -963,6 +963,10 @@ const server=http.createServer(async(req,res)=>{
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         originalRiskGuards:originalLossRiskReport(st,when),
         pendingEntryGates:pendingEntryGates(st,when),
+        // Keep the visible opportunity queue fresh on the terminal's fast
+        // 4-second paper snapshot, never just the slow full-page refresh.
+        originalEntryRanking:originalEntryRanking(when),
+        challengerEntryRanking:challengerEntryRanking(when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
         originalPerformanceDrift:originalPerformanceDrift(st),

@@ -20,9 +20,9 @@ test("ranking uses the monitor's shared formatter, not a scanner-local helper",a
  const end=js.indexOf('const engine=el("monitorEngine").value,side=el("monitorSide").value,',begin);
  assert.ok(begin>0&&end>begin);
  const view=js.slice(begin,end);
- assert.doesNotMatch(view,/\\bn\\(/,"n is only scanner-local; the monitor would fail bootstrap");
- assert.match(view,/num\\(r\\.priority\\)/);
- assert.match(view,/num\\(x\\.comparedCoins\\)/);
+ assert.equal(view.includes("n("),false,"n is scanner-local and breaks monitor bootstrap");
+ assert.ok(view.includes("num(r.priority)"));
+ assert.ok(view.includes("num(x.comparedCoins)"));
 });
 test("both full and fast endpoint expose current priority snapshots without changing ledgers",async()=>{
  const js=await text("../src/server.js");

@@ -5,6 +5,7 @@ import {fileURLToPath} from "node:url";
 import {randomUUID,timingSafeEqual} from "node:crypto";
 import {COINS,TIMEFRAMES,EXIT_MODES,NON_BINANCE,STRATEGIES,validateCoinConfig} from "./config.js";
 import {Store} from "./storage.js";
+import {GoldSweepForwardPaper} from "./gold-forward-paper.js";
 import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {compareOriginalExitModes} from "./original-exit-comparison.js";
@@ -70,6 +71,13 @@ const SHORT_REGIME_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
+const goldForward=new GoldSweepForwardPaper(process.env.DATA_DIR??join(ROOT,"data"));
+try{await goldForward.init();}
+catch(err){
+ // Fail closed for this isolated paper strategy; never take down ORIGINAL ledgers.
+ goldForward.disabled=true;goldForward.lastError="INIT_FAILED_"+String(err?.message??err).slice(0,150);
+ console.error("GOLD_FORWARD_INIT_ERROR "+goldForward.lastError);
+}
 const challengers=await new ForwardChallengerStore(process.env.DATA_DIR??join(ROOT,"data")).init();
 const suiCanary=SUI_CANARY_ENABLED?
   await new SuiVolumeCanary(process.env.DATA_DIR??join(ROOT,"data")).init():null;
@@ -850,7 +858,9 @@ const server=http.createServer(async(req,res)=>{
         warning:"NIGHT active volume+ATR model lost TRAIN. Another candidate passed TRAIN but lost HOLDOUT. Backtests never counted as forward fills."});
     }
     if(req.method==="GET"&&url.pathname==="/api/markets/metals")
-      return json(res,200,await fetchMetalsStatus());
+      return json(res,200,await fetchMetalsStatus(fetch,goldForward.snapshot()));
+    if(req.method==="GET"&&url.pathname==="/api/markets/gold-challenger")
+      return json(res,200,{...goldForward.snapshot(),ledger:"INDEPENDENT_XAU_FORWARD_PAPER_ONLY"});
     if(req.method==="GET"&&url.pathname==="/api/markets/macro-context"){
       const [macro,yieldDaily,yieldResearch]=await Promise.all([
         readCryptoMarketContext(),readDailyTreasuryYield(),fetchYieldCorrelationEvidence()]);
@@ -867,7 +877,8 @@ const server=http.createServer(async(req,res)=>{
       if(!["both","baseline","challenger"].includes(engine))
         return json(res,400,{error:"Invalid paper engine"});
       if(NON_BINANCE.has(coin))
-        return json(res,200,await fetchMetalsChart(coin,timeframe,engine));
+        return json(res,200,await fetchMetalsChart(coin,timeframe,engine,fetch,
+          coin==="XAU"?goldForward.snapshot():null));
       const beforeRaw=url.searchParams.get("before");
       const before=beforeRaw===null?null:Number(beforeRaw);
       if(beforeRaw!==null&&(!Number.isSafeInteger(before)||
@@ -1151,6 +1162,21 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error("Invalid PORT");
 const HOST=PROD?"0.0.0.0":"127.0.0.1";
 server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
+  if(PROD&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
+    goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({
+      enabled:goldForward.running,source:"BINANCE_XAU_FUTURES_CLOSED_30M_AND_LIVE_BID_ASK",
+      strategy:"gold_sweep_confirmation_v1",independentState:"gold-sweep-forward-v1.json",
+      originalUntouched:true,silverUntouched:true,realOrders:false,qualified:false
+    }))).catch(err=>console.warn("GOLD_XAU_SWEEP_FORWARD_ERROR "+String(err.message).slice(0,150)));
+    setInterval(()=>{
+      const g=goldForward.snapshot();
+      console.log("GOLD_XAU_SWEEP_PAPER_HEALTH "+JSON.stringify({
+        enabled:g.enabled,quoteFresh:g.quoteFresh,closed:g.tradeCount,net:g.realizedPnl,
+        open:!!g.position,pending:!!g.pending,historyBars:goldForward.bars.length,
+        lastSignal:g.lastSignal?.signalAt??null,issues:g.issues,realOrders:false
+      }));
+    },300000).unref();
+  }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
     setInterval(()=>{try{leadLagResearch.tick(quoteObserver.quotes,Date.now());}

@@ -12,7 +12,7 @@ import {paperEngineAdmission} from "./paper-admission.js";
 import {originalLossRiskProfile} from "./original-loss-risk-guard.js";
 
 const initial=()=>({version:1,createdAt:new Date().toISOString(),auditDate:AUDIT_DATE,coins:{}});
-function limitsForEntry(book,quote,profile){
+export function limitsForEntry(book,quote,profile){
  const mid=quote&&(Number(quote.ask)+Number(quote.bid))/2;
  const atr=Number(book?.pendingSignalAtr),stop=Number(profile?.stopAtr);
  // Cap spread relative to anticipated stop size, not a constant per coin.

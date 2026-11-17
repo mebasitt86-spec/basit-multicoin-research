@@ -1179,9 +1179,16 @@ server.listen(PORT,HOST,()=>{
       console.log("GOLD_XAU_SWEEP_PAPER_HEALTH "+JSON.stringify({
         enabled:g.enabled,quoteFresh:g.quoteFresh,closed:g.tradeCount,net:g.realizedPnl,
         open:!!g.position,pending:!!g.pending,historyBars:goldForward.bars.length,
-        lastSignal:g.lastSignal?.signalAt??null,issues:g.issues,realOrders:false
+        lastSignal:g.lastSignal?.signalAt??null,
+        visibleDepthLevels:g.orderflow?.depth?.levels??0,
+        visibleDepthImbalance:g.orderflow?.depth?.imbalance20??null,
+        observedTaker60s:g.orderflow?.taker60s?.trades??0,
+        observedTakerDelta60s:g.orderflow?.taker60s?.aggressiveDelta??null,
+        latestRiskGateReasons:g.lastRiskReview?.reasons??[],
+        forwardEvidenceStatus:g.forwardEvidence?.evidenceStatus??null,
+        issues:g.issues,realOrders:false
       }));
-    },300000).unref();
+    },60000).unref();
   }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");

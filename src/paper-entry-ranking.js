@@ -4,7 +4,7 @@
 // Trailing "reward" is ONLY its arming reference, not a guaranteed take-profit.
 // No market prediction, no broker access, no parameter optimization or fills.
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
-import {originalLossRiskProfile} from "./original-loss-risk-guard.js";
+import {engineEntryRiskProfile} from "./engine-side-loss-guard.js";
 
 const number=v=>Number.isFinite(v)?v:null;
 export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
@@ -24,7 +24,7 @@ export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
     netReferenceR:null,spreadBps:number(q?.spreadBps),quoteAgeMs:null});
    continue;
   }
-  const effective=originalLossRiskProfile(book,profile,now).profile;
+  const risk=engineEntryRiskProfile(books,coin,profile,now),effective=risk.profile;
   const limits=limitsForCoin(coin,book,q,effective);
   const preview=applySpotPaperEntry(book,q,effective,costs,now,limits??{});
   const rr=number(preview?.entryQuality?.referenceRewardRisk ??
@@ -36,7 +36,9 @@ export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
    spreadBps:number(q?.spreadBps),
    quoteAgeMs:Number.isFinite(q?.receivedAt)?now-q.receivedAt:null,
    side:eligible?(preview.position.side===1?"LONG":"SHORT"):null,
-   referenceKind:eligible?preview.position.entryQuality.referenceKind:null});
+   referenceKind:eligible?preview.position.entryQuality.referenceKind:null,
+   effectiveRiskPct:eligible?effective.riskPct:null,
+   crossCoinLossRiskReduced:eligible?risk.engineLossCluster?.active===true:false});
  }
  const open=rows.filter(r=>r.state==="OPEN_EXIT_FIRST").sort((a,b)=>a.coin.localeCompare(b.coin));
  const ready=rows.filter(r=>r.state==="READY").sort((a,b)=>

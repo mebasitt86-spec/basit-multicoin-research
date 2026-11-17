@@ -40,8 +40,22 @@ export function metalMarketStatus(raw){
    issues:Array.isArray(b.issues)?b.issues.slice(-3):[]
   }];
  }));
+ const gc=raw.goldChallenger;
+ const goldChallenger=gc&&gc.strategy==="gold_sweep_confirmation_v1"&&gc.paperOnly===true&&gc.realOrders===false?
+  {strategy:gc.strategy,experimental:true,paperOnly:true,independent:true,
+   entrySource:"CONFIRMED_30M_SWEEP_NEXT_CANDLE",
+   closed:Number.isInteger(gc.tradeCount)?gc.tradeCount:null,
+   realizedPnl:Number.isFinite(gc.realizedPnl)?gc.realizedPnl:null,
+   equity:Number.isFinite(gc.equity)?gc.equity:null,
+   pending:gc.pending?.side??null,
+   open:!!gc.position,side:gc.position?.side??null,
+   entry:positive(gc.position?.entry),stop:positive(gc.position?.stop),
+   target:positive(gc.position?.target),quantity:positive(gc.position?.qty),
+   unrealizedNet:gc.position&&Number.isFinite(gc.unrealizedNetExitEstimateUSDT)?
+     gc.unrealizedNetExitEstimateUSDT:gc.position?null:0}
+  :null;
  return {mode:"READ_ONLY_SEPARATE_METALS_TERMINAL",paperOnly:true,realOrders:false,
-  asOf:raw.asOf??null,metals:assets,
+  asOf:raw.asOf??null,metals:assets,goldChallenger,
   disclaimer:"Separate 2x simulated Futures ledgers. Do not add metals capital/P&L to the Binance Spot paper ledgers. Funding, borrowing, liquidation and broker fills are not modeled."};
 }
 
@@ -152,15 +166,29 @@ export function metalChartPayload(coin,timeframe,engine,candlePayload,statusPayl
  trades:sourceTrades.map(t=>({...t,
   entryPrice:t.entryPrice??t.entry,executionSource:"METALS_FUTURES_SIMULATED_BID_ASK",
   simulated:true})),events:[]};
- // Challenger selection is not meaningful for metals: a separate third ledger.
- // Keep the request response truthful and do not insert synthetic challenger trades.
+ // XAU now has an INDEPENDENT experimental forward paper challenger.
+ // Older metals status payloads without this separate ledger remain supported.
+ const candidate=coin==="XAU"&&statusPayload.goldChallenger?.paperOnly===true&&
+  statusPayload.goldChallenger?.realOrders===false&&
+  statusPayload.goldChallenger?.strategy==="gold_sweep_confirmation_v1"
+   ?statusPayload.goldChallenger:null;
+ const challenger=candidate?{
+  position:candidate.position?{
+   ...candidate.position,side:candidate.position.side==="LONG"?1:candidate.position.side==="SHORT"?-1:null,
+   exitMode:"fixed",trailActive:Number(candidate.position.trailingUpdates)>0
+  }:null,
+  trades:(Array.isArray(candidate.trades)?candidate.trades:[]).map(t=>({...t,
+   entryPrice:t.entryPrice??t.entry,
+   executionSource:"XAU_SWEEP_CONFIRM_FUTURES_PAPER",simulated:true})),
+  events:[]}:null;
  const data=chartTradingData(coin,timeframe,bars,
-   engine==="challenger"?null:book,null,engine);
+   engine==="challenger"?null:book,engine==="baseline"?null:challenger,engine);
  // Read-only explanation of the most recent SAVED original XAU paper entry.
  // No position or entry is ever created from this candle-based diagnostic.
  const goldEntryReview=coin==="XAU"&&timeframe==="30m"&&engine!=="challenger"?
    explainGoldPaperEntry(bars,asset.position??sourceTrades.at(-1)??null):null;
- return {...data,goldEntryReview,assetClass:"METALS_FUTURES",source:candlePayload.source,
+ return {...data,goldEntryReview,goldChallenger:coin==="XAU"?metalMarketStatus(statusPayload).goldChallenger:null,
+  assetClass:"METALS_FUTURES",source:candlePayload.source,
   feedFresh:asset.marketPriceFresh===true,
   quoteMark:asset.marketPriceFresh===true?asset.quote?.mark??null:null,
   assetLedger:metalMarketStatus(statusPayload).metals[coin],

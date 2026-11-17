@@ -38,7 +38,9 @@ test("observed taker flow is deduplicated and cannot authorize trades",()=>{
 });
 test("cost-aware gold sizing budgets exit fee/slippage, not just raw SL distance",()=>{
  const sig={strategy:"gold_sweep_confirmation_v1",side:"LONG",atr:12,sweepExtreme:3830};
- const p=planGoldSweepPaperEntry(sig,3850,3850.01,1000,{riskPct:.25,maxNotional:1200});
+ // A 1.6 gross target does not clear modeled costs here; 2R is a
+ // separate test hypothesis, not proof that raising TP improves results.
+ const p=planGoldSweepPaperEntry(sig,3850,3850.01,1000,{riskPct:.25,maxNotional:1200,targetR:2});
  assert.ok(p);assert.ok(p.qty>0);
  const q={mark:3850.01,bid:3850,ask:3850.01,spreadPct:.001};
  const x=assessGoldCostAndRisk({plan:p,signal:sig,equity:1000,quote:q,now:T,trades:[]});

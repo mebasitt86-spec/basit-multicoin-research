@@ -103,3 +103,59 @@ test("Futures depth and taker trades are observed but cannot directly trigger an
  assert.equal(status.tradeCount,0);
  assert.equal(status.realOrders,false);
 });
+
+
+test("wide spreads must NOT block a saved paper STOP exit; fill at worse executable side",async()=>{
+ let now=T+M+1000;
+ const p=await setup(()=>now);
+ p.sockets.market=true;p.sockets.book=true;
+ p.state.position={side:"LONG",qty:.12,entry:3868,entryFee:.23208,stop:3855,
+  target:3890,initialRisk:13,atr:9,trailingUpdates:0,
+  entryTime:new Date(now-5*60000).toISOString()};
+ p.market={price:3854,at:now};
+ p.book={bid:3837,ask:3854.1,at:now};
+ assert.ok(p.freshQuote());
+ assert.equal(p.freshQuote().entryEligible,false);
+ assert.equal(p.snapshot().entryQuoteEligible,false);
+ p.tick();
+ assert.equal(p.state.position,null);
+ assert.equal(p.state.tradeCount,1);
+ assert.equal(p.state.trades[0].reason,"STOP");
+ assert.ok(p.state.trades[0].exitPrice<3855);
+ assert.ok(p.state.trades[0].netPnl<0);
+ assert.equal(p.state.realOrders,false);
+});
+test("wide spread waits for a better quote for new paper entry, with 90s deadline unchanged",async()=>{
+ let now=T+M+1000;
+ const p=await setup(()=>now),rows=goldHistory();
+ p.bars=rows.slice(0,-1);p.state.lastBar=rows.at(-2).t;
+ assert.equal(p.acceptClosedBar(rows.at(-1)),true);
+ assert.equal(p.state.pending.side,"LONG");
+ p.sockets.market=true;p.sockets.book=true;
+ p.market={price:3868,at:now};p.book={bid:3850,ask:3868.1,at:now};
+ p.tick();
+ assert.equal(p.state.position,null);
+ assert.ok(p.state.pending);
+ assert.equal(p.state.pending.spreadWaitLogged,true);
+ assert.equal(p.state.events.filter(x=>x.type==="ENTRY_WAIT_WIDE_SPREAD").length,1);
+ now+=30000;
+ p.market={price:3868,at:now};p.book={bid:3867.95,ask:3868.05,at:now};
+ p.tick();
+ assert.ok(p.state.position);
+ assert.equal(p.state.position.side,"LONG");
+ assert.equal(p.state.pending,null);
+ assert.equal(p.state.tradeCount,0);
+});
+test("stale quotes still cannot close a paper trade during a price gap",async()=>{
+ let now=T+M+1000;
+ const p=await setup(()=>now);
+ p.sockets.market=true;p.sockets.book=true;
+ p.state.position={side:"SHORT",qty:.1,entry:3868,entryFee:.1934,stop:3880,
+  target:3840,initialRisk:12,atr:10,trailingUpdates:0,
+  entryTime:new Date(now-2*60000).toISOString()};
+ p.market={price:3900,at:now-6000};p.book={bid:3898,ask:3902,at:now-6000};
+ assert.equal(p.freshQuote(),null);
+ p.tick();
+ assert.ok(p.state.position);
+ assert.equal(p.state.tradeCount,0);
+});

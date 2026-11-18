@@ -78,10 +78,45 @@ export function originalPerformanceDrift(state,reference=REFERENCE){
   bySavedCountOld.count===reference.closed&&
   Math.abs(bySavedCountOld.netUSDT-reference.netUSDT)<0.05;
  const checkpointMatch=timestampMatch||countOrderMatch;
+ // Show the ACTUAL retained trades between the timestamp boundary and the
+ // first-N saved-exit boundary. These records are NOT proof of missing fills.
+ const datedCount=earlier.length,countBound=Math.min(reference.closed,stored.length);
+ const low=Math.min(datedCount,countBound),high=Math.max(datedCount,countBound);
+ const edgeRows=stored.slice(low,high),MAX_EDGE_ROWS=15;
+ const forensics={
+  mode:"READ_ONLY_RETAINED_CHECKPOINT_BOUNDARY",
+  referenceClosed:reference.closed,referenceNetUSDT:reference.netUSDT,
+  referenceAt:reference.at,
+  retainedExits:stored.length,retainedBeforeDate:datedCount,
+  retainedBeforeDateNetUSDT:old.netUSDT,
+  checkpointCountDifference:reference.closed-datedCount,
+  timestampNetVsReferenceUSDT:round(old.netUSDT-reference.netUSDT),
+  countPrefixAvailable:stored.length>=reference.closed,
+  countPrefixNetUSDT:stored.length>=reference.closed?bySavedCountOld.netUSDT:null,
+  countPrefixNetVsReferenceUSDT:stored.length>=reference.closed?
+   round(bySavedCountOld.netUSDT-reference.netUSDT):null,
+  boundaryMeaning:reference.closed>datedCount?
+   "ROWS_AFTER_CHECKPOINT_DATE_IN_FIRST_N_RETAINED_EXITS":
+   reference.closed<datedCount?
+    "ROWS_BEFORE_CHECKPOINT_DATE_OUTSIDE_FIRST_N_RETAINED_EXITS":
+    "COUNT_BOUNDARIES_ALIGN",
+  boundaryRowsTotal:high-low,boundaryRowsTruncated:edgeRows.length>MAX_EDGE_ROWS,
+  boundaryRows:edgeRows.slice(0,MAX_EDGE_ROWS).map(t=>({
+   coin:t.coin,side:t.side,exitTime:new Date(t.exitAt).toISOString(),
+   reason:t.reason,netPnlUSDT:round(t.netPnl),
+   quoteEvidence:t.entryExecutionSource==="OBSERVED_SPOT_BOOK"&&
+    t.executionSource==="BINANCE_SPOT_BEST_BID_ASK"?
+     "BOTH_SIDES_OBSERVED_QUOTES":"INCOMPLETE_QUOTE_EVIDENCE"
+  })),
+  boundaryNetUSDT:round(sum(edgeRows)),
+  exactCheckpointMatch:checkpointMatch,
+  warning:"Boundary records are already RETAINED trades, not missing trades or fabricated fills. A count gap cannot establish which entries the old external snapshot included, nor prove a software update caused losses."
+ };
  return {mode:"READ_ONLY_ORIGINAL_PAPER_PERFORMANCE_DRIFT",
   at:new Date().toISOString(),checkpoint:reference,
   evidence:"RETAINED_SAVED_ORIGINAL_FORWARD_PAPER_EXITS_ONLY",
   currentSavedNetUSDT:round(bookNet),currentOpen:open,
+  checkpointForensics:forensics,
   retained:total,checkpointRetained:checkpointMatch&&countOrderMatch?
     bySavedCountOld:old,
   afterCheckpoint:checkpointMatch&&countOrderMatch?bySavedCountNew:recent,

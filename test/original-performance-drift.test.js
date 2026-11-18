@@ -113,6 +113,7 @@ test("insufficient retained exits cannot invent the missing side of a historical
  assert.equal(x.countPrefixAvailable,false);
  assert.equal(x.countPrefixNetUSDT,null);
  assert.equal(x.countPrefixNetVsReferenceUSDT,null);
+ assert.equal(x.boundaryMeaning,"REFERENCE_COUNT_EXCEEDS_AVAILABLE_RETAINED_EXITS");
  assert.equal(x.boundaryRowsTruncated,false);
  assert.equal(x.boundaryRowsTotal,0);
 });

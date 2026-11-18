@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import {originalPortfolioLossDefense,effectiveOriginalPaperRisk} from "../src/original-portfolio-loss-defense.js";
 const now=Date.UTC(2026,10,18,10);
 const names=["LINK","NEAR","DOT","ADA","ARB"];
@@ -73,4 +74,15 @@ test("three verified coin losses and portfolio cap are combined, never bypassed"
  assert.equal(result.profile.maxExposurePct,7.5);
  assert.equal(result.portfolioActive,true);
  assert.equal(result.verifiedLosses,3);
+});
+
+test("portfolio status is visible on the Trading Terminal without modifying stored settings",async()=>{
+ const src=await readFile(new URL("../public/app.js",import.meta.url),"utf8");
+ assert.match(src,/portfolioDefense=model\.originalPortfolioLossDefense/);
+ assert.match(src,/NEW ENTRY RISK CAPPED/);
+ assert.match(src,/model\.originalPortfolioLossDefense=data\.originalPortfolioLossDefense/);
+ assert.match(src,/model\.originalPortfolioLossDefense=latest\.originalPortfolioLossDefense/);
+ const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+ assert.match(server,/ORIGINAL_PORTFOLIO_DEFENSE_AUDIT/);
+ assert.match(server,/portfolioDefensiveRiskActive:effective\.portfolioActive/);
 });

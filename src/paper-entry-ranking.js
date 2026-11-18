@@ -8,7 +8,7 @@ import {originalLossRiskProfile} from "./original-loss-risk-guard.js";
 
 const number=v=>Number.isFinite(v)?v:null;
 export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
- costs={},now=Date.now(),limitsForCoin=()=>({}),
+ costs={},now=Date.now(),limitsForCoin=()=>({}),riskResolver=null,
  excludedCoins=["SUI","NIGHT"]}={}){
  if(!Array.isArray(coins)||!Number.isSafeInteger(now)||now<=0)
   throw Error("Invalid paper opportunity ranking input");
@@ -24,9 +24,14 @@ export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
     netReferenceR:null,spreadBps:number(q?.spreadBps),quoteAgeMs:null});
    continue;
   }
-  const effective=originalLossRiskProfile(book,profile,now).profile;
-  const limits=limitsForCoin(coin,book,q,effective);
-  const preview=applySpotPaperEntry(book,q,effective,costs,now,limits??{});
+  const reviewed=typeof riskResolver==="function"?
+   riskResolver(coin,book,profile,now):originalLossRiskProfile(book,profile,now);
+  const effective=reviewed?.profile;
+  if(!effective){rows.push({coin,state:"BLOCKED",reason:"RISK_PROFILE_UNAVAILABLE",
+   netReferenceR:null,spreadBps:number(q?.spreadBps),quoteAgeMs:null});continue;}
+  const limits={...(limitsForCoin(coin,book,q,effective)??{}),
+    ...(reviewed?.entryLimits??{})};
+  const preview=applySpotPaperEntry(book,q,effective,costs,now,limits);
   const rr=number(preview?.entryQuality?.referenceRewardRisk ??
     preview?.position?.entryQuality?.referenceRewardRisk);
   const eligible=preview.changed===true&&rr!==null&&rr>=1;

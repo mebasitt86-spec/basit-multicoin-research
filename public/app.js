@@ -1485,14 +1485,17 @@ function renderMonitor(){
    const cap=portfolioDefense.cap??portfolioDefense.thresholds??{};
    radar.innerHTML+='<div class="risk-radar-cell'+(active?' risk-radar-watch':'')+'">'+
     '<small>ORIGINAL 72-hour portfolio drawdown control</small><strong>'+
-    (active?'NEW ENTRY RISK CAPPED':'PORTFOLIO CAP INACTIVE')+'</strong>'+
+    (portfolioDefense.criticalActive?'CRITICAL · TIGHTER ENTRY RULES':
+     active?'NEW ENTRY RISK CAPPED':'PORTFOLIO CAP INACTIVE')+'</strong>'+
     '<span>'+html(
      String(portfolioDefense.verifiedExits??0)+' verified saved quote-based exits across '+
      String(portfolioDefense.distinctCoins??0)+' coins · net '+
      num(portfolioDefense.netUSDT??0,2)+' USDT · loss rate '+
      (typeof portfolioDefense.lossRate==="number"?
       num(portfolioDefense.lossRate*100,1)+'%':'unknown')+
-     '. '+(active?'New Original paper entries: risk at most 0.25%, exposure at most 7.5%. ':
+     '. '+(active?'New ORIGINAL paper risk at most '+num(cap.riskPct??0,2)+
+      '%, exposure at most '+num(cap.maxExposurePct??0,2)+
+      '%; minimum modeled net reward/risk '+num(portfolioDefense.entryLimits?.minNetReferenceR??1,2)+'R. ':
       'No portfolio-wide cap under current verified evidence. ')+
      'Existing positions, history and saved profile settings unchanged. Not a profit forecast.'
     )+'</span></div>';

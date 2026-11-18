@@ -394,7 +394,9 @@ let spotExitSweepBusy=false;
 function originalEntryRanking(now=Date.now()){
  return {...rankPaperQuoteEntries(quoteObserver.coins,{
   books:store.state.paper,profiles:store.state.coins,
-  quotes:quoteObserver.quotes,costs:DEFAULT_COSTS,now}),
+  quotes:quoteObserver.quotes,costs:DEFAULT_COSTS,now,
+  riskResolver:(_coin,book,profile,at)=>
+   effectiveOriginalPaperRisk(book,profile,store.state,at)}),
   entryCapacity:paperEngineAdmission(store.state.paper)};
 }
 function challengerEntryRanking(now=Date.now()){
@@ -419,9 +421,10 @@ function pendingEntryGates(state, now=Date.now()){
     const expiresAt=eligibleAt==null?null:eligibleAt+interval;
     const quote=quoteObserver.quotes.get(coin);
     const capacity=paperEngineAdmission(state.paper);
+    const risk=effectiveOriginalPaperRisk(book,profile,state,now);
     const decision=PAPER_SPOT_QUOTE_ENTRIES?
       capacity.allowed?
-        applySpotPaperEntry(book,quote,effectiveOriginalPaperRisk(book,profile,state,now).profile,DEFAULT_COSTS,now):
+        applySpotPaperEntry(book,quote,risk.profile,DEFAULT_COSTS,now,risk.entryLimits):
         {changed:false,reason:capacity.reason}:
       {changed:false,reason:"QUOTE_ENTRIES_DISABLED"};
     pending.push({coin,side:side===1?"LONG":"SHORT",timeframe:profile.timeframe,
@@ -504,7 +507,7 @@ async function sweepSpotPaperExits(){
         const preRisk=effectiveOriginalPaperRisk(current,profile,store.state,preAt);
         const preCapacity=paperEngineAdmission(store.state.paper);
         const preEntry=preCapacity.allowed?
-          applySpotPaperEntry(current,q,preRisk.profile,DEFAULT_COSTS,preAt):
+          applySpotPaperEntry(current,q,preRisk.profile,DEFAULT_COSTS,preAt,preRisk.entryLimits):
           {changed:false,reason:preCapacity.reason};
         // Every sampled reason is an observed quote-gate evaluation, NOT a
         // missed fill. Telemetry cannot modify the strategy or saved books.
@@ -520,13 +523,16 @@ async function sweepSpotPaperExits(){
               if(!paperEngineAdmission(state.paper).allowed)return null;
               const liveAt=Date.now();
               const effective=effectiveOriginalPaperRisk(liveBook,liveProfile,state,liveAt);
-              const r=applySpotPaperEntry(liveBook,q,effective.profile,DEFAULT_COSTS,liveAt);
+              const r=applySpotPaperEntry(liveBook,q,effective.profile,DEFAULT_COSTS,liveAt,effective.entryLimits);
               if(!r.changed)return null;
               state.paper[coin]=r.book;
               return {entryTime:r.position.entryTime,side:r.position.side,entryPrice:r.position.entry,
                 signalCandle:r.position.signalCandleStart,notional:r.notional,
                 defensiveRiskActive:effective.active,verifiedLosses:effective.verifiedLosses,
                 portfolioDefensiveRiskActive:effective.portfolioActive,
+                portfolioCriticalDefense:effective.portfolioCritical,
+                portfolioRiskTier:effective.portfolioTier,
+                minimumNetReferenceR:effective.entryLimits?.minNetReferenceR??1,
                 effectiveRiskPct:effective.profile.riskPct,
                 effectiveExposurePct:effective.profile.maxExposurePct,
                 configuredRiskPct:liveProfile.riskPct,
@@ -540,6 +546,9 @@ async function sweepSpotPaperExits(){
                 price:opened.entryPrice,notional:opened.notional,signalCandle:opened.signalCandle,
                 defensiveRiskActive:opened.defensiveRiskActive,
                 verifiedLosses:opened.verifiedLosses,
+                portfolioCriticalDefense:opened.portfolioCriticalDefense,
+                portfolioRiskTier:opened.portfolioRiskTier,
+                minimumNetReferenceR:opened.minimumNetReferenceR,
                 effectiveRiskPct:opened.effectiveRiskPct,
                 effectiveExposurePct:opened.effectiveExposurePct,
                 configuredRiskPct:opened.configuredRiskPct,
@@ -1338,6 +1347,8 @@ server.listen(PORT,HOST,()=>{
        at:drift.at,active:defense.active,reason:defense.reason,
        verifiedExits:defense.verifiedExits,distinctCoins:defense.distinctCoins,
        losses:defense.losses,lossRate:defense.lossRate,
+       criticalActive:defense.criticalActive,tier:defense.tier,cap:defense.cap,
+       entryLimits:defense.entryLimits,
        netUSDT:defense.netUSDT,thresholds:defense.thresholds,
        onlyNewEntries:true,existingPositionsUnchanged:true,
        historicalLedgersUnchanged:true,liveOrders:false

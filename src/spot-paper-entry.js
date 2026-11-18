@@ -51,6 +51,16 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     referenceKind:trailing?"TRAIL_ARMING_REFERENCE":"FIXED_TARGET"});
   if(!quality.eligible)
     return {changed:false,book,reason:quality.reason,entryQuality:quality};
+  // During verified portfolio-wide critical drawdown, new ORIGINAL paper
+  // entries need greater modeled upside than their planned stop risk.
+  // This is a defensive admission threshold, NOT predicted expectancy.
+  const minimumNetR=limits.minNetReferenceR??1;
+  if(typeof minimumNetR!=="number"||!Number.isFinite(minimumNetR)||
+     minimumNetR<1||minimumNetR>4)
+    return {changed:false,book,reason:"INVALID_NET_REFERENCE_R_FLOOR"};
+  if(quality.referenceRewardRisk+1e-10<minimumNetR)
+    return {changed:false,book,reason:"PORTFOLIO_DEFENSIVE_NET_R_FLOOR",
+      entryQuality:{...quality,defensiveMinimumNetR:minimumNetR}};
   const topQty=side===1?quote.askQty:quote.bidQty;
   if(!Number.isFinite(topQty)||topQty<qty)
     return {changed:false,book,reason:"INSUFFICIENT_TOP_OF_BOOK_DEPTH"};
@@ -67,6 +77,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     trailActive:false,trailAtr:profile.trailAtr??2.2,
     trailActivateR:profile.trailActivateR??1.5,
     maxHoldingBars:profile.maxHoldingBars,
+    defensiveMinimumNetReferenceR:minimumNetR,
     entryQuoteSource:"OBSERVED_SPOT_BOOK",signalCandleStart:signalTime,
     entrySpreadBps:quote.spreadBps,entryQuoteAgeMs:now-quote.receivedAt,
     simulated:true,leverageModeled:false,fundingModeled:false};
@@ -79,6 +90,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       modeledRewardRiskAtReference:quality.referenceRewardRisk,
       modeledNetAtReferenceUSDT:quality.modeledNetRewardUSDT,
       referenceKind:quality.referenceKind,
+      defensiveMinimumNetReferenceR:minimumNetR,
       source:"OBSERVED_SPOT_BEST_BID_ASK",
       signalTime:new Date(signalTime).toISOString(),
       note:"Forward PAPER fill after candle close; never a broker order."}].slice(-800)};

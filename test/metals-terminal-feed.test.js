@@ -116,3 +116,23 @@ test("XAU confirmed-sweep challenger is independent and visible in both/selected
  const noNew=metalMarketStatus({...baseline,goldChallenger:{...candidate,realOrders:true}});
  assert.equal(noNew.goldChallenger,null);
 });
+
+test("gold terminal distinguishes fresh quotes for stopping an open trade from safe quotes for new entries",()=>{
+ const input={...data(),goldChallenger:{
+  strategy:"gold_sweep_confirmation_v1",paperOnly:true,realOrders:false,
+  tradeCount:0,equity:1000,realizedPnl:0,
+  quoteFresh:true,entryQuoteEligible:false,observedSpreadPct:.14,
+  pending:{side:"LONG",spreadWaitLogged:true},position:null,trades:[]
+ }};
+ const status=metalMarketStatus(input).goldChallenger;
+ assert.equal(status.quoteFresh,true);
+ assert.equal(status.entryQuoteEligible,false);
+ assert.equal(status.observedSpreadPct,.14);
+ assert.equal(status.waitingForSafeSpread,true);
+ const chart=metalChartPayload("XAU","30m","both",candles(),input);
+ assert.equal(chart.goldChallenger.entryQuoteEligible,false);
+ assert.equal(chart.goldChallenger.quoteFresh,true);
+ assert.equal(chart.goldChallenger.waitingForSafeSpread,true);
+ assert.equal(chart.positions.length,0);
+ assert.equal(metalMarketStatus({...data(),goldChallenger:{...input.goldChallenger,realOrders:true}}).goldChallenger,null);
+});

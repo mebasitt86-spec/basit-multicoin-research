@@ -82,3 +82,45 @@ test("API drift evidence stays read-only and is never a strategy-apply endpoint"
  assert.match(src,/originalPerformanceDrift\(st\)/);
  assert.match(src,/originalPerformanceDrift/);
 });
+
+test("retained trades between timestamp and saved-count boundaries are observable, never called missing",()=>{
+ const before=structuredClone(saved);
+ const report=originalPerformanceDrift(saved,{...ref,at:"2026-11-14T10:30:00Z",netUSDT:9});
+ const x=report.checkpointForensics;
+ assert.equal(report.exactCheckpointReconciled,false);
+ assert.equal(x.referenceClosed,2);
+ assert.equal(x.retainedBeforeDate,1);
+ assert.equal(x.checkpointCountDifference,1);
+ assert.equal(x.boundaryRowsTotal,1);
+ assert.equal(x.boundaryNetUSDT,-2);
+ assert.equal(x.boundaryMeaning,"ROWS_AFTER_CHECKPOINT_DATE_IN_FIRST_N_RETAINED_EXITS");
+ assert.equal(x.countPrefixAvailable,true);
+ assert.equal(x.countPrefixNetUSDT,5);
+ assert.equal(x.countPrefixNetVsReferenceUSDT,-4);
+ assert.equal(x.timestampNetVsReferenceUSDT,-2);
+ assert.deepEqual(x.boundaryRows,[{
+  coin:"ETH",side:"LONG",exitTime:"2026-11-14T11:00:00.000Z",
+  reason:"STOP",netPnlUSDT:-2,quoteEvidence:"INCOMPLETE_QUOTE_EVIDENCE"
+ }]);
+ assert.match(x.warning,/not missing trades or fabricated fills/);
+ assert.deepEqual(saved,before);
+});
+test("insufficient retained exits cannot invent the missing side of a historical snapshot",()=>{
+ const input=structuredClone(saved);
+ input.paper.BTC.trades.splice(1);
+ input.paper.BTC.realizedEquity=1007;
+ const x=originalPerformanceDrift(input,{...ref,closed:1000}).checkpointForensics;
+ assert.equal(x.countPrefixAvailable,false);
+ assert.equal(x.countPrefixNetUSDT,null);
+ assert.equal(x.countPrefixNetVsReferenceUSDT,null);
+ assert.equal(x.boundaryMeaning,"REFERENCE_COUNT_EXCEEDS_AVAILABLE_RETAINED_EXITS");
+ assert.equal(x.boundaryRowsTruncated,false);
+ assert.equal(x.boundaryRowsTotal,0);
+});
+test("HTML includes checkpoint-boundary forensic evidence only as a read-only audit",async()=>{
+ const js=await readFile(new URL("../public/app.js",import.meta.url),"utf8");
+ assert.match(js,/READ_ONLY_RETAINED_CHECKPOINT_BOUNDARY/);
+ assert.match(js,/These rows are NOT missing fills/);
+ const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+ assert.match(server,/checkpointForensics:drift\.checkpointForensics/);
+});

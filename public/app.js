@@ -1016,6 +1016,26 @@ function renderOriginalDriftStatus(){
  if(!data.exactCheckpointReconciled){
   const dated=data.timestampCohort?.after??data.afterCheckpoint;
   const short=dated?.byDirection?.SHORT,long=dated?.byDirection?.LONG;
+  const forensic=data.checkpointForensics;
+  const boundary=forensic?.mode==="READ_ONLY_RETAINED_CHECKPOINT_BOUNDARY"?forensic:null;
+  const borderRows=(boundary?.boundaryRows??[]).map(t=>
+    esc(t.coin)+" "+esc(t.side)+" "+esc(t.exitTime)+
+    " · "+esc(t.reason??"UNKNOWN")+" · "+esc(money(t.netPnlUSDT))
+  ).join(" | ");
+  const boundaryDetail=boundary?
+   '<div class="original-drift-grid">'+
+   '<div><small>OLD SNAPSHOT / DATED RETAINED</small><strong>'+
+   esc(boundary.referenceClosed+" / "+boundary.retainedBeforeDate)+
+   '</strong><span>Count difference: '+esc(boundary.checkpointCountDifference)+'</span></div>'+
+   '<div><small>SAVED FIRST-N NET</small><strong>'+
+   esc(money(boundary.countPrefixNetUSDT))+
+   '</strong><span>Old checkpoint: '+esc(money(boundary.referenceNetUSDT))+'</span></div>'+
+   '<div><small>RETAINED BOUNDARY ROWS</small><strong>'+
+   esc(boundary.boundaryRowsTotal)+'</strong><span>Combined: '+
+   esc(money(boundary.boundaryNetUSDT))+'</span></div></div>'+
+   '<p class="original-pulse-note">Retained rows near checkpoint: '+
+   (borderRows||'None')+(boundary.boundaryRowsTruncated?' · More rows omitted.':'')+
+   ' These rows are NOT missing fills; this only compares two different saved-history boundaries.</p>':"";
   host.innerHTML='<div class="original-drift-title">ORIGINAL · DATE-BASED LOSS INVESTIGATION <small>CHECKPOINT NOT EXACTLY RECONCILED</small></div>'+
    '<p class="original-research-warning">The prior profitable checkpoint cannot be matched exactly to retained exit timestamps ('+
    esc(data.comparisonStatus.replaceAll("_"," "))+'). Saved current net: '+
@@ -1029,6 +1049,7 @@ function renderOriginalDriftStatus(){
       esc(money(short?.netUSDT))+' / '+esc(money(long?.netUSDT))+
       '</strong><span>'+esc(dated.stops)+' stop exits · '+esc(dated.targets)+
       ' target exits</span></div></div>':'')+
+   boundaryDetail+
    '<p class="original-pulse-note">These are retained trades dated after the checkpoint, NOT the exact change between two saved snapshots. Do not assume causation or alter open stops based on this partial comparison.</p>';
   return;
  }

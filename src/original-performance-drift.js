@@ -95,8 +95,10 @@ export function originalPerformanceDrift(state,reference=REFERENCE){
   countPrefixNetUSDT:stored.length>=reference.closed?bySavedCountOld.netUSDT:null,
   countPrefixNetVsReferenceUSDT:stored.length>=reference.closed?
    round(bySavedCountOld.netUSDT-reference.netUSDT):null,
-  boundaryMeaning:reference.closed>datedCount?
-   "ROWS_AFTER_CHECKPOINT_DATE_IN_FIRST_N_RETAINED_EXITS":
+  boundaryMeaning:stored.length<reference.closed?
+   "REFERENCE_COUNT_EXCEEDS_AVAILABLE_RETAINED_EXITS":
+   reference.closed>datedCount?
+    "ROWS_AFTER_CHECKPOINT_DATE_IN_FIRST_N_RETAINED_EXITS":
    reference.closed<datedCount?
     "ROWS_BEFORE_CHECKPOINT_DATE_OUTSIDE_FIRST_N_RETAINED_EXITS":
     "COUNT_BOUNDARIES_ALIGN",

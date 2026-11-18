@@ -41,9 +41,10 @@ test("no risk increase; disabled markets and independent SUI/NIGHT excluded",()=
 });
 test("original entry code applies effective risk before observed quote, Challenger untouched",async()=>{
  const code=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
- assert.match(code,/originalLossRiskProfile\(book,profile,now\)/);
- assert.match(code,/originalLossRiskProfile\(current,profile,preAt\)/);
- assert.match(code,/originalLossRiskProfile\(liveBook,liveProfile,liveAt\)/);
+ assert.match(code,/effectiveOriginalPaperRisk\(book,profile,state,now\)/);
+ assert.match(code,/effectiveOriginalPaperRisk\(current,profile,store.state,preAt\)/);
+ assert.match(code,/effectiveOriginalPaperRisk\(liveBook,liveProfile,state,liveAt\)/);
+ assert.match(code,/originalPortfolioLossDefense\(st,when\)/);
  assert.match(code,/originalRiskGuards:originalLossRiskReport\(st,when\)/);
  assert.match(code,/existingPositionsUnchanged:true,storedProfilesUnchanged:true,liveOrders:false/);
 });

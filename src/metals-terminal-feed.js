@@ -48,7 +48,10 @@ export function metalMarketStatus(raw){
    realizedPnl:Number.isFinite(gc.realizedPnl)?gc.realizedPnl:null,
    equity:Number.isFinite(gc.equity)?gc.equity:null,
    pending:gc.pending?.side??null,
+   waitingForSafeSpread:gc.pending?.spreadWaitLogged===true,
    quoteFresh:gc.quoteFresh===true,
+   entryQuoteEligible:gc.entryQuoteEligible===true,
+   observedSpreadPct:Number.isFinite(gc.observedSpreadPct)?gc.observedSpreadPct:null,
    orderflow:gc.orderflow?.source==="BINANCE_XAUUSDT_FUTURES_FORWARD_OBSERVATIONS"?{
     depth:gc.orderflow.depth??null,
     taker60s:gc.orderflow.taker60s??null,

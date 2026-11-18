@@ -168,10 +168,13 @@ export class GoldSweepForwardPaper {
   if(!a||!b||!this.sockets.market||!this.sockets.book||
    now<a.at||now<b.at||now-a.at>4500||now-b.at>4500||Math.abs(a.at-b.at)>2200)
    return null;
+  // Fresh positive bid/ask prices are still evidence for EXITS when spread widens.
+  // Widening spread must block NEW entries, not suppress an existing STOP/TIME exit.
+  if(!(a.price>0&&b.bid>0&&b.ask>=b.bid))return null;
   const spreadPct=(b.ask-b.bid)/a.price*100;
-  // 0.035% = 3.5 bps; do not open a paper position through a wide gold spread.
-  if(!(spreadPct>=0&&spreadPct<=0.035))return null;
-  return {mark:a.price,bid:b.bid,ask:b.ask,spreadPct};
+  if(!Number.isFinite(spreadPct)||spreadPct<0)return null;
+  return {mark:a.price,bid:b.bid,ask:b.ask,spreadPct,
+   entryEligible:spreadPct<=0.035};
  }
  tick(){
   if(this.disabled||!this.state)return;
@@ -198,7 +201,9 @@ export class GoldSweepForwardPaper {
     g.position=null;this.event("PAPER_EXIT",{net,reason,side:x.side});void this.persist();
    }else{
     const favorable=long?q.mark-x.entry:x.entry-q.mark;
-    if(favorable>=1.2*x.initialRisk){
+    // Do not tighten stops using unstable, wide-spread quotes. Existing
+    // stops/targets are still simulated using the executable bid/ask above.
+    if(q.entryEligible&&favorable>=1.2*x.initialRisk){
      const be=long?x.entry*(1+0.0015):x.entry*(1-0.0015);
      const next=long?Math.max(x.stop,be,q.mark-x.atr*1.2):
       Math.min(x.stop,be,q.mark+x.atr*1.2);
@@ -210,6 +215,17 @@ export class GoldSweepForwardPaper {
    }
   }
   if(!g.position&&g.pending&&now>=g.pending.closeAt&&now<=g.pending.expiresAt){
+   // A temporary wide spread must not spend the only valid paper-entry
+   // opportunity. Wait up to the ORIGINAL 90s deadline for a safe quote.
+   if(!q.entryEligible){
+    if(!g.pending.spreadWaitLogged){
+     g.pending.spreadWaitLogged=true;
+     this.event("ENTRY_WAIT_WIDE_SPREAD",{side:g.pending.side,
+      spreadPct:q.spreadPct,maxSpreadPct:0.035,expiresAt:g.pending.expiresAt});
+     void this.persist();
+    }
+    return;
+   }
    const sig=g.pending;
    const plan=planGoldSweepPaperEntry(sig,q.bid,q.ask,g.equity,{
     riskPct:0.25,maxNotional:1200,feeRate:0.0005,slippageRate:0.00025,targetR:1.6});
@@ -248,7 +264,8 @@ export class GoldSweepForwardPaper {
    net=round((p.side==="LONG"?px-p.entry:p.entry-px)*p.qty-p.entryFee-p.qty*px*0.0005);
   }
   return {...structuredClone(g),enabled:this.running&&!this.disabled,
-   quoteFresh:!!q,marketPriceFresh:!!q,
+   quoteFresh:!!q,entryQuoteEligible:!!q?.entryEligible,
+   observedSpreadPct:q?.spreadPct??null,marketPriceFresh:!!q,
    orderflow:this.orderflow.snapshot(this.clock()),
    forwardEvidence:summarizeGoldForwardEvidence(g),
    riskPolicy:{maxCostAdjustedStopRiskPct:0.25,minEstimatedNetRewardRisk:1.20,

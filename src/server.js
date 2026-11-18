@@ -1218,7 +1218,9 @@ server.listen(PORT,HOST,()=>{
     setInterval(()=>{
       const g=goldForward.snapshot();
       console.log("GOLD_XAU_SWEEP_PAPER_HEALTH "+JSON.stringify({
-        enabled:g.enabled,quoteFresh:g.quoteFresh,closed:g.tradeCount,net:g.realizedPnl,
+        enabled:g.enabled,quoteFresh:g.quoteFresh,
+        entryQuoteEligible:g.entryQuoteEligible,spreadPct:g.observedSpreadPct,
+        closed:g.tradeCount,net:g.realizedPnl,
         open:!!g.position,pending:!!g.pending,historyBars:goldForward.bars.length,
         lastSignal:g.lastSignal?.signalAt??null,
         visibleDepthLevels:g.orderflow?.depth?.levels??0,

@@ -648,6 +648,11 @@ async function refresh(force=false){
      "Closed "+(g.closed??"unknown")+" · Net realized "+(g.realizedPnl??"unknown")+" USDT · "+
      (g.open?"OPEN "+g.side+" entry "+g.entry+" SL "+g.stop+" TP "+g.target:
       g.pending?"PENDING "+g.pending:"No open trade")+
+     " · Fresh exit quote: "+(g.quoteFresh?"YES":"NO")+
+     " · New entry quote: "+(g.entryQuoteEligible?"ELIGIBLE":"BLOCKED")+
+     (typeof g.observedSpreadPct==="number"?
+       " · Spread "+g.observedSpreadPct.toFixed(4)+"%":"")+
+     (g.waitingForSafeSpread?" · Waiting for safer spread before signal expiry":"")+
      ". Independent paper ledger; no live exchange orders."
    );
   }

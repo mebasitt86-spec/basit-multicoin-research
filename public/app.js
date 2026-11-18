@@ -1395,7 +1395,8 @@ function renderMonitor(){
  const a=model.systemAudit??{},m=model.paperMarks??{},g=model.stopGateAudit??{},
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
  const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal(),
-  originalRiskGuards=model.originalRiskGuards??null;
+  originalRiskGuards=model.originalRiskGuards??null,
+  portfolioDefense=model.originalPortfolioLossDefense??null;
  renderLossDiagnostics();renderSignalFrequencyAudit();renderStrictShortCanary();
  const asOf=m.at??a.asOf??null;
  const browserMarks=browserSidePaperTotals(m),freshData=browserMarks.snapshotFresh;
@@ -1458,6 +1459,23 @@ function renderMonitor(){
    '<span>'+html(guarded||'None currently')+
    ' · Following 3 verified consecutive losing paper exits: new-entry risk capped at 0.25%, exposure capped at 7.5%. No signal cooldown; existing positions and stored settings unchanged. Not a guarantee of profit.</span></div>';
  }
+ if(radar&&portfolioDefense?.mode==="ORIGINAL_RECENT_PORTFOLIO_DEFENSIVE_PAPER_ONLY"){
+   const active=portfolioDefense.active===true;
+   const cap=portfolioDefense.cap??portfolioDefense.thresholds??{};
+   radar.innerHTML+='<div class="risk-radar-cell'+(active?' risk-radar-watch':'')+'">'+
+    '<small>ORIGINAL 72-hour portfolio drawdown control</small><strong>'+
+    (active?'NEW ENTRY RISK CAPPED':'PORTFOLIO CAP INACTIVE')+'</strong>'+
+    '<span>'+html(
+     String(portfolioDefense.verifiedExits??0)+' verified saved quote-based exits across '+
+     String(portfolioDefense.distinctCoins??0)+' coins · net '+
+     num(portfolioDefense.netUSDT??0,2)+' USDT · loss rate '+
+     (typeof portfolioDefense.lossRate==="number"?
+      num(portfolioDefense.lossRate*100,1)+'%':'unknown')+
+     '. '+(active?'New Original paper entries: risk at most 0.25%, exposure at most 7.5%. ':
+      'No portfolio-wide cap under current verified evidence. ')+
+     'Existing positions, history and saved profile settings unchanged. Not a profit forecast.'
+    )+'</span></div>';
+  }
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
  const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
  const mismatch=Number.isFinite(independentBaseOpen)&&Number.isFinite(m.overallOpen)&&
@@ -2527,6 +2545,7 @@ async function refreshPaperFast(manual=false){
     model.systemAudit=data.systemAudit;
     model.riskRadar=data.riskRadar??null;
     model.originalRiskGuards=data.originalRiskGuards??model.originalRiskGuards;
+    model.originalPortfolioLossDefense=data.originalPortfolioLossDefense??model.originalPortfolioLossDefense;
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.originalPerformanceDrift=data.originalPerformanceDrift??
       model.originalPerformanceDrift;
@@ -2593,6 +2612,7 @@ async function refreshPaper(manual=false){
     model.nightStrategyRouting=latest.nightStrategyRouting??model.nightStrategyRouting;
     model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
     model.originalRiskGuards=latest.originalRiskGuards??model.originalRiskGuards;
+    model.originalPortfolioLossDefense=latest.originalPortfolioLossDefense??model.originalPortfolioLossDefense;
     model.originalEntryRanking=latest.originalEntryRanking??model.originalEntryRanking;
     model.challengerEntryRanking=latest.challengerEntryRanking??model.challengerEntryRanking;
     model.scheduler=latest.scheduler;

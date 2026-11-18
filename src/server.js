@@ -1362,6 +1362,7 @@ server.listen(PORT,HOST,()=>{
           sources:drift.afterCheckpoint.byExecutionSource,
           worst:drift.afterCheckpoint.byCoin.slice(0,10)},
         invalid:drift.invalidTradeRows,open:drift.currentOpen,
+        checkpointForensics:drift.checkpointForensics,
         noStrategyChanges:true,autoChangeStrategy:false
       }));
       console.log("PAPER_ORIGINAL_TRAILING_AUDIT "+JSON.stringify({

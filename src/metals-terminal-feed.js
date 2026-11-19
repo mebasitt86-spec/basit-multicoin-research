@@ -59,6 +59,13 @@ export function metalMarketStatus(raw){
     useForAutoEntries:false,visibleLimitOrdersOnly:true
    }:null,
    riskPolicy:gc.riskPolicy??null,
+   goldRegime:gc.goldRegime??null,
+   signalAudit:gc.signalAudit?.version===1?{
+    processed:gc.signalAudit.processed,stages:gc.signalAudit.stages,
+    recent:(gc.signalAudit.recent??[]).slice(-8),
+    latestAt:gc.signalAudit.latestAt
+   }:null,
+   lastSignalDecision:gc.lastSignalDecision??null,
    lastRiskReview:gc.lastRiskReview??null,
    forwardEvidence:gc.forwardEvidence?.paperOnly===true?gc.forwardEvidence:null,
    open:!!gc.position,side:gc.position?.side??null,

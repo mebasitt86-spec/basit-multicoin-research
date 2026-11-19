@@ -19,7 +19,16 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
   const decision=detectSpotQuoteTouch(p,quote,now);
   if(!decision)return {changed:false,book,reason:"LEVEL_NOT_TOUCHED"};
   const maxSpreadBps=Number(limits.maxSpreadBps??100);
-  if(!Number.isFinite(quote.spreadBps)||quote.spreadBps>maxSpreadBps)
+  if(!Number.isFinite(quote.spreadBps)||quote.spreadBps<0)
+    return {changed:false,book,reason:"INVALID_SPREAD"};
+  // Unlike a voluntary target take-profit, a touched STOP should not be
+  // left open solely because the executable-side spread widened. This is
+  // still only an observed top-of-book PAPER estimate, never a broker fill.
+  // Keep timestamp, position identity, executable-side and visible-depth
+  // requirements unchanged; reject overly broad spreads for TARGETS.
+  const wideSpreadStop=decision.reason==="STOP_TOUCH"&&
+    quote.spreadBps>maxSpreadBps;
+  if(quote.spreadBps>maxSpreadBps&&!wideSpreadStop)
     return {changed:false,book,reason:"SPREAD_TOO_WIDE"};
   const depth=side===1?quote.bidQty:quote.askQty;
   if(!Number.isFinite(depth)||depth<quantity)
@@ -45,6 +54,9 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     entrySpreadBps:Number.isFinite(p.entrySpreadBps)?p.entrySpreadBps:null,
     entryQuoteAgeMs:Number.isFinite(p.entryQuoteAgeMs)?p.entryQuoteAgeMs:null,
     exitSpreadBps:quote.spreadBps,exitQuoteAgeMs:now-quote.receivedAt,
+    wideSpreadStopEstimate:wideSpreadStop,
+    exitSpreadPolicy:wideSpreadStop?"OBSERVED_STOP_SIDE_QUOTE_SPREAD_OVERRIDE":
+      "NORMAL_SPREAD_QUOTE",
     feeAwareRiskSizing:p.feeAwareRiskSizing===true,
     riskBudgetUSDT:Number.isFinite(Number(p.riskBudgetUSDT))&&p.riskBudgetUSDT!=null?Number(p.riskBudgetUSDT):null,
     plannedStopLossAtEntryUSDT:Number.isFinite(Number(p.plannedStopLossAtEntryUSDT))&&p.plannedStopLossAtEntryUSDT!=null?Number(p.plannedStopLossAtEntryUSDT):null,
@@ -56,7 +68,10 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     trades:[...oldTrades,trade].slice(-300),
     events:[...oldEvents,{time:eventTime,type:"PAPER_EXIT",side:trade.side,
       netPnl:pnl,reason,source:"FRESH_SPOT_BOOK_QUOTE",observedBid:quote.bid,
-      observedAsk:quote.ask,note:"Simulated executable-side exit; never a real order."}].slice(-800),
+      observedAsk:quote.ask,wideSpreadStopEstimate:wideSpreadStop,
+      note:wideSpreadStop?
+        "Wide-spread stop at observed executable-side quote with visible top-book depth. Simulated, not a broker fill.":
+        "Simulated executable-side exit; never a real order."}].slice(-800),
     lastQuoteExitAt:eventTime};
   return {changed:true,book:next,trade,reason};
 }

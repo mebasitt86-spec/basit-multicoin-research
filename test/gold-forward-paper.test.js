@@ -159,3 +159,57 @@ test("stale quotes still cannot close a paper trade during a price gap",async()=
  assert.ok(p.state.position);
  assert.equal(p.state.tradeCount,0);
 });
+
+test("gold LONG stop triggered by actual bid even if Futures mark has NOT reached SL",async()=>{
+ let now=T+M+3000;
+ const p=await setup(()=>now);
+ p.sockets.market=true;p.sockets.book=true;
+ p.state.position={side:"LONG",entry:3868,entryFee:.2,qty:.10,
+  stop:3855,target:3890,initialRisk:13,atr:10,trailingUpdates:0,
+  entryTime:new Date(now-60000).toISOString()};
+ p.market={price:3863,at:now};
+ p.book={bid:3854,ask:3863.1,at:now};
+ p.tick();
+ assert.equal(p.state.position,null);
+ assert.equal(p.state.trades[0].reason,"STOP");
+ assert.equal(p.state.trades[0].triggerQuoteSide,"BID");
+ assert.equal(p.state.trades[0].observedExitSideAtTrigger,3854);
+ assert.equal(p.state.trades[0].referenceMarkAtTrigger,3863);
+ assert.ok(p.state.trades[0].exitPrice<3855);
+});
+test("gold SHORT stop triggered by ask when reference mark remains below SL",async()=>{
+ let now=T+M+3000;
+ const p=await setup(()=>now);
+ p.sockets.market=true;p.sockets.book=true;
+ p.state.position={side:"SHORT",entry:3868,entryFee:.2,qty:.10,
+  stop:3880,target:3830,initialRisk:12,atr:10,trailingUpdates:0,
+  entryTime:new Date(now-60000).toISOString()};
+ p.market={price:3873,at:now};
+ p.book={bid:3872,ask:3882,at:now};
+ p.tick();
+ assert.equal(p.state.position,null);
+ assert.equal(p.state.trades[0].reason,"STOP");
+ assert.equal(p.state.trades[0].triggerQuoteSide,"ASK");
+ assert.equal(p.state.trades[0].observedExitSideAtTrigger,3882);
+ assert.ok(p.state.trades[0].exitPrice>3882);
+});
+test("gold target uses executable bid or ask, and a favorable mark alone cannot arm trailing",async()=>{
+ let now=T+M+3000;
+ const p=await setup(()=>now);
+ p.sockets.market=true;p.sockets.book=true;
+ const position={side:"LONG",entry:3868,entryFee:.2,qty:.10,
+  stop:3855,target:3900,initialRisk:13,atr:8,trailingUpdates:0,
+  entryTime:new Date(now-60000).toISOString()};
+ p.state.position={...position};
+ p.market={price:3901,at:now};
+ p.book={bid:3899,ask:3901.1,at:now};
+ p.tick();
+ assert.ok(p.state.position,"mark above TP is not executable bid-side target");
+ assert.equal(p.state.position.trailingUpdates,0,
+  "wide spread must not arm trailing just from favorable mark");
+ now+=1200;p.market={price:3902,at:now};p.book={bid:3901.95,ask:3902.05,at:now};
+ p.tick();
+ assert.equal(p.state.position,null);
+ assert.equal(p.state.trades[0].reason,"TARGET");
+ assert.equal(p.state.trades[0].triggerQuoteSide,"BID");
+});

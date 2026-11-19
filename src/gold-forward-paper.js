@@ -7,6 +7,8 @@ import {randomUUID} from "node:crypto";
 import {goldSweepConfirm,planGoldSweepPaperEntry} from "./gold-sweep-challenger.js";
 import {GoldOrderflowResearch,assessGoldCostAndRisk} from "./gold-orderflow-risk.js";
 import {summarizeGoldForwardEvidence} from "./gold-forward-metrics.js";
+import {goldRegimeSnapshot,auditGoldSweepCandidate,recordGoldSignalAudit,
+ emptyGoldSignalAudit} from "./gold-signal-funnel.js";
 
 const TF=1800000,PAIR="XAUUSDT";
 const HISTORY_URL="https://basit-futures-research-lab-production.up.railway.app/metals/api/candles?coin=XAU&tf=30m";
@@ -30,6 +32,7 @@ export class GoldSweepForwardPaper {
   this.fetcher=fetcher;this.clock=clock;this.WebSocketCtor=WebSocketCtor;
   this.state=null;this.bars=[];this.market=null;this.book=null;
   this.orderflow=new GoldOrderflowResearch();
+  this.lastFunnelResult=null;
   this.sockets={market:false,book:false};this.running=false;this.disabled=false;
   this.lastError=null;this.lastCandleAt=null;this.lastQuoteAt=null;this.writeQueue=Promise.resolve();
  }
@@ -150,6 +153,10 @@ export class GoldSweepForwardPaper {
   }
   this.bars.push(row);if(this.bars.length>320)this.bars.shift();
   this.state.lastBar=row.t;this.lastCandleAt=this.clock();
+  const audit=auditGoldSweepCandidate(this.bars);
+  this.state.signalAudit=recordGoldSignalAudit(this.state.signalAudit,audit);
+  this.lastFunnelResult={...audit,hasOpenPaperPosition:!!this.state.position,
+   hasPendingPaperSignal:!!this.state.pending};
   if(!this.state.position&&!this.state.pending){
    const signal=goldSweepConfirm(this.bars);
    if(signal){
@@ -268,6 +275,9 @@ export class GoldSweepForwardPaper {
    observedSpreadPct:q?.spreadPct??null,marketPriceFresh:!!q,
    orderflow:this.orderflow.snapshot(this.clock()),
    forwardEvidence:summarizeGoldForwardEvidence(g),
+   goldRegime:goldRegimeSnapshot(this.bars),
+   signalAudit:structuredClone(g.signalAudit??emptyGoldSignalAudit()),
+   lastSignalDecision:this.lastFunnelResult,
    riskPolicy:{maxCostAdjustedStopRiskPct:0.25,minEstimatedNetRewardRisk:1.20,
     maxSpreadPct:0.035,maxRealizedDailyLossPct:1,maxClosedTradesPerDay:5,
     threeLossesTodayLock:true,autoOptimized:false},

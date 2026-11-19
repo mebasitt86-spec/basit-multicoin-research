@@ -42,16 +42,15 @@ test("a touched stop is marked BLOCKED if the simulated execution has insufficie
  assert.equal(a.readyTouchCount,0);
  assert.equal(JSON.stringify(s),input);
 });
-test("challenger spread threshold is tighter than original paper engine",()=>{
+test("wide spread touched STOP appears ready under both engines, not blocked by spread only",()=>{
  const s=state(pos(),pos());
  const quote=q(98.9,99.4);
  const a=auditPaperStopGates(s.main,s.challenger,new Map([["BTC",quote]]),{},now);
  assert.equal(a.openPositions,2);
- assert.equal(a.blockedTouchCount,1);
- assert.equal(a.blockedTouches[0].engine,"challenger");
- assert.equal(a.blockedTouches[0].reason,"SPREAD_TOO_WIDE");
- assert.equal(a.readyTouchCount,1);
- assert.equal(a.touchesReadyButNotConfirmedSaved[0].engine,"baseline");
+ assert.equal(a.blockedTouchCount,0);
+ assert.equal(a.readyTouchCount,2);
+ assert.ok(a.touchesReadyButNotConfirmedSaved.some(x=>x.engine==="baseline"));
+ assert.ok(a.touchesReadyButNotConfirmedSaved.some(x=>x.engine==="challenger"));
  assert.equal(s.main.paper.BTC.position.side,1);
 });
 test("reference-only ATR target is not an active TP stop gate",()=>{
@@ -59,4 +58,15 @@ test("reference-only ATR target is not an active TP stop gate",()=>{
  const a=auditPaperStopGates(s.main,s.challenger,new Map([["BTC",q(103,103.01)]]),{},now);
  assert.equal(a.untouched,1);assert.equal(a.readyTouchCount,0);
  assert.equal(a.positions[0].targetActive,false);
+});
+
+test("wide spread touches a TARGET but challenger still blocks voluntary take profit",()=>{
+ const p=pos(1,99,101,"fixed"),s=state(p,p);
+ const quote=q(102,102.5);
+ const a=auditPaperStopGates(s.main,s.challenger,new Map([["BTC",quote]]),{},now);
+ assert.equal(a.readyTouchCount,1);
+ assert.equal(a.blockedTouchCount,1);
+ assert.equal(a.blockedTouches[0].engine,"challenger");
+ assert.equal(a.blockedTouches[0].reason,"SPREAD_TOO_WIDE");
+ assert.equal(a.touchesReadyButNotConfirmedSaved[0].engine,"baseline");
 });

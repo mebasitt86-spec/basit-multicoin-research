@@ -701,7 +701,7 @@ async function refreshMacroContext(force=false){
   model.macroContext={sourceStatus:"NOT_AVAILABLE",providerError:String(e?.message??e)};
  }finally{macroFetchBusy=false;renderMacroContext();}
 }
-let metalsFetchBusy=false;
+let metalsFetchBusy=false,metalsFetchPromise=null;
 function renderMetalsTerminal(){
  const host=el("metalsTerminal");if(!host)return;
  const assets=model?.metals?.metals;
@@ -733,22 +733,34 @@ function renderMetalsTerminal(){
  }));
 }
 async function refreshMetals(force=false){
- if(metalsFetchBusy||!model||(!force&&document.hidden))return;
- metalsFetchBusy=true;
- try{
-  const data=await request("/api/markets/metals");
-  if(data?.mode!=="READ_ONLY_SEPARATE_METALS_TERMINAL"||data.realOrders!==false)
-   throw Error("Invalid separate paper Futures data");
-  model.metals=data;
- }catch{
-  // Fail closed: unknown current values, never display a stale mark as live.
-  model.metals=null;
- }finally{
-  metalsFetchBusy=false;
-  renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();renderCoins();
-  window.BasitCoinLedger?.update(model);
-  window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary,model?.nightFactorPaper);
+ if(!model||(!force&&document.hidden))return;
+ // A forced request (including a user reload / feed-safety check) must WAIT
+ // for any overlapping poll and then fetch again; never return old data as new.
+ if(metalsFetchBusy){
+  if(!force)return;
+  if(metalsFetchPromise)await metalsFetchPromise;
  }
+ if(!model)return;
+ metalsFetchBusy=true;
+ const work=(async()=>{
+  try{
+   const data=await request("/api/markets/metals");
+   if(data?.mode!=="READ_ONLY_SEPARATE_METALS_TERMINAL"||data.realOrders!==false)
+    throw Error("Invalid separate paper Futures data");
+   model.metals=data;
+  }catch{
+   // Fail closed: unknown current values, never display a stale mark as live.
+   model.metals=null;
+  }finally{
+   metalsFetchBusy=false;
+   renderMetalsTerminal();renderCoinEvidence();updateWatchlistLive();renderCoins();
+   window.BasitCoinLedger?.update(model);
+   window.BasitTradeChart?.updateLiveQuote(model?.paperMarks,model?.marketQuotes,model?.metals,model?.suiFactorCanary,model?.nightFactorPaper);
+  }
+ })();
+ metalsFetchPromise=work;
+ try{await work;}
+ finally{if(metalsFetchPromise===work)metalsFetchPromise=null;}
 }
 function renderLossDiagnostics(){
  const host=el("monitorLossAudit");if(!host)return;

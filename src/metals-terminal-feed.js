@@ -59,6 +59,18 @@ export function metalMarketStatus(raw){
     useForAutoEntries:false,visibleLimitOrdersOnly:true
    }:null,
    riskPolicy:gc.riskPolicy??null,
+   goldRegime:gc.goldRegime??null,
+   historicalFunnel:gc.historicalFunnel?.source==="CLOSED_HISTORICAL_XAU_30M_CANDLE_RULE_REPLAY_ONLY"?
+     {source:gc.historicalFunnel.source,candles:gc.historicalFunnel.candles,
+      stages:gc.historicalFunnel.stages,from:gc.historicalFunnel.from,
+      to:gc.historicalFunnel.to,recent:(gc.historicalFunnel.recent??[]).slice(-8),
+      paperTradesCreated:0,notPerformance:true}:null,
+   signalAudit:gc.signalAudit?.version===1?{
+    processed:gc.signalAudit.processed,stages:gc.signalAudit.stages,
+    recent:(gc.signalAudit.recent??[]).slice(-8),
+    latestAt:gc.signalAudit.latestAt
+   }:null,
+   lastSignalDecision:gc.lastSignalDecision??null,
    lastRiskReview:gc.lastRiskReview??null,
    forwardEvidence:gc.forwardEvidence?.paperOnly===true?gc.forwardEvidence:null,
    open:!!gc.position,side:gc.position?.side??null,

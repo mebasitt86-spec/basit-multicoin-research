@@ -7,6 +7,8 @@ import {randomUUID} from "node:crypto";
 import {goldSweepConfirm,planGoldSweepPaperEntry} from "./gold-sweep-challenger.js";
 import {GoldOrderflowResearch,assessGoldCostAndRisk} from "./gold-orderflow-risk.js";
 import {summarizeGoldForwardEvidence} from "./gold-forward-metrics.js";
+import {goldRegimeSnapshot,auditGoldSweepCandidate,recordGoldSignalAudit,
+ emptyGoldSignalAudit,reviewRecentGoldCandleFunnel} from "./gold-signal-funnel.js";
 
 const TF=1800000,PAIR="XAUUSDT";
 const HISTORY_URL="https://basit-futures-research-lab-production.up.railway.app/metals/api/candles?coin=XAU&tf=30m";
@@ -30,6 +32,7 @@ export class GoldSweepForwardPaper {
   this.fetcher=fetcher;this.clock=clock;this.WebSocketCtor=WebSocketCtor;
   this.state=null;this.bars=[];this.market=null;this.book=null;
   this.orderflow=new GoldOrderflowResearch();
+  this.lastFunnelResult=null;this.historicalFunnel=null;
   this.sockets={market:false,book:false};this.running=false;this.disabled=false;
   this.lastError=null;this.lastCandleAt=null;this.lastQuoteAt=null;this.writeQueue=Promise.resolve();
  }
@@ -72,6 +75,7 @@ export class GoldSweepForwardPaper {
   if(last.length<80||last.some((b,i)=>i>0&&b.t-last[i-1].t!==TF))
    throw Error("XAU_ARCHIVE_INCOMPLETE_OR_GAPPED");
   this.bars=last;
+  this.historicalFunnel=reviewRecentGoldCandleFunnel(last,160);
   const latest=last.at(-1).t;
   // Explicitly NEVER replay past missed entries after a restart/feed outage.
   if(this.state.lastBar!==latest){
@@ -144,12 +148,18 @@ export class GoldSweepForwardPaper {
   const previous=this.bars.at(-1);
   if(!previous||row.t!==previous.t+TF||this.clock()-(row.t+TF)>120000){
    this.state.lastBar=row.t;this.state.pending=null;this.bars=[];
+   this.historicalFunnel=null;
    this.event("GAP_NO_BACKDATED_ENTRIES",{bar:row.t});void this.persist();
    this.bootstrap().catch(err=>{this.lastError="XAU_GAP_RECOVERY_"+String(err.message).slice(0,90);});
    return false;
   }
   this.bars.push(row);if(this.bars.length>320)this.bars.shift();
+  this.historicalFunnel=reviewRecentGoldCandleFunnel(this.bars,160);
   this.state.lastBar=row.t;this.lastCandleAt=this.clock();
+  const audit=auditGoldSweepCandidate(this.bars);
+  this.state.signalAudit=recordGoldSignalAudit(this.state.signalAudit,audit);
+  this.lastFunnelResult={...audit,hasOpenPaperPosition:!!this.state.position,
+   hasPendingPaperSignal:!!this.state.pending};
   if(!this.state.position&&!this.state.pending){
    const signal=goldSweepConfirm(this.bars);
    if(signal){
@@ -268,6 +278,10 @@ export class GoldSweepForwardPaper {
    observedSpreadPct:q?.spreadPct??null,marketPriceFresh:!!q,
    orderflow:this.orderflow.snapshot(this.clock()),
    forwardEvidence:summarizeGoldForwardEvidence(g),
+   goldRegime:goldRegimeSnapshot(this.bars),
+   signalAudit:structuredClone(g.signalAudit??emptyGoldSignalAudit()),
+   historicalFunnel:this.historicalFunnel?structuredClone(this.historicalFunnel):null,
+   lastSignalDecision:this.lastFunnelResult,
    riskPolicy:{maxCostAdjustedStopRiskPct:0.25,minEstimatedNetRewardRisk:1.20,
     maxSpreadPct:0.035,maxRealizedDailyLossPct:1,maxClosedTradesPerDay:5,
     threeLossesTodayLock:true,autoOptimized:false},

@@ -107,3 +107,28 @@ export function recordGoldSignalAudit(existing,attribution) {
  }
  return a;
 }
+
+/** Read-only explanation of recent historical bars, NOT past paper fills or a backtest. */
+export function reviewRecentGoldCandleFunnel(rows,limit=160) {
+ if(!Array.isArray(rows)||rows.length<80)return null;
+ const end=rows.length-1,start=Math.max(79,end-Math.max(1,Math.min(300,limit))+1);
+ const stages=Object.fromEntries(GOLD_FUNNEL_STAGES.map(k=>[k,0]));
+ const recent=[],sides={LONG:0,SHORT:0};
+ for(let i=start;i<=end;i++){
+  const x=auditGoldSweepCandidate(rows.slice(0,i+1));
+  const k=GOLD_FUNNEL_STAGES.includes(x.stage)?x.stage:"UNUSABLE_CANDLES";
+  stages[k]++;
+  if(x.side)sides[x.side]++;
+  if(k!=="NO_SWEEP"&&k!=="UNUSABLE_CANDLES"){
+   recent.push(x);
+   if(recent.length>12)recent.shift();
+  }
+ }
+ const sample=end-start+1;
+ return {source:"CLOSED_HISTORICAL_XAU_30M_CANDLE_RULE_REPLAY_ONLY",
+  paperTradesCreated:0,paperOnly:true,realOrders:false,notPerformance:true,
+  candles:sample,from:new Date(rows[start].t).toISOString(),
+  to:new Date(rows[end].t+HALF_HOUR).toISOString(),
+  stages,recent,sides,
+  disclaimer:"Explains how saved signal thresholds filter past closed candles; does NOT constitute historical fills, backtested profitability, or the saved ORIGINAL ledger."};
+}

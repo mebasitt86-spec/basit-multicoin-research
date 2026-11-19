@@ -683,8 +683,42 @@ async function refresh(force=false){
       " · Observational exchange data; no prediction or proven profitability.";
    }else flowNote.textContent="";
   }
+  const signalNote=byId("chartGoldSignalAudit");
+  if(signalNote){
+   const candidate=state.coin==="XAU"?data.goldChallenger:null;
+   signalNote.hidden=!candidate;
+   const a=candidate?.signalAudit,r=candidate?.goldRegime;
+   if(candidate){
+    const stages=a?.stages??{},rejects=(
+     (stages.SWEEP_WICK_REJECTED??0)+(stages.NO_CONFIRMATION??0)+
+     (stages.ATR_OUTSIDE_RANGE??0)+(stages.VOLUME_TOO_LOW??0)+
+     (stages.CONFIRMATION_EXTENDED??0)+(stages.OPPOSING_STRONG_TREND??0));
+    const newest=(a?.recent??[]).at(-1);
+    const reasons={
+     NO_CONFIRMATION:"No second-candle direction confirmation",
+     SWEEP_WICK_REJECTED:"Wick rejection insufficient",
+     ATR_OUTSIDE_RANGE:"Volatility outside allowed range",
+     VOLUME_TOO_LOW:"Confirmation volume insufficient",
+     CONFIRMATION_EXTENDED:"Confirmation already overextended",
+     OPPOSING_STRONG_TREND:"Proposed trade opposes a strong trend",
+     QUALIFIED:"Setup passed candle checks, then quote/risk gates apply"
+    };
+    const lastText=newest?" · Latest examined "+(newest.side??"")+
+     " setup: "+(reasons[newest.stage]??newest.stage)+
+     " ("+newest.candleAt+")":"";
+    signalNote.textContent="GOLD 30m DECISION AUDIT · Regime "+
+      (r?.mode??"unknown")+
+      " · Evaluated CLOSED candles: "+(a?.processed??0)+
+      " · Potential setups rejected: "+rejects+
+      " · Qualified setups: "+(stages.QUALIFIED??0)+
+      lastText+
+      " · Rejections can protect capital; more signals do not imply higher profits.";
+   }else signalNote.textContent="";
+  }
   notice("");
  }catch(error){
+  const signalNote=byId("chartGoldSignalAudit");
+  if(signalNote){signalNote.hidden=true;signalNote.textContent="";}
   const flowNote=byId("chartGoldOrderflow");
   if(flowNote){flowNote.hidden=true;flowNote.textContent="";}
   const candidateNote=byId("chartGoldChallenger");if(candidateNote){candidateNote.hidden=true;candidateNote.textContent="";}

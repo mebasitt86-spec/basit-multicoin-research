@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {goldSweepConfirm} from "../src/gold-sweep-challenger.js";
 import {GOLD_FUNNEL_STAGES,goldRegimeSnapshot,auditGoldSweepCandidate,
- recordGoldSignalAudit,emptyGoldSignalAudit} from "../src/gold-signal-funnel.js";
+ recordGoldSignalAudit,emptyGoldSignalAudit,reviewRecentGoldCandleFunnel} from "../src/gold-signal-funnel.js";
 import {GoldSweepForwardPaper} from "../src/gold-forward-paper.js";
 import {mkdtemp} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -75,4 +75,26 @@ test("funnel accumulator is bounded and does not modify caller object",()=>{
  assert.equal(cur.stages.NO_SWEEP,30);
  assert.equal(cur.recent.length,24);
  assert.equal(original.processed,0);
+});
+
+test("historical candle attribution does not backfill or count invented paper trades",()=>{
+ const bars=example(),review=reviewRecentGoldCandleFunnel(bars,160);
+ assert.equal(review.paperTradesCreated,0);
+ assert.equal(review.notPerformance,true);
+ assert.equal(review.candles,2);
+ assert.equal(review.stages.QUALIFIED,1);
+ assert.ok(review.recent.some(x=>x.stage==="QUALIFIED"));
+ assert.equal(review.realOrders,false);
+ const fresh=reviewRecentGoldCandleFunnel(bars.slice(0,-1),160);
+ assert.equal(fresh.stages.QUALIFIED,0);
+});
+test("large negative 20/50 EMA gap yields bearish descriptive market regime",()=>{
+ const bars=Array.from({length:100},(_,i)=>{
+  const price=4150-i*4;
+  return {t:T-(100-i)*M,o:price+1,h:price+3,l:price-3,c:price,v:1000};
+ });
+ const regime=goldRegimeSnapshot(bars);
+ assert.equal(regime.mode,"STRONG_BEARISH");
+ assert.ok(regime.emaGapAtr<-1);
+ assert.equal(regime.signalPermission,false);
 });

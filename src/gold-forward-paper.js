@@ -195,28 +195,33 @@ export class GoldSweepForwardPaper {
   const q=this.freshQuote();if(!q)return;
   this.lastQuoteAt=now;
   if(g.position){
-   const x=g.position,long=x.side==="LONG",
-    stopHit=long?q.mark<=x.stop:q.mark>=x.stop,
-    targetHit=long?q.mark>=x.target:q.mark<=x.target,
-    timeHit=now-Date.parse(x.entryTime)>=6*3600000;
+   const x=g.position,long=x.side==="LONG";
+   // Exit trigger and modeled execution must use the same observed side:
+   // LONG closes at BID, SHORT at ASK. Mark price alone is not executable.
+   const observedExitSide=long?q.bid:q.ask;
+   const stopHit=long?observedExitSide<=x.stop:observedExitSide>=x.stop;
+   const targetHit=long?observedExitSide>=x.target:observedExitSide<=x.target;
+   const timeHit=now-Date.parse(x.entryTime)>=6*3600000;
    if(stopHit||targetHit||timeHit){
     const price=(long?q.bid:q.ask)*(1+(long?-1:1)*0.00025);
     const gross=(long?price-x.entry:x.entry-price)*x.qty,exitFee=x.qty*price*0.0005;
     const net=round(gross-x.entryFee-exitFee),reason=stopHit?"STOP":targetHit?"TARGET":"TIME";
     g.trades.push({...x,exitPrice:round(price),exitTime:new Date(now).toISOString(),
      grossPnl:round(gross),fees:round(x.entryFee+exitFee),netPnl:net,
-     executionSource:"BINANCE_FUTURES_OBSERVED_QUOTE_PAPER",reason,mode:"PAPER_ONLY"});
+     executionSource:"BINANCE_FUTURES_OBSERVED_QUOTE_PAPER",reason,mode:"PAPER_ONLY",
+     triggerQuoteSide:long?"BID":"ASK",observedExitSideAtTrigger:observedExitSide,
+     referenceMarkAtTrigger:q.mark});
     if(g.trades.length>400)g.trades=g.trades.slice(-400);
     g.equity=round(g.equity+net);g.realizedPnl=round(g.realizedPnl+net);g.tradeCount++;
     g.position=null;this.event("PAPER_EXIT",{net,reason,side:x.side});void this.persist();
    }else{
-    const favorable=long?q.mark-x.entry:x.entry-q.mark;
-    // Do not tighten stops using unstable, wide-spread quotes. Existing
-    // stops/targets are still simulated using the executable bid/ask above.
+    const favorable=long?observedExitSide-x.entry:x.entry-observedExitSide;
+    // A trailing stop is armed by a realizable executable-side paper quote,
+    // never a more favorable mark. No stop tightening on wide spreads.
     if(q.entryEligible&&favorable>=1.2*x.initialRisk){
      const be=long?x.entry*(1+0.0015):x.entry*(1-0.0015);
-     const next=long?Math.max(x.stop,be,q.mark-x.atr*1.2):
-      Math.min(x.stop,be,q.mark+x.atr*1.2);
+     const next=long?Math.max(x.stop,be,observedExitSide-x.atr*1.2):
+      Math.min(x.stop,be,observedExitSide+x.atr*1.2);
      if(long?next>x.stop+1e-8:next<x.stop-1e-8){
       x.stop=round(next);x.trailingUpdates++;
       this.event("TRAIL_STOP_UPDATED",{stop:x.stop});void this.persist();

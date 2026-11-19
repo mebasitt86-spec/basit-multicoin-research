@@ -30,7 +30,7 @@ test("auditor agrees with existing proven candle algorithm; no future-candle dat
 });
 test("differentiates sweep, rejection, no confirmation and unusable timestamps",()=>{
  const bars=example();
- const noSweep=example();noSweep[79].l=3859.75;
+ const noSweep=example();noSweep[79].l=3859.75;noSweep[79].c=3861.5;
  assert.equal(auditGoldSweepCandidate(noSweep).stage,"NO_SWEEP");
  const noConfirm=example();noConfirm[80].c=3858;
  assert.equal(auditGoldSweepCandidate(noConfirm).stage,"NO_CONFIRMATION");

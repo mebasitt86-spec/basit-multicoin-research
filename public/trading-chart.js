@@ -689,6 +689,7 @@ async function refresh(force=false){
    signalNote.hidden=!candidate;
    const a=candidate?.signalAudit,r=candidate?.goldRegime;
    if(candidate){
+    const historical=candidate.historicalFunnel;
     const stages=a?.stages??{},rejects=(
      (stages.SWEEP_WICK_REJECTED??0)+(stages.NO_CONFIRMATION??0)+
      (stages.ATR_OUTSIDE_RANGE??0)+(stages.VOLUME_TOO_LOW??0)+
@@ -706,9 +707,19 @@ async function refresh(force=false){
     const lastText=newest?" · Latest examined "+(newest.side??"")+
      " setup: "+(reasons[newest.stage]??newest.stage)+
      " ("+newest.candleAt+")":"";
+    const hs=historical?.stages??{};
+    const historicalText=historical?" · Historic review "+
+      historical.candles+" closed 30m bars: "+
+      (hs.NO_SWEEP??0)+" no sweep, "+
+      (hs.SWEEP_WICK_REJECTED??0)+" weak rejections, "+
+      (hs.NO_CONFIRMATION??0)+" no confirmation, "+
+      (hs.VOLUME_TOO_LOW??0)+" low volume, "+
+      (hs.OPPOSING_STRONG_TREND??0)+" opposed strong trend, "+
+      (hs.QUALIFIED??0)+" qualifying candle setups":"";
     signalNote.textContent="GOLD 30m DECISION AUDIT · Regime "+
       (r?.mode??"unknown")+
-      " · Evaluated CLOSED candles: "+(a?.processed??0)+
+      historicalText+
+      " · Since upgrade evaluated LIVE closed candles: "+(a?.processed??0)+
       " · Potential setups rejected: "+rejects+
       " · Qualified setups: "+(stages.QUALIFIED??0)+
       lastText+

@@ -10,7 +10,7 @@ import {paperEngineAdmission} from "./paper-admission.js";
 const number=v=>Number.isFinite(v)?v:null;
 export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
  costs={},now=Date.now(),limitsForCoin=()=>({}),riskResolver=null,
- excludedCoins=["SUI","NIGHT"]}={}){
+ excludedCoins=["SUI","NIGHT","XAU","XAG"]}={}){
  if(!Array.isArray(coins)||!Number.isSafeInteger(now)||now<=0)
   throw Error("Invalid paper opportunity ranking input");
  const excluded=new Set(excludedCoins),unique=new Set(),rows=[];

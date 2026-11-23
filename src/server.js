@@ -1088,6 +1088,7 @@ const server=http.createServer(async(req,res)=>{
         originalEntryRanking:originalEntryRanking(when),
         challengerEntryRanking:challengerEntryRanking(when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
+        selectiveReversalV3:selectiveV3Paper?.snapshot(when)??{enabled:false},
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         suiStrategyRouting:suiStrategyRoute(),

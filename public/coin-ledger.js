@@ -370,9 +370,9 @@ function renderTable(rows,scope){
   const ms=Date.parse(t.exitAt??"");
   const isBacktest=scope==="backtest",isArchive=scope==="archive";
   const kind=isBacktest?"backtest":isArchive?"archive":null;
-  // The main chart engine supports ORIGINAL/Challenger only. A V3 exit
-  // must never be mislabeled as an ORIGINAL chart marker.
-  const canView=Number.isFinite(ms)&&ms>0&&t.engine!=="selective_v3_forward";
+  // V3 uses the independent SAVED paper overlay in combined chart mode.
+  // focusTrade maps this engine to 'both' without relabeling as ORIGINAL.
+  const canView=Number.isFinite(ms)&&ms>0;
   return '<tr><td>'+esc(date(t.entryAt))+'</td><td>'+esc(date(t.exitAt))+
    '</td><td>'+esc(label(t.engine))+'</td><td>'+esc(t.side)+
    '</td><td>'+esc(px(t.entryPrice))+'</td><td>'+esc(px(t.exitPrice))+

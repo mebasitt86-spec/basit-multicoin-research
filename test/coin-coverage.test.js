@@ -71,3 +71,36 @@ test("unreachable metals provider remains explicitly unavailable rather than fab
  assert.equal(report.checked,30);assert.deepEqual(report.unavailable,["XAU"]);
  assert.equal(report.rows.find(x=>x.coin==="XAG").state,"NO_SAVED_LEDGER");
 });
+
+test("independent V3 paper ledger never hides any of the 31 asset coverage rows",()=>{
+ const coin="LINK",base=exit(coin,"baseline",-4,0),
+  challenger=exit(coin,"challenger",2,1),
+  v3=exit(coin,"selective_v3_forward",1,2);
+ const original=JSON.stringify([base,challenger,v3]);
+ const history=buildCoinHistory(coin,[base,challenger,v3],{
+  initialCapitalByEngine:{baseline:1000,challenger:1000,selective_v3_forward:1000},
+  realizedEquityByEngine:{baseline:996,challenger:1002,selective_v3_forward:1001}
+ });
+ const result=paperCoinCoverageRow(coin,"SPOT",history);
+ assert.equal(result.state,"SAVED_LEDGER_EXISTS");
+ assert.equal(result.records,3);
+ assert.equal(result.engines.baseline.realizedNetPnlUSDT,-4);
+ assert.equal(result.engines.challenger.realizedNetPnlUSDT,2);
+ assert.equal(result.engines.selective_v3_forward.realizedNetPnlUSDT,1);
+ assert.equal(result.engines.selective_v3_forward.notQualifiedForLiveTrading,true);
+ assert.equal(JSON.stringify([base,challenger,v3]),original);
+ const rows=COINS.map(c=>paperCoinCoverageRow(c,
+  NON_BINANCE.has(c)?"FUTURES_PAPER":
+   ["SUI","NIGHT"].includes(c)?"DEDICATED_4H":"SPOT",
+  c===coin?history:buildCoinHistory(c,[])));
+ const all=paperCoinCoverageReport(COINS,rows);
+ assert.equal(all.configured,31);
+ assert.equal(all.checked,31);
+ assert.deepEqual(all.unavailable,[]);
+});
+test("V3 research engine cannot silently attach to BTC or archived SUI",()=>{
+ const v3wrong=buildCoinHistory("BTC",[exit("BTC","selective_v3_forward",4,1)]);
+ assert.throws(()=>paperCoinCoverageRow("BTC","SPOT",v3wrong),/Unexpected paper engine/);
+ const suiwrong=buildCoinHistory("SUI",[exit("SUI","selective_v3_forward",4,1)]);
+ assert.throws(()=>paperCoinCoverageRow("SUI","DEDICATED_4H",suiwrong),/Unexpected paper engine/);
+});

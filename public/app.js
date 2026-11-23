@@ -786,6 +786,7 @@ function renderLossDiagnostics(){
  const cost=c.costAttribution??{};
 
  const ca=c.costAttribution??{};
+ const ba=b.costAttribution??{};
  const costCoverage=String(ca.reconciledTrades??0)+" / "+String(c.closed??0);
  const cell=(label,value,note,bad=false)=>
    '<div class="risk-radar-cell'+(bad?' risk-radar-watch':'')+'"><small>'+html(label)+'</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
@@ -812,10 +813,20 @@ function renderLossDiagnostics(){
    cell("Challenger cost evidence",costCoverage+" trades",
      (ca.missingFields??0)+" missing fields · "+(ca.inconsistentTrades??0)+
      " mismatched records. Cost components exclude these trades",!!((ca.missingFields??0)+(ca.inconsistentTrades??0)))+
+   cell("Original modeled fees",ba.reconciledTrades?
+     num(ba.modeledFeesUSDT,2)+" USDT":"NOT AUDITABLE",
+     String(ba.reconciledTrades??0)+" / "+String(b.closed??0)+
+     " reconciled saved exits; simulated fees, not broker charges")+
+   cell("Original price P&L before modeled fees",ba.reconciledTrades?
+     num(ba.pricePnlAfterSlippage,2)+" USDT":"NOT AUDITABLE",
+     "Reconciled trades only; simulated adverse slippage is already included in prices",
+     ba.reconciledTrades>0&&ba.pricePnlAfterSlippage<0)+
    cell("Fill evidence limitations",String((b.fallback??0)+(c.fallback??0))+" FALLBACK",
      "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0)+
    cell("Original LONG vs SHORT",baselineCohort?String(baselineCohort.count)+" exits":"NO SAVED EXITS",
-     directionNote(baselineCohort),false)+
+     directionNote(baselineCohort),
+     (baselineCohort?.byDirection?.LONG?.trades??0)>=30&&baselineCohort.byDirection.LONG.net<0||
+     (baselineCohort?.byDirection?.SHORT?.trades??0)>=30&&baselineCohort.byDirection.SHORT.net<0)+
    cell("Challenger LONG vs SHORT",challengerCohort?String(challengerCohort.count)+" exits":"NO SAVED EXITS",
      directionNote(challengerCohort),challengerCohort?.byDirection?.LONG?.net<0||
       challengerCohort?.byDirection?.SHORT?.net<0)+

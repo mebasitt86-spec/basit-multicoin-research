@@ -151,3 +151,22 @@ test("blank and whitespace P&L are incomplete records, never zero-valued paper w
  assert.equal(a.aggregateCohorts.baseline.count,1);
  assert.equal(a.aggregateCohorts.baseline.byExitReason.STOP.net,-2);
 });
+
+test("V3 closed forward policy cohorts remain separate from legacy original and Challenger",()=>{
+ const original=defaultState();
+ original.paper.BTC={trades:[
+  {...trade(1,-2),signalPolicy:"V3_SELECTIVE_REVERSE_LONG_TO_SHORT"},
+  {...trade(2,4),signalPolicy:"V3_KEEP_CONFIRMED_LONG"},
+  trade(3,-1)
+ ]};
+ const challenger={coins:{BTC:{book:{trades:[trade(4,7)]}}}};
+ const saved=JSON.stringify({original,challenger});
+ const result=buildForwardLossDiagnostics(original,challenger);
+ const v3=result.entryPolicyCohorts.baseline;
+ assert.equal(v3.V3_SELECTIVE_REVERSE_LONG_TO_SHORT.trades,1);
+ assert.equal(v3.V3_SELECTIVE_REVERSE_LONG_TO_SHORT.net,-2);
+ assert.equal(v3.V3_KEEP_CONFIRMED_LONG.net,4);
+ assert.equal(v3.ORIGINAL_OR_LEGACY_UNKNOWN.net,-1);
+ assert.equal(result.entryPolicyCohorts.challenger.ORIGINAL_OR_LEGACY_UNKNOWN.net,7);
+ assert.equal(JSON.stringify({original,challenger}),saved);
+});

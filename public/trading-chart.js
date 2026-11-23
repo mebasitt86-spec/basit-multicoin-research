@@ -259,6 +259,13 @@ function renderPositionLines(data){
     dedicated==="NIGHT"?"#dcbcff":"#f6c56c",lib.LineStyle.Solid,2);
   line(independent.stop,title+" STOP","#f28c8f",lib.LineStyle.Dashed,2);
  }
+ const v3=state.engine==="both"?data.selectiveV3?.positions?.[0]:null;
+ if(v3){
+  line(v3.entryPrice,"V3 SELECTIVE PAPER ENTRY","#80caff",lib.LineStyle.Solid,2);
+  line(v3.stop,"V3 STOP LOSS","#f28c8f",lib.LineStyle.Dashed,2);
+  if(v3.targetActive&&v3.target>0)
+   line(v3.target,"V3 TAKE PROFIT","#84dba6",lib.LineStyle.Dashed,1);
+ }
  renderLiquidityLines(data);
 }
 // Activity buttons carry ISO timestamps for saved entries/exits; backtests may
@@ -303,7 +310,7 @@ function jumpTo(at){
 function focusTrade(coin,at,engine=null,historyKind=null){
  if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
  // SUI uses only its new independent 4H paper strategy and matching backtest.
- if(coin==="SUI"||coin==="NIGHT")engine="both";
+ if(coin==="SUI"||coin==="NIGHT"||engine==="selective_v3_forward")engine="both";
  if(["both","baseline","challenger"].includes(engine)){
   state.engine=engine;
   if(byId("chartEngine"))byId("chartEngine").value=engine;
@@ -457,8 +464,10 @@ function suiBacktestLayer(data){
 function renderActivities(data){
  const positions=state.historyEndAt!==null?[]:(data.positions??[]),trades=data.trades??[],
   backtest=suiBacktestLayer(data),
-  canary=state.engine==="both"&&state.historyEndAt===null&&!state.suiHistoricalFocus?(data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:null):null,
-  name=data.coin==="NIGHT"?"NIGHT 4H EXPERIMENT":"SUI 4H CANARY",
+  canary=state.engine==="both"&&state.historyEndAt===null&&!state.suiHistoricalFocus?
+   (data.coin==="SUI"?data.suiCanary:data.coin==="NIGHT"?data.nightPaper:data.selectiveV3??null):null,
+  name=data.coin==="NIGHT"?"NIGHT 4H EXPERIMENT":
+    data.coin==="SUI"?"SUI 4H CANARY":"V3 SELECTIVE REVERSAL · UNQUALIFIED",
   count=byId("chartEventCount"),
   area=byId("chartActivity"),summary=byId("chartPositionDetails"),unplaced=byId("chartUnplaced");
  if(count)count.textContent=data.coin==="SUI"?
@@ -564,7 +573,9 @@ function draw(data,key,reset){
     color:last.close>=last.open?"#255f53":"#633d4f"});
  }
  if(state.quoteLine){try{state.candles.removePriceLine(state.quoteLine);}catch{}state.quoteLine=null;}
- const markers=[...(data.markers??[]),...(data.suiCanary?.markers??[]),...(data.nightPaper?.markers??[]),...suiBacktestLayer(data).markers]
+ const markers=[...(data.markers??[]),...(data.suiCanary?.markers??[]),
+  ...(data.nightPaper?.markers??[]),...(data.selectiveV3?.markers??[]),
+  ...suiBacktestLayer(data).markers]
    .sort((a,b)=>a.time-b.time||a.label.localeCompare(b.label)).slice(-120).map(m=>({
   time:m.time,position:m.position,shape:m.shape,color:m.color,text:m.label,size:1.2
  }));
@@ -596,6 +607,7 @@ function draw(data,key,reset){
    "SUI: new forward 4h paper (gold) and new 4H historical OHLC backtest (blue) — separate SIMULATED records":
    data.coin==="NIGHT"?
    "NIGHT 4h unqualified volume breakout · saved forward paper ONLY":
+   data.selectiveV3?"Binance Spot public OHLC · ORIGINAL / Challenger plus distinct V3 SAVED forward paper arrows (V3 is NOT profit-qualified)":
    "Binance Spot public OHLC · separately simulated original/challenger paper fills";
  if(link){link.textContent=state.historyEndAt!==null||state.suiHistoricalFocus?"HISTORICAL · NOT LIVE":data.assetClass==="METALS_FUTURES"?
      (data.feedFresh?"METALS FUTURES · PAPER":"METALS · QUOTE STALE"):

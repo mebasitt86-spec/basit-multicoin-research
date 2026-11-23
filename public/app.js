@@ -914,6 +914,51 @@ function dedicatedPaperTerminal(now=Date.now()){
      experimental:coin==="NIGHT"});
   }
  }
+ // Four independent V3 accounts have their own saved fills and equity.
+ // They do NOT consume or alter ORIGINAL/Challenger/SUI/NIGHT accounts.
+ const v3=model?.selectiveReversalV3;
+ if(v3?.mode==="INDEPENDENT_V3_SELECTIVE_REVERSAL_PAPER"){
+  for(const record of v3.coins??[]){
+   if(!record.enabled)continue;
+   const engine="selective_v3_forward",coin=record.coin,p=record.open,mark=record.mark;
+   accounts.push({coin,engine,name:"V3 "+coin+" reversal",
+     realizedEquity:record.recordedEquityUSDT,
+     count:record.closed??0,open:!!p});
+   if(p&&["LONG","SHORT"].includes(p.side)&&Number.isFinite(p.entry)&&
+      Number.isFinite(p.stop)&&Number.isFinite(p.qty)&&p.qty>0){
+    const priced=mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+      Number.isFinite(mark.netUnrealizedUSDT)&&
+      Number.isFinite(mark.quoteAgeMs)&&mark.quoteAgeMs>=0&&
+      mark.quoteAgeMs<=1500&&isFreshObservedTime(v3.asOf,now,1500)&&
+      now-Date.parse(v3.asOf)+mark.quoteAgeMs<=1500;
+    positions.push({coin,engine,side:p.side,entryAt:p.enteredAt,
+      entry:p.entry,stop:p.stop,target:p.target,qty:p.qty,
+      notionalUSDT:p.qty*p.entry,exitMode:"fixed",targetActive:true,
+      timeframe:"30m",strategy:"V3 failed-signal reversal",
+      markStatus:priced?"FRESH_EXECUTABLE_SIDE_ESTIMATE":
+         mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?
+         "EXPIRED_MARK_SNAPSHOT":mark?.markStatus??"NO_FRESH_QUOTE",
+      netUnrealizedUSDT:priced?mark.netUnrealizedUSDT:null,
+      observedExitQuote:priced?mark.indicativeExitPrice:null,
+      quoteAgeMs:priced?mark.quoteAgeMs:null,
+      signalPolicy:p.policy,trainingApproved:false});
+   }
+   for(const t of record.lastExits??[]){
+    if(!paperAlertTimestamp(t.exitTime))continue;
+    exits.push({coin,engine,side:t.side,
+      entryTime:t.entryTime,exitTime:t.exitTime,
+      entryPrice:t.entryPrice,exitPrice:t.exitPrice,
+      netPnl:t.netPnl??null,reason:t.reason??"UNKNOWN",
+      executionSource:t.executionSource??"UNKNOWN",
+      signalPolicy:t.policy??null});
+   }
+   if(["LONG","SHORT"].includes(record.pendingSignal)){
+    setups.push({coin,engine,side:record.pendingSignal,timeframe:"30m",
+      gate:record.lastGate?.reason??"WAITING_FRESH_SPOT_QUOTE",
+      experimental:true,signalPolicy:record.pendingPolicy??null});
+   }
+  }
+ }
  return {positions,exits,setups,accounts};
 }
 // Never interpret "no completed trades" as a dead scanner. Independently
@@ -1480,7 +1525,7 @@ function renderMonitor(){
  if(radar){
   const cell=(label,value,note,warning=false)=>
     '<div class="risk-radar-cell'+(warning?' risk-radar-watch':'')+'"><small>'+html(label)+'</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
-  radar.innerHTML=cell("Original + challenger opens",riskTotal+"","Old paper accounts, excludes SUI/NIGHT")+    cell("Dedicated SUI/NIGHT opens",dedicated.positions.length+"",      "Independent simulated capital; NOT added to another account")+
+  radar.innerHTML=cell("Original + challenger opens",riskTotal+"","Old paper accounts, excludes independent research")+    cell("Independent research opens",dedicated.positions.length+"",      "SUI/NIGHT and V3 separate simulated accounts; NOT added to ORIGINAL")+
     cell("Crypto long / short",riskLong==null||riskShort==null?"Unverified":riskLong+" / "+riskShort,
       riskCrowding?"DIRECTION CROWDING · not hedged":"Each coin remains independent",riskCrowding)+
     cell("Verified quote coverage",(freshData?riskMarked:0)+" / "+riskTotal,
@@ -1555,7 +1600,7 @@ function renderMonitor(){
     (challenger.count??0)+" exits · "+(challenger.wins??0)+" winners / "+(challenger.losses??0)+" losers",
     challenger.netPnl<0?"loss":""),
   metric("Crypto paper opens",totalOpen??"—",
-    (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+    " challenger + "+dedicated.positions.length+" independent 4h · NOT netted"),
+    (a.baselineOpen??0)+" original + "+(a.challengerOpen??0)+    " challenger + "+dedicated.positions.length+" independent research · NOT netted"),
   metric("Original/challenger marks",(freshData?marks:0)+" / "+nMarked,
     !freshData?"Last market snapshot expired; old quote marks are excluded":
     "Partial unrealized: "+(marks<nMarked?"some P&L cannot be priced":"all observed positions priced")),
@@ -1583,7 +1628,7 @@ function renderMonitor(){
      (x.coin==="NIGHT"?" · TRAIN/HOLDOUT UNQUALIFIED":" · separately qualified for PAPER ONLY"),
      realized!==null&&realized<0?"loss":"");
   }),
-  ...dedicated.positions.map(x=>metric(x.coin+" 4H · unrealized",
+  ...dedicated.positions.map(x=>metric(x.coin+(x.engine==="selective_v3_forward"?" V3":" 4H")+" · unrealized",
     x.netUnrealizedUSDT==null?"NOT PRICED":
       (x.netUnrealizedUSDT>=0?"+":"")+num(x.netUnrealizedUSDT,3)+" USDT",
     x.markStatus.replaceAll("_"," ")+" · saved entry "+px(x.entry)+" · SL "+px(x.stop),
@@ -2614,6 +2659,7 @@ async function refreshPaperFast(manual=false){
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.originalPerformanceDrift=data.originalPerformanceDrift??
       model.originalPerformanceDrift;
+    model.selectiveReversalV3=data.selectiveReversalV3??model.selectiveReversalV3;
     model.shortRegimePaper=data.shortRegimePaper??model.shortRegimePaper;
     model.shortRegimeHistorical=data.shortRegimeHistorical??model.shortRegimeHistorical;
     model.stopGateAudit=data.stopGateAudit;

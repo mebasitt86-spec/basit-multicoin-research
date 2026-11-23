@@ -5,7 +5,7 @@ export const MAX_PAPER_OPEN_POSITIONS_PER_ENGINE=5;
 export const MAX_PAPER_SAME_SIDE_POSITIONS_PER_ENGINE=3;
 
 export function paperEngineAdmission(books,options={}){
- const excluded=new Set(options.excludedCoins??["SUI","NIGHT"]);
+ const excluded=new Set(options.excludedCoins??["SUI","NIGHT","XAU","XAG"]);
  const requested=options.candidateSide;
  const hasCandidate=requested!==undefined&&requested!==null;
  const candidateSide=requested==="LONG"?1:requested==="SHORT"?-1:Number(requested);

@@ -782,12 +782,14 @@ function renderLossDiagnostics(){
    " USDT · SHORT "+(h.trades??0)+" exits, "+num(h.net??0,2)+
    " USDT · retrospective only";
  };
- const v3Policies=d.entryPolicyCohorts?.baseline??{};
- const v3Rows=Object.entries(v3Policies).filter(([policy])=>policy.startsWith("V3_"));
- const v3Count=v3Rows.reduce((n,[,r])=>n+(r.trades??0),0);
- const v3Net=v3Rows.reduce((n,[,r])=>n+(r.net??0),0);
- const v3Reversed=v3Rows.filter(([p])=>p.startsWith("V3_SELECTIVE_REVERSE"))
-   .reduce((n,[,r])=>n+(r.trades??0),0);
+ // V3 is a separate, independent PAPER experiment. Never add its
+ // simulated equity to Original or Challenger balances.
+ const v3Paper=model?.selectiveReversalV3??null;
+ const v3Coins=Array.isArray(v3Paper?.coins)?v3Paper.coins:[];
+ const v3Enabled=v3Coins.filter(x=>x.enabled===true);
+ const v3Exits=v3Enabled.reduce((n,x)=>n+(x.closed??0),0);
+ const v3Net=v3Enabled.reduce((n,x)=>n+(x.realizedNetUSDT??0),0);
+ const v3Open=v3Enabled.filter(x=>x.open).length;
  const stop=challengerCohort?.byExitReason?.STOP??{};
  const cost=c.costAttribution??{};
 
@@ -829,10 +831,11 @@ function renderLossDiagnostics(){
      ba.reconciledTrades>0&&ba.pricePnlAfterSlippage<0)+
    cell("Fill evidence limitations",String((b.fallback??0)+(c.fallback??0))+" FALLBACK",
      "Historical OHLC simulated exits are not broker fills",(b.fallback??0)+(c.fallback??0)>0)+
-   cell("V3 selective-reversal forward outcomes",v3Count?
-     v3Count+" saved exits · "+num(v3Net,2)+" USDT":"NO SAVED V3 EXITS",
-     v3Reversed+" reversed exits so far · only NEW saved trades count. This is experimental, not proven profitable",
-     v3Count>0&&v3Net<0)+
+   cell("V3 failed-signal reversal · separate PAPER",v3Enabled.length?
+     v3Exits+" exits · "+num(v3Net,2)+" USDT":"CANARY NOT ACTIVE",
+     v3Enabled.map(x=>x.coin).join(", ")+" · "+v3Open+
+     " open · independent 1,000 USDT per coin · do NOT include in ORIGINAL · experimental",
+     v3Exits>0&&v3Net<0)+
    cell("Original LONG vs SHORT",baselineCohort?String(baselineCohort.count)+" exits": "NO SAVED EXITS",
      directionNote(baselineCohort),
      (baselineCohort?.byDirection?.LONG?.trades??0)>=30&&baselineCohort.byDirection.LONG.net<0||

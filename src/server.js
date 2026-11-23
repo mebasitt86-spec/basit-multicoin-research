@@ -10,6 +10,8 @@ import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
+import {signalSeries} from "./strategy.js";
+import {selectiveReversalV3} from "./selective-reversal-v3.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -770,9 +772,33 @@ async function scanAllEnabled(update){
         const exitOnly=legacySui(coin);
         if(exitOnly&&!liveBook?.position)
           return {book:liveBook,newCandles:0,skipped:true};
+        // V3 only changes NEW closed-candle ORIGINAL paper decisions when
+        // broadly verified net losses activated the existing defensive tier.
+        // Existing positions, fixed stops, historical exits and profile settings
+        // are untouched. During weak/conflicting regimes do not invent a fill.
+        const defense=originalPortfolioLossDefense(s);
+        const v3Enabled=PAPER_SPOT_QUOTE_ENTRIES&&!exitOnly&&
+          process.env.ORIGINAL_SELECTIVE_V3!=="false"&&
+          defense.active&&liveProfile.direction==="normal";
+        const v3=v3Enabled?selectiveReversalV3(
+          bars,signalSeries(bars,liveProfile).signals):null;
         const next=advancePaper(liveBook,bars,liveProfile,DEFAULT_COSTS,{
           quoteDrivenEntries:PAPER_SPOT_QUOTE_ENTRIES,
-          ...(exitOnly?{signals:bars.map(()=>0)}:{})});
+          ...(exitOnly?{signals:bars.map(()=>0)}:{})
+          ,...(v3?{signals:v3.signals,signalPolicies:v3.policies}:{})});
+        if(v3){
+          const newest=bars.map((b,i)=>({time:b.time,i})).filter(x=>
+            liveBook?.lastProcessedTime==null?x.i===bars.length-1:
+            x.time>liveBook.lastProcessedTime);
+          const decisions=newest.filter(x=>v3.policies[x.i]!=="NO_SIGNAL")
+            .map(x=>({at:new Date(x.time).toISOString(),
+              original:signalSeries(bars,liveProfile).signals[x.i]===1?"LONG":
+                "SHORT",decision:v3.policies[x.i],
+              savedSignal:v3.signals[x.i]}));
+          if(decisions.length)console.log("ORIGINAL_SELECTIVE_V3_CLOSED_BAR "+
+            JSON.stringify({coin,decisions,activeDefense:defense.tier,
+              noBackdatedEntries:true,existingTradesUnchanged:true}));
+        }
         s.paper[coin]=next.book;return {...next,skipped:false};
       });
       if(result.skipped)summary.upToDate++;

@@ -780,19 +780,19 @@ async function scanAllEnabled(update){
         const v3Enabled=PAPER_SPOT_QUOTE_ENTRIES&&!exitOnly&&
           process.env.ORIGINAL_SELECTIVE_V3!=="false"&&
           defense.active&&liveProfile.direction==="normal";
-        const v3=v3Enabled?selectiveReversalV3(
-          bars,signalSeries(bars,liveProfile).signals):null;
+        const originalSignals=v3Enabled?signalSeries(bars,liveProfile).signals:null;
+        const v3=v3Enabled?selectiveReversalV3(bars,originalSignals):null;
         const next=advancePaper(liveBook,bars,liveProfile,DEFAULT_COSTS,{
           quoteDrivenEntries:PAPER_SPOT_QUOTE_ENTRIES,
-          ...(exitOnly?{signals:bars.map(()=>0)}:{})
-          ,...(v3?{signals:v3.signals,signalPolicies:v3.policies}:{})});
+          ...(exitOnly?{signals:bars.map(()=>0)}:{}),
+          ...(v3?{signals:v3.signals,signalPolicies:v3.policies}:{})});
         if(v3){
           const newest=bars.map((b,i)=>({time:b.time,i})).filter(x=>
             liveBook?.lastProcessedTime==null?x.i===bars.length-1:
             x.time>liveBook.lastProcessedTime);
           const decisions=newest.filter(x=>v3.policies[x.i]!=="NO_SIGNAL")
             .map(x=>({at:new Date(x.time).toISOString(),
-              original:signalSeries(bars,liveProfile).signals[x.i]===1?"LONG":
+              original:originalSignals[x.i]===1?"LONG":
                 "SHORT",decision:v3.policies[x.i],
               savedSignal:v3.signals[x.i]}));
           if(decisions.length)console.log("ORIGINAL_SELECTIVE_V3_CLOSED_BAR "+

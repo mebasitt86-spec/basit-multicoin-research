@@ -2,7 +2,8 @@
 // synthesize missing trades, or confuse 4H historical studies with saved fills.
 const finite=v=>v!==null&&v!==undefined&&!(typeof v==="string"&&!v.trim())&&
  Number.isFinite(Number(v))?Number(v):null;
-const OUTPUTS=["baseline","challenger","sui_volume_4h","night_volume_4h","metals_futures_paper"];
+const OUTPUTS=["baseline","challenger","selective_v3_forward","sui_volume_4h","night_volume_4h","metals_futures_paper"];
+const V3_COINS=new Set(["LINK","DOGE","XRP","ARB"]);
 function record(x){
  if(!x)return null;
  const verified=finite(x.realizedNetFromEquityUSDT);
@@ -41,7 +42,8 @@ export function paperCoinCoverageRow(coin,kind,history,{
    history.mode!=="READ_ONLY_COIN_PAPER_HISTORY"||
    !Array.isArray(history.engines)||!Array.isArray(history.trades)))
   throw Error("Wrong-coin or invalid saved paper history");
- const expected=kind==="SPOT"?["baseline","challenger"]:
+ const expected=kind==="SPOT"?["baseline","challenger",
+   ...(V3_COINS.has(coin)?["selective_v3_forward"]:[])]:
   kind==="DEDICATED_4H"?[coin==="SUI"?"sui_volume_4h":"night_volume_4h"]:
    ["metals_futures_paper"];
  if(kind==="DEDICATED_4H"&&!["SUI","NIGHT"].includes(coin))
@@ -65,7 +67,7 @@ export function paperCoinCoverageRow(coin,kind,history,{
   note:kind==="DEDICATED_4H"?
    "4H historical BACKTEST trades are separate, never included here":
    kind==="FUTURES_PAPER"?"Independent Futures research paper ledger":
-   "Original and challenger paper accounts remain separate"};
+   "Original, challenger and eligible V3 research paper accounts remain separate"};
 }
 export function paperCoinCoverageReport(orderedCoins,rows,at=new Date().toISOString()){
  if(!Array.isArray(orderedCoins)||!Array.isArray(rows)||
@@ -79,5 +81,5 @@ export function paperCoinCoverageReport(orderedCoins,rows,at=new Date().toISOStr
   unavailable:unavailable.map(x=>x.coin),
   withSavedLedgers:rows.filter(x=>x.state==="SAVED_LEDGER_EXISTS").length,
   rows,
-  warning:"All configured assets are listed, including disabled and unsupported scanners. Original and challenger are independent paper accounts. Gold and silver use a separate Futures provider. Missing ledger or unavailable provider does not mean zero P&L. Historical SUI/NIGHT backtests are separate, never added to forward P&L."};
+  warning:"All configured assets are listed, including disabled and unsupported scanners. Original, challenger and the four V3 research candidates are independent paper accounts, never netted. Gold and silver use a separate Futures provider. Missing ledger or unavailable provider does not mean zero P&L. Historical SUI/NIGHT backtests are separate, never added to forward P&L."};
 }

@@ -86,3 +86,28 @@ test("portfolio status is visible on the Trading Terminal without modifying stor
  assert.match(server,/ORIGINAL_PORTFOLIO_DEFENSE_AUDIT/);
  assert.match(server,/portfolioDefensiveRiskActive:effective\.portfolioActive/);
 });
+
+test("broad verified portfolio PnL loss activates protection even with 60.3% losing exits",()=>{
+ const state=losing();
+ for(const coin of names)state.paper[coin].trades=[];
+ for(let i=0;i<63;i++){
+  const coin=names[i%names.length];
+  // 38 negative, 25 positive: 60.3% loss count; net -23.75 USDT.
+  const net=i<38?-2:2.09;
+  state.paper[coin].trades.push(trade(coin,i,net));
+ }
+ const x=originalPortfolioLossDefense(state,now);
+ assert.equal(x.verifiedExits,63);
+ assert.equal(x.distinctCoins,5);
+ assert.equal(x.losses,38);
+ assert.equal(x.netUSDT,-23.75);
+ assert.equal(x.lossRate,.603);
+ assert.equal(x.active,true);
+ assert.equal(x.criticalActive,false);
+ assert.equal(x.entryLimits.minNetReferenceR,1.20);
+ assert.equal(x.lossCountRatioIsDiagnosticOnly,true);
+ const risk=effectiveOriginalPaperRisk(state.paper.LINK,state.coins.LINK,state,now);
+ assert.equal(risk.profile.riskPct,0.25);
+ assert.equal(risk.profile.maxExposurePct,7.5);
+ assert.equal(risk.entryLimits.minNetReferenceR,1.20);
+});

@@ -115,7 +115,8 @@ export class ForwardChallengerStore{
    return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
   if(!book||!quote)return {changed:false,reason:"WAITING_FOR_CLOSED_CANDLE_OR_QUOTE"};
   const limits=limitsForEntry(book,quote,item.profile);
-  const capacity=book.position?null:this.entryCapacity();
+  const capacity=book.position?null:this.entryCapacity(
+    [-1,1].includes(Number(book.pendingSignal))?Number(book.pendingSignal):undefined);
   const risk=book.position?null:originalLossRiskProfile(book,item.profile,now);
   const preview=book.position?
     applySpotPaperExit(book,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
@@ -133,7 +134,8 @@ export class ForwardChallengerStore{
    if(options.exitOnly===true&&!before.position)
     return {changed:false,reason:"LEGACY_SUI_ARCHIVED_NO_NEW_ENTRIES"};
    // Recheck after queued ledger writes so parallel quote ticks cannot exceed cap.
-   const capacity=before.position?null:this.entryCapacity();
+   const capacity=before.position?null:this.entryCapacity(
+     [-1,1].includes(Number(before.pendingSignal))?Number(before.pendingSignal):undefined);
    const effective=before.position?null:originalLossRiskProfile(before,live.profile,now);
    const change=before.position?
      applySpotPaperExit(before,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:25}):
@@ -148,10 +150,12 @@ export class ForwardChallengerStore{
     exit:change.trade?.exitPrice??null,netPnl:change.trade?.netPnl??null,reason:change.reason};
   });
  }
- entryCapacity(){
+ entryCapacity(candidateSide){
   // SUI/NIGHT challenger histories are inactive archives and cannot take slots.
   return paperEngineAdmission(Object.fromEntries(
-   Object.entries(this.state?.coins??{}).map(([coin,item])=>[coin,item.book])));
+   Object.entries(this.state?.coins??{}).map(([coin,item])=>[coin,item.book])),{
+    candidateSide
+   });
  }
  snapshot(now=Date.now()){
   const coins={};let openCount=0,trailArmed=0,closed=0,ready=0;

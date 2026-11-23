@@ -5,11 +5,12 @@
 // No market prediction, no broker access, no parameter optimization or fills.
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {originalLossRiskProfile} from "./original-loss-risk-guard.js";
+import {paperEngineAdmission} from "./paper-admission.js";
 
 const number=v=>Number.isFinite(v)?v:null;
 export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
  costs={},now=Date.now(),limitsForCoin=()=>({}),riskResolver=null,
- excludedCoins=["SUI","NIGHT"]}={}){
+ excludedCoins=["SUI","NIGHT","XAU","XAG"]}={}){
  if(!Array.isArray(coins)||!Number.isSafeInteger(now)||now<=0)
   throw Error("Invalid paper opportunity ranking input");
  const excluded=new Set(excludedCoins),unique=new Set(),rows=[];
@@ -23,6 +24,17 @@ export function rankPaperQuoteEntries(coins,{books={},profiles={},quotes,
    rows.push({coin,state:"OPEN_EXIT_FIRST",reason:"EXISTING_POSITION",
     netReferenceR:null,spreadBps:number(q?.spreadBps),quoteAgeMs:null});
    continue;
+  }
+  // Apply the same admission policy to the read-only ranking and to the
+  // serialized actual entry path, avoiding fake "READY" crowded signals.
+  if([-1,1].includes(Number(book.pendingSignal))){
+   const admission=paperEngineAdmission(books,{candidateSide:Number(book.pendingSignal),excludedCoins});
+   if(!admission.allowed){
+    rows.push({coin,state:"BLOCKED",reason:admission.reason,
+      netReferenceR:null,spreadBps:number(q?.spreadBps),
+      quoteAgeMs:Number.isFinite(q?.receivedAt)?now-q.receivedAt:null});
+    continue;
+   }
   }
   const reviewed=typeof riskResolver==="function"?
    riskResolver(coin,book,profile,now):originalLossRiskProfile(book,profile,now);

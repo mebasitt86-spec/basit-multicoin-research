@@ -420,7 +420,9 @@ function pendingEntryGates(state, now=Date.now()){
     const eligibleAt=Number.isSafeInteger(signalAt)&&signalAt>0&&interval?signalAt+interval:null;
     const expiresAt=eligibleAt==null?null:eligibleAt+interval;
     const quote=quoteObserver.quotes.get(coin);
-    const capacity=paperEngineAdmission(state.paper);
+    const capacity=paperEngineAdmission(state.paper,{
+      candidateSide:[-1,1].includes(side)?side:undefined
+    });
     const risk=effectiveOriginalPaperRisk(book,profile,state,now);
     const decision=PAPER_SPOT_QUOTE_ENTRIES?
       capacity.allowed?
@@ -505,7 +507,10 @@ async function sweepSpotPaperExits(){
         const profile=store.state.coins[coin];
         const preAt=Date.now();
         const preRisk=effectiveOriginalPaperRisk(current,profile,store.state,preAt);
-        const preCapacity=paperEngineAdmission(store.state.paper);
+        const preCapacity=paperEngineAdmission(store.state.paper,{
+          candidateSide:[-1,1].includes(Number(current.pendingSignal))?
+            Number(current.pendingSignal):undefined
+        });
         const preEntry=preCapacity.allowed?
           applySpotPaperEntry(current,q,preRisk.profile,DEFAULT_COSTS,preAt,preRisk.entryLimits):
           {changed:false,reason:preCapacity.reason};
@@ -520,7 +525,11 @@ async function sweepSpotPaperExits(){
               if(liveProfile?.enabled!==true||!liveBook)return null;
               // Serialized recheck prevents concurrent quotes exceeding cap.
               // Existing positions and exits remain untouched.
-              if(!paperEngineAdmission(state.paper).allowed)return null;
+              const admission=paperEngineAdmission(state.paper,{
+                candidateSide:[-1,1].includes(Number(liveBook.pendingSignal))?
+                  Number(liveBook.pendingSignal):undefined
+              });
+              if(!admission.allowed)return null;
               const liveAt=Date.now();
               const effective=effectiveOriginalPaperRisk(liveBook,liveProfile,state,liveAt);
               const r=applySpotPaperEntry(liveBook,q,effective.profile,DEFAULT_COSTS,liveAt,effective.entryLimits);

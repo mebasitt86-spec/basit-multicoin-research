@@ -62,7 +62,10 @@ function initialize(){
   });
   state.chart.subscribeClick(p=>{
    if(!p?.time||!state.lastData)return;
-   const list=[...(state.lastData.markers??[]),...(state.lastData.suiCanary?.markers??[]),...(state.lastData.nightPaper?.markers??[]),...suiBacktestLayer(state.lastData).markers]
+   const list=[...(state.lastData.markers??[]),...(state.lastData.suiCanary?.markers??[]),
+    ...(state.lastData.nightPaper?.markers??[]),
+    ...(state.lastData.selectiveV3?.markers??[]),
+    ...suiBacktestLayer(state.lastData).markers]
      .filter(m=>m.time===p.time);
    if(list.length)notice(list.slice(0,4).map(m=>m.label+" · "+m.exactTime+" · "+m.detail).join(" | "));
   });
@@ -310,7 +313,8 @@ function jumpTo(at){
 function focusTrade(coin,at,engine=null,historyKind=null){
  if(!isValidCoin(coin)||!Number.isFinite(Number(at)))return;
  // SUI uses only its new independent 4H paper strategy and matching backtest.
- if(coin==="SUI"||coin==="NIGHT"||engine==="selective_v3_forward")engine="both";
+ if(coin==="SUI"||coin==="NIGHT")engine="both";
+ if(engine==="selective_v3_forward")engine="both";
  if(["both","baseline","challenger"].includes(engine)){
   state.engine=engine;
   if(byId("chartEngine"))byId("chartEngine").value=engine;

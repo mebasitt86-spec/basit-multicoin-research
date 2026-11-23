@@ -541,9 +541,10 @@ function renderCoverage(){
  const rowText=r=>{
   const engine=r.engines??{};
   const original=engine.baseline,challenger=engine.challenger,
-   dedicated=engine.sui_volume_4h??engine.night_volume_4h??engine.metals_futures_paper;
+   dedicated=engine.selective_v3_forward??engine.sui_volume_4h??engine.night_volume_4h??engine.metals_futures_paper;
   const special=r.kind==="DEDICATED_4H"?"4H forward paper":
-   r.kind==="FUTURES_PAPER"?"Futures paper":"Not applicable";
+   r.kind==="FUTURES_PAPER"?"Futures paper":
+   engine.selective_v3_forward?"V3 reversal · independent paper":"Not applicable";
   const statusText=r.state==="UNAVAILABLE"?
    "DATA UNAVAILABLE · "+(r.error??"External feed could not be verified"):
    r.state==="SAVED_LEDGER_EXISTS"?"SAVED PAPER LEDGER CHECKED":
@@ -557,7 +558,7 @@ function renderCoverage(){
    '<td>'+ (r.kind==="SPOT"?coverageCell(original):'<span class="coin-coverage-na">NOT AN ACTIVE ORIGINAL LEDGER</span>')+'</td>'+
    '<td>'+ (r.kind==="SPOT"?coverageCell(challenger):'<span class="coin-coverage-na">NOT AN ACTIVE CHALLENGER LEDGER</span>')+'</td>'+
    '<td><small>'+esc(special)+'</small>'+
-   (r.kind==="SPOT"?"":coverageCell(dedicated))+'</td>'+
+   (dedicated?coverageCell(dedicated):'<span class="coin-coverage-na">NO SEPARATE RESEARCH LEDGER</span>')+'</td>'+
    '<td>'+esc(r.records===null?"NOT VERIFIED":r.records)+'</td>'+
    '<td>'+esc(statusText)+
    (r.kind==="DEDICATED_4H"?" · Historical backtests are separate":"")+
@@ -566,7 +567,7 @@ function renderCoverage(){
  const mobileCard=r=>{
   const engines=r.engines??{},original=engines.baseline,
    challenger=engines.challenger,
-   separate=engines.sui_volume_4h??engines.night_volume_4h??engines.metals_futures_paper;
+   separate=engines.selective_v3_forward??engines.sui_volume_4h??engines.night_volume_4h??engines.metals_futures_paper;
   const kind=r.kind==="FUTURES_PAPER"?"Independent Futures":
     r.kind==="DEDICATED_4H"?"Independent 4H paper":
     r.scannerEnabled?"Scanner ON":"Scanner OFF";
@@ -585,7 +586,8 @@ function renderCoverage(){
    '<div class="coin-coverage-mobile-metrics">'+
    cell("ORIGINAL · NET REALIZED P&L",original,r.kind==="SPOT")+
    cell("CHALLENGER · NET REALIZED P&L",challenger,r.kind==="SPOT")+
-   (r.kind==="SPOT"?"":cell(r.kind==="FUTURES_PAPER"?
+   (r.kind==="SPOT"?(separate?cell("V3 · SEPARATE EXPERIMENTAL PAPER",separate):""):
+     cell(r.kind==="FUTURES_PAPER"?
     "FUTURES · NET REALIZED P&L":"NEW 4H · FORWARD NET REALIZED P&L",separate))+
    '</div><footer>'+esc(r.records===null?"SAVED EXITS NOT VERIFIED":r.records+" saved exits")+
    ' · '+esc(verification)+(r.kind==="DEDICATED_4H"?
@@ -601,7 +603,7 @@ function renderCoverage(){
   '. Figures are independent paper results, NOT portfolio returns.</p>'+
   '<div class="coin-coverage-scroll"><table class="coin-coverage-table"><thead><tr>'+
   '<th>Coin</th><th>Market / scanner</th><th>Original net P&amp;L</th>'+
-  '<th>Challenger net P&amp;L</th><th>Separate 4H / Futures</th>'+
+  '<th>Challenger net P&amp;L</th><th>Separate V3 / 4H / Futures</th>'+
   '<th>Saved exits</th><th>Verification</th></tr></thead><tbody>'+
   (results.map(rowText).join("")||'<tr><td colspan="7">No matching asset</td></tr>')+
   '</tbody></table></div>'+

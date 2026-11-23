@@ -103,3 +103,45 @@ test("old SUI challenger never re-enters after switch but existing position can 
   assert.equal(saved.coins.SUI.book.trades.length,2,"old history was not deleted");
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test("v2 challenger quote execution blocks same-direction crowding, but never blocks an existing stop exit",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"basit-side-diversity-"));
+ try{
+  const lab=await new ForwardChallengerStore(dir).init();
+  const now=Date.UTC(2026,10,23,11,0,10);
+  const mk=(coin,side,existing)=>({coin,timeframe:"30m",capital:1000,realizedEquity:1000,
+   lastProcessedTime:now-1800000,pendingSignal:existing?0:side,pendingSignalTime:now-1800000,
+   pendingSignalAtr:1,trades:[],events:[],
+   position:existing?{side,qty:1,entry:100,entryFee:.1,entryTime:now-1800000,
+    stop:side===1?99:101,target:side===1?103:97,
+    entryBarTime:now-1800000,exitMode:"fixed",trailActive:false}:null});
+  for(const coin of ["BTC","ETH","SOL"]){
+   await lab.updateCoin(coin,item=>{
+    item.book={...mk(coin,1,true),timeframe:item.profile.timeframe};
+    return {changed:true};
+   });
+  }
+  await lab.updateCoin("LINK",item=>{
+   const tf={"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000}[item.profile.timeframe];
+   item.book={...mk("LINK",1,false),timeframe:item.profile.timeframe,
+    lastProcessedTime:now-tf,pendingSignalTime:now-tf};
+   return {changed:true};
+  });
+  const q=(coin,bid,ask)=>({coin,symbol:coin+"USDT",bid,ask,bidQty:100,askQty:100,
+   spreadBps:(ask-bid)/((ask+bid)/2)*10000,receivedAt:now});
+  const blocked=await lab.observedQuote("LINK",q("LINK",100,100.01),{feeBps:10,slippageBps:5},now);
+  assert.equal(blocked.changed,false);
+  assert.equal(blocked.reason,"ENGINE_LONG_CONCENTRATION_LIMIT");
+  assert.equal(lab.state.coins.LINK.book.position,null);
+  // Old positions still exit normally and release exposure in the saved state.
+  const exit=await lab.observedQuote("BTC",q("BTC",98.8,98.9),
+   {feeBps:10,slippageBps:5},now);
+  assert.equal(exit.changed,true);
+  assert.equal(exit.kind,"EXIT");
+  assert.equal(lab.entryCapacity(1).allowed,true);
+  const res=await lab.observedQuote("LINK",q("LINK",100,100.01),{feeBps:10,slippageBps:5},now);
+  assert.equal(res.changed,true);
+  assert.equal(res.kind,"ENTRY");
+  assert.equal(lab.state.coins.LINK.book.position.side,1);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

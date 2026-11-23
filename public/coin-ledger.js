@@ -25,7 +25,8 @@ function quoteFreshAtDisplay(asOf,quoteAgeMs,maxAgeMs=1500){
 const statusName={baseline:"Original paper",challenger:"Challenger paper",
  sui_volume_4h:"SUI active 4H forward paper",
  night_volume_4h:"NIGHT experimental 4H forward paper",
- metals_futures_paper:"Independent Futures paper"};
+ metals_futures_paper:"Independent Futures paper",
+ selective_v3_forward:"V3 selective reversal · separate paper"};
 const label=e=>statusName[e]??e.replaceAll("_"," ");
 const valid=v=>v!==null&&v!==undefined&&Number.isFinite(v);
 const date=v=>{const ms=typeof v==="number"?v:Date.parse(v??"");
@@ -84,6 +85,20 @@ function openState(){
    net:ok?mark.netUnrealizedUSDT:null,reason:ok?"FRESH EXECUTABLE-SIDE ESTIMATE":
     matches.length===0?"MISSING QUOTE MARK":matches.length>1?
     "DUPLICATE QUOTE MARK":"NOT PRICED"});
+ }
+ const v3=currentModel?.selectiveReversalV3;
+ const selected=v3?.coins?.find?.(x=>x.coin===active&&x.enabled===true);
+ if(selected?.open){
+  const p=selected.open,mark=selected.mark;
+  const priced=mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&
+   Number.isFinite(mark.netUnrealizedUSDT)&&
+   quoteFreshAtDisplay(v3.asOf,mark.quoteAgeMs);
+  rows.push({engine:"selective_v3_forward",side:p.side,entry:p.entry,
+   stop:p.stop,target:p.target,policy:p.policy,
+   net:priced?mark.netUnrealizedUSDT:null,
+   reason:priced?"FRESH INDICATIVE V3 SPOT MARK":
+    mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"?
+     "EXPIRED QUOTE MARK":mark?.markStatus??"QUOTE NOT VERIFIED"});
  }
  return rows;
 }
@@ -225,7 +240,7 @@ function renderChartOpenDetails(){
   const trail=!!(audit?.trailArmed??mark?.trailArmed??special?.trailActive);
   const fixed=!(audit?.targetActive===false||mark?.exitMode==="atr_trail"||
    active==="SUI"||active==="NIGHT");
-  const target=audit?.target??mark?.target??mark?.targetReference??special?.target??null;
+  const target=audit?.target??mark?.target??mark?.targetReference??special?.target??p.target??null;
   const tp=fixed?px(target):'ATR TRAIL'+(target>0?' · ref '+px(target):'');
   const net=Number.isFinite(p.net)?signed(p.net):"NOT PRICED";
   const name=p.engine==="baseline"?"ORIGINAL":p.engine==="challenger"?"CHALLENGER":label(p.engine);
@@ -315,6 +330,17 @@ function renderChartCoinDashboard(){
    esc(sv===null?"NO SAVED LEDGER":signed(sv))+
    '</strong> · not included in the '+esc(display)+' total.</p>';
  }
+ const v3=(!metal&&!special)?(data.engines??[]).find(e=>e.engine==="selective_v3_forward"):null;
+ if(v3){
+  const realizedV3=valid(v3.realizedNetFromEquityUSDT)?
+    v3.realizedNetFromEquityUSDT:v3.netPnl;
+  const markV3=openState().find(p=>p.engine==="selective_v3_forward");
+  html+='<p class="chart-coin-dash-separate"><strong>V3 SELECTIVE REVERSAL · INDEPENDENT PAPER</strong> · '+
+   esc(signed(realizedV3))+' realized · '+esc(v3.closed)+' saved exits · '+
+   (markV3?'OPEN '+esc(markV3.side)+' · unrealized '+
+     esc(markV3.net===null?"NOT PRICED":signed(markV3.net)):'no open V3 trade')+
+   '. NOT included in '+esc(display)+' performance.</p>';
+ }
  if(cached?.error)html+='<p class="evidence-warning">Last checked ledger may be stale: '+
   esc(cached.error)+'</p>';
  kpis.innerHTML=html;
@@ -344,7 +370,9 @@ function renderTable(rows,scope){
   const ms=Date.parse(t.exitAt??"");
   const isBacktest=scope==="backtest",isArchive=scope==="archive";
   const kind=isBacktest?"backtest":isArchive?"archive":null;
-  const canView=Number.isFinite(ms)&&ms>0;
+  // The main chart engine supports ORIGINAL/Challenger only. A V3 exit
+  // must never be mislabeled as an ORIGINAL chart marker.
+  const canView=Number.isFinite(ms)&&ms>0&&t.engine!=="selective_v3_forward";
   return '<tr><td>'+esc(date(t.entryAt))+'</td><td>'+esc(date(t.exitAt))+
    '</td><td>'+esc(label(t.engine))+'</td><td>'+esc(t.side)+
    '</td><td>'+esc(px(t.entryPrice))+'</td><td>'+esc(px(t.exitPrice))+

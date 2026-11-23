@@ -28,7 +28,7 @@ import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
-import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper} from "./trade-chart.js";
+import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartIndependentSelectiveV3} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
 import {buildCoinHistory} from "./coin-terminal-history.js";
 import {paperCoinCoverageRow,paperCoinCoverageReport} from "./coin-coverage.js";
@@ -161,6 +161,7 @@ function visibleChallengerSnapshot(){
 // partial tail is the full lifetime P&L or combine independent funded wallets.
 function coinPaperEvidence(coin){
  const saved=savedTradeHistory(visibleBaseline(),visibleChallengers(),suiCanary,nightPaper);
+ const rows=[...saved.trades];
  const initialCapitalByEngine={},realizedEquityByEngine={};
  // ONLY include active record-bearing engine balances belonging to THIS coin.
  // Legacy SUI/NIGHT original/challenger books are archived, not active.
@@ -178,8 +179,22 @@ function coinPaperEvidence(coin){
    realizedEquityByEngine.baseline=first.realizedEquity??null;}
   if(second){initialCapitalByEngine.challenger=second.capital??null;
    realizedEquityByEngine.challenger=second.realizedEquity??null;}
+  // Independent V3 forward paper exits. Do not relabel or change ORIGINAL.
+  const v3=selectiveV3Paper?.state?.books?.[coin];
+  if(v3&&selectiveV3Paper.state.profiles?.[coin]){
+   initialCapitalByEngine.selective_v3_forward=v3.capital??null;
+   realizedEquityByEngine.selective_v3_forward=v3.realizedEquity??null;
+   for(const t of v3.trades??[])rows.push({
+    engine:"selective_v3_forward",coin,side:t.side,
+    entryAt:t.entryTime,exitAt:t.exitTime,entryPrice:t.entryPrice,
+    exitPrice:t.exitPrice,quantity:t.qty,netPnl:t.netPnl,
+    reason:t.reason,signalPolicy:t.signalPolicy??null,
+    entryExecutionSource:t.entryExecutionSource??null,
+    executionSource:t.executionSource??null,
+    entryFee:t.entryFee??null,exitFee:t.exitFee??null,simulated:true});
+  }
  }
- return buildCoinHistory(coin,saved.trades,{
+ return buildCoinHistory(coin,rows,{
   initialCapitalByEngine,realizedEquityByEngine});
 }
 async function allCoinPaperCoverage(){
@@ -1006,8 +1021,13 @@ const server=http.createServer(async(req,res)=>{
         chartIndependentSuiCanary(coin,timeframe,priceBars,suiCanary.state.book):null;
       const independentNight=coin==="NIGHT"&&nightPaper?.state?.book?
         chartIndependentNightPaper(coin,timeframe,priceBars,nightPaper.state.book):null;
+      const v3Book=engine==="both"&&SELECTIVE_V3_COINS.includes(coin)?
+        selectiveV3Paper?.state?.books?.[coin]:null;
+      const independentV3=v3Book?
+        chartIndependentSelectiveV3(coin,timeframe,priceBars,v3Book):null;
       const enabled=coin==="NIGHT"?!!nightPaper:store.state.coins[coin]?.enabled===true;
-      return json(res,200,{...data,suiCanary:independentSui,nightPaper:independentNight,
+      return json(res,200,{...data,suiCanary:independentSui,
+        nightPaper:independentNight,selectiveV3:independentV3,
         nightStrategyRouting:coin==="NIGHT"?nightStrategyRoute():null,
         suiStrategyRouting:coin==="SUI"?suiStrategyRoute():null,
         paperScannerEnabled:enabled,
@@ -1040,7 +1060,7 @@ const server=http.createServer(async(req,res)=>{
         originalEntryRanking:originalEntryRanking(when),
         challengerEntryRanking:challengerEntryRanking(when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
-        selectiveReversalV3:selectiveV3Paper?.snapshot(when)??{enabled:false},
+        selectiveReversalV3:selectiveV3Paper?.snapshot(when,quoteObserver.quotes,DEFAULT_COSTS)??{enabled:false},
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
         originalPerformanceDrift:originalPerformanceDrift(st),
         shortRegimePaper:shortRegimePaper?.snapshot(st.coins,when)??null,
@@ -1088,7 +1108,7 @@ const server=http.createServer(async(req,res)=>{
         originalEntryRanking:originalEntryRanking(when),
         challengerEntryRanking:challengerEntryRanking(when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
-        selectiveReversalV3:selectiveV3Paper?.snapshot(when)??{enabled:false},
+        selectiveReversalV3:selectiveV3Paper?.snapshot(when,quoteObserver.quotes,DEFAULT_COSTS)??{enabled:false},
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         suiStrategyRouting:suiStrategyRoute(),

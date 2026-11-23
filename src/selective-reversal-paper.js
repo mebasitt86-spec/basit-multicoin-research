@@ -10,6 +10,7 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {failedSignalReversalV3} from "./failed-signal-reversal-v3.js";
+import {selectiveV3Mark} from "./selective-v3-mark.js";
 
 export const SELECTIVE_V3_COINS=Object.freeze(["LINK","DOGE","XRP","ARB"]);
 const EXPERIMENT="SELECTIVE_REVERSAL_AFTER_FAILED_CLOSED_SIGNAL_V3_20261123";
@@ -111,24 +112,38 @@ export class SelectiveReversalPaper{
     forwardPaper:true,noRealOrders:true};
   });
  }
- snapshot(now=Date.now()){
+ snapshot(now=Date.now(),quotes=null,costs={}){
   const coins=SELECTIVE_V3_COINS.map(coin=>{
    const profile=this.state?.profiles?.[coin],book=this.state?.books?.[coin],
-    stats=profile?summarizePaperBook(book,profile):null;
+    stats=profile?summarizePaperBook(book,profile):null,
+    marked=book?.position?selectiveV3Mark(coin,book.position,quotes?.get?.(coin),costs,now):null;
    return {coin,enabled:!!profile,initialized:!!book,
     baseStrategy:profile?.strategy??null,forwardOnly:true,
     open:book?.position?{side:book.position.side===1?"LONG":"SHORT",
       entry:book.position.entry,stop:book.position.stop,
-      target:book.position.target,policy:book.position.signalPolicy,
+      target:book.position.target,qty:book.position.qty,
+      policy:book.position.signalPolicy,
       enteredAt:new Date(book.position.entryTime).toISOString()}:null,
+    mark:marked,
     pendingSignal:book?.pendingSignal===1?"LONG":book?.pendingSignal===-1?"SHORT":null,
     pendingPolicy:book?.pendingSignalPolicy??null,
-    closed:stats?.trades??0,realizedNetUSDT:stats?.netPnl??0,
-    recordedEquityUSDT:book?.realizedEquity??1000,
+    closed:stats?.trades??0,
+    // Cumulative realized equity is authoritative; the retained exit tail
+    // can rotate at 300 records and must never be called lifetime PnL.
+    realizedNetUSDT:book&&Number.isFinite(Number(book.realizedEquity))&&
+      Number.isFinite(Number(book.capital))?
+      Number(book.realizedEquity)-Number(book.capital):null,
+    retainedExitNetUSDT:stats?.netPnl??null,
+    profitFactor:stats?.profitFactor??null,winRatePct:stats?.winRatePct??null,
+    maxClosedDrawdownPct:stats?.maxClosedDrawdownPct??null,
+    recordedEquityUSDT:book?.realizedEquity??null,
     lastScanAt:book?.lastScanAt??null,
     lastGate:this.lastGate.get(coin)??null,
     lastExits:(book?.trades??[]).slice(-6).map(x=>({side:x.side,
-      policy:x.signalPolicy,netPnl:x.netPnl,at:x.exitTime,reason:x.reason}))};
+      policy:x.signalPolicy,netPnl:x.netPnl,at:x.exitTime,
+      entryTime:x.entryTime,exitTime:x.exitTime,
+      entryPrice:x.entryPrice,exitPrice:x.exitPrice,
+      reason:x.reason,executionSource:x.executionSource}))};
   });
   return {mode:"INDEPENDENT_V3_SELECTIVE_REVERSAL_PAPER",experiment:EXPERIMENT,
    asOf:new Date(now).toISOString(),paperOnly:true,liveOrders:false,

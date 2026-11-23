@@ -144,3 +144,25 @@ export function chartArchivedSuiPaper(coin,timeframe,bars,originalBook,challenge
   unplacedRecent:data.unplacedRecent.map(x=>({...x,engine:name(x.engine)})),
   notice:"Archived saved paper exits only, not active positions or the new 4h strategy."};
 }
+
+
+// Independent selective-reversal V3 chart annotations ONLY from saved
+// forward paper entries/exits, never from the OHLC research trigger itself.
+// The V3 account is not ORIGINAL or Challenger and is not auto-promoted.
+export function chartIndependentSelectiveV3(coin,timeframe,bars,book){
+ if(!["LINK","DOGE","XRP","ARB"].includes(coin)||!book||
+    book.coin!==coin||book.timeframe!=="30m")
+  throw Error("Invalid independent V3 paper chart source");
+ const data=chartTradingData(coin,timeframe,bars,book,null,"baseline");
+ const rename=x=>({...x,engine:"selective_v3_forward"});
+ return {engine:"selective_v3_forward",label:"V3 SELECTIVE REVERSAL · FORWARD PAPER ONLY",
+  simulated:true,liveOrders:false,autoPromotion:false,
+  originalUntouched:true,challengerUntouched:true,provenProfitability:false,
+  positions:data.positions.map(rename),trades:data.trades.map(rename),
+  markers:data.markers.map(m=>({...rename(m),
+   label:m.label.replace(/^O /,"V3 "),
+   color:"#80caff",
+   detail:"Independent V3 selective-reversal saved forward paper · "+m.detail})),
+  trailingEvents:[],unplacedMarkers:data.unplacedMarkers,
+  unplacedRecent:data.unplacedRecent.map(rename)};
+}

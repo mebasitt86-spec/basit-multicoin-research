@@ -7,6 +7,7 @@ const LOOKBACK_MS=72*3600000;
 const EXCLUDE=new Set(["SUI","NIGHT","XAU","XAG","TON"]);
 const LIMITS=Object.freeze({minVerifiedExits:25,minDistinctCoins:5,
  lossRate:0.62,minNetLossUSDT:20,lookbackHours:72,
+ defensiveMinNetReferenceR:1.20,
  maxRiskPct:0.25,maxExposurePct:7.5,
  criticalMinVerifiedExits:50,criticalMinDistinctCoins:8,
  criticalLossRate:0.82,criticalMinNetLossUSDT:75,
@@ -44,7 +45,10 @@ export function originalPortfolioLossDefense(state,now=Date.now()){
  const losses=verified.filter(x=>x.net<0).length,wins=verified.filter(x=>x.net>0).length;
  const net=round(verified.reduce((n,x)=>n+x.net,0)),lossRate=count?losses/count:null;
  const enough=count>=LIMITS.minVerifiedExits&&unique>=LIMITS.minDistinctCoins;
- const active=enough&&lossRate>=LIMITS.lossRate&&net<=-LIMITS.minNetLossUSDT;
+ // Large, widespread VERIFIED net losses warrant a defensive cap even when
+ // several profitable exits keep the loss COUNT just below a fixed ratio.
+ // A high win rate never cancels actual negative net expectancy.
+ const active=enough&&net<=-LIMITS.minNetLossUSDT;
  const criticalActive=active&&count>=LIMITS.criticalMinVerifiedExits&&
   unique>=LIMITS.criticalMinDistinctCoins&&lossRate>=LIMITS.criticalLossRate&&
   net<=-LIMITS.criticalMinNetLossUSDT;
@@ -52,13 +56,16 @@ export function originalPortfolioLossDefense(state,now=Date.now()){
  const cap=criticalActive?
   {riskPct:LIMITS.criticalMaxRiskPct,maxExposurePct:LIMITS.criticalMaxExposurePct}:
   {riskPct:LIMITS.maxRiskPct,maxExposurePct:LIMITS.maxExposurePct};
- const entryLimits=criticalActive?{minNetReferenceR:LIMITS.criticalMinNetReferenceR}:{};
+ const entryLimits=criticalActive?{minNetReferenceR:LIMITS.criticalMinNetReferenceR}:
+   active?{minNetReferenceR:LIMITS.defensiveMinNetReferenceR}:{};
  const reason=!enough?"INSUFFICIENT_VERIFIED_EVIDENCE":
   active?"WIDESPREAD_RECENT_VERIFIED_PORTFOLIO_LOSSES":
   "PORTFOLIO_DRAWDOWN_THRESHOLD_NOT_MET";
  return {...defaults,verifiedExits:count,distinctCoins:unique,losses,wins,
   netUSDT:net,lossRate:lossRate===null?null:round(lossRate),
   active,criticalActive,tier,reason,cap,entryLimits,
+  activationBasis:"VERIFIED_NEGATIVE_NET_ACROSS_AT_LEAST_5_COINS_AND_25_EXITS",
+  lossCountRatioIsDiagnosticOnly:true,
   evidence:"SAVED_QUOTES_BOTH_SIDES_WITH_FINITE_ENTRY_AND_EXIT_FEES"};
 }
 

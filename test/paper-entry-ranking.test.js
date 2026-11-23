@@ -90,3 +90,19 @@ test("production sweep and status share the same read-only ranking, including Ch
  assert.match(source,/originalEntryRanking:originalEntryRanking\(when\)/);
  assert.match(source,/challengerEntryRanking:challengerEntryRanking\(when\)/);
 });
+
+test("v2 rank excludes additional same-side entries while keeping opposite-side ready",()=>{
+ const books={BTC:book("BTC"),ETH:book("ETH"),SOL:book("SOL"),
+  LINK:book("LINK",1),ADA:book("ADA",-1)};
+ books.BTC.position={side:1,entry:100,stop:98,target:103};
+ books.ETH.position={side:1,entry:100,stop:98,target:103};
+ books.SOL.position={side:1,entry:100,stop:98,target:103};
+ const profiles=Object.fromEntries(Object.keys(books).map(coin=>[coin,profile(coin)]));
+ const quotes=new Map(Object.keys(books).map(coin=>[coin,quote(coin)]));
+ const r=rankPaperQuoteEntries(Object.keys(books),{books,profiles,quotes,costs,now});
+ assert.equal(r.blockedByReason.ENGINE_LONG_CONCENTRATION_LIMIT,1);
+ assert.ok(r.blocked.some(x=>x.coin==="LINK"&&x.reason==="ENGINE_LONG_CONCENTRATION_LIMIT"));
+ assert.ok(r.ready.some(x=>x.coin==="ADA"&&x.side==="SHORT"));
+ assert.equal(books.LINK.position,null);
+ assert.equal(r.openPositionCoins.length,3);
+});

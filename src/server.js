@@ -10,6 +10,7 @@ import {fetchCandles} from "./market.js";
 import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
+import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-paper.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -97,6 +98,15 @@ const nightPaper=NIGHT_PAPER_ENABLED?
 // Lower-risk LINK/NEAR strict-SHORT accounts use their own independent file.
 const shortRegimePaper=SHORT_REGIME_ENABLED?
   await new ShortRegimePaper(process.env.DATA_DIR??join(ROOT,"data")).init(store.state.coins):null;
+let selectiveV3Paper=null;
+if(PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES){
+ try{
+  selectiveV3Paper=await new SelectiveReversalPaper(process.env.DATA_DIR??join(ROOT,"data")).init(store.state.coins);
+  console.log("SELECTIVE_V3_CANARY_READY "+JSON.stringify({coins:Object.keys(selectiveV3Paper.state.profiles),
+    separateLedgers:true,originalUntouched:true,noAutoPromotion:true,realOrders:false}));
+ }catch(err){selectiveV3Paper=null;console.warn("SELECTIVE_V3_INIT_FAILED_SAFE "+
+  String(err?.message??err).slice(0,150));}
+}
 const shortRegimeResearch=new Map();
 console.log("SHORT_REGIME_FORWARD_ISOLATION "+JSON.stringify({
  enabled:!!shortRegimePaper,coins:shortRegimePaper?
@@ -630,6 +640,18 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,155));}
       }
     }
+    if(selectiveV3Paper){
+      for(const coin of SELECTIVE_V3_COINS){
+        if(!selectiveV3Paper.state.profiles?.[coin])continue;
+        const quote=quoteObserver.quotes.get(coin);if(!quote)continue;
+        try{
+          const result=await selectiveV3Paper.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
+          if(result.changed)console.log("SELECTIVE_V3_FORWARD_PAPER_"+result.kind+" "+
+            JSON.stringify({...result,originalUntouched:true,challengerUntouched:true,realOrders:false}));
+        }catch(err){console.warn("SELECTIVE_V3_QUOTE_WARNING "+coin+" "+
+          String(err?.message??err).slice(0,155));}
+      }
+    }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
     if(suiCanary){
       const suiQuote=quoteObserver.quotes.get("SUI");
@@ -742,6 +764,30 @@ async function scanShortRegimePaper(update){
  }
  return report;
 }
+async function scanSelectiveV3Paper(update){
+ if(!selectiveV3Paper)return {enabled:false};
+ const report={enabled:true,coins:0,scanned:0,upToDate:0,errors:[]};
+ for(const coin of SELECTIVE_V3_COINS){
+  if(!selectiveV3Paper.state.profiles?.[coin])continue;
+  report.coins++;
+  try{
+   if(!selectiveV3Paper.needsScan(coin)){report.upToDate++;continue;}
+   const last=selectiveV3Paper.state.books?.[coin]?.lastProcessedTime;
+   const missed=last==null?0:Math.ceil((Date.now()-last)/1800000);
+   if(missed>5900)throw Error("V3 scan gap too large: retained ledger never reset");
+   update("V3 selective reversal "+coin+": completed 30m candles");
+   const bars=await fetchCandles(coin,"30m",
+     Math.max(500,Math.min(6000,missed+120)),{noCache:true});
+   const out=await selectiveV3Paper.scan(coin,bars,DEFAULT_COSTS);
+   if(out.changed){report.scanned++;
+    console.log("SELECTIVE_V3_SCAN "+JSON.stringify({...out,
+      separateLedger:true,retroactiveFills:false,originalUntouched:true,realOrders:false}));}
+   else report.upToDate++;
+  }catch(err){report.errors.push({coin,error:String(err?.message??err).slice(0,160)});}
+ }
+ if(report.errors.length)console.warn("SELECTIVE_V3_SCAN_WARNINGS "+JSON.stringify(report.errors));
+ return report;
+}
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT"&&c!=="SUI")){
@@ -770,6 +816,7 @@ async function scanAllEnabled(update){
         const exitOnly=legacySui(coin);
         if(exitOnly&&!liveBook?.position)
           return {book:liveBook,newCandles:0,skipped:true};
+        // Keep ORIGINAL configured signals untouched. V3 has a separate ledger.
         const next=advancePaper(liveBook,bars,liveProfile,DEFAULT_COSTS,{
           quoteDrivenEntries:PAPER_SPOT_QUOTE_ENTRIES,
           ...(exitOnly?{signals:bars.map(()=>0)}:{})});
@@ -787,7 +834,9 @@ async function scanAllEnabled(update){
   const suiCandidate=await scanSuiFactorCanary(update);
   const nightCandidate=await scanNightPaper(update);
   const strictShortCandidate=await scanShortRegimePaper(update);
+  const selectiveV3Candidate=await scanSelectiveV3Paper(update);
   return {summary,challenger,suiCandidate,nightCandidate,strictShortCandidate,
+    selectiveV3Candidate,
     warning:"Separate paper research cannot modify Original, Challenger or live orders."};
 }
 
@@ -991,6 +1040,7 @@ const server=http.createServer(async(req,res)=>{
         originalEntryRanking:originalEntryRanking(when),
         challengerEntryRanking:challengerEntryRanking(when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
+        selectiveReversalV3:selectiveV3Paper?.snapshot(when)??{enabled:false},
         lossDiagnostics:buildForwardLossDiagnostics(st,cs,when),
         originalPerformanceDrift:originalPerformanceDrift(st),
         shortRegimePaper:shortRegimePaper?.snapshot(st.coins,when)??null,
@@ -1011,6 +1061,8 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,buildPaperSystemAudit(visibleBaseline(),visibleChallengers()));
     if(req.method==="GET"&&url.pathname==="/api/paper/challengers")
       return json(res,200,{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()});
+    if(req.method==="GET"&&url.pathname==="/api/paper/selective-reversal-v3")
+      return json(res,200,selectiveV3Paper?.snapshot(Date.now())??{enabled:false});
     if(req.method==="GET"&&url.pathname==="/api/paper/sui-factor-canary")
       return json(res,200,suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"});
     if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
@@ -1036,6 +1088,7 @@ const server=http.createServer(async(req,res)=>{
         originalEntryRanking:originalEntryRanking(when),
         challengerEntryRanking:challengerEntryRanking(when),
         originalEntryGateObservations:originalEntryGateObservations.snapshot(),
+        selectiveReversalV3:selectiveV3Paper?.snapshot(when)??{enabled:false},
         forwardChallengers:{enabled:FORWARD_CHALLENGERS,...visibleChallengerSnapshot()},
         suiFactorCanary:suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"},
         suiStrategyRouting:suiStrategyRoute(),

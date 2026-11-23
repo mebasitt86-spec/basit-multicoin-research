@@ -19,6 +19,10 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
   if(!Array.isArray(signals)||signals.length!==bars.length||
      signals.some(v=>v!==0&&v!==1&&v!==-1))
     throw Error("Invalid independent canary signals");
+  if(options.signalPolicies&&(!Array.isArray(options.signalPolicies)||
+     options.signalPolicies.length!==bars.length||
+     options.signalPolicies.some(v=>typeof v!=="string"||v.length>100)))
+    throw Error("Invalid selective signal attribution");
   const book=current?structuredClone(current):{coin:profile.coin,timeframe:profile.timeframe,capital:PAPER_SEED,
     realizedEquity:PAPER_SEED,lastProcessedTime:null,pendingSignal:0,position:null,trades:[],events:[]};
   if(book.timeframe!==profile.timeframe)throw new Error("Changing a paper-traded coin's timeframe requires a new paper ledger. Existing ledger was preserved.");
@@ -42,6 +46,7 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       exitFee,entrySpreadBps:Number.isFinite(p.entrySpreadBps)?p.entrySpreadBps:null,
       entryQuoteAgeMs:Number.isFinite(p.entryQuoteAgeMs)?p.entryQuoteAgeMs:null,
       reason:quoteDriven?reason+"_BAR_CLOSE_FALLBACK":reason,exitMode:p.exitMode??"fixed",
+      signalPolicy:p.signalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       ...(quoteDriven?{executionSource:"CLOSED_SPOT_OHLC_FALLBACK",simulated:true}:{} ),
       feeAwareRiskSizing:p.feeAwareRiskSizing===true,
       riskBudgetUSDT:p.feeAwareRiskSizing===true?Number(p.riskBudgetUSDT):null,
@@ -104,10 +109,14 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
     }
     book.pendingSignal=signals[i];
     if(quoteDriven){
+      book.pendingSignalPolicy=signals[i]?
+        (options.signalPolicies?.[i]??"ORIGINAL_CONFIGURED_SIGNAL"):null;
       book.pendingSignalTime=signals[i]?b.time:null;
       book.pendingSignalAtr=signals[i]&&atr[i]>0?atr[i]:null;
     }
-    if(signals[i])event(b,"CLOSED_BAR_SIGNAL",{side:signals[i]===1?"LONG":"SHORT",note:quoteDriven?"Waiting for fresh observed bid/ask after candle close; never a backdated fill.":"Eligible for simulated NEXT bar, not filled yet."});
+    if(signals[i])event(b,"CLOSED_BAR_SIGNAL",{side:signals[i]===1?"LONG":"SHORT",
+      signalPolicy:options.signalPolicies?.[i]??"ORIGINAL_CONFIGURED_SIGNAL",
+      note:quoteDriven?"Waiting for fresh observed bid/ask after candle close; never a backdated fill.":"Eligible for simulated NEXT bar, not filled yet."});
     book.lastProcessedTime=b.time;
   }
   book.trades=book.trades.slice(-300);book.events=book.events.slice(-800);

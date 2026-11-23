@@ -80,8 +80,10 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     defensiveMinimumNetReferenceR:minimumNetR,
     entryQuoteSource:"OBSERVED_SPOT_BOOK",signalCandleStart:signalTime,
     entrySpreadBps:quote.spreadBps,entryQuoteAgeMs:now-quote.receivedAt,
+    signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
     simulated:true,leverageModeled:false,fundingModeled:false};
   const next={...book,position,pendingSignal:0,pendingSignalTime:null,pendingSignalAtr:null,
+    pendingSignalPolicy:null,
     lastQuoteEntryAt:time,events:[...(book.events??[]),{time,type:"PAPER_ENTRY",
       side:side===1?"LONG":"SHORT",entryPrice:entry,notional,
       riskBudgetUSDT:size.riskBudgetUSDT,
@@ -91,6 +93,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       modeledNetAtReferenceUSDT:quality.modeledNetRewardUSDT,
       referenceKind:quality.referenceKind,
       defensiveMinimumNetReferenceR:minimumNetR,
+      signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       source:"OBSERVED_SPOT_BEST_BID_ASK",
       signalTime:new Date(signalTime).toISOString(),
       note:"Forward PAPER fill after candle close; never a broker order."}].slice(-800)};

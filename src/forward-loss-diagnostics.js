@@ -106,6 +106,24 @@ function collectEngineExits(book,coin,destination){
   destination.push({...t,coin,pnl:Number(p)});
  }
 }
+function entryPolicyCohorts(trades){
+ const groups={};
+ for(const t of trades){
+  const policy=typeof t.signalPolicy==="string"&&t.signalPolicy.startsWith("V3_")?
+    t.signalPolicy:"ORIGINAL_OR_LEGACY_UNKNOWN";
+  const row=groups[policy]??{trades:0,wins:0,losses:0,net:0,grossWin:0,grossLoss:0};
+  const pnl=Number(t.pnl??t.netPnl);
+  row.trades++;row.net+=pnl;
+  if(pnl>0){row.wins++;row.grossWin+=pnl;}
+  else if(pnl<0){row.losses++;row.grossLoss+=-pnl;}
+  groups[policy]=row;
+ }
+ return Object.fromEntries(Object.entries(groups).map(([policy,row])=>
+  [policy,{trades:row.trades,wins:row.wins,losses:row.losses,
+   net:round(row.net),winRatePct:row.trades?round(100*row.wins/row.trades):null,
+   profitFactor:row.grossLoss>0?round(row.grossWin/row.grossLoss):null}]));
+}
+
 export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now()){
  const perCoin={},totals={baseline:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0,unfilledSignals:0},
   challenger:{closed:0,net:0,stops:0,targets:0,losses:0,fallback:0,unfilledSignals:0}};
@@ -151,8 +169,11 @@ export function buildForwardLossDiagnostics(baseline,challengers,now=Date.now())
    "Saved entry/exit prices already include modeled slippage. Cost attribution subtracts only separately saved modeled fees, and only for reconciled trades.",
    "Unreconciled or missing fee/quantity fields are excluded from cost attribution; their saved net P&L remains in overall realized results.",
    "All net P&L figures include saved paper execution-cost assumptions; actual exchange fees, borrow and funding are unknown.",
+   "V3 selective-reversal attribution applies to NEW forward paper exits only. Legacy histories are not relabeled. Cohorts are descriptive, not a controlled profitability test.",
    "No strategy is changed and no historical winner is automatically promoted."],
-  totals,aggregateCohorts:{baseline:forwardTradeConditions(pooled.baseline),
+  totals,entryPolicyCohorts:{baseline:entryPolicyCohorts(pooled.baseline),
+    challenger:entryPolicyCohorts(pooled.challenger)},
+  aggregateCohorts:{baseline:forwardTradeConditions(pooled.baseline),
    challenger:forwardTradeConditions(pooled.challenger)},
   topLosingCoins:{baseline:lists.baseline.slice(0,5),challenger:lists.challenger.slice(0,5)},
   perCoin};

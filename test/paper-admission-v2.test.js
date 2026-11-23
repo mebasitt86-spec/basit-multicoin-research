@@ -28,7 +28,8 @@ test("fourth short refused but long eligible; total capacity still five",()=>{
  assert.equal(total.openCount,5);
 });
 test("legacy inactive SUI/NIGHT excluded; status unchanged with no candidate",()=>{
- const books={BTC:book(1),SUI:book(1),NIGHT:book(1)};
+ const books={BTC:book(1),SUI:book(1),NIGHT:book(1),
+  XAU:book(1),XAG:book(-1)};
  const state=paperEngineAdmission(books);
  assert.equal(state.allowed,true);
  assert.equal(state.openCount,1);

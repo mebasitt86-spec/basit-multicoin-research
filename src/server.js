@@ -28,7 +28,7 @@ import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
-import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper} from "./trade-chart.js";
+import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartIndependentSelectiveV3} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
 import {buildCoinHistory} from "./coin-terminal-history.js";
 import {paperCoinCoverageRow,paperCoinCoverageReport} from "./coin-coverage.js";
@@ -1021,8 +1021,13 @@ const server=http.createServer(async(req,res)=>{
         chartIndependentSuiCanary(coin,timeframe,priceBars,suiCanary.state.book):null;
       const independentNight=coin==="NIGHT"&&nightPaper?.state?.book?
         chartIndependentNightPaper(coin,timeframe,priceBars,nightPaper.state.book):null;
+      const v3Book=engine==="both"&&SELECTIVE_V3_COINS.includes(coin)?
+        selectiveV3Paper?.state?.books?.[coin]:null;
+      const independentV3=v3Book?
+        chartIndependentSelectiveV3(coin,timeframe,priceBars,v3Book):null;
       const enabled=coin==="NIGHT"?!!nightPaper:store.state.coins[coin]?.enabled===true;
-      return json(res,200,{...data,suiCanary:independentSui,nightPaper:independentNight,
+      return json(res,200,{...data,suiCanary:independentSui,
+        nightPaper:independentNight,selectiveV3:independentV3,
         nightStrategyRouting:coin==="NIGHT"?nightStrategyRoute():null,
         suiStrategyRouting:coin==="SUI"?suiStrategyRoute():null,
         paperScannerEnabled:enabled,

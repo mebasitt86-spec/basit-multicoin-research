@@ -1625,7 +1625,8 @@ function renderMonitor(){
      "Initial 1,000 · Current "+(Number.isFinite(x.realizedEquity)?
        num(x.realizedEquity,2)+" USDT":"NOT VERIFIED")+
      " · "+x.count+" saved exits · Open "+Number(x.open)+
-     (x.coin==="NIGHT"?" · TRAIN/HOLDOUT UNQUALIFIED":" · separately qualified for PAPER ONLY"),
+     (x.engine==="selective_v3_forward"?" · UNQUALIFIED FORWARD RESEARCH":
+       x.coin==="NIGHT"?" · TRAIN/HOLDOUT UNQUALIFIED":" · independent PAPER ONLY"),
      realized!==null&&realized<0?"loss":"");
   }),
   ...dedicated.positions.map(x=>metric(x.coin+(x.engine==="selective_v3_forward"?" V3":" 4H")+" · unrealized",

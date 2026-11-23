@@ -66,7 +66,10 @@ export class SelectiveReversalPaper{
  async scan(coin,bars,costs={},now=Date.now()){
   if(!this.state?.profiles?.[coin])return {changed:false,reason:"UNCONFIGURED"};
   return this.#edit(s=>{
-   const old=s.books[coin];if(!hasUnprocessedClosedBar(old?.lastProcessedTime??null,TF,now))
+   const old=s.books[coin];
+   if(old?.lastProcessedTime!=null&&bars?.at(-1)?.time<=old.lastProcessedTime)
+    return {changed:false,reason:"NO_NEW_CLOSED_CANDLE_FROM_SOURCE"};
+   if(!hasUnprocessedClosedBar(old?.lastProcessedTime??null,TF,now))
     return {changed:false,reason:"ALREADY_PROCESSED"};
    const p=s.profiles[coin],research=failedSignalReversalV3(bars,p);
    const result=advancePaper(old,bars,p,costs,{quoteDrivenEntries:true,

@@ -140,7 +140,10 @@ export class SelectiveReversalPaper{
     lastScanAt:book?.lastScanAt??null,
     lastGate:this.lastGate.get(coin)??null,
     lastExits:(book?.trades??[]).slice(-6).map(x=>({side:x.side,
-      policy:x.signalPolicy,netPnl:x.netPnl,at:x.exitTime,reason:x.reason}))};
+      policy:x.signalPolicy,netPnl:x.netPnl,at:x.exitTime,
+      entryTime:x.entryTime,exitTime:x.exitTime,
+      entryPrice:x.entryPrice,exitPrice:x.exitPrice,
+      reason:x.reason,executionSource:x.executionSource}))};
   });
   return {mode:"INDEPENDENT_V3_SELECTIVE_REVERSAL_PAPER",experiment:EXPERIMENT,
    asOf:new Date(now).toISOString(),paperOnly:true,liveOrders:false,

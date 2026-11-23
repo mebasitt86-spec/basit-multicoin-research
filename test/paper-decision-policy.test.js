@@ -49,8 +49,9 @@ test("positive predicted gain is not sufficient unless net reference >= stop ris
 });
 test("Original capacity checked at quote preview, serialized insert and status",async()=>{
  const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
- assert.match(source,/preCapacity=paperEngineAdmission\(store\.state\.paper\)/);
- assert.match(source,/paperEngineAdmission\(state\.paper\)\.allowed/);
+ assert.match(source,/preCapacity=paperEngineAdmission\(store\.state\.paper,\{/);
+ assert.match(source,/const admission=paperEngineAdmission\(state\.paper,\{/);
+ assert.match(source,/if\(!admission\.allowed\)return null/);
  assert.match(source,/originalEntryCapacity:paperEngineAdmission\(st\.paper\)/);
 });
 test("Challenger cap does not stop exits or mix with Original ledgers",async()=>{

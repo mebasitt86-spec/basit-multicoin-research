@@ -48,26 +48,24 @@ for(const site of sites){
    row.loginInputs=await page.locator('input[type="password"]').count();
    row.validDocument=!!(row.status===200&&row.bodyChars>50);
    if(site.id==="paper"){
-     // New terminal uses a short Sign in action; its accessible label is the contract.
-     row.mainLoginLinkVisible=await page.getByRole("link",{name:/Sign in/i}).first().isVisible().catch(()=>false);
+     // Since 24-Nov cutover there is ONE V4-only Terminal, no Classic
+     // journal tabs, and guests must sign in before any private API request.
+     row.mainLoginLinkVisible=await page.getByRole("link",{name:/Sign in to Trading OS/i}).isVisible().catch(()=>false);
+     row.v4GuestNoticeVisible=await page.locator("#v4AuthNotice").isVisible().catch(()=>false);
      row.authWarningVisible=await page.getByText(/Authorization required: enter ADMIN_TOKEN/i).isVisible().catch(()=>false);
-     const journal=page.getByRole("tab",{name:/Paper Journal/i});
-     const box=await journal.boundingBox().catch(()=>null);
-     row.journalTabWithinViewport=!!(box&&box.x>=0&&box.x+box.width<=viewport.width+1);
-     row.advancedResearchCollapsed=await page.locator("details.advanced-access").count()>0&&
-       !(await page.locator("details.advanced-access").evaluate(el=>el.open));
-     // Desktop has a workspace tab; on phones the Chart bottom-nav action replaces it.
-     row.liveMonitorVisible=device==="mobile"?
-       await page.locator('.mobile-terminal-nav [data-terminal-view="chart"]').isVisible().catch(()=>false):
-       await page.getByRole("tab",{name:/Live Monitor/i}).isVisible().catch(()=>false);
+     row.oldClassicTabsAbsent=(await page.getByRole("tab",{name:/Paper Journal|Live Monitor/i}).count())===0;
+     row.advancedResearchCollapsed=await page.locator("details.access").count()===1&&
+       !(await page.locator("details.access").evaluate(el=>el.open));
+     // The chart container and self-hosted TradingView bundle must be present
+     // on both desktop/mobile. Candles are protected until login.
+     row.v4ChartContainerVisible=await page.locator("#candleChart").isVisible().catch(()=>false);
+     row.v4PaperLabelVisible=await page.getByText(/PAPER ONLY · NO REAL ORDERS/i).isVisible().catch(()=>false);
      row.chartRuntimeLoaded=await page.evaluate(()=>typeof window.LightweightCharts?.createChart==="function");
      row.chartScriptLoaded=await page.evaluate(()=>
        [...document.scripts].some(s=>s.src.endsWith("/vendor/lightweight-charts.js")) &&
        typeof window.LightweightCharts?.createChart==="function");
-     // Do not require a second independent HTTP download when Chrome already
-     // loaded and executed the exact chart script successfully. That extra
-     // request may transiently time out on mobile and is not a chart failure.
      row.chartBundleHttp=row.chartScriptLoaded?200:null;
+     row.guest401Responses=errors.filter(x=>x.type==="console"&&/status of 401/.test(x.message)).length;
    }
    if(site.id==="login"){
      row.username=await page.locator('input[name="username"],input#username').count();
@@ -149,18 +147,27 @@ if(guestPage.redirectStatus!==302||guestPage.redirectPath!=="/"||
 if(results.some(r=>!r.validDocument||r.errors.some(e=>e.type==="js")))
  process.exitCode=1;
 for(const r of results.filter(x=>x.site==="paper")){
- if(!r.mainLoginLinkVisible||r.authWarningVisible||!r.journalTabWithinViewport||!r.advancedResearchCollapsed){
-   console.error("LIVE_PAPER_LOGIN_LAYOUT_REGRESSION "+JSON.stringify({
-    device:r.device,mainLogin:r.mainLoginLinkVisible,tokenError:r.authWarningVisible,
-    journalVisible:r.journalTabWithinViewport,advancedCollapsed:r.advancedResearchCollapsed}));
+ if(!r.mainLoginLinkVisible||!r.v4GuestNoticeVisible||r.authWarningVisible||
+   !r.oldClassicTabsAbsent||!r.advancedResearchCollapsed||
+   !r.v4PaperLabelVisible||r.guest401Responses!==0){
+   console.error("V4_PUBLIC_GUEST_UX_REGRESSION "+JSON.stringify({
+    device:r.device,signIn:r.mainLoginLinkVisible,
+    guestBanner:r.v4GuestNoticeVisible,
+    tokenError:r.authWarningVisible,
+    oldClassicTabsAbsent:r.oldClassicTabsAbsent,
+    researchCollapsed:r.advancedResearchCollapsed,
+    guestUnauthorizedCalls:r.guest401Responses}));
    process.exitCode=1;
  }
 }
-
 for(const r of results.filter(x=>x.site==="paper")){
- if(r.liveMonitorVisible!==true||r.chartRuntimeLoaded!==true||r.chartScriptLoaded!==true){
-   console.error("PRODUCTION_INTERACTIVE_CHART_MISSING "+JSON.stringify({
-    device:r.device,monitor:r.liveMonitorVisible,chartRuntime:r.chartRuntimeLoaded,chartBundle:r.chartBundleHttp}));
+ // Guest chart can never show private saved fills. Confirm only the public
+ // chart WORKSPACE and runtime load; signed-in chart data needs separate QA.
+ if(r.v4ChartContainerVisible!==true||r.chartRuntimeLoaded!==true||
+   r.chartScriptLoaded!==true){
+   console.error("V4_PUBLIC_CHART_SHELL_MISSING "+JSON.stringify({
+    device:r.device,chartShell:r.v4ChartContainerVisible,
+    chartRuntime:r.chartRuntimeLoaded,bundle:r.chartBundleHttp}));
    process.exitCode=1;
  }
 }

@@ -966,7 +966,10 @@ const server=http.createServer(async(req,res)=>{
       spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT,
       spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES,
       independentForwardChallengersEnabled:FORWARD_CHALLENGERS,
-      independentShortRegimePaperEnabled:!!shortRegimePaper,
+      independentShortRegimePaperEnabled:!!shortRegimePaper&&!V4_CUTOVER,
+      activeStrategy:V4_CUTOVER?"V4_REGIME_PULLBACK_SWEEP_30M":"LEGACY_RESEARCH",
+      oldRecordsVisible:!V4_CUTOVER,oldStrategiesNewEntryAllowed:!V4_CUTOVER,
+      archiveVerified:v4Archive?.archiveReady===true,
       goldSweepForwardPaper:{
        enabled:goldForward.running&&!goldForward.disabled,
        historyReady:goldForward.bars.length>=80,
@@ -974,11 +977,11 @@ const server=http.createServer(async(req,res)=>{
        source:"BINANCE_XAU_FUTURES",realOrders:false
       }});
     if(url.pathname==="/"&&req.method==="GET"){
-      const html=await readFile(join(ROOT,"public","index.html"));
+      const html=await readFile(join(ROOT,"public",V4_CUTOVER?"active-v4.html":"index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
       return res.end(html);
     }
-    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js"].includes(url.pathname)&&req.method==="GET"){
+    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js","/active-v4.js","/active-v4.css"].includes(url.pathname)&&req.method==="GET"){
       let asset;
       if(url.pathname==="/vendor/lightweight-charts.js"){
         // Self-hosted chart bundle. Nixpacks/build providers do not always run
@@ -995,6 +998,49 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
+    // Protected active V4-only API. It never includes archived records,
+    // any Original/Challenger trade or any historical backtest fill.
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/overview"){
+      if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      return json(res,200,activeV4Paper.snapshot(Date.now(),
+        quoteObserver.quotes,DEFAULT_COSTS));
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
+      if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      const coin=String(url.searchParams.get("coin")??"").toUpperCase();
+      if(!ACTIVE_V4_COINS.includes(coin))
+       return json(res,400,{error:"No active V4 Spot strategy for this coin"});
+      return json(res,200,activeV4Paper.coinHistory(coin));
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/chart"){
+      if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      const coin=String(url.searchParams.get("coin")??"").toUpperCase(),
+        timeframe=String(url.searchParams.get("tf")??"30m"),
+        barsCount=Number(url.searchParams.get("bars")??300);
+      validateChartQuery(coin,timeframe,barsCount);
+      if(!ACTIVE_V4_COINS.includes(coin))
+       return json(res,400,{error:"No active V4 Spot strategy for this coin"});
+      const rawBefore=url.searchParams.get("before");
+      const before=rawBefore===null?null:Number(rawBefore);
+      if(rawBefore!==null&&(!Number.isSafeInteger(before)||
+        before<Date.UTC(2020,0,1)||before>Date.now()+60000))
+        return json(res,400,{error:"Invalid chart history range"});
+      const candles=await fetchChartCandles(coin,timeframe,barsCount,
+        before===null?{}:{endTime:before});
+      const raw=chartTradingData(coin,timeframe,candles,
+        activeV4Paper.state.books[coin]??null,null,"baseline");
+      const rename=v=>({...v,engine:"regime_v4_forward"});
+      return json(res,200,{...raw,mode:"ACTIVE_V4_ONLY_SAVED_COIN_CHART",
+       engine:"regime_v4_forward",activeStrategy:"V4_REGIME_PULLBACK_OR_SWEEP_30M",
+       paperOnly:true,liveOrders:false,oldRecordsIncluded:false,
+       trades:raw.trades.map(rename),positions:raw.positions.map(rename),
+       trailingEvents:raw.trailingEvents.map(rename),
+       markers:raw.markers.map(x=>({...rename(x),
+        label:x.label.replace(/^O /,"V4 "),
+        color:x.kind==="ENTRY"?"#59dcc6":"#ffa37b"})),
+       unplacedRecent:raw.unplacedRecent.map(rename),
+       warning:"Only actual saved V4 forward paper exits and real Binance candles; older strategy records are archived, never rendered."});
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(visibleBaseline(store.snapshot())));
     if(req.method==="GET"&&url.pathname==="/api/paper/challenger-notifier-snapshot")

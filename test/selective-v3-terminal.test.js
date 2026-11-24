@@ -61,3 +61,33 @@ test("V3 snapshot prices open SHORT only from a new sufficient matching quote",a
   assert.equal(JSON.stringify(pilot.state),before,"quote reads must not mutate saved books");
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test("V3 notifier reports actual saved exit quantity and modeled costs, no invented rows",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v3-alert-data-"));
+ try{
+  const profiles=Object.fromEntries(SELECTIVE_V3_COINS.map(c=>[c,defaultCoinConfig(c)]));
+  const pilot=await new SelectiveReversalPaper(dir).init(profiles);
+  const one={coin:"DOGE",side:"LONG",entryTime:new Date(now-3600000).toISOString(),
+   exitTime:new Date(now-1800000).toISOString(),
+   entryPrice:0.15,exitPrice:0.148,qty:400,initialStop:0.145,
+   entryFee:.06,exitFee:.0592,netPnl:-.9192,reason:"STOP",
+   executionSource:"BINANCE_SPOT_BEST_BID_ASK",
+   signalPolicy:"V3_CONFIRMED_FAILED_SHORT_TO_LONG"};
+  const book={coin:"DOGE",timeframe:"30m",capital:1000,realizedEquity:999.0808,
+   position:null,trades:[one],events:[]};
+  pilot.state.books.DOGE=book;
+  const before=JSON.stringify(pilot.state);
+  const snap=pilot.snapshot(now);
+  const out=snap.coins.find(x=>x.coin==="DOGE");
+  assert.equal(out.closed,1);
+  assert.equal(out.lastExits.length,1);
+  assert.equal(out.lastExits[0].qty,400);
+  assert.equal(out.lastExits[0].entryFee,.06);
+  assert.equal(out.lastExits[0].exitFee,.0592);
+  assert.equal(out.lastExits[0].stopAtEntry,.145);
+  assert.equal(out.lastExits[0].netPnl,-.9192);
+  assert.equal(out.lastExits[0].policy,"V3_CONFIRMED_FAILED_SHORT_TO_LONG");
+  assert.equal(snap.liveOrders,false);
+  assert.equal(JSON.stringify(pilot.state),before);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

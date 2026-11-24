@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const report=JSON.parse(await readFile(new URL("../public/v5-independent-research-audit.json",import.meta.url),"utf8"));
+const screen=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
+const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+test("All 28 V5 independent Binance 1h audit rows are reproduced, no archived or forward paper mixing",()=>{
+ assert.equal(report.mode,"V5_1H_INDEPENDENT_HISTORICAL_RESEARCH");
+ assert.equal(report.coins.length,28);
+ assert.equal(report.noOlderStrategiesIncluded,true);
+ assert.equal(report.noSavedV4PositionsIncluded,true);
+ assert.equal(report.actualForwardPaperExits,0);
+ assert.equal(report.autoPromoted,false);
+ assert.equal(report.provenProfitable,false);
+ assert.deepEqual(report.summary.qualified,[]);
+ assert.equal(report.summary.missing.length,0);
+ assert.equal(report.summary.coinsFetched,28);
+ assert.equal(report.summary.trainExits,472);
+ assert.equal(report.summary.reviewExits,254);
+ assert.equal(report.summary.holdoutExits,263);
+ assert.equal(report.summary.trainNetUSDT,6.7819);
+ assert.equal(report.summary.reviewNetUSDT,-16.0134);
+ assert.equal(report.summary.holdoutNetUSDT,50.2465);
+ assert.equal(report.summary.stressHoldoutNetUSDT,20.0655);
+});
+test("V5 direction concentration is explicit and positive short holdout is NOT qualified as forward profit",()=>{
+ const d=report.directionEvidence;
+ assert.equal(d.review.V5_1H_EXPANSION_LONG.netUSDT<0,true);
+ assert.equal(d.holdout.V5_1H_EXPANSION_LONG.netUSDT<0,true);
+ assert.equal(d.holdout.V5_1H_EXPANSION_SHORT.exits,246);
+ assert.equal(d.holdout.V5_1H_EXPANSION_SHORT.netUSDT>0,true);
+ assert.equal(d.stressedHoldout.V5_1H_EXPANSION_SHORT.netUSDT>0,true);
+ assert.equal(report.historicalHoldoutConsideredDevelopmentResearch,true);
+ assert.match(screen,/V5 alternative · 1H breakout · RESEARCH ONLY/);
+ assert.match(screen,/0 of 28 coins passed/);
+ assert.match(screen,/NO saved forward paper trades/);
+ assert.match(server,/independentV5Research:candidate/);
+ assert.match(server,/candidate\.actualForwardPaperExits!==0/);
+});
+test("V4 forward funnel is isolated from the separate V5 historical endpoint evidence",()=>{
+ assert.match(screen,/renderV4SignalFunnel\(\)/);
+ assert.match(screen,/v5ResearchView\(d\.independentV5Research,model\.selected\)/);
+ assert.doesNotMatch(screen,/\/api\/paper\/v5\/coin-history/);
+});

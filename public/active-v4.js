@@ -404,6 +404,7 @@ function renderV4PositionIntegrity(){
   '<div class="v4-integrity-row">Entry evidence: '+e(r.entryQuoteSource??"UNVERIFIED")+
    ' · signal closed '+e(riya(r.originatingClosedSignalAt))+
    ' · entry saved '+e(riya(r.enteredAt))+'</div>'+
+  '<div class="v4-integrity-row">Realized equity / saved V4 exit reconciliation: <b>'+e(r.equityReconciliation??"NOT_VERIFIED")+'</b></div>'+
   '<div class="v4-integrity-row">Risk at entry: '+f(r.plannedStopLossAtEntryUSDT,4)+
    ' USDT planned stop loss against '+f(r.riskBudgetUSDT,4)+
    ' USDT budget · entry fee '+f(r.initialEntryFeeUSDT,4)+' USDT</div>'+

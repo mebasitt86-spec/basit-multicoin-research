@@ -47,7 +47,7 @@ export function v5ExpansionSignals(bars){
   else if(short){side[i]=-1;policies[i]="V5_1H_EXPANSION_SHORT";count.signalsShort++;}
   else count.noChannelBreak++;
  }
- return {side,policies,atr:vol,counts,model:"V5_1H_CHANNEL_EXPANSION",
+ return {side,policies,atr:vol,counts:count,model:"V5_1H_CHANNEL_EXPANSION",
   noLookahead:true,closedBarsOnly:true,liveOrders:false,
   forwardPaperEntriesCreated:false,profitabilityProven:false};
 }

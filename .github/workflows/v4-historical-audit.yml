@@ -19,8 +19,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-      - run: npm ci
       - name: Validate independent V4 audit
         run: node --test test/v4-walkforward-audit.test.js
       - name: Audit all V4 coins on real closed 30m OHLC

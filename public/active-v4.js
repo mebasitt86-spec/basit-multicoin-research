@@ -279,9 +279,56 @@ async function loadV4HistoricalAudit(){
  }finally{v4HistoricalBusy=false;}
 }
 
+
+function renderV4SignalFunnel(){
+ const box=$("v4SignalFunnel");
+ if(!box)return;
+ const report=model.snapshot?.forwardSignalFunnel;
+ if(report?.mode!=="V4_SAVED_FORWARD_SIGNAL_FUNNEL"||
+   report.olderStrategiesIncluded!==false||
+   report.historicalBacktestSignalsIncluded!==false){
+  box.textContent="Waiting for verified NEW V4 signal telemetry.";
+  return;
+ }
+ const total=report.total,c=report.coins[model.selected];
+ if(!c){box.textContent="No saved NEW V4 signal record for this coin.";return;}
+ const count=(n)=>String(Number.isFinite(n)?n:0);
+ const causes=Object.entries(c.quoteDenials??{})
+  .sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const signals=Object.entries(c.last24h.byPolicy??{})
+  .sort((a,b)=>b[1]-a[1]).slice(0,4);
+ box.innerHTML=
+  '<div class="funnel-grid">'+
+   '<div><small>28 coins · closed signals</small><b>'+count(total.signals)+'</b></div>'+
+   '<div><small>Saved V4 entries</small><b>'+count(total.paperEntries)+'</b></div>'+
+   '<div><small>Unfilled next-bar windows</small><b>'+count(total.unfilled)+'</b></div>'+
+   '<div><small>Current pending setups</small><b>'+count(total.pending)+'</b></div></div>'+
+  '<p class="funnel-coin"><b>'+e(model.selected)+' · '+e(c.phase)+'</b>'+
+   '<span>'+count(c.last24h.closedSignals)+' closed signals · '+
+    count(c.last24h.savedEntries)+' entries · '+
+    count(c.last24h.unfilledWindows)+' expired windows (24h)</span></p>'+
+  '<p class="funnel-meta">Fresh live quote: '+(c.quoteFresh?'YES':'NO')+
+   ' · age '+(c.quoteAgeMs==null?'not observed':count(c.quoteAgeMs)+' ms')+
+   ' · spread '+(c.quoteSpreadBps==null?'not observed':f(c.quoteSpreadBps,2)+' bps')+
+   '</p>'+
+  '<p class="funnel-meta">Latest confirmed signal: '+
+   (c.latestSignal?e(c.latestSignal.side)+' · '+
+    e(c.latestSignal.policy)+' · '+e(riya(c.latestSignal.at)):
+    'NONE IN RETAINED LAST 24H')+'</p>'+
+  '<p class="funnel-meta">Last meaningful quote gate: '+
+   (c.lastMeaningfulQuoteGate?e(c.lastMeaningfulQuoteGate.reason)+' · '+
+    e(riya(c.lastMeaningfulQuoteGate.at)):'NO ADMISSION FAILURE OBSERVED')+'</p>'+
+  '<p class="funnel-meta">Entry policies signaled: '+
+   (signals.length?signals.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE')+'</p>'+
+  '<p class="funnel-meta">Quote checks rejected: '+
+   (causes.length?causes.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE OBSERVED')+'</p>'+
+  '<p class="v4-audit-note">No signal means no saved closed-bar setup, not necessarily a scanner failure. An unfilled window is not proof an executable trade was missed. Gate counters reset after restart, and simulated historical trades are excluded.</p>';
+}
+
 function render(){
  renderSummary();renderMarkets();renderSelected();renderPositions();
  renderV4PolicyAttribution();
+ renderV4SignalFunnel();
  if(v4HistoricalReport&&$("v4HistoricalAudit")?.open)renderV4HistoricalAudit();
 }
 async function loadOverview(){

@@ -9,3 +9,28 @@
 .filterrow{display:flex;gap:8px;margin:12px 0}.filter{font-size:11px;background:#122b39;border:1px solid var(--line);border-radius:15px;color:var(--muted);padding:7px 11px}.filter.selected{color:white;border-color:#40809d}.position-cards{display:grid;gap:10px;max-height:590px;overflow:auto}.position-card{background:#0c1d28;border:1px solid #294658;border-radius:9px;padding:12px;cursor:pointer}.position-card:hover{border-color:#4ba4be}.position-top{display:flex;align-items:center;justify-content:space-between;font-size:12px}.position-top em{font-style:normal;font-size:10px;color:var(--muted)}.position-levels{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:10px 0;font-size:11px;color:#b5cbd8}.position-levels b{color:white}.position-foot{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700}.empty{padding:16px;font-size:12px;color:var(--muted);line-height:1.6}.setup{padding:14px;background:#0b1b26;border:1px solid #294454;border-radius:9px;font-size:12px;line-height:1.7;color:#c4dce7}.rules p{font-size:12px;color:#afc8d6;line-height:1.55;border-bottom:1px solid #203847;padding-bottom:10px}.rules b{color:#edf6fb}.access{padding:14px;margin:18px 0 4px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px}.access summary{cursor:pointer}.access input{background:#132c3a;color:white;border:1px solid var(--line);padding:10px;border-radius:7px}.access label{display:block;margin:13px 0}footer{display:flex;gap:15px;justify-content:space-between;font-size:10px;color:#7c9aaa;padding:20px 0}
 @media(max-width:1180px){.work{grid-template-columns:minmax(0,1fr)}.activity{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.activity .panel:last-child{grid-column:1/-1}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.terminal{display:block}.markets{position:static;height:auto;padding:12px}.brand{padding:4px 8px 10px}.market-title,.sidebar-bottom{display:none}.market-list{display:flex;overflow:auto;gap:6px;max-height:78px}.market-item{min-width:110px;flex-direction:column;gap:6px;padding:7px;margin:0}.main{padding:13px}.header{align-items:flex-start;flex-direction:column}.actions{justify-content:flex-start}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.metrics article{padding:11px}.metrics strong{font-size:16px}.work{display:block}.chart-column,.activity{display:flex;gap:10px}.activity{margin-top:10px}.panel{padding:11px}.coin-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#candleChart{height:320px}.history-title{align-items:flex-start;flex-direction:column}.paper-pill{display:none}footer{flex-direction:column}}
+
+/* V4 evidence stays distinct from real forward PnL and older archived records. */
+.research-panel{background:#102332}
+.evidence-label{font-size:10px;color:#7cc4df;border:1px solid #2e5d71;border-radius:20px;padding:5px 9px}
+.policy-performance{margin:14px 0}
+.policy-score-table{width:100%;border-collapse:collapse;min-width:620px}
+.policy-score-table th,.policy-score-table td{padding:9px 8px;text-align:left;border-bottom:1px solid #294353}
+.policy-score-table .policy-name{max-width:155px;white-space:normal;font-size:11px;line-height:1.5}
+.policy-table-scroll{max-width:100%;overflow-x:auto}
+.policy-blocked{font-size:10px;color:#efae76;font-weight:800;margin-left:4px}
+.policy-small{color:var(--muted);font-size:10px;display:block}
+.policy-coin-header{font-size:12px;font-weight:700;margin:14px 0 7px}
+.v4-historical-details{border:1px solid #31536a;border-radius:9px;padding:12px;margin-top:16px}
+.v4-historical-details summary{cursor:pointer;font-size:12px;color:#a9d7ef;font-weight:700}
+.v4-historical-results{margin-top:13px}
+.v4-audit-warning{font-size:11px;color:#e7a985;background:#272324;border:1px solid #6e5345;padding:12px;border-radius:8px;line-height:1.55}
+.v4-audit-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.v4-audit-kpis>div{padding:10px;border:1px solid #2d4859;border-radius:8px;background:#0d1d2b}
+.v4-audit-kpis small{font-size:10px;color:var(--muted);display:block}
+.v4-audit-kpis strong{font-size:14px;display:block;margin-top:6px}
+.v4-audit-table{min-width:590px}
+.v4-audit-table th,.v4-audit-table td{white-space:nowrap}
+.v4-audit-note{font-size:11px;color:#a3bbc8;line-height:1.55}
+.v4-audit-source{font-size:11px;color:#8dccf1}
+@media(max-width:760px){.v4-audit-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.v4-audit-kpis strong{font-size:12px}}

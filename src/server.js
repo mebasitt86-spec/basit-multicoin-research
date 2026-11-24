@@ -16,6 +16,7 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {originalLossRiskReport} from "./original-loss-risk-guard.js";
 import {effectiveOriginalPaperRisk,originalPortfolioLossDefense} from "./original-portfolio-loss-defense.js";
+import {originalDirectionalLossDefense} from "./original-directional-loss-defense.js";
 import {paperEngineAdmission} from "./paper-admission.js";
 import {buildNotifierSnapshot} from "./notifier-snapshot.js";
 import {buildChallengerNotifierSnapshot} from "./challenger-notifier-snapshot.js";
@@ -368,6 +369,8 @@ console.log("ORIGINAL_DEFENSIVE_ENTRY_RISK_GUARD "+JSON.stringify({
 }));
 console.log("ORIGINAL_DEFENSIVE_RISK_ACTIVE_AT_BOOT "+JSON.stringify(
   originalLossRiskReport(store.state)));
+console.log("ORIGINAL_DIRECTIONAL_DEFENSE_BOOT "+JSON.stringify(
+  originalDirectionalLossDefense(store.state)));
 const quoteObserver=new SpotQuoteObserver({
   coins:COINS.filter(c=>!NON_BINANCE.has(c)&&shouldObserveSpotCoin(c,store.state?.coins,{
     suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
@@ -565,6 +568,8 @@ async function sweepSpotPaperExits(){
                 defensiveRiskActive:effective.active,verifiedLosses:effective.verifiedLosses,
                 portfolioDefensiveRiskActive:effective.portfolioActive,
                 portfolioCriticalDefense:effective.portfolioCritical,
+                directionalDefensiveRiskActive:effective.directionalActive,
+                directionalRiskSide:effective.directionalSide,
                 portfolioRiskTier:effective.portfolioTier,
                 minimumNetReferenceR:effective.entryLimits?.minNetReferenceR??1,
                 effectiveRiskPct:effective.profile.riskPct,
@@ -1054,6 +1059,7 @@ const server=http.createServer(async(req,res)=>{
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         originalRiskGuards:originalLossRiskReport(st,when),
         originalPortfolioLossDefense:originalPortfolioLossDefense(st,when),
+        originalDirectionalLossDefense:originalDirectionalLossDefense(st,when),
         pendingEntryGates:pendingEntryGates(st,when),
         // Keep the visible opportunity queue fresh on the terminal's fast
         // 4-second paper snapshot, never just the slow full-page refresh.
@@ -1130,6 +1136,7 @@ const server=http.createServer(async(req,res)=>{
         riskRadar:portfolioRiskRadar(systemAudit,paperMarks,stopGateAudit,when),
         originalRiskGuards:originalLossRiskReport(st,when),
         originalPortfolioLossDefense:originalPortfolioLossDefense(st,when),
+        originalDirectionalLossDefense:originalDirectionalLossDefense(st,when),
         restQuoteFreshnessStudy:restQuoteShadow.report(),
         realtimeLeadLag:leadLagResearch.snapshot(),
         provider:"Binance SPOT PUBLIC OHLC (research)",
@@ -1425,6 +1432,15 @@ server.listen(PORT,HOST,()=>{
         row:x.engines.find(e=>e.engine==="baseline")})).filter(x=>x.row?.enabled);
       const drift=originalPerformanceDrift(visibleBaseline());
       const defense=originalPortfolioLossDefense(visibleBaseline());
+      const directionalDefense=originalDirectionalLossDefense(visibleBaseline());
+      console.log("ORIGINAL_DIRECTIONAL_DEFENSE_AUDIT "+JSON.stringify({
+        at:drift.at,activeSides:directionalDefense.activeSides,
+        directions:directionalDefense.directions,
+        thresholds:directionalDefense.thresholds,
+        onlyNewEntries:true,noReversal:true,noCooldown:true,
+        originalHistoricalLedgersUnchanged:true,challengerUntouched:true,
+        liveOrders:false
+      }));
       console.log("ORIGINAL_PORTFOLIO_DEFENSE_AUDIT "+JSON.stringify({
        at:drift.at,active:defense.active,reason:defense.reason,
        verifiedExits:defense.verifiedExits,distinctCoins:defense.distinctCoins,

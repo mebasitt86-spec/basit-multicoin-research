@@ -720,6 +720,7 @@ async function scanAllChallengers(update){
  for(const coin of Object.keys(challengers.state.coins)){
   if(legacySui(coin)||coin==="NIGHT")continue; // archived books never scanned
   if(store.state.coins[coin]?.enabled!==true)continue;
+  if(V4_CUTOVER&&!challengers.state.coins[coin]?.book?.position)continue;
   summary.total++;
   const item=challengers.state.coins[coin],tf=item.profile.timeframe;
   if(legacySui(coin)&&!item.book?.position){
@@ -735,7 +736,7 @@ async function scanAllChallengers(update){
    if(missed>5900)throw Error("More than 5900 missed candles; challenger ledger preserved");
    const bars=await fetchCandles(coin,tf,Math.max(500,Math.min(6000,missed+110)),{noCache:true});
    const result=await challengers.scan(coin,bars,DEFAULT_COSTS,Date.now(),
-     {exitOnly:legacySui(coin)});
+     {exitOnly:V4_CUTOVER||legacySui(coin)});
    if(result.changed)summary.fetched++;
    else summary.upToDate++;
   }catch(e){summary.errors.push({coin,reason:String(e?.message||e).slice(0,170)});}
@@ -746,6 +747,7 @@ async function scanAllChallengers(update){
 }
 
 async function scanSuiFactorCanary(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!suiCanary)return null;
  // Dedicated 4h SUI scanner is gated only by the SUI canary flag above.
  // The archived old SUI profile may be disabled by design.
@@ -767,6 +769,7 @@ async function scanSuiFactorCanary(update){
 }
 
 async function scanNightPaper(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!nightPaper)return {status:"RESEARCH_ONLY_DISABLED"};
  if(!nightPaper.needsScan())return {status:"UP_TO_DATE"};
  update("NIGHT 4h independent experimental breakout + volume ATR paper scan");
@@ -786,6 +789,7 @@ async function scanNightPaper(update){
  }
 }
 async function scanShortRegimePaper(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!shortRegimePaper)return {enabled:false,coins:0};
  const report={enabled:true,coins:0,scanned:0,upToDate:0,errors:[]};
  for(const coin of SHORT_REGIME_COINS){
@@ -812,6 +816,7 @@ async function scanShortRegimePaper(update){
  return report;
 }
 async function scanSelectiveV3Paper(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!selectiveV3Paper)return {enabled:false};
  const report={enabled:true,coins:0,scanned:0,upToDate:0,errors:[]};
  for(const coin of SELECTIVE_V3_COINS){
@@ -839,6 +844,7 @@ async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT"&&c!=="SUI")){
     const p=store.snapshot().coins[coin];if(!p.enabled)continue;
+    if(V4_CUTOVER&&!store.snapshot().paper?.[coin]?.position)continue;
     update(`Scanning ${coin} on closed ${p.timeframe} candles`);
     summary.total++;
     try{
@@ -860,7 +866,7 @@ async function scanAllEnabled(update){
         if(liveProfile?.timeframe!==p.timeframe)throw Error("Profile changed during scan; original ledger retained");
         if(liveBook && !hasUnprocessedClosedBar(liveBook.lastProcessedTime,p.timeframe))
           return {book:liveBook,newCandles:0,skipped:true};
-        const exitOnly=legacySui(coin);
+        const exitOnly=legacySui(coin)||V4_CUTOVER;
         if(exitOnly&&!liveBook?.position)
           return {book:liveBook,newCandles:0,skipped:true};
         // Keep ORIGINAL configured signals untouched. V3 has a separate ledger.
@@ -882,8 +888,9 @@ async function scanAllEnabled(update){
   const nightCandidate=await scanNightPaper(update);
   const strictShortCandidate=await scanShortRegimePaper(update);
   const selectiveV3Candidate=await scanSelectiveV3Paper(update);
+  const newActiveV4=await scanActiveV4Paper(update);
   return {summary,challenger,suiCandidate,nightCandidate,strictShortCandidate,
-    selectiveV3Candidate,
+    selectiveV3Candidate,newActiveV4,
     warning:"Separate paper research cannot modify Original, Challenger or live orders."};
 }
 
@@ -1338,7 +1345,7 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error("Invalid PORT");
 const HOST=PROD?"0.0.0.0":"127.0.0.1";
 server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
-  if(PROD&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
+  if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
     goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({
       enabled:goldForward.running,source:"BINANCE_XAU_FUTURES_CLOSED_30M_AND_LIVE_BID_ASK",
       strategy:"gold_sweep_confirmation_v1",independentState:"gold-sweep-forward-v1.json",

@@ -700,7 +700,8 @@ async function sweepSpotPaperExits(){
       }
     }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
-    if(suiCanary&&!V4_CUTOVER){
+    if(suiCanary){
+      if(!V4_CUTOVER){
       const suiQuote=quoteObserver.quotes.get("SUI");
       if(suiQuote){
         try{
@@ -708,6 +709,7 @@ async function sweepSpotPaperExits(){
           if(observed.changed)console.log("SUI_MULTIFACTOR_FORWARD_PAPER_"+observed.kind+" "+JSON.stringify({
             ...observed,simulated:true,liveOrders:false,separateLedger:true}));
         }catch(e){console.warn("SUI_CANARY_QUOTE_WARNING "+String(e?.message||e).slice(0,155));}
+      }
       }
     }
   }catch(e){spotExitStats.errors++;spotExitStats.lastError=String(e?.message||e).slice(0,170);

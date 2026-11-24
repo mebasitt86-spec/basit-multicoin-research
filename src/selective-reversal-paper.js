@@ -143,6 +143,8 @@ export class SelectiveReversalPaper{
       policy:x.signalPolicy,netPnl:x.netPnl,at:x.exitTime,
       entryTime:x.entryTime,exitTime:x.exitTime,
       entryPrice:x.entryPrice,exitPrice:x.exitPrice,
+      qty:x.qty,entryFee:x.entryFee,exitFee:x.exitFee,
+      stopAtEntry:x.initialStop??null,
       reason:x.reason,executionSource:x.executionSource}))};
   });
   return {mode:"INDEPENDENT_V3_SELECTIVE_REVERSAL_PAPER",experiment:EXPERIMENT,

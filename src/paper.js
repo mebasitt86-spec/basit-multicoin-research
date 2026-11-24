@@ -118,7 +118,11 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
     }
     if(signals[i])event(b,"CLOSED_BAR_SIGNAL",{side:signals[i]===1?"LONG":"SHORT",
       signalPolicy:options.signalPolicies?.[i]??"ORIGINAL_CONFIGURED_SIGNAL",
-      note:quoteDriven?"Waiting for fresh observed bid/ask after candle close; never a backdated fill.":"Eligible for simulated NEXT bar, not filled yet."});
+      ...(quoteDriven?{positionAlreadyOpenAtClose:!!book.position}:{}),
+      note:quoteDriven?
+       (book.position?"Same coin already has a paper position; no additional entry admitted.":
+        "Waiting for fresh observed bid/ask after candle close; never a backdated fill."):
+       "Eligible for simulated NEXT bar, not filled yet."});
     book.lastProcessedTime=b.time;
   }
   book.trades=book.trades.slice(-300);book.events=book.events.slice(-800);

@@ -352,11 +352,13 @@ function renderV4SignalFunnel(){
  box.innerHTML=
   '<div class="funnel-grid">'+
    '<div><small>28 coins · closed signals</small><b>'+count(total.signals)+'</b></div>'+
+   '<div><small>Signals while coin occupied</small><b>'+count(total.signalsWhilePositionOpen)+'</b></div>'+
    '<div><small>Saved V4 entries</small><b>'+count(total.paperEntries)+'</b></div>'+
    '<div><small>Unfilled next-bar windows</small><b>'+count(total.unfilled)+'</b></div>'+
    '<div><small>Current pending setups</small><b>'+count(total.pending)+'</b></div></div>'+
   '<p class="funnel-coin"><b>'+e(model.selected)+' · '+e(c.phase)+'</b>'+
    '<span>'+count(c.last24h.closedSignals)+' closed signals · '+
+    count(c.last24h.signalsWhilePositionOpen)+' while this coin already open · '+
     count(c.last24h.savedEntries)+' entries · '+
     count(c.last24h.unfilledWindows)+' expired windows (24h)</span></p>'+
   '<p class="funnel-meta">Fresh live quote: '+(c.quoteFresh?'YES':'NO')+
@@ -365,7 +367,10 @@ function renderV4SignalFunnel(){
    '</p>'+
   '<p class="funnel-meta">Latest confirmed signal: '+
    (c.latestSignal?e(c.latestSignal.side)+' · '+
-    e(c.latestSignal.policy)+' · '+e(riya(c.latestSignal.at)):
+    e(c.latestSignal.policy)+' · '+e(riya(c.latestSignal.at))+
+    (c.latestSignal.alreadyInPositionAtClose===true?
+     ' · already had an open position (not a new entry)':
+     c.latestSignal.alreadyInPositionAtClose===null?' · occupancy unknown':''):
     'NONE IN RETAINED LAST 24H')+'</p>'+
   '<p class="funnel-meta">Last meaningful quote gate: '+
    (c.lastMeaningfulQuoteGate?e(c.lastMeaningfulQuoteGate.reason)+' · '+
@@ -374,7 +379,7 @@ function renderV4SignalFunnel(){
    (signals.length?signals.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE')+'</p>'+
   '<p class="funnel-meta">Quote checks rejected: '+
    (causes.length?causes.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE OBSERVED')+'</p>'+
-  '<p class="v4-audit-note">No signal means no saved closed-bar setup, not necessarily a scanner failure. An unfilled window is not proof an executable trade was missed. Gate counters reset after restart, and simulated historical trades are excluded.</p>';
+  '<p class="v4-audit-note">A repeated signal while the same coin already has an open paper position is not a new trade opportunity. Other signals still require a fresh executable-side quote, enough depth, and risk approval. '+count(total.signalsOccupancyUnknown)+' signals have unknown occupancy. An unfilled window is not proof an executable trade was missed. Quote gate counters reset after restart; archived and historical trades are excluded.</p>';
 }
 
 function renderV4PositionIntegrity(){

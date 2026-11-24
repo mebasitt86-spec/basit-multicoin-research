@@ -102,6 +102,12 @@
        <button id="showSelected" class="filter" type="button">Selected coin</button></div>
       <div id="positionCards" class="position-cards"><p class="empty">No V4 entries recorded yet.</p></div>
     </section>
+    <section class="panel" aria-label="V4 live signal and entry blockers">
+      <div class="panel-header"><div><small>REAL SAVED V4 SIGNALS · LAST 24 HOURS</small><h2>Why no trade?</h2></div></div>
+      <div id="v4SignalFunnel" class="v4-signal-funnel" aria-live="polite">
+       <p class="fine">Reading actual V4 closed-bar signals, quote denials and unfilled windows. No historical or archived trades.</p>
+      </div>
+    </section>
     <section class="panel">
       <div class="panel-header"><div><small>CLOSED 30m SIGNALS</small><h2>V4 entry setup</h2></div></div>
       <div id="setupState" class="setup">Waiting for first saved new 30m candle.</div>

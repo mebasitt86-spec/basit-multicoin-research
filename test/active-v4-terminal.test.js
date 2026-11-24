@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const app=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
+const html=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8");
+const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+test("V4 active Terminal uses only its own protected history and no old trade data calls",()=>{
+ assert.match(html,/id="candleChart"/);
+ assert.match(html,/id="coinHistory"/);
+ assert.match(html,/id="coinUnrealized"/);
+ assert.match(html,/id="totalRealized"/);
+ assert.match(html,/id="positionCards"/);
+ assert.match(html,/id="liquidityInfo"/);
+ assert.match(html,/active-v4\.js/);
+ assert.doesNotMatch(html,/<script src="\/app\.js"/);
+ assert.match(app,/\/api\/paper\/v4\/overview/);
+ assert.match(app,/\/api\/paper\/v4\/coin-history/);
+ assert.match(app,/\/api\/paper\/v4\/chart/);
+ assert.doesNotMatch(app,/\/api\/paper\/all-trades|\/api\/paper\/coin-history|\/api\/status/);
+ assert.match(app,/s\.oldDataVisible!==false/);
+ assert.match(app,/d\.oldRecordsIncluded!==false/);
+ assert.match(app,/data\.oldRecordsIncluded!==false/);
+});
+test("server uses archive-verified V4 only as the active production HTML",()=>{
+ assert.match(server,/V4_CUTOVER\?"active-v4\.html":"index\.html"/);
+ assert.match(server,/await archivePriorPaperStrategies\(process\.env\.DATA_DIR\)/);
+ assert.match(server,/await new ActiveRegimeV4Paper\(process\.env\.DATA_DIR\)\.init\(\)/);
+ assert.match(server,/ACTIVE_V4_ARCHIVE_BOOT/);
+ assert.match(server,/\/api\/paper\/v4\/coin-history/);
+ assert.match(server,/\/api\/paper\/v4\/overview/);
+ assert.match(server,/\/api\/paper\/v4\/chart/);
+ assert.match(server,/if\(PAPER_SPOT_QUOTE_ENTRIES&&!current\.position&&!V4_CUTOVER\)/);
+ assert.match(server,/\{exitOnly:V4_CUTOVER\|\|legacySui\(coin\)\}/);
+ assert.match(server,/const exitOnly=legacySui\(coin\)\|\|V4_CUTOVER/);
+ assert.match(server,/scanActiveV4Paper\(update\)/);
+ assert.match(server,/setInterval\(\(\)=>\{void scanActiveV4Paper\(\)/);
+});
+test("new active chart returns only saved V4 marks, no imported old bars, and zero real trading",()=>{
+ assert.match(server,/mode:"ACTIVE_V4_ONLY_SAVED_COIN_CHART"/);
+ assert.match(server,/oldRecordsIncluded:false/);
+ assert.match(server,/positions:raw\.positions\.map\(rename\)/);
+ assert.match(server,/trades:raw\.trades\.map\(rename\)/);
+ assert.match(app,/createSeriesMarkers/);
+ assert.match(app,/current.*(bar|candl)|provisional/i);
+ assert.match(app,/liquidity.*OHLC|OHLC.*liquidity/i);
+ assert.match(app,/quoteAgeMs\+age<=1500/);
+ assert.match(html,/not actual resting orders/);
+});

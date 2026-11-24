@@ -1,0 +1,191 @@
+// Isolated V4 ACTIVE paper ledger. Old engines stay on disk as archives.
+// Only NEW forward 30m candle signals are saved; no historical paper fills.
+import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
+import {resolve,join} from "node:path";
+import {randomUUID} from "node:crypto";
+import {COINS,NON_BINANCE,defaultCoinConfig} from "./config.js";
+import {advancePaper} from "./paper.js";
+import {applySpotPaperEntry} from "./spot-paper-entry.js";
+import {applySpotPaperExit} from "./spot-paper-exit.js";
+import {summarizePaperBook} from "./paper-performance.js";
+import {hasUnprocessedClosedBar} from "./scan-schedule.js";
+import {activeRegimeV4Signals} from "./active-regime-v4-signals.js";
+import {selectiveV3Mark} from "./selective-v3-mark.js";
+
+export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
+ !NON_BINANCE.has(c)&&c!=="TON"));
+export const ACTIVE_V4_EXPERIMENT="ACTIVE_REGIME_SWEEP_CONFIRMATION_V4_20261124";
+const TF="30m",MAX_OPEN=4,MAX_SAME_SIDE=2;
+const create=()=>({
+ version:1,experiment:ACTIVE_V4_EXPERIMENT,
+ startedAt:new Date().toISOString(),paperOnly:true,realOrders:false,
+ profiles:Object.fromEntries(ACTIVE_V4_COINS.map(coin=>[coin,{
+  ...defaultCoinConfig(coin),enabled:true,timeframe:TF,
+  strategy:"regime_adaptive",direction:"normal",
+  riskPct:0.15,maxExposurePct:5,stopAtr:1.7,targetAtr:3.1,
+  exitMode:"fixed",maxHoldingBars:32,
+  comment:"V4: verified 30m closed trend reclaim or OHLC sweep rejection. Forward-only, unproven."}])),
+ books:Object.fromEntries(ACTIVE_V4_COINS.map(c=>[c,null]))
+});
+export class ActiveRegimeV4Paper{
+ constructor(dir){this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
+  this.state=null;this.queue=Promise.resolve();this.lastGate=new Map(); }
+ async init(){
+  await mkdir(this.dir,{recursive:true});let data;
+  try{data=JSON.parse(await readFile(this.file,"utf8"));}
+  catch(e){if(e.code!=="ENOENT")throw e;}
+  if(!data)data=create();
+  else if(data.version!==1||data.experiment!==ACTIVE_V4_EXPERIMENT||
+   !data.paperOnly||data.realOrders!==false||
+   !data.profiles||!data.books||
+   ACTIVE_V4_COINS.some(c=>!data.profiles[c]||
+     data.profiles[c].coin!==c||data.profiles[c].timeframe!==TF||
+     data.books[c]?.coin&&data.books[c].coin!==c||
+     data.books[c]?.timeframe&&data.books[c].timeframe!==TF)||
+   Object.keys(data.books).some(c=>!ACTIVE_V4_COINS.includes(c))){
+   throw Error("V4 saved ledger incompatible; no reset or history import");}
+  this.state=data;await this.#save();return this;
+ }
+ async #save(){
+  const name=join(this.dir,".active-v4-"+randomUUID()+".tmp");
+  await writeFile(name,JSON.stringify(this.state),{mode:0o600});
+  await rename(name,this.file);
+ }
+ async #edit(change){
+  const job=this.queue.then(async()=>{
+   const draft=structuredClone(this.state),r=change(draft);
+   if(r?.changed!==true)return r;
+   const before=this.state;this.state=draft;
+   try{await this.#save();}catch(e){this.state=before;throw e;}
+   return r;
+  });this.queue=job.catch(()=>{});return job;
+ }
+ needsScan(coin,now=Date.now()){
+  return !!this.state?.profiles?.[coin]&&
+   hasUnprocessedClosedBar(this.state.books[coin]?.lastProcessedTime??null,TF,now);
+ }
+ async scan(coin,bars,costs={},now=Date.now()){
+  if(!this.state?.profiles?.[coin])return {changed:false,reason:"NOT_ACTIVE_V4_COIN"};
+  return this.#edit(d=>{
+   const previous=d.books[coin];
+   if(previous?.lastProcessedTime!=null&&
+      bars?.at(-1)?.time<=previous.lastProcessedTime)
+    return {changed:false,reason:"NO_NEW_CLOSED_CANDLE"};
+   if(!hasUnprocessedClosedBar(previous?.lastProcessedTime??null,TF,now))
+    return {changed:false,reason:"ALREADY_PROCESSED"};
+   const signals=activeRegimeV4Signals(bars),p=d.profiles[coin];
+   const next=advancePaper(previous,bars,p,costs,{
+    quoteDrivenEntries:true,signals:signals.signals,
+    signalPolicies:signals.policies});
+   d.books[coin]=next.book;
+   return {changed:true,kind:"CLOSED_CANDLE_SCAN",coin,
+    processed:new Date(next.book.lastProcessedTime).toISOString(),
+    savedBars:next.newCandles,
+    pending:next.book.pendingSignal===1?"LONG":
+      next.book.pendingSignal===-1?"SHORT":null,
+    policy:next.book.pendingSignalPolicy??null,
+    newPaperHistoryOnly:true,brokerOrders:false};
+  });
+ }
+ async observedQuote(coin,quote,costs={},now=Date.now()){
+  const book=this.state?.books?.[coin],profile=this.state?.profiles?.[coin];
+  if(!book||!profile)return {changed:false,reason:"WAITING_FOR_NEW_V4_CANDLE"};
+  if(quote?.coin!==coin||quote?.symbol!==coin+"USDT")
+   return {changed:false,reason:"QUOTE_SYMBOL_MISMATCH"};
+  const limits={maxAgeMs:1500,maxSpreadBps:18,
+   minNetReferenceR:1.30};
+  const snapshot=this.state,active=Object.values(snapshot.books)
+   .map(b=>b?.position).filter(Boolean);
+  const side=Number(book.pendingSignal);
+  if(!book.position){
+   if(active.length>=MAX_OPEN)return {changed:false,reason:"V4_PORTFOLIO_POSITION_LIMIT"};
+   if([-1,1].includes(side)&&active.filter(p=>Number(p.side)===side).length>=MAX_SAME_SIDE)
+    return {changed:false,reason:"V4_SAME_SIDE_CONCENTRATION_LIMIT"};
+  }
+  const check=book.position?
+   applySpotPaperExit(book,quote,costs,now,limits):
+   applySpotPaperEntry(book,quote,profile,costs,now,limits);
+  if(!check.changed){this.lastGate.set(coin,{at:now,reason:check.reason});return check;}
+  return this.#edit(d=>{
+   const current=d.books[coin];
+   if(!current)return {changed:false,reason:"V4_BOOK_NOT_READY"};
+   if(!current.position){
+    const open=Object.values(d.books).map(b=>b?.position).filter(Boolean);
+    if(open.length>=MAX_OPEN)return {changed:false,reason:"V4_PORTFOLIO_POSITION_LIMIT"};
+    const s=Number(current.pendingSignal);
+    if(open.filter(p=>Number(p.side)===s).length>=MAX_SAME_SIDE)
+     return {changed:false,reason:"V4_SAME_SIDE_CONCENTRATION_LIMIT"};
+   }
+   const r=current.position?
+    applySpotPaperExit(current,quote,costs,now,limits):
+    applySpotPaperEntry(current,quote,d.profiles[coin],costs,now,limits);
+   if(!r.changed)return r;
+   d.books[coin]=r.book;
+   this.lastGate.set(coin,{at:now,reason:r.reason});
+   return {changed:true,coin,kind:r.trade?"EXIT":"ENTRY",
+    side:r.trade?.side??(r.position?.side===1?"LONG":"SHORT"),
+    price:r.trade?.exitPrice??r.position?.entry??null,
+    netPnl:r.trade?.netPnl??null,
+    policy:r.trade?.signalPolicy??r.position?.signalPolicy??null,
+    independentV4:true,liveOrders:false};
+  });
+ }
+ coinHistory(coin){
+  if(!ACTIVE_V4_COINS.includes(coin))return null;
+  const book=this.state?.books?.[coin],p=this.state?.profiles?.[coin];
+  return {mode:"ACTIVE_V4_ONLY_SAVED_COIN_HISTORY",coin,engine:"regime_v4_forward",
+   timeframe:TF,policy:ACTIVE_V4_EXPERIMENT,
+   paperOnly:true,liveOrders:false,oldRecordsIncluded:false,
+   initialCapitalUSDT:book?.capital??1000,
+   realizedEquityUSDT:book?.realizedEquity??1000,
+   retainedClosed:book?.trades?.length??0,
+   trades:(book?.trades??[]).map(t=>({...t,engine:"regime_v4_forward"})),
+   historicalBacktestsIncluded:false,archiveAvailableInActiveAPI:false,
+   warning:"Only saved V4 forward simulated exits. Older strategy data archived and omitted."};
+ }
+ snapshot(now=Date.now(),quotes=null,costs={}){
+  let closed=0,open=0,realizedNet=0,initialized=0,marked=0;
+  const coins=ACTIVE_V4_COINS.map(coin=>{
+   const b=this.state?.books?.[coin],p=this.state?.profiles?.[coin];
+   const stats=summarizePaperBook(b,p);
+   if(b){initialized++;closed+=b.trades?.length??0;
+    realizedNet+=b.realizedEquity-b.capital;}
+   if(b?.position)open++;
+   const mark=b?.position?
+    selectiveV3Mark(coin,b.position,quotes?.get?.(coin),costs,now):null;
+   if(mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")marked++;
+   const pos=b?.position;
+   return {coin,enabled:true,initialized:!!b,timeframe:TF,
+    strategy:"v4_regime_pullback_or_sweep",currentPolicy:b?.pendingSignalPolicy??null,
+    pending:b?.pendingSignal===1?"LONG":b?.pendingSignal===-1?"SHORT":null,
+    lastProcessedAt:b?.lastProcessedTime!=null?new Date(b.lastProcessedTime).toISOString():null,
+    lastGate:this.lastGate.get(coin)??null,
+    open:pos?{side:pos.side===1?"LONG":"SHORT",
+     entry:pos.entry,qty:pos.qty,stop:pos.stop,target:pos.target,
+     enteredAt:new Date(pos.entryTime).toISOString(),policy:pos.signalPolicy,
+     riskBudgetUSDT:pos.riskBudgetUSDT??null}:null,
+    mark,
+    initialCapitalUSDT:b?.capital??1000,recordedEquityUSDT:b?.realizedEquity??1000,
+    realizedNetUSDT:b?b.realizedEquity-b.capital:0,
+    closed:b?.trades?.length??0,profitFactor:stats?.profitFactor??null,
+    winRatePct:stats?.winRatePct??null,
+    lastExits:(b?.trades??[]).slice(-5).map(t=>({
+     side:t.side,entryTime:t.entryTime,exitTime:t.exitTime,
+     entryPrice:t.entryPrice,exitPrice:t.exitPrice,qty:t.qty,
+     netPnl:t.netPnl,reason:t.reason,policy:t.signalPolicy,
+     entryFee:t.entryFee,exitFee:t.exitFee,
+     executionSource:t.executionSource}))};
+  });
+  return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
+   asOf:new Date(now).toISOString(),startedAt:this.state?.startedAt??null,
+   engine:"regime_v4_forward",strategy:"V4_REGIME_PULLBACK_OR_SWEEP_30M",
+   paperOnly:true,liveOrders:false,provenProfitability:false,
+   oldDataArchived:true,oldDataVisible:false,olderStrategiesActive:false,
+   historyImported:false,coinsConfigured:coins.length,
+   coinsInitialized:initialized,openPositions:open,closedTradesRetained:closed,
+   allCoinIndependentRealizedNetUSDT:Math.round(realizedNet*10000)/10000,
+   openPositionsMarked:marked,maxConcurrentPositions:MAX_OPEN,
+   maxSameSidePositions:MAX_SAME_SIDE,coins,
+   warning:"New strategy only; each coin has a separate 1,000 USDT simulated ledger. Aggregate realized PnL is a sum of separate hypothetical wallets, not one account. Funding/borrow costs not included."};
+ }
+}

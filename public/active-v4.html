@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Basit Trading Terminal · V4 Active Strategy</title>
+<link rel="stylesheet" href="/active-v4.css">
+<script src="/vendor/lightweight-charts.js" defer></script>
+<script src="/active-v4.js" defer></script></head>
+<body>
+<div class="terminal">
+ <aside class="markets">
+  <div class="brand"><span class="brand-b">B</span><div><b>BASIT <em>V4</em></b><small>ACTIVE PAPER TERMINAL</small></div></div>
+  <div class="market-title">MARKETS <span id="marketCount">28</span></div>
+  <input type="search" id="marketSearch" placeholder="Search BTC, ETH, SUI..." autocomplete="off" aria-label="Search active assets">
+  <div id="marketList" class="market-list"><p>Waiting for authenticated V4 data…</p></div>
+  <div class="sidebar-bottom">NEW STRATEGY ONLY <b id="serverStatus">CONNECTING</b></div>
+ </aside>
+ <main class="main">
+  <header class="header">
+   <div><small class="eyebrow">TRADING TERMINAL / ACTIVE STRATEGY</small>
+    <h1><span id="symbolTitle">BTC</span><span class="sub">/ USDT</span> <span class="v4-tag">V4</span></h1>
+    <span id="strategyName" class="strategy-sub">Regime pullback + sweep rejection · 30m entries</span>
+   </div>
+   <div class="actions">
+    <span class="paper-pill">● PAPER ONLY · NO REAL ORDERS</span>
+    <span id="liveStatus" class="connection">CONNECTING</span>
+    <button id="refreshNow" type="button" class="button primary">Refresh</button>
+    <button id="logout" type="button" class="button outline">Sign out</button>
+   </div>
+  </header>
+  <section class="intro"><strong>Fresh V4 history begins here.</strong>
+   Old ORIGINAL, Challenger, V3 and 4H trade records are archived and deliberately hidden.
+   Nothing has been reset or deleted. V4 paper performance starts independently at 1,000 USDT per coin.</section>
+  <section class="metrics">
+   <article><small>V4 total realized PnL</small><strong id="totalRealized">—</strong><span>Sum of separate coin paper ledgers, not one combined wallet</span></article>
+   <article><small>V4 saved closed trades</small><strong id="totalClosed">—</strong><span>Forward simulated exits only</span></article>
+   <article><small>V4 open trades</small><strong id="totalOpen">—</strong><span id="openLimit">Up to 4 paper positions</span></article>
+   <article><small>Indicative quote PnL</small><strong id="totalUnrealized">NOT PRICED</strong><span id="quoteCoverage">Valid bid/ask needed; stale marks excluded</span></article>
+  </section>
+  <section class="work">
+   <div class="chart-column">
+    <div class="panel chart-panel">
+     <div class="panel-header"><div><small>BINANCE SPOT · REAL CANDLES</small>
+      <h2 id="chartTitle">BTCUSDT chart</h2></div>
+      <div class="timeframes" role="group" aria-label="Chart candle timeframe">
+       <button type="button" data-tf="15m">15m</button>
+       <button type="button" data-tf="30m" class="selected">30m</button>
+       <button type="button" data-tf="1h">1h</button>
+       <button type="button" data-tf="4h">4h</button>
+      </div></div>
+     <div class="chart-info"><span id="lastOhlc">Loading real Binance candles…</span>
+      <span id="chartTime">—</span></div>
+     <div class="liquidity-info"><b>Liquidity swing map</b> <span id="liquidityInfo">Waiting for 20 closed candles</span></div>
+     <div id="candleChart" role="img" aria-label="Interactive TradingView candlestick chart with V4 saved entry, exit, stop and liquidity swing levels"></div>
+     <div class="legend"><span><i class="up"></i> V4 BUY</span><span><i class="down"></i> V4 SELL</span>
+      <span><i class="stop"></i> SAVED STOP</span><span><i class="liq"></i> OHLC LIQUIDITY ESTIMATE</span></div>
+     <p class="fine">Only saved V4 entries/exits appear on this chart. Liquidity lines estimate prior candle swing levels; they are not actual resting orders. Shorts are simulated using Spot prices without funding or borrowing charges.</p>
+     <div id="chartError" class="error" role="status"></div>
+    </div>
+    <div class="panel selected-detail">
+     <div class="panel-header"><div><small>SELECTED COIN · V4 ONLY</small><h2 id="coinHeading">BTC paper performance</h2></div>
+      <button id="refreshHistory" type="button" class="button outline">Refresh history</button></div>
+     <div class="coin-metrics">
+      <div><small>Initial capital</small><strong id="coinInitial">1,000.00 USDT</strong></div>
+      <div><small>Current realized equity</small><strong id="coinEquity">—</strong></div>
+      <div><small>Realized PnL</small><strong id="coinRealized">—</strong></div>
+      <div><small>Open trade PnL</small><strong id="coinUnrealized">NOT PRICED</strong></div>
+      <div><small>Closed exits</small><strong id="coinClosed">—</strong></div>
+      <div><small>Win rate / profit factor</small><strong id="coinEdge">NOT PROVEN</strong></div>
+     </div>
+     <div id="selectedPosition" class="selected-position">No saved V4 open position for the selected coin.</div>
+     <div class="history-title"><h3>Recorded V4 trade history</h3><small>New strategy only · no old exits or backtests</small></div>
+     <div class="history-wrap"><table><thead><tr><th>Closed (Riyadh)</th><th>Side / setup</th><th>Entry</th><th>Exit</th><th>Qty</th><th>Exit reason</th><th>Net PnL</th></tr></thead>
+      <tbody id="coinHistory"><tr><td colspan="7">No new V4 trades saved yet.</td></tr></tbody></table></div>
+    </div>
+   </div>
+   <aside class="activity">
+    <section class="panel">
+      <div class="panel-header"><div><small>SAVED OPEN PAPER POSITIONS</small><h2>Open V4 trades</h2></div><strong id="positionsCount">0</strong></div>
+      <div class="filterrow"><button id="showAll" class="filter selected" type="button">All coins</button>
+       <button id="showSelected" class="filter" type="button">Selected coin</button></div>
+      <div id="positionCards" class="position-cards"><p class="empty">No V4 entries recorded yet.</p></div>
+    </section>
+    <section class="panel">
+      <div class="panel-header"><div><small>CLOSED 30m SIGNALS</small><h2>V4 entry setup</h2></div></div>
+      <div id="setupState" class="setup">Waiting for first saved new 30m candle.</div>
+      <p class="fine">A closed signal is not a filled trade. Only a later fresh quote, affordable spread and available portfolio capacity can create a paper entry. No cooldown.</p>
+    </section>
+    <section class="panel">
+      <div class="panel-header"><div><small>DECISION RULES</small><h2>How V4 enters</h2></div></div>
+      <div class="rules"><p><b>Trend reclaim:</b> 21/55/144 EMA trend aligned, pullback confirmed by closed-candle recovery, RSI controlled.</p>
+       <p><b>Sweep rejection:</b> failed 20-bar high/low break and close back inside range, only in less-trending conditions.</p>
+       <p><b>Risk:</b> 0.15% per trade, 5% maximum notional per coin, 1.7 ATR stop / 3.1 ATR target, modelled cost-aware entry check.</p>
+       <p><b>Portfolio:</b> maximum 4 open trades and 2 same direction. Exchange execution is not simulated as guaranteed.</p></div>
+    </section>
+   </aside>
+  </section>
+  <details class="access"><summary>Direct research API connection</summary>
+   <p>On the signed-in Trading OS, no separate token is needed. For direct server research access only, use your existing administrator token.</p>
+   <label>Administrator token <input id="adminToken" type="password" autocomplete="off" spellcheck="false"></label>
+   <button id="connectApi" class="button outline" type="button">Connect</button></details>
+  <footer><span id="lastUpdate">Awaiting V4 paper snapshot</span><span>Archived old data is never included in active V4 chart, trade list or profit totals. This strategy has no proven forward profitability.</span></footer>
+ </main>
+</div>
+</body></html>

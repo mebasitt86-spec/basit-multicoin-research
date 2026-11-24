@@ -11,6 +11,8 @@ import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
 import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-paper.js";
+import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
+import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -73,6 +75,8 @@ const SUI_CANARY_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
   process.env.SUI_FACTOR_CANARY_ENABLED==="true";
 const SHORT_REGIME_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
   process.env.SHORT_REGIME_FORWARD_CANARY!=="false";
+// Only the new independent V4 ledger may open NEW Spot entries after cutover.
+const V4_CUTOVER=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES;
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
@@ -108,6 +112,16 @@ if(PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES){
  }catch(err){selectiveV3Paper=null;console.warn("SELECTIVE_V3_INIT_FAILED_SAFE "+
   String(err?.message??err).slice(0,150));}
 }
+// Fail closed before enabling V4 if the immutable original paper archive fails.
+const v4Archive=V4_CUTOVER?
+ await archivePriorPaperStrategies(process.env.DATA_DIR):null;
+const activeV4Paper=V4_CUTOVER?
+ await new ActiveRegimeV4Paper(process.env.DATA_DIR).init():null;
+if(V4_CUTOVER)console.log("ACTIVE_V4_ARCHIVE_BOOT "+JSON.stringify(v4Archive));
+if(activeV4Paper)console.log("ACTIVE_V4_BOOT "+JSON.stringify({
+ strategy:activeV4Paper.state.experiment,coins:ACTIVE_V4_COINS.length,
+ independentForwardPaper:true,oldHistoryImported:false,
+ originalEntryDisabled:true,challengerEntryDisabled:true,brokerOrders:false}));
 const shortRegimeResearch=new Map();
 console.log("SHORT_REGIME_FORWARD_ISOLATION "+JSON.stringify({
  enabled:!!shortRegimePaper,coins:shortRegimePaper?
@@ -372,9 +386,13 @@ console.log("ORIGINAL_DEFENSIVE_RISK_ACTIVE_AT_BOOT "+JSON.stringify(
 console.log("ORIGINAL_DIRECTIONAL_DEFENSE_BOOT "+JSON.stringify(
   originalDirectionalLossDefense(store.state)));
 const quoteObserver=new SpotQuoteObserver({
-  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&shouldObserveSpotCoin(c,store.state?.coins,{
-    suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
-  })),
+  // V4 requires an observed quote for EVERY verified active Spot market,
+  // including SUI/NIGHT even if their former standalone engines are archived.
+  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&
+    (activeV4Paper?ACTIVE_V4_COINS.includes(c):
+      shouldObserveSpotCoin(c,store.state?.coins,{
+        suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
+      }))),
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });
@@ -530,7 +548,7 @@ async function sweepSpotPaperExits(){
       if(legacySui(coin)||coin==="NIGHT")continue; // dedicated 4h books only
       const q=quoteObserver.quotes.get(coin),current=store.state?.paper?.[coin];
       if(!current||!q)continue;
-      if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position){
+      if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position&&!V4_CUTOVER){
         if(legacySui(coin)||coin==="NIGHT")continue; // dedicated books do not use baseline entries
         const profile=store.state.coins[coin];
         const preAt=Date.now();
@@ -625,7 +643,7 @@ async function sweepSpotPaperExits(){
         if(!q)continue;
         try{
           const observed=await challengers.observedQuote(coin,q,DEFAULT_COSTS,Date.now(),
-            {exitOnly:legacySui(coin)});
+            {exitOnly:V4_CUTOVER||legacySui(coin)});
           if(observed.changed)console.log("CHALLENGER_FORWARD_PAPER_"+observed.kind+" "+JSON.stringify({
             ...observed,simulated:true,liveOrders:false,
             independentLedger:true,source:"FRESH_SPOT_BID_ASK"}));
@@ -660,7 +678,7 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,155));}
       }
     }
-    if(selectiveV3Paper){
+    if(selectiveV3Paper&&!V4_CUTOVER){
       for(const coin of SELECTIVE_V3_COINS){
         if(!selectiveV3Paper.state.profiles?.[coin])continue;
         const quote=quoteObserver.quotes.get(coin);if(!quote)continue;
@@ -672,8 +690,22 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,155));}
       }
     }
+    // V4 is the only engine allowed to create NEW saved Spot paper entries.
+    if(activeV4Paper){
+      for(const coin of ACTIVE_V4_COINS){
+        const quote=quoteObserver.quotes.get(coin);
+        if(!quote)continue;
+        try{
+          const result=await activeV4Paper.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
+          if(result.changed)console.log("ACTIVE_V4_FORWARD_PAPER_"+result.kind+" "+
+            JSON.stringify(result));
+        }catch(err){console.warn("ACTIVE_V4_QUOTE_WARNING "+coin+" "+
+          String(err?.message??err).slice(0,165));}
+      }
+    }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
     if(suiCanary){
+      if(!V4_CUTOVER){
       const suiQuote=quoteObserver.quotes.get("SUI");
       if(suiQuote){
         try{
@@ -681,6 +713,7 @@ async function sweepSpotPaperExits(){
           if(observed.changed)console.log("SUI_MULTIFACTOR_FORWARD_PAPER_"+observed.kind+" "+JSON.stringify({
             ...observed,simulated:true,liveOrders:false,separateLedger:true}));
         }catch(e){console.warn("SUI_CANARY_QUOTE_WARNING "+String(e?.message||e).slice(0,155));}
+      }
       }
     }
   }catch(e){spotExitStats.errors++;spotExitStats.lastError=String(e?.message||e).slice(0,170);
@@ -693,6 +726,7 @@ async function scanAllChallengers(update){
  for(const coin of Object.keys(challengers.state.coins)){
   if(legacySui(coin)||coin==="NIGHT")continue; // archived books never scanned
   if(store.state.coins[coin]?.enabled!==true)continue;
+  if(V4_CUTOVER&&!challengers.state.coins[coin]?.book?.position)continue;
   summary.total++;
   const item=challengers.state.coins[coin],tf=item.profile.timeframe;
   if(legacySui(coin)&&!item.book?.position){
@@ -708,7 +742,7 @@ async function scanAllChallengers(update){
    if(missed>5900)throw Error("More than 5900 missed candles; challenger ledger preserved");
    const bars=await fetchCandles(coin,tf,Math.max(500,Math.min(6000,missed+110)),{noCache:true});
    const result=await challengers.scan(coin,bars,DEFAULT_COSTS,Date.now(),
-     {exitOnly:legacySui(coin)});
+     {exitOnly:V4_CUTOVER||legacySui(coin)});
    if(result.changed)summary.fetched++;
    else summary.upToDate++;
   }catch(e){summary.errors.push({coin,reason:String(e?.message||e).slice(0,170)});}
@@ -719,6 +753,7 @@ async function scanAllChallengers(update){
 }
 
 async function scanSuiFactorCanary(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!suiCanary)return null;
  // Dedicated 4h SUI scanner is gated only by the SUI canary flag above.
  // The archived old SUI profile may be disabled by design.
@@ -740,6 +775,7 @@ async function scanSuiFactorCanary(update){
 }
 
 async function scanNightPaper(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!nightPaper)return {status:"RESEARCH_ONLY_DISABLED"};
  if(!nightPaper.needsScan())return {status:"UP_TO_DATE"};
  update("NIGHT 4h independent experimental breakout + volume ATR paper scan");
@@ -759,6 +795,7 @@ async function scanNightPaper(update){
  }
 }
 async function scanShortRegimePaper(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!shortRegimePaper)return {enabled:false,coins:0};
  const report={enabled:true,coins:0,scanned:0,upToDate:0,errors:[]};
  for(const coin of SHORT_REGIME_COINS){
@@ -785,6 +822,7 @@ async function scanShortRegimePaper(update){
  return report;
 }
 async function scanSelectiveV3Paper(update){
+ if(V4_CUTOVER)return {status:"ARCHIVED_V4_CUTOVER"};
  if(!selectiveV3Paper)return {enabled:false};
  const report={enabled:true,coins:0,scanned:0,upToDate:0,errors:[]};
  for(const coin of SELECTIVE_V3_COINS){
@@ -808,10 +846,44 @@ async function scanSelectiveV3Paper(update){
  if(report.errors.length)console.warn("SELECTIVE_V3_SCAN_WARNINGS "+JSON.stringify(report.errors));
  return report;
 }
+let activeV4ScanBusy=false;
+async function scanActiveV4Paper(update=()=>{}){
+ if(!activeV4Paper)return {enabled:false,reason:"NOT_IN_V4_MODE"};
+ if(activeV4ScanBusy)return {enabled:true,busy:true,noDuplicateFetch:true};
+ activeV4ScanBusy=true;
+ const summary={enabled:true,configured:ACTIVE_V4_COINS.length,
+  scanned:0,upToDate:0,errors:[],newEntriesAreForwardOnly:true,
+  oldHistoryImported:false,realOrders:false};
+ try{
+  for(const coin of ACTIVE_V4_COINS){
+   if(!activeV4Paper.needsScan(coin)){summary.upToDate++;continue;}
+   update("V4 closed 30m candle: "+coin);
+   try{
+    const last=activeV4Paper.state.books[coin]?.lastProcessedTime;
+    const missed=last==null?0:Math.ceil((Date.now()-last)/1800000);
+    if(missed>5900)throw Error("V4 candle gap exceeds safe 5900-bar recovery");
+    const bars=await fetchCandles(coin,"30m",
+      Math.max(500,Math.min(6000,missed+165)),{noCache:true});
+    const result=await activeV4Paper.scan(coin,bars,DEFAULT_COSTS,Date.now());
+    if(result.changed){summary.scanned++;
+      if(result.pending)console.log("ACTIVE_V4_CLOSED_SIGNAL "+JSON.stringify(result));}
+    else summary.upToDate++;
+   }catch(err){
+    const error=String(err?.message??err).slice(0,160);
+    summary.errors.push({coin,error});
+    console.warn("ACTIVE_V4_SCAN_WARNING "+coin+" "+error);
+   }
+  }
+  console.log("ACTIVE_V4_PAPER_SCAN "+JSON.stringify(summary));
+  return summary;
+ }finally{activeV4ScanBusy=false;}
+}
+
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT"&&c!=="SUI")){
     const p=store.snapshot().coins[coin];if(!p.enabled)continue;
+    if(V4_CUTOVER&&!store.snapshot().paper?.[coin]?.position)continue;
     update(`Scanning ${coin} on closed ${p.timeframe} candles`);
     summary.total++;
     try{
@@ -833,7 +905,7 @@ async function scanAllEnabled(update){
         if(liveProfile?.timeframe!==p.timeframe)throw Error("Profile changed during scan; original ledger retained");
         if(liveBook && !hasUnprocessedClosedBar(liveBook.lastProcessedTime,p.timeframe))
           return {book:liveBook,newCandles:0,skipped:true};
-        const exitOnly=legacySui(coin);
+        const exitOnly=legacySui(coin)||V4_CUTOVER;
         if(exitOnly&&!liveBook?.position)
           return {book:liveBook,newCandles:0,skipped:true};
         // Keep ORIGINAL configured signals untouched. V3 has a separate ledger.
@@ -855,8 +927,9 @@ async function scanAllEnabled(update){
   const nightCandidate=await scanNightPaper(update);
   const strictShortCandidate=await scanShortRegimePaper(update);
   const selectiveV3Candidate=await scanSelectiveV3Paper(update);
+  const newActiveV4=await scanActiveV4Paper(update);
   return {summary,challenger,suiCandidate,nightCandidate,strictShortCandidate,
-    selectiveV3Candidate,
+    selectiveV3Candidate,newActiveV4,
     warning:"Separate paper research cannot modify Original, Challenger or live orders."};
 }
 
@@ -899,7 +972,10 @@ const server=http.createServer(async(req,res)=>{
       spotPaperIntrabarExitEnabled:PAPER_SPOT_INTRABAR_EXIT,
       spotPaperQuoteEntriesEnabled:PAPER_SPOT_QUOTE_ENTRIES,
       independentForwardChallengersEnabled:FORWARD_CHALLENGERS,
-      independentShortRegimePaperEnabled:!!shortRegimePaper,
+      independentShortRegimePaperEnabled:!!shortRegimePaper&&!V4_CUTOVER,
+      activeStrategy:V4_CUTOVER?"V4_REGIME_PULLBACK_SWEEP_30M":"LEGACY_RESEARCH",
+      oldRecordsVisible:!V4_CUTOVER,oldStrategiesNewEntryAllowed:!V4_CUTOVER,
+      archiveVerified:v4Archive?.archiveReady===true,
       goldSweepForwardPaper:{
        enabled:goldForward.running&&!goldForward.disabled,
        historyReady:goldForward.bars.length>=80,
@@ -907,11 +983,11 @@ const server=http.createServer(async(req,res)=>{
        source:"BINANCE_XAU_FUTURES",realOrders:false
       }});
     if(url.pathname==="/"&&req.method==="GET"){
-      const html=await readFile(join(ROOT,"public","index.html"));
+      const html=await readFile(join(ROOT,"public",V4_CUTOVER?"active-v4.html":"index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
       return res.end(html);
     }
-    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js"].includes(url.pathname)&&req.method==="GET"){
+    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js","/active-v4.js","/active-v4.css"].includes(url.pathname)&&req.method==="GET"){
       let asset;
       if(url.pathname==="/vendor/lightweight-charts.js"){
         // Self-hosted chart bundle. Nixpacks/build providers do not always run
@@ -928,6 +1004,49 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
+    // Protected active V4-only API. It never includes archived records,
+    // any Original/Challenger trade or any historical backtest fill.
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/overview"){
+      if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      return json(res,200,activeV4Paper.snapshot(Date.now(),
+        quoteObserver.quotes,DEFAULT_COSTS));
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
+      if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      const coin=String(url.searchParams.get("coin")??"").toUpperCase();
+      if(!ACTIVE_V4_COINS.includes(coin))
+       return json(res,400,{error:"No active V4 Spot strategy for this coin"});
+      return json(res,200,activeV4Paper.coinHistory(coin));
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/chart"){
+      if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      const coin=String(url.searchParams.get("coin")??"").toUpperCase(),
+        timeframe=String(url.searchParams.get("tf")??"30m"),
+        barsCount=Number(url.searchParams.get("bars")??300);
+      validateChartQuery(coin,timeframe,barsCount);
+      if(!ACTIVE_V4_COINS.includes(coin))
+       return json(res,400,{error:"No active V4 Spot strategy for this coin"});
+      const rawBefore=url.searchParams.get("before");
+      const before=rawBefore===null?null:Number(rawBefore);
+      if(rawBefore!==null&&(!Number.isSafeInteger(before)||
+        before<Date.UTC(2020,0,1)||before>Date.now()+60000))
+        return json(res,400,{error:"Invalid chart history range"});
+      const candles=await fetchChartCandles(coin,timeframe,barsCount,
+        before===null?{}:{endTime:before});
+      const raw=chartTradingData(coin,timeframe,candles,
+        activeV4Paper.state.books[coin]??null,null,"baseline");
+      const rename=v=>({...v,engine:"regime_v4_forward"});
+      return json(res,200,{...raw,mode:"ACTIVE_V4_ONLY_SAVED_COIN_CHART",
+       engine:"regime_v4_forward",activeStrategy:"V4_REGIME_PULLBACK_OR_SWEEP_30M",
+       paperOnly:true,liveOrders:false,oldRecordsIncluded:false,
+       trades:raw.trades.map(rename),positions:raw.positions.map(rename),
+       trailingEvents:raw.trailingEvents.map(rename),
+       markers:raw.markers.map(x=>({...rename(x),
+        label:x.label.replace(/^O /,"V4 "),
+        color:x.kind==="ENTRY"?"#59dcc6":"#ffa37b"})),
+       unplacedRecent:raw.unplacedRecent.map(rename),
+       warning:"Only actual saved V4 forward paper exits and real Binance candles; older strategy records are archived, never rendered."});
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/notifier-snapshot")
       return json(res,200,buildNotifierSnapshot(visibleBaseline(store.snapshot())));
     if(req.method==="GET"&&url.pathname==="/api/paper/challenger-notifier-snapshot")
@@ -1170,6 +1289,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const profileMatch=/^\/api\/coins\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="PATCH"&&profileMatch){
+      if(V4_CUTOVER)return json(res,409,{error:"Previous Original profiles are archived. Only new V4 strategy is active; old profiles cannot be changed."});
       const coin=profileMatch[1];if(!COINS.includes(coin))return json(res,404,{error:"Unknown asset"});
       if(legacySui(coin)||coin==="NIGHT")return json(res,409,{error:"Dedicated 4h independent paper strategy: original profile editing disabled, never overwrite saved ledgers."});
       const input=await bodyJson(req);const validated=validateCoinConfig(coin,input);
@@ -1236,6 +1356,7 @@ const server=http.createServer(async(req,res)=>{
         nightDedicatedHistory:coin==="NIGHT"?"/api/paper/night-strategy-history":null});
     }
     if(req.method==="POST"&&url.pathname==="/api/research/apply"){
+      if(V4_CUTOVER)return json(res,409,{error:"Legacy strategy promotion disabled after V4 cutover."});
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin))throw new Error("Invalid coin");
       if(legacySui(coin)||coin==="NIGHT")return json(res,409,{error:"Dedicated 4h paper model is fixed; classic strategy promotion is blocked."});
@@ -1249,6 +1370,7 @@ const server=http.createServer(async(req,res)=>{
       await store.update(s=>{s.coins[coin]=p;});return json(res,200,{profile:p,warning:"Paper only. This does not certify profit."});
     }
     if(req.method==="POST"&&url.pathname==="/api/paper/scan"){
+      if(V4_CUTOVER)return json(res,409,{error:"Old manual scanner is archived. V4 uses its own closed-bar scanner; old records are preserved."});
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))throw new Error("Unsupported coin for live data scan");
       const state=store.snapshot(),p=state.coins[coin];
@@ -1284,6 +1406,7 @@ const server=http.createServer(async(req,res)=>{
       });return json(res,202,{jobId:id});
     }
     if(req.method==="POST"&&url.pathname==="/api/paper/scan-all"){
+      if(V4_CUTOVER)return json(res,409,{error:"Old all-coin scan archived. V4 scans automatically without importing old fills."});
       const input=await bodyJson(req);
       if(input.acknowledgePaperOnly!==true)throw new Error("Confirm paper-only all-coin scan");
       const id=spawnJob("PAPER_SCAN_ALL",scanAllEnabled);return json(res,202,{jobId:id});
@@ -1311,7 +1434,7 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error("Invalid PORT");
 const HOST=PROD?"0.0.0.0":"127.0.0.1";
 server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
-  if(PROD&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
+  if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
     goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({
       enabled:goldForward.running,source:"BINANCE_XAU_FUTURES_CLOSED_30M_AND_LIVE_BID_ASK",
       strategy:"gold_sweep_confirmation_v1",independentState:"gold-sweep-forward-v1.json",
@@ -1337,6 +1460,17 @@ server.listen(PORT,HOST,()=>{
   }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
+    if(activeV4Paper){
+      // Independently scan CLOSED 30m bars every 2.5 minutes, including after
+      // resume. Quotes may only create V4 entries in the NEXT live bar.
+      // A slow/failed provider scan is never backfilled with fabricated fills.
+      setTimeout(()=>{void scanActiveV4Paper().catch(err=>
+        console.warn("ACTIVE_V4_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,160)));
+      },12000).unref();
+      setInterval(()=>{void scanActiveV4Paper().catch(err=>
+        console.warn("ACTIVE_V4_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,160)));
+      },150000).unref();
+    }
     setInterval(()=>{try{leadLagResearch.tick(quoteObserver.quotes,Date.now());}
       catch(e){console.warn("LEAD_LAG_OBSERVER_WARNING: "+String(e?.message||e).slice(0,130));}},1000).unref();
     setInterval(persistLeadLag,60000).unref();

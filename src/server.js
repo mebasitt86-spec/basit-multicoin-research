@@ -1019,7 +1019,17 @@ const server=http.createServer(async(req,res)=>{
         audit.provenProfitability!==false||audit.noSavedV4PaperTradesIncluded!==true||
         audit.coins.length!==28)
         return json(res,503,{error:"V4 research audit source failed validation"});
-      return json(res,200,audit);
+      // Separate, explicitly unqualified V5 alternative research. Never
+      // merge its hypothetical historical exits into saved V4 paper PnL.
+      const candidate=JSON.parse(await readFile(
+        join(ROOT,"public","v5-independent-research-audit.json"),"utf8"));
+      if(candidate.mode!=="V5_1H_INDEPENDENT_HISTORICAL_RESEARCH"||
+        candidate.coins.length!==28||
+        candidate.actualForwardPaperExits!==0||
+        candidate.noOlderStrategiesIncluded!==true||
+        candidate.provenProfitable!==false||candidate.autoPromoted!==false)
+        return json(res,503,{error:"V5 independent research failed source validation"});
+      return json(res,200,{...audit,independentV5Research:candidate});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

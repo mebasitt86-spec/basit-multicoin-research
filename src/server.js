@@ -877,8 +877,24 @@ async function scanActiveV4Paper(update=()=>{}){
   // Read-only summary of the ACTUAL saved V4 forward-paper signal funnel.
   // It must never pull archived ledgers, historical simulations, or quotes
   // from the V5 research alternative into the active PnL.
-  const funnel=activeV4Paper.snapshot(Date.now(),quoteObserver.quotes,
-    DEFAULT_COSTS).forwardSignalFunnel;
+  const auditSnapshot=activeV4Paper.snapshot(Date.now(),quoteObserver.quotes,
+    DEFAULT_COSTS);
+  const funnel=auditSnapshot.forwardSignalFunnel;
+  const integrity=auditSnapshot.positionIntegrity;
+  summary.openV4PositionIntegrity={
+    open:integrity.total.open,validated:integrity.total.validatedOpen,
+    invalid:integrity.total.invalidOpen,
+    markFresh:integrity.total.freshMarked,
+    markUnpriced:integrity.total.unpricedOpen,
+    plannedRiskUSDT:integrity.total.plannedRiskUSDT,
+    errors:integrity.total.errors,
+    positions:Object.values(integrity.coins).filter(x=>x.opened)
+      .map(x=>({coin:x.coin,status:x.status,side:x.side,
+        entry:x.entry,stop:x.stop,target:x.target,
+        enteredAt:x.enteredAt,entryQuoteSource:x.entryQuoteSource,
+        budgetUSDT:x.riskBudgetUSDT,
+        plannedStopLossUSDT:x.plannedStopLossAtEntryUSDT,
+        markStatus:x.markStatus,markedPnlUSDT:x.modeledUnrealizedUSDT}))};
   summary.last24hActualSavedClosedSignals=funnel.total.signals;
   summary.last24hActualSavedEntries=funnel.total.paperEntries;
   summary.last24hActualSavedExits=funnel.total.paperExits;

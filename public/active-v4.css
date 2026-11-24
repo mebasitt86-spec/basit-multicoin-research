@@ -67,3 +67,10 @@
 
 /* Isolate the unpromoted V5 research comparison from saved V4 trade PnL. */
 .v5-separation{border:0;border-top:1px dashed #527182;margin:24px 0 16px}
+
+/* Forward-paper position evidence, not an exchange order confirmation. */
+.v4-position-integrity{margin:12px 0 14px;padding:12px;border:1px solid #31536a;border-radius:10px;background:#0c2031;overflow-wrap:anywhere}
+.v4-position-integrity b{font-size:12px}
+.v4-position-integrity small{font-size:10px;color:#99b1c0;line-height:1.5}
+.v4-integrity-row{font-size:11px;color:#b6ccdb;margin:8px 0;line-height:1.6}
+.v4-integrity-alert{font-size:11px;color:#ffb4b4;background:rgba(200,45,58,.12);border:1px solid rgba(245,70,80,.35);border-radius:8px;padding:8px;margin-top:8px}

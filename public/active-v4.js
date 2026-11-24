@@ -115,6 +115,13 @@ function renderSelected(){
  const s=model.snapshot,c=coinRow();if(!c)return;
  $("coinInitial").textContent=f(c.initialCapitalUSDT)+" USDT";
  $("coinEquity").textContent=f(c.recordedEquityUSDT)+" USDT";
+ const markCurrent=c.open&&validQuote(s,c.mark);
+ const estimated=markCurrent&&Number.isFinite(c.recordedEquityUSDT)?
+  c.recordedEquityUSDT+c.mark.netUnrealizedUSDT:null;
+ $("coinEstimatedEquity").textContent=estimated!==null?
+  f(estimated,2)+" USDT · ESTIMATE":c.open?"NOT PRICED":"NO OPEN · "+f(c.recordedEquityUSDT,2)+" USDT";
+ $("coinEstimatedEquity").className=estimated!==null?
+  signedClass(estimated-c.initialCapitalUSDT):"";
  $("coinRealized").textContent=pnl(c.realizedNetUSDT);
  $("coinRealized").className=signedClass(c.realizedNetUSDT);
  $("coinUnrealized").textContent=c.open&&validQuote(s,c.mark)?
@@ -370,10 +377,52 @@ function renderV4SignalFunnel(){
   '<p class="v4-audit-note">No signal means no saved closed-bar setup, not necessarily a scanner failure. An unfilled window is not proof an executable trade was missed. Gate counters reset after restart, and simulated historical trades are excluded.</p>';
 }
 
+function renderV4PositionIntegrity(){
+ const host=$("v4PositionIntegrity"),s=model.snapshot;
+ if(!host)return;
+ const audit=s?.positionIntegrity;
+ if(!audit||audit.mode!=="V4_SAVED_OPEN_POSITION_INTEGRITY"||
+   audit.olderLedgerIncluded!==false||
+   audit.noRealOrders!==true){
+  host.textContent="Position integrity audit unavailable. Never substitute old ledger data.";
+  return;
+ }
+ const r=audit.coins?.[model.selected];
+ if(!r){host.textContent="No saved new V4 book for this coin.";return;}
+ if(!r.opened){
+  host.innerHTML='<small>Saved V4 position check: '+e(r.status)+
+   ' · no open paper position. No old trades shown.</small>';
+  return;
+ }
+ const valid=r.faults.length===0;
+ const mark=coinRow()?.mark;
+ const fresh=validQuote(s,mark)&&Number.isFinite(r.modeledUnrealizedUSDT);
+ const reason=String(mark?.markStatus??r.markStatus??"QUOTE_UNAVAILABLE");
+ host.innerHTML='<div><b class="'+(valid?"positive":"negative")+'">POSITION '+
+  (valid?'FIELDS VALIDATED':'INTEGRITY WARNING')+'</b>'+
+  ' <small>· '+e(r.status)+' · PAPER ONLY</small></div>'+
+  '<div class="v4-integrity-row">Entry evidence: '+e(r.entryQuoteSource??"UNVERIFIED")+
+   ' · signal closed '+e(riya(r.originatingClosedSignalAt))+
+   ' · entry saved '+e(riya(r.enteredAt))+'</div>'+
+  '<div class="v4-integrity-row">Realized equity / saved V4 exit reconciliation: <b>'+e(r.equityReconciliation??"NOT_VERIFIED")+'</b></div>'+
+  '<div class="v4-integrity-row">Risk at entry: '+f(r.plannedStopLossAtEntryUSDT,4)+
+   ' USDT planned stop loss against '+f(r.riskBudgetUSDT,4)+
+   ' USDT budget · entry fee '+f(r.initialEntryFeeUSDT,4)+' USDT</div>'+
+  '<div class="v4-integrity-row">Entry observed spread: '+
+   f(r.entrySpreadBps,2)+' bps. Exit quote: '+
+   (fresh?'<b>FRESH · '+pnl(r.modeledUnrealizedUSDT)+'</b>':
+    '<b>NOT PRICED · '+e(reason)+'</b>')+
+   (r.quoteAgeMs!=null?' · '+f(r.quoteAgeMs,0)+' ms old':'')+'</div>'+
+  (r.faults.length?'<div class="v4-integrity-alert">Saved-position issue: '+
+   r.faults.map(e).join(', ')+'</div>':'')+
+  '<p class="v4-audit-note">A saved paper position is not a real exchange fill. Open PnL is only shown as current when the executable-side quote passes the 1.5-second freshness and top-book depth checks. Estimated equity is not withdrawable capital.</p>';
+}
+
 function render(){
  renderSummary();renderMarkets();renderSelected();renderPositions();
  renderV4PolicyAttribution();
  renderV4SignalFunnel();
+ renderV4PositionIntegrity();
  if(v4HistoricalReport&&$("v4HistoricalAudit")?.open)renderV4HistoricalAudit();
 }
 async function loadOverview(){

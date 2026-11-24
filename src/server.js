@@ -874,6 +874,22 @@ async function scanActiveV4Paper(update=()=>{}){
     console.warn("ACTIVE_V4_SCAN_WARNING "+coin+" "+error);
    }
   }
+  // Read-only summary of the ACTUAL saved V4 forward-paper signal funnel.
+  // It must never pull archived ledgers, historical simulations, or quotes
+  // from the V5 research alternative into the active PnL.
+  const funnel=activeV4Paper.snapshot(Date.now(),quoteObserver.quotes,
+    DEFAULT_COSTS).forwardSignalFunnel;
+  summary.last24hActualSavedClosedSignals=funnel.total.signals;
+  summary.last24hActualSavedEntries=funnel.total.paperEntries;
+  summary.last24hActualSavedExits=funnel.total.paperExits;
+  summary.last24hSignalWindowsUnfilled=funnel.total.unfilled;
+  summary.currentPendingSignals=funnel.total.pending;
+  summary.freshSpotQuoteMarkets=funnel.total.freshSpotQuotes;
+  summary.signalPoliciesLast24h=funnel.total.last24hByPolicy;
+  summary.latestMeaningfulDenials=Object.fromEntries(
+    Object.entries(funnel.coins)
+      .filter(([,c])=>c.lastMeaningfulQuoteGate)
+      .slice(0,15).map(([coin,c])=>[coin,c.lastMeaningfulQuoteGate.reason]));
   console.log("ACTIVE_V4_PAPER_SCAN "+JSON.stringify(summary));
   return summary;
  }finally{activeV4ScanBusy=false;}

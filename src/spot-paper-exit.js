@@ -45,6 +45,8 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
   const reason=decision.reason==="STOP_TOUCH"?(p.trailActive?"TRAIL_STOP":"STOP"):"TARGET";
   const trade={coin:book.coin??quote.coin,timeframe:book.timeframe,
     side:side===1?"LONG":"SHORT",entryTime:new Date(p.entryTime).toISOString(),
+    savedStopAtExit:Number.isFinite(p.stop)?p.stop:null,
+    savedTargetAtExit:Number.isFinite(p.target)?p.target:null,
     exitTime:eventTime,entryPrice:p.entry,exitPrice,qty:quantity,
     netPnl:pnl,reason,exitMode:p.exitMode??"fixed",exitFee,
     signalPolicy:p.signalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",

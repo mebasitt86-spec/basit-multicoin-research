@@ -386,9 +386,13 @@ console.log("ORIGINAL_DEFENSIVE_RISK_ACTIVE_AT_BOOT "+JSON.stringify(
 console.log("ORIGINAL_DIRECTIONAL_DEFENSE_BOOT "+JSON.stringify(
   originalDirectionalLossDefense(store.state)));
 const quoteObserver=new SpotQuoteObserver({
-  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&shouldObserveSpotCoin(c,store.state?.coins,{
-    suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
-  })),
+  // V4 requires an observed quote for EVERY verified active Spot market,
+  // including SUI/NIGHT even if their former standalone engines are archived.
+  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&
+    (activeV4Paper?ACTIVE_V4_COINS.includes(c):
+      shouldObserveSpotCoin(c,store.state?.coins,{
+        suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
+      }))),
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });

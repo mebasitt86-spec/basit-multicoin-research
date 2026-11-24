@@ -94,3 +94,40 @@ test("out-of-window and dedicated/non-SPOT exits cannot activate directional def
  separate.paper.SUI={trades:Array.from({length:100},(_,i)=>exit("SUI",i,"SHORT",-100))};
  assert.equal(originalDirectionalLossDefense(separate,now).directions.SHORT.verifiedExits,0);
 });
+
+test("severe SHORT losses cap SHORT while independently profitable LONG remains uncapped",()=>{
+ const s=seed();
+ for(const b of Object.values(s.paper))
+  for(const t of b.trades)t.side="SHORT";
+ const audit=originalDirectionalLossDefense(s,now);
+ assert.deepEqual(audit.activeSides,["SHORT"]);
+ assert.equal(audit.directions.LONG.verifiedExits,0);
+ const sh=effectiveOriginalPaperRisk({...s.paper.LINK,pendingSignal:-1},
+  s.coins.LINK,s,now);
+ const lo=effectiveOriginalPaperRisk({...s.paper.LINK,pendingSignal:1},
+  s.coins.LINK,s,now);
+ assert.equal(sh.directionalActive,true);
+ assert.equal(sh.profile.riskPct,.10);
+ assert.equal(lo.directionalActive,false);
+ assert.equal(lo.profile.riskPct,.25); // broad portfolio loss guard remains
+});
+test("existing open ORIGINAL position is not resized or reversed",()=>{
+ const s=seed(),current={...s.paper.LINK,
+  pendingSignal:1,position:{side:1,entry:100,qty:5,stop:98,target:103}};
+ const before=structuredClone(current);
+ const r=effectiveOriginalPaperRisk(current,s.coins.LINK,s,now);
+ assert.equal(r.directionalActive,false);
+ assert.equal(r.portfolioActive,true);
+ assert.deepEqual(current,before);
+});
+test("strict feature wiring is present in authenticated read-only Terminal",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const app=await readFile(new URL("../public/app.js",import.meta.url),"utf8");
+ const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+ assert.match(app,/ORIGINAL_RECENT_DIRECTIONAL_DEFENSE_PAPER_ONLY/);
+ assert.match(app,/originalDirectionalLossDefense=data\.originalDirectionalLossDefense/);
+ assert.match(app,/originalDirectionalLossDefense=latest\.originalDirectionalLossDefense/);
+ assert.match(server,/originalDirectionalLossDefense:originalDirectionalLossDefense\(st,when\)/);
+ assert.match(server,/ORIGINAL_DIRECTIONAL_DEFENSE_AUDIT/);
+ assert.match(server,/directionalDefensiveRiskActive:effective\.directionalActive/);
+});

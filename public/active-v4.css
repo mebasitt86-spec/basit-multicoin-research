@@ -64,3 +64,6 @@
 .funnel-coin b{display:block;font-size:12px;line-height:1.4}
 .funnel-coin span{display:block;font-size:11px;color:#9cb6c6;margin-top:4px}
 .funnel-meta{font-size:11px;color:#aec3d3;line-height:1.55;overflow-wrap:anywhere;margin:7px 0}
+
+/* Isolate the unpromoted V5 research comparison from saved V4 trade PnL. */
+.v5-separation{border:0;border-top:1px dashed #527182;margin:24px 0 16px}

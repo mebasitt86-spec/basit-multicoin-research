@@ -211,6 +211,8 @@ export class ActiveRegimeV4Paper{
      entryPrice:t.entryPrice,exitPrice:t.exitPrice,qty:t.qty,
      netPnl:t.netPnl,reason:t.reason,policy:t.signalPolicy,
      entryFee:t.entryFee,exitFee:t.exitFee,
+     savedStopAtExit:t.savedStopAtExit??null,
+     savedTargetAtExit:t.savedTargetAtExit??null,
      executionSource:t.executionSource}))};
   });
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,

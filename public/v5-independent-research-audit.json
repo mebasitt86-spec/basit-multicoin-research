@@ -1,0 +1,3391 @@
+{
+  "mode": "V5_1H_INDEPENDENT_HISTORICAL_RESEARCH",
+  "version": 1,
+  "evidenceRun": "https://github.com/mebasitt86-spec/basit-multicoin-research/actions/runs/45373917557",
+  "asOf": "2026-11-24",
+  "model": "ONE_HOUR_TREND_ALIGNED_CHANNEL_EXPANSION",
+  "marketSource": "Binance public Spot 1h CLOSED OHLC",
+  "historicalNextOpenNotExecutableQuote": true,
+  "inputPerCoin": 3000,
+  "modelTimeframe": "1h",
+  "setup": "34/89/200 EMA trend; confirmed previous-20h high/low channel expansion; candle body and volume thresholds",
+  "risk": "0.12% modeled risk per coin, 6% max notional, 1.8 ATR fixed stop, 3.4 ATR target, 48h maximum holding",
+  "costs": {
+    "base": {
+      "feePerSideBps": 10,
+      "slippagePerSideBps": 5
+    },
+    "stress": {
+      "feePerSideBps": 15,
+      "slippagePerSideBps": 12
+    }
+  },
+  "cohorts": "50% earliest training, next 25% review, latest 25% historical holdout",
+  "summary": {
+    "coinsRequested": 28,
+    "coinsFetched": 28,
+    "missing": [],
+    "qualified": [],
+    "trainExits": 472,
+    "trainNetUSDT": 6.7819,
+    "reviewExits": 254,
+    "reviewNetUSDT": -16.0134,
+    "holdoutExits": 263,
+    "holdoutNetUSDT": 50.2465,
+    "stressHoldoutNetUSDT": 20.0655,
+    "holdoutPositiveCoins": 22,
+    "holdoutNegativeCoins": 6,
+    "holdoutNoExitCoins": 0,
+    "allExitsHypothetical": true,
+    "eligibleForAutomaticLivePromotion": false,
+    "note": "No V5 forward ledger. Historical 1h next-open OHLC assumptions, not verified executable quotes or futures fills. Samples broadly overlap historically inspected V4 periods, so the V5 holdout is not pristine from research-selection bias. Require fresh future walk-forward paper evidence."
+  },
+  "directionEvidence": {
+    "train": {
+      "V5_1H_EXPANSION_SHORT": {
+        "exits": 139,
+        "netUSDT": -32.4666,
+        "stopExits": 93,
+        "targetExits": 41
+      },
+      "V5_1H_EXPANSION_LONG": {
+        "exits": 333,
+        "netUSDT": 39.2486,
+        "stopExits": 191,
+        "targetExits": 137
+      }
+    },
+    "review": {
+      "V5_1H_EXPANSION_LONG": {
+        "exits": 103,
+        "netUSDT": -51.8563,
+        "stopExits": 79,
+        "targetExits": 20
+      },
+      "V5_1H_EXPANSION_SHORT": {
+        "exits": 151,
+        "netUSDT": 35.843,
+        "stopExits": 77,
+        "targetExits": 68
+      }
+    },
+    "holdout": {
+      "V5_1H_EXPANSION_SHORT": {
+        "exits": 246,
+        "netUSDT": 62.7919,
+        "stopExits": 126,
+        "targetExits": 116
+      },
+      "V5_1H_EXPANSION_LONG": {
+        "exits": 17,
+        "netUSDT": -12.5454,
+        "stopExits": 15,
+        "targetExits": 2
+      }
+    },
+    "stressedHoldout": {
+      "V5_1H_EXPANSION_SHORT": {
+        "exits": 217,
+        "netUSDT": 30.78,
+        "stopExits": 115,
+        "targetExits": 97
+      },
+      "V5_1H_EXPANSION_LONG": {
+        "exits": 14,
+        "netUSDT": -10.7147,
+        "stopExits": 12,
+        "targetExits": 2
+      }
+    }
+  },
+  "coins": [
+    {
+      "coin": "BTC",
+      "train": {
+        "exits": 9,
+        "netUSDT": 1.3679,
+        "pf": 1.4259,
+        "wins": 5,
+        "losses": 4,
+        "winRatePct": 55.56,
+        "expectancy": 0.15199,
+        "drawdownPct": 0.321,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 2,
+            "net": -0.6938491115762957,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -0.6938
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 7,
+            "net": 2.0617977996321852,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 2.0618
+          }
+        }
+      },
+      "review": {
+        "exits": 6,
+        "netUSDT": 0.8145,
+        "pf": 1.3714,
+        "wins": 3,
+        "losses": 3,
+        "winRatePct": 50,
+        "expectancy": 0.13574,
+        "drawdownPct": 0.149,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": 0.4444001040991382,
+            "stops": 1,
+            "targets": 1,
+            "netUSDT": 0.4444
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 0.3700610299210848,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 0.3701
+          }
+        }
+      },
+      "holdout": {
+        "exits": 10,
+        "netUSDT": 5.8435,
+        "pf": 3.0539,
+        "wins": 7,
+        "losses": 3,
+        "winRatePct": 70,
+        "expectancy": 0.58435,
+        "drawdownPct": 0.164,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": 5.843511623024557,
+            "stops": 3,
+            "targets": 6,
+            "netUSDT": 5.8435
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 5,
+        "netUSDT": 0.8651,
+        "pf": 1.3467,
+        "wins": 2,
+        "losses": 3,
+        "winRatePct": 40,
+        "expectancy": 0.17301,
+        "drawdownPct": 0.24,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 0.8650524016111927,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 0.8651
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 376,
+        "volumeRejected": 708,
+        "rangeRejected": 765,
+        "noChannelBreak": 888,
+        "signalsLong": 19,
+        "signalsShort": 27,
+        "volatilityRejected": 2
+      },
+      "gates": {
+        "signalCount": 46,
+        "entries": 25,
+        "riskRejected": 0,
+        "costRejected": 10,
+        "inPosition": 11,
+        "stops": 10,
+        "targets": 12,
+        "timeExits": 3
+      }
+    },
+    {
+      "coin": "ETH",
+      "train": {
+        "exits": 6,
+        "netUSDT": -6.5337,
+        "pf": 0,
+        "wins": 0,
+        "losses": 6,
+        "winRatePct": 0,
+        "expectancy": -1.08895,
+        "drawdownPct": 0.653,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 6,
+            "net": -6.533688438769042,
+            "stops": 6,
+            "targets": 0,
+            "netUSDT": -6.5337
+          }
+        }
+      },
+      "review": {
+        "exits": 6,
+        "netUSDT": -1.2406,
+        "pf": 0.6717,
+        "wins": 2,
+        "losses": 4,
+        "winRatePct": 33.33,
+        "expectancy": -0.20676,
+        "drawdownPct": 0.288,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": -1.6853457242720664,
+            "stops": 2,
+            "targets": 0,
+            "netUSDT": -1.6853
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 0.44479053542880764,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 0.4448
+          }
+        }
+      },
+      "holdout": {
+        "exits": 6,
+        "netUSDT": 1.5736,
+        "pf": 1.4393,
+        "wins": 3,
+        "losses": 3,
+        "winRatePct": 50,
+        "expectancy": 0.26227,
+        "drawdownPct": 0.239,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": 1.5736037145203698,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 1.5736
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 6,
+        "netUSDT": 1.0556,
+        "pf": 1.2946,
+        "wins": 3,
+        "losses": 3,
+        "winRatePct": 50,
+        "expectancy": 0.17594,
+        "drawdownPct": 0.239,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": 1.0556273989463458,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 1.0556
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 374,
+        "volumeRejected": 671,
+        "rangeRejected": 769,
+        "noChannelBreak": 942,
+        "signalsLong": 15,
+        "signalsShort": 14,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 29,
+        "entries": 18,
+        "riskRejected": 0,
+        "costRejected": 6,
+        "inPosition": 5,
+        "stops": 13,
+        "targets": 5,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "SOL",
+      "train": {
+        "exits": 20,
+        "netUSDT": 1.6428,
+        "pf": 1.1443,
+        "wins": 8,
+        "losses": 12,
+        "winRatePct": 40,
+        "expectancy": 0.08214,
+        "drawdownPct": 0.403,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": -2.9777575605303763,
+            "stops": 4,
+            "targets": 0,
+            "netUSDT": -2.9778
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 16,
+            "net": 4.620510090321593,
+            "stops": 8,
+            "targets": 8,
+            "netUSDT": 4.6205
+          }
+        }
+      },
+      "review": {
+        "exits": 13,
+        "netUSDT": 6.6852,
+        "pf": 2.3573,
+        "wins": 8,
+        "losses": 5,
+        "winRatePct": 61.54,
+        "expectancy": 0.51425,
+        "drawdownPct": 0.306,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": 1.803097954756164,
+            "stops": 1,
+            "targets": 2,
+            "netUSDT": 1.8031
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": 4.882141154982896,
+            "stops": 4,
+            "targets": 5,
+            "netUSDT": 4.8821
+          }
+        }
+      },
+      "holdout": {
+        "exits": 11,
+        "netUSDT": 0.4117,
+        "pf": 1.0578,
+        "wins": 4,
+        "losses": 7,
+        "winRatePct": 36.36,
+        "expectancy": 0.03743,
+        "drawdownPct": 0.469,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": 0.41168550904424195,
+            "stops": 7,
+            "targets": 4,
+            "netUSDT": 0.4117
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 8,
+        "netUSDT": 1.9349,
+        "pf": 1.3991,
+        "wins": 4,
+        "losses": 4,
+        "winRatePct": 50,
+        "expectancy": 0.24187,
+        "drawdownPct": 0.242,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 1.9349471819414759,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 1.9349
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 427,
+        "volumeRejected": 766,
+        "rangeRejected": 640,
+        "noChannelBreak": 887,
+        "signalsLong": 32,
+        "signalsShort": 33,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 65,
+        "entries": 44,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 21,
+        "stops": 24,
+        "targets": 19,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "BNB",
+      "train": {
+        "exits": 15,
+        "netUSDT": -2.3506,
+        "pf": 0.7487,
+        "wins": 5,
+        "losses": 10,
+        "winRatePct": 33.33,
+        "expectancy": -0.15671,
+        "drawdownPct": 0.522,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 14,
+            "net": -1.6185409307450778,
+            "stops": 9,
+            "targets": 5,
+            "netUSDT": -1.6185
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 1,
+            "net": -0.7320553367816621,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -0.7321
+          }
+        }
+      },
+      "review": {
+        "exits": 10,
+        "netUSDT": -2.9404,
+        "pf": 0.4629,
+        "wins": 3,
+        "losses": 7,
+        "winRatePct": 30,
+        "expectancy": -0.29404,
+        "drawdownPct": 0.332,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -2.1814906738467217,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -2.1815
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": -0.7589332177971437,
+            "stops": 4,
+            "targets": 3,
+            "netUSDT": -0.7589
+          }
+        }
+      },
+      "holdout": {
+        "exits": 16,
+        "netUSDT": 1.0971,
+        "pf": 1.1307,
+        "wins": 7,
+        "losses": 9,
+        "winRatePct": 43.75,
+        "expectancy": 0.06857,
+        "drawdownPct": 0.31,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -2.142781305893786,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -2.1428
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 13,
+            "net": 3.2398838666988974,
+            "stops": 6,
+            "targets": 7,
+            "netUSDT": 3.2399
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 7,
+        "netUSDT": 0.05,
+        "pf": 1.0107,
+        "wins": 3,
+        "losses": 4,
+        "winRatePct": 42.86,
+        "expectancy": 0.00714,
+        "drawdownPct": 0.228,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": 0.049983522448915574,
+            "stops": 4,
+            "targets": 3,
+            "netUSDT": 0.05
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 378,
+        "volumeRejected": 780,
+        "rangeRejected": 647,
+        "noChannelBreak": 916,
+        "signalsLong": 33,
+        "signalsShort": 31,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 64,
+        "entries": 42,
+        "riskRejected": 0,
+        "costRejected": 10,
+        "inPosition": 12,
+        "stops": 26,
+        "targets": 15,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "XRP",
+      "train": {
+        "exits": 17,
+        "netUSDT": 3.6205,
+        "pf": 1.4301,
+        "wins": 8,
+        "losses": 9,
+        "winRatePct": 47.06,
+        "expectancy": 0.21297,
+        "drawdownPct": 0.445,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 1.3235401783118832,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 1.3235
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 9,
+            "net": 2.2969549307639845,
+            "stops": 5,
+            "targets": 4,
+            "netUSDT": 2.297
+          }
+        }
+      },
+      "review": {
+        "exits": 12,
+        "netUSDT": -0.0963,
+        "pf": 0.9873,
+        "wins": 5,
+        "losses": 7,
+        "winRatePct": 41.67,
+        "expectancy": -0.00802,
+        "drawdownPct": 0.32,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.1978009177381606,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.1978
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": 3.1015411756422457,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 3.1015
+          }
+        }
+      },
+      "holdout": {
+        "exits": 7,
+        "netUSDT": 0.0453,
+        "pf": 1.0094,
+        "wins": 3,
+        "losses": 4,
+        "winRatePct": 42.86,
+        "expectancy": 0.00648,
+        "drawdownPct": 0.241,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": 0.045346889050351,
+            "stops": 4,
+            "targets": 2,
+            "netUSDT": 0.0453
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 7,
+        "netUSDT": -0.5511,
+        "pf": 0.8855,
+        "wins": 3,
+        "losses": 4,
+        "winRatePct": 42.86,
+        "expectancy": -0.07873,
+        "drawdownPct": 0.241,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": -0.5510837058151861,
+            "stops": 4,
+            "targets": 2,
+            "netUSDT": -0.5511
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 418,
+        "volumeRejected": 763,
+        "rangeRejected": 632,
+        "noChannelBreak": 914,
+        "signalsLong": 16,
+        "signalsShort": 42,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 58,
+        "entries": 36,
+        "riskRejected": 0,
+        "costRejected": 2,
+        "inPosition": 20,
+        "stops": 20,
+        "targets": 14,
+        "timeExits": 2
+      }
+    },
+    {
+      "coin": "DOGE",
+      "train": {
+        "exits": 16,
+        "netUSDT": 5.8365,
+        "pf": 1.7287,
+        "wins": 8,
+        "losses": 8,
+        "winRatePct": 50,
+        "expectancy": 0.36478,
+        "drawdownPct": 0.324,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": -1.4633605289002611,
+            "stops": 3,
+            "targets": 1,
+            "netUSDT": -1.4634
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 12,
+            "net": 7.299870964327615,
+            "stops": 5,
+            "targets": 7,
+            "netUSDT": 7.2999
+          }
+        }
+      },
+      "review": {
+        "exits": 8,
+        "netUSDT": -0.3233,
+        "pf": 0.941,
+        "wins": 3,
+        "losses": 5,
+        "winRatePct": 37.5,
+        "expectancy": -0.04041,
+        "drawdownPct": 0.311,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": -2.412559220469998,
+            "stops": 2,
+            "targets": 0,
+            "netUSDT": -2.4126
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": 2.089259207925415,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 2.0893
+          }
+        }
+      },
+      "holdout": {
+        "exits": 6,
+        "netUSDT": 3.8857,
+        "pf": 2.7034,
+        "wins": 4,
+        "losses": 2,
+        "winRatePct": 66.67,
+        "expectancy": 0.64761,
+        "drawdownPct": 0.121,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": 3.8856759790501894,
+            "stops": 2,
+            "targets": 4,
+            "netUSDT": 3.8857
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 5,
+        "netUSDT": 2.3465,
+        "pf": 1.9843,
+        "wins": 3,
+        "losses": 2,
+        "winRatePct": 60,
+        "expectancy": 0.4693,
+        "drawdownPct": 0.121,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 2.3464812862278173,
+            "stops": 2,
+            "targets": 3,
+            "netUSDT": 2.3465
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 375,
+        "volumeRejected": 757,
+        "rangeRejected": 674,
+        "noChannelBreak": 937,
+        "signalsLong": 18,
+        "signalsShort": 24,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 42,
+        "entries": 30,
+        "riskRejected": 0,
+        "costRejected": 1,
+        "inPosition": 11,
+        "stops": 15,
+        "targets": 15,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "ADA",
+      "train": {
+        "exits": 26,
+        "netUSDT": -5.555,
+        "pf": 0.735,
+        "wins": 8,
+        "losses": 18,
+        "winRatePct": 30.77,
+        "expectancy": -0.21365,
+        "drawdownPct": 0.633,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 19,
+            "net": -3.8874333964718044,
+            "stops": 13,
+            "targets": 6,
+            "netUSDT": -3.8874
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": -1.6675494238500796,
+            "stops": 5,
+            "targets": 2,
+            "netUSDT": -1.6675
+          }
+        }
+      },
+      "review": {
+        "exits": 5,
+        "netUSDT": -0.2161,
+        "pf": 0.9397,
+        "wins": 2,
+        "losses": 3,
+        "winRatePct": 40,
+        "expectancy": -0.04321,
+        "drawdownPct": 0.119,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 1,
+            "net": -1.1933340206156136,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -1.1933
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 0.9772621990303918,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 0.9773
+          }
+        }
+      },
+      "holdout": {
+        "exits": 9,
+        "netUSDT": 4.0006,
+        "pf": 1.8618,
+        "wins": 5,
+        "losses": 4,
+        "winRatePct": 55.56,
+        "expectancy": 0.44451,
+        "drawdownPct": 0.24,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": 4.000632098039661,
+            "stops": 4,
+            "targets": 5,
+            "netUSDT": 4.0006
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 8,
+        "netUSDT": 1.9016,
+        "pf": 1.4022,
+        "wins": 4,
+        "losses": 4,
+        "winRatePct": 50,
+        "expectancy": 0.2377,
+        "drawdownPct": 0.239,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 1.9015699196860387,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 1.9016
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 323,
+        "volumeRejected": 853,
+        "rangeRejected": 546,
+        "noChannelBreak": 1006,
+        "signalsLong": 29,
+        "signalsShort": 28,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 57,
+        "entries": 40,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 17,
+        "stops": 25,
+        "targets": 15,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "LINK",
+      "train": {
+        "exits": 18,
+        "netUSDT": -0.6667,
+        "pf": 0.9437,
+        "wins": 7,
+        "losses": 11,
+        "winRatePct": 38.89,
+        "expectancy": -0.03704,
+        "drawdownPct": 0.78,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": -2.4926915723041483,
+            "stops": 4,
+            "targets": 1,
+            "netUSDT": -2.4927
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 13,
+            "net": 1.8260066888167232,
+            "stops": 7,
+            "targets": 6,
+            "netUSDT": 1.826
+          }
+        }
+      },
+      "review": {
+        "exits": 7,
+        "netUSDT": 6.0602,
+        "pf": 3.5967,
+        "wins": 5,
+        "losses": 2,
+        "winRatePct": 71.43,
+        "expectancy": 0.86575,
+        "drawdownPct": 0.12,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": -0.10726210950719595,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -0.1073
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 6.167482232810625,
+            "stops": 1,
+            "targets": 4,
+            "netUSDT": 6.1675
+          }
+        }
+      },
+      "holdout": {
+        "exits": 10,
+        "netUSDT": -0.4171,
+        "pf": 0.9424,
+        "wins": 4,
+        "losses": 6,
+        "winRatePct": 40,
+        "expectancy": -0.04171,
+        "drawdownPct": 0.362,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": -0.4170757551694708,
+            "stops": 6,
+            "targets": 4,
+            "netUSDT": -0.4171
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 9,
+        "netUSDT": -2.1169,
+        "pf": 0.7059,
+        "wins": 3,
+        "losses": 6,
+        "winRatePct": 33.33,
+        "expectancy": -0.23521,
+        "drawdownPct": 0.36,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": -2.1168640100686895,
+            "stops": 6,
+            "targets": 3,
+            "netUSDT": -2.1169
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 383,
+        "volumeRejected": 870,
+        "rangeRejected": 544,
+        "noChannelBreak": 938,
+        "signalsLong": 23,
+        "signalsShort": 27,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 50,
+        "entries": 35,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 15,
+        "stops": 19,
+        "targets": 15,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "AVAX",
+      "train": {
+        "exits": 20,
+        "netUSDT": 1.5353,
+        "pf": 1.1209,
+        "wins": 8,
+        "losses": 12,
+        "winRatePct": 40,
+        "expectancy": 0.07676,
+        "drawdownPct": 0.631,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": -1.7447169605535353,
+            "stops": 4,
+            "targets": 1,
+            "netUSDT": -1.7447
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 15,
+            "net": 3.2800141978749418,
+            "stops": 8,
+            "targets": 7,
+            "netUSDT": 3.28
+          }
+        }
+      },
+      "review": {
+        "exits": 11,
+        "netUSDT": -6.7261,
+        "pf": 0.3614,
+        "wins": 2,
+        "losses": 9,
+        "winRatePct": 18.18,
+        "expectancy": -0.61146,
+        "drawdownPct": 0.863,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 5,
+            "net": -5.994806971292222,
+            "stops": 5,
+            "targets": 0,
+            "netUSDT": -5.9948
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": -0.7313016579635649,
+            "stops": 4,
+            "targets": 2,
+            "netUSDT": -0.7313
+          }
+        }
+      },
+      "holdout": {
+        "exits": 8,
+        "netUSDT": 2.4572,
+        "pf": 1.5204,
+        "wins": 4,
+        "losses": 4,
+        "winRatePct": 50,
+        "expectancy": 0.30715,
+        "drawdownPct": 0.12,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 2.4572019937247047,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 2.4572
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 8,
+        "netUSDT": 1.7472,
+        "pf": 1.3652,
+        "wins": 4,
+        "losses": 4,
+        "winRatePct": 50,
+        "expectancy": 0.21841,
+        "drawdownPct": 0.12,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 1.7472497960904556,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 1.7472
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 406,
+        "volumeRejected": 854,
+        "rangeRejected": 591,
+        "noChannelBreak": 883,
+        "signalsLong": 27,
+        "signalsShort": 24,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 51,
+        "entries": 39,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 12,
+        "stops": 25,
+        "targets": 14,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "SUI",
+      "train": {
+        "exits": 15,
+        "netUSDT": 5.1673,
+        "pf": 1.7013,
+        "wins": 8,
+        "losses": 7,
+        "winRatePct": 53.33,
+        "expectancy": 0.34449,
+        "drawdownPct": 0.289,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": 1.6613564892951411,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 1.6614
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 9,
+            "net": 3.5059469757392723,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 3.5059
+          }
+        }
+      },
+      "review": {
+        "exits": 9,
+        "netUSDT": 4.7803,
+        "pf": 1.9878,
+        "wins": 5,
+        "losses": 4,
+        "winRatePct": 55.56,
+        "expectancy": 0.53115,
+        "drawdownPct": 0.242,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 4,
+            "net": 1.3704172026366308,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 1.3704
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 3.409928114359915,
+            "stops": 2,
+            "targets": 3,
+            "netUSDT": 3.4099
+          }
+        }
+      },
+      "holdout": {
+        "exits": 10,
+        "netUSDT": 0.2097,
+        "pf": 1.0305,
+        "wins": 4,
+        "losses": 6,
+        "winRatePct": 40,
+        "expectancy": 0.02097,
+        "drawdownPct": 0.485,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": 0.20973520613570562,
+            "stops": 6,
+            "targets": 4,
+            "netUSDT": 0.2097
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 8,
+        "netUSDT": -0.8168,
+        "pf": 0.8652,
+        "wins": 3,
+        "losses": 5,
+        "winRatePct": 37.5,
+        "expectancy": -0.1021,
+        "drawdownPct": 0.485,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": -0.8167669731925558,
+            "stops": 5,
+            "targets": 3,
+            "netUSDT": -0.8168
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 368,
+        "volumeRejected": 848,
+        "rangeRejected": 539,
+        "noChannelBreak": 976,
+        "signalsLong": 23,
+        "signalsShort": 31,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 54,
+        "entries": 34,
+        "riskRejected": 0,
+        "costRejected": 1,
+        "inPosition": 19,
+        "stops": 17,
+        "targets": 16,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "NIGHT",
+      "train": {
+        "exits": 17,
+        "netUSDT": 1.4739,
+        "pf": 1.1248,
+        "wins": 7,
+        "losses": 10,
+        "winRatePct": 41.18,
+        "expectancy": 0.0867,
+        "drawdownPct": 0.58,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": -1.626381309893834,
+            "stops": 6,
+            "targets": 3,
+            "netUSDT": -1.6264
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 8,
+            "net": 3.1003024138269986,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 3.1003
+          }
+        }
+      },
+      "review": {
+        "exits": 17,
+        "netUSDT": -4.3371,
+        "pf": 0.6987,
+        "wins": 5,
+        "losses": 12,
+        "winRatePct": 29.41,
+        "expectancy": -0.25513,
+        "drawdownPct": 0.72,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 13,
+            "net": -2.387537225305212,
+            "stops": 9,
+            "targets": 4,
+            "netUSDT": -2.3875
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": -1.949592022611268,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -1.9496
+          }
+        }
+      },
+      "holdout": {
+        "exits": 5,
+        "netUSDT": 0.4498,
+        "pf": 1.1253,
+        "wins": 2,
+        "losses": 3,
+        "winRatePct": 40,
+        "expectancy": 0.08995,
+        "drawdownPct": 0.239,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 4,
+            "net": -1.5912755500618114,
+            "stops": 3,
+            "targets": 1,
+            "netUSDT": -1.5913
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 1,
+            "net": 2.0410432046881875,
+            "stops": 0,
+            "targets": 1,
+            "netUSDT": 2.041
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 5,
+        "netUSDT": 0.1629,
+        "pf": 1.0455,
+        "wins": 2,
+        "losses": 3,
+        "winRatePct": 40,
+        "expectancy": 0.03257,
+        "drawdownPct": 0.239,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 4,
+            "net": -1.742866562719354,
+            "stops": 3,
+            "targets": 1,
+            "netUSDT": -1.7429
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 1,
+            "net": 1.9057231626509337,
+            "stops": 0,
+            "targets": 1,
+            "netUSDT": 1.9057
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 421,
+        "volumeRejected": 943,
+        "rangeRejected": 469,
+        "noChannelBreak": 895,
+        "signalsLong": 35,
+        "signalsShort": 22,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 57,
+        "entries": 39,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 18,
+        "stops": 25,
+        "targets": 13,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "NEAR",
+      "train": {
+        "exits": 25,
+        "netUSDT": -0.6618,
+        "pf": 0.9645,
+        "wins": 9,
+        "losses": 16,
+        "winRatePct": 36,
+        "expectancy": -0.02647,
+        "drawdownPct": 0.948,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": -2.5491587346167037,
+            "stops": 4,
+            "targets": 1,
+            "netUSDT": -2.5492
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 20,
+            "net": 1.887377025641324,
+            "stops": 12,
+            "targets": 8,
+            "netUSDT": 1.8874
+          }
+        }
+      },
+      "review": {
+        "exits": 13,
+        "netUSDT": -9.0873,
+        "pf": 0.3081,
+        "wins": 2,
+        "losses": 11,
+        "winRatePct": 15.38,
+        "expectancy": -0.69902,
+        "drawdownPct": 1.108,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 8,
+            "net": -6.322418003230789,
+            "stops": 7,
+            "targets": 1,
+            "netUSDT": -6.3224
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": -2.7648540099917285,
+            "stops": 4,
+            "targets": 1,
+            "netUSDT": -2.7649
+          }
+        }
+      },
+      "holdout": {
+        "exits": 16,
+        "netUSDT": 3.1115,
+        "pf": 1.2906,
+        "wins": 7,
+        "losses": 9,
+        "winRatePct": 43.75,
+        "expectancy": 0.19447,
+        "drawdownPct": 0.357,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 16,
+            "net": 3.1115370264679774,
+            "stops": 9,
+            "targets": 7,
+            "netUSDT": 3.1115
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 16,
+        "netUSDT": 1.9973,
+        "pf": 1.1866,
+        "wins": 7,
+        "losses": 9,
+        "winRatePct": 43.75,
+        "expectancy": 0.12483,
+        "drawdownPct": 0.357,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 16,
+            "net": 1.9973081782463582,
+            "stops": 9,
+            "targets": 7,
+            "netUSDT": 1.9973
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 452,
+        "volumeRejected": 942,
+        "rangeRejected": 416,
+        "noChannelBreak": 889,
+        "signalsLong": 41,
+        "signalsShort": 45,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 86,
+        "entries": 54,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 32,
+        "stops": 36,
+        "targets": 18,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "UNI",
+      "train": {
+        "exits": 20,
+        "netUSDT": 6.7084,
+        "pf": 1.557,
+        "wins": 10,
+        "losses": 10,
+        "winRatePct": 50,
+        "expectancy": 0.33542,
+        "drawdownPct": 0.36,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 0.09868610421868085,
+            "stops": 3,
+            "targets": 2,
+            "netUSDT": 0.0987
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 15,
+            "net": 6.609694628950692,
+            "stops": 7,
+            "targets": 7,
+            "netUSDT": 6.6097
+          }
+        }
+      },
+      "review": {
+        "exits": 12,
+        "netUSDT": -1.6098,
+        "pf": 0.8289,
+        "wins": 4,
+        "losses": 8,
+        "winRatePct": 33.33,
+        "expectancy": -0.13415,
+        "drawdownPct": 0.337,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": -2.165683920668674,
+            "stops": 2,
+            "targets": 0,
+            "netUSDT": -2.1657
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": 0.5558542932377464,
+            "stops": 6,
+            "targets": 4,
+            "netUSDT": 0.5559
+          }
+        }
+      },
+      "holdout": {
+        "exits": 14,
+        "netUSDT": 5.4507,
+        "pf": 1.6443,
+        "wins": 7,
+        "losses": 7,
+        "winRatePct": 50,
+        "expectancy": 0.38934,
+        "drawdownPct": 0.361,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.6140144950501787,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.614
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": 9.064708500058059,
+            "stops": 4,
+            "targets": 7,
+            "netUSDT": 9.0647
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 14,
+        "netUSDT": 4.3033,
+        "pf": 1.5096,
+        "wins": 7,
+        "losses": 7,
+        "winRatePct": 50,
+        "expectancy": 0.30738,
+        "drawdownPct": 0.361,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.6091845780438048,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.6092
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": 7.912481840281192,
+            "stops": 4,
+            "targets": 7,
+            "netUSDT": 7.9125
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 383,
+        "volumeRejected": 938,
+        "rangeRejected": 484,
+        "noChannelBreak": 912,
+        "signalsLong": 31,
+        "signalsShort": 37,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 68,
+        "entries": 46,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 22,
+        "stops": 25,
+        "targets": 20,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "AAVE",
+      "train": {
+        "exits": 24,
+        "netUSDT": -1.428,
+        "pf": 0.9168,
+        "wins": 9,
+        "losses": 15,
+        "winRatePct": 37.5,
+        "expectancy": -0.0595,
+        "drawdownPct": 0.627,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": -4.068875680613236,
+            "stops": 6,
+            "targets": 1,
+            "netUSDT": -4.0689
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 16,
+            "net": 2.64086586138699,
+            "stops": 9,
+            "targets": 7,
+            "netUSDT": 2.6409
+          }
+        }
+      },
+      "review": {
+        "exits": 12,
+        "netUSDT": 2.3782,
+        "pf": 1.3259,
+        "wins": 5,
+        "losses": 7,
+        "winRatePct": 41.67,
+        "expectancy": 0.19818,
+        "drawdownPct": 0.353,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 5,
+            "net": 1.3534216437409377,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 1.3534
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": 1.0247537613691633,
+            "stops": 4,
+            "targets": 3,
+            "netUSDT": 1.0248
+          }
+        }
+      },
+      "holdout": {
+        "exits": 12,
+        "netUSDT": 1.1152,
+        "pf": 1.1327,
+        "wins": 5,
+        "losses": 7,
+        "winRatePct": 41.67,
+        "expectancy": 0.09293,
+        "drawdownPct": 0.6,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 12,
+            "net": 1.115169824651492,
+            "stops": 7,
+            "targets": 5,
+            "netUSDT": 1.1152
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 12,
+        "netUSDT": 0.1743,
+        "pf": 1.0208,
+        "wins": 5,
+        "losses": 7,
+        "winRatePct": 41.67,
+        "expectancy": 0.01453,
+        "drawdownPct": 0.597,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 12,
+            "net": 0.174315272788802,
+            "stops": 7,
+            "targets": 5,
+            "netUSDT": 0.1743
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 415,
+        "volumeRejected": 896,
+        "rangeRejected": 501,
+        "noChannelBreak": 893,
+        "signalsLong": 32,
+        "signalsShort": 48,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 80,
+        "entries": 48,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 32,
+        "stops": 28,
+        "targets": 18,
+        "timeExits": 2
+      }
+    },
+    {
+      "coin": "PEPE",
+      "train": {
+        "exits": 12,
+        "netUSDT": 5.4554,
+        "pf": 1.905,
+        "wins": 6,
+        "losses": 6,
+        "winRatePct": 50,
+        "expectancy": 0.45462,
+        "drawdownPct": 0.121,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 8,
+            "net": 3.3584035836931188,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 3.3584
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 2.0970021616183843,
+            "stops": 1,
+            "targets": 2,
+            "netUSDT": 2.097
+          }
+        }
+      },
+      "review": {
+        "exits": 6,
+        "netUSDT": -4.8568,
+        "pf": 0.1935,
+        "wins": 1,
+        "losses": 5,
+        "winRatePct": 16.67,
+        "expectancy": -0.80947,
+        "drawdownPct": 0.486,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.6123126083935606,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.6123
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 3,
+            "net": -1.2445060218143673,
+            "stops": 2,
+            "targets": 0,
+            "netUSDT": -1.2445
+          }
+        }
+      },
+      "holdout": {
+        "exits": 8,
+        "netUSDT": -3.1043,
+        "pf": 0.5684,
+        "wins": 2,
+        "losses": 6,
+        "winRatePct": 25,
+        "expectancy": -0.38804,
+        "drawdownPct": 0.396,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.5978340567523954,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.5978
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 0.4935293185880145,
+            "stops": 3,
+            "targets": 2,
+            "netUSDT": 0.4935
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 7,
+        "netUSDT": -2.1657,
+        "pf": 0.6384,
+        "wins": 2,
+        "losses": 5,
+        "winRatePct": 28.57,
+        "expectancy": -0.30939,
+        "drawdownPct": 0.359,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.5938315733512582,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.5938
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 1.4280933330749077,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 1.4281
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 506,
+        "volumeRejected": 941,
+        "rangeRejected": 454,
+        "noChannelBreak": 849,
+        "signalsLong": 20,
+        "signalsShort": 15,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 35,
+        "entries": 26,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 9,
+        "stops": 16,
+        "targets": 8,
+        "timeExits": 2
+      }
+    },
+    {
+      "coin": "TRX",
+      "train": {
+        "exits": 0,
+        "netUSDT": 0,
+        "pf": null,
+        "wins": 0,
+        "losses": 0,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "drawdownPct": 0,
+        "byPolicy": {}
+      },
+      "review": {
+        "exits": 0,
+        "netUSDT": 0,
+        "pf": null,
+        "wins": 0,
+        "losses": 0,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "drawdownPct": 0,
+        "byPolicy": {}
+      },
+      "holdout": {
+        "exits": 1,
+        "netUSDT": -1.2,
+        "pf": 0,
+        "wins": 0,
+        "losses": 1,
+        "winRatePct": 0,
+        "expectancy": -1.2,
+        "drawdownPct": 0.12,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 1,
+            "net": -1.2,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -1.2
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 1,
+        "netUSDT": -1.2,
+        "pf": 0,
+        "wins": 0,
+        "losses": 1,
+        "winRatePct": 0,
+        "expectancy": -1.2,
+        "drawdownPct": 0.12,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 1,
+            "net": -1.2,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -1.2
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 507,
+        "volumeRejected": 765,
+        "rangeRejected": 618,
+        "noChannelBreak": 817,
+        "signalsLong": 28,
+        "signalsShort": 48,
+        "volatilityRejected": 2
+      },
+      "gates": {
+        "signalCount": 76,
+        "entries": 1,
+        "riskRejected": 0,
+        "costRejected": 72,
+        "inPosition": 3,
+        "stops": 1,
+        "targets": 0,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "LTC",
+      "train": {
+        "exits": 16,
+        "netUSDT": 2.1311,
+        "pf": 1.2354,
+        "wins": 7,
+        "losses": 9,
+        "winRatePct": 43.75,
+        "expectancy": 0.13319,
+        "drawdownPct": 0.319,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": -1.8748216102811335,
+            "stops": 3,
+            "targets": 1,
+            "netUSDT": -1.8748
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 12,
+            "net": 4.005896330507531,
+            "stops": 6,
+            "targets": 6,
+            "netUSDT": 4.0059
+          }
+        }
+      },
+      "review": {
+        "exits": 12,
+        "netUSDT": -0.1419,
+        "pf": 0.9804,
+        "wins": 5,
+        "losses": 7,
+        "winRatePct": 41.67,
+        "expectancy": -0.01182,
+        "drawdownPct": 0.414,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 5,
+            "net": -4.137208141882853,
+            "stops": 4,
+            "targets": 0,
+            "netUSDT": -4.1372
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": 3.9953245427228974,
+            "stops": 2,
+            "targets": 4,
+            "netUSDT": 3.9953
+          }
+        }
+      },
+      "holdout": {
+        "exits": 11,
+        "netUSDT": 7.5716,
+        "pf": 2.864,
+        "wins": 7,
+        "losses": 4,
+        "winRatePct": 63.64,
+        "expectancy": 0.68833,
+        "drawdownPct": 0.174,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": 7.571591517459003,
+            "stops": 4,
+            "targets": 7,
+            "netUSDT": 7.5716
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 7,
+        "netUSDT": 5.9745,
+        "pf": 3.4808,
+        "wins": 5,
+        "losses": 2,
+        "winRatePct": 71.43,
+        "expectancy": 0.8535,
+        "drawdownPct": 0.121,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": 5.974507119463642,
+            "stops": 2,
+            "targets": 5,
+            "netUSDT": 5.9745
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 404,
+        "volumeRejected": 917,
+        "rangeRejected": 467,
+        "noChannelBreak": 924,
+        "signalsLong": 35,
+        "signalsShort": 38,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 73,
+        "entries": 39,
+        "riskRejected": 0,
+        "costRejected": 6,
+        "inPosition": 28,
+        "stops": 19,
+        "targets": 18,
+        "timeExits": 2
+      }
+    },
+    {
+      "coin": "BCH",
+      "train": {
+        "exits": 17,
+        "netUSDT": -2.6251,
+        "pf": 0.7817,
+        "wins": 5,
+        "losses": 12,
+        "winRatePct": 29.41,
+        "expectancy": -0.15442,
+        "drawdownPct": 0.798,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 11,
+            "net": 0.3991530738408593,
+            "stops": 7,
+            "targets": 4,
+            "netUSDT": 0.3992
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": -3.024275203354591,
+            "stops": 5,
+            "targets": 1,
+            "netUSDT": -3.0243
+          }
+        }
+      },
+      "review": {
+        "exits": 8,
+        "netUSDT": -2.8781,
+        "pf": 0.5426,
+        "wins": 2,
+        "losses": 6,
+        "winRatePct": 25,
+        "expectancy": -0.35976,
+        "drawdownPct": 0.402,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.1739611128960807,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.174
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 0.29590084291242214,
+            "stops": 3,
+            "targets": 2,
+            "netUSDT": 0.2959
+          }
+        }
+      },
+      "holdout": {
+        "exits": 9,
+        "netUSDT": 1.4356,
+        "pf": 1.2424,
+        "wins": 4,
+        "losses": 5,
+        "winRatePct": 44.44,
+        "expectancy": 0.15951,
+        "drawdownPct": 0.353,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 1,
+            "net": -1.1933961811206029,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -1.1934
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 2.6289663641726015,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 2.629
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 9,
+        "netUSDT": 0.6642,
+        "pf": 1.1108,
+        "wins": 4,
+        "losses": 5,
+        "winRatePct": 44.44,
+        "expectancy": 0.0738,
+        "drawdownPct": 0.359,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 1,
+            "net": -1.1985988619350794,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -1.1986
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 1.862761063798709,
+            "stops": 4,
+            "targets": 4,
+            "netUSDT": 1.8628
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 412,
+        "volumeRejected": 881,
+        "rangeRejected": 606,
+        "noChannelBreak": 837,
+        "signalsLong": 22,
+        "signalsShort": 27,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 49,
+        "entries": 34,
+        "riskRejected": 0,
+        "costRejected": 3,
+        "inPosition": 12,
+        "stops": 23,
+        "targets": 11,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "XLM",
+      "train": {
+        "exits": 24,
+        "netUSDT": -7.6694,
+        "pf": 0.5651,
+        "wins": 7,
+        "losses": 17,
+        "winRatePct": 29.17,
+        "expectancy": -0.31956,
+        "drawdownPct": 0.899,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": -3.6833487466269723,
+            "stops": 7,
+            "targets": 2,
+            "netUSDT": -3.6833
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 14,
+            "net": -3.9860172273295147,
+            "stops": 10,
+            "targets": 4,
+            "netUSDT": -3.986
+          }
+        }
+      },
+      "review": {
+        "exits": 10,
+        "netUSDT": 3.3487,
+        "pf": 1.7144,
+        "wins": 5,
+        "losses": 5,
+        "winRatePct": 50,
+        "expectancy": 0.33487,
+        "drawdownPct": 0.19,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 1,
+            "net": -0.5726117495914717,
+            "stops": 0,
+            "targets": 0,
+            "netUSDT": -0.5726
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": 3.9212867006747496,
+            "stops": 4,
+            "targets": 5,
+            "netUSDT": 3.9213
+          }
+        }
+      },
+      "holdout": {
+        "exits": 13,
+        "netUSDT": -5.8949,
+        "pf": 0.4687,
+        "wins": 3,
+        "losses": 10,
+        "winRatePct": 23.08,
+        "expectancy": -0.45345,
+        "drawdownPct": 0.589,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 13,
+            "net": -5.894881169678399,
+            "stops": 10,
+            "targets": 3,
+            "netUSDT": -5.8949
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 12,
+        "netUSDT": -5.936,
+        "pf": 0.4415,
+        "wins": 3,
+        "losses": 9,
+        "winRatePct": 25,
+        "expectancy": -0.49466,
+        "drawdownPct": 0.594,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 12,
+            "net": -5.935979130620855,
+            "stops": 9,
+            "targets": 3,
+            "netUSDT": -5.936
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 308,
+        "volumeRejected": 877,
+        "rangeRejected": 523,
+        "noChannelBreak": 1005,
+        "signalsLong": 25,
+        "signalsShort": 47,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 72,
+        "entries": 47,
+        "riskRejected": 0,
+        "costRejected": 1,
+        "inPosition": 24,
+        "stops": 31,
+        "targets": 14,
+        "timeExits": 2
+      }
+    },
+    {
+      "coin": "HBAR",
+      "train": {
+        "exits": 18,
+        "netUSDT": 3.2526,
+        "pf": 1.3311,
+        "wins": 8,
+        "losses": 10,
+        "winRatePct": 44.44,
+        "expectancy": 0.1807,
+        "drawdownPct": 0.32,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": -3.7358414634798396,
+            "stops": 6,
+            "targets": 2,
+            "netUSDT": -3.7358
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 10,
+            "net": 6.9884521180285795,
+            "stops": 4,
+            "targets": 6,
+            "netUSDT": 6.9885
+          }
+        }
+      },
+      "review": {
+        "exits": 12,
+        "netUSDT": -2.0054,
+        "pf": 0.7864,
+        "wins": 4,
+        "losses": 8,
+        "winRatePct": 33.33,
+        "expectancy": -0.16712,
+        "drawdownPct": 0.699,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.607377080698858,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.6074
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": 1.6019624196210798,
+            "stops": 5,
+            "targets": 4,
+            "netUSDT": 1.602
+          }
+        }
+      },
+      "holdout": {
+        "exits": 12,
+        "netUSDT": -2.9459,
+        "pf": 0.6768,
+        "wins": 4,
+        "losses": 8,
+        "winRatePct": 33.33,
+        "expectancy": -0.24549,
+        "drawdownPct": 0.488,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 12,
+            "net": -2.945873288196731,
+            "stops": 8,
+            "targets": 4,
+            "netUSDT": -2.9459
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 10,
+        "netUSDT": -5.9193,
+        "pf": 0.3704,
+        "wins": 2,
+        "losses": 8,
+        "winRatePct": 20,
+        "expectancy": -0.59193,
+        "drawdownPct": 0.766,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": -5.919303857214418,
+            "stops": 8,
+            "targets": 2,
+            "netUSDT": -5.9193
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 381,
+        "volumeRejected": 836,
+        "rangeRejected": 532,
+        "noChannelBreak": 963,
+        "signalsLong": 26,
+        "signalsShort": 47,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 73,
+        "entries": 42,
+        "riskRejected": 0,
+        "costRejected": 1,
+        "inPosition": 30,
+        "stops": 26,
+        "targets": 16,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "ETC",
+      "train": {
+        "exits": 23,
+        "netUSDT": 3.4201,
+        "pf": 1.2673,
+        "wins": 10,
+        "losses": 13,
+        "winRatePct": 43.48,
+        "expectancy": 0.1487,
+        "drawdownPct": 0.408,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": 0.18513831348073517,
+            "stops": 5,
+            "targets": 4,
+            "netUSDT": 0.1851
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 14,
+            "net": 3.2349415567750217,
+            "stops": 7,
+            "targets": 6,
+            "netUSDT": 3.2349
+          }
+        }
+      },
+      "review": {
+        "exits": 8,
+        "netUSDT": 2.6663,
+        "pf": 1.6007,
+        "wins": 4,
+        "losses": 4,
+        "winRatePct": 50,
+        "expectancy": 0.33329,
+        "drawdownPct": 0.208,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": 0.8474901443029901,
+            "stops": 1,
+            "targets": 1,
+            "netUSDT": 0.8475
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": 1.8188000501677957,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 1.8188
+          }
+        }
+      },
+      "holdout": {
+        "exits": 7,
+        "netUSDT": 5.5971,
+        "pf": 3.4275,
+        "wins": 5,
+        "losses": 2,
+        "winRatePct": 71.43,
+        "expectancy": 0.79958,
+        "drawdownPct": 0.121,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": 5.597061254982943,
+            "stops": 2,
+            "targets": 5,
+            "netUSDT": 5.5971
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 5,
+        "netUSDT": 1.8371,
+        "pf": 1.7644,
+        "wins": 3,
+        "losses": 2,
+        "winRatePct": 60,
+        "expectancy": 0.36743,
+        "drawdownPct": 0.121,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 1.8371468416904129,
+            "stops": 2,
+            "targets": 2,
+            "netUSDT": 1.8371
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 305,
+        "volumeRejected": 870,
+        "rangeRejected": 581,
+        "noChannelBreak": 975,
+        "signalsLong": 22,
+        "signalsShort": 32,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 54,
+        "entries": 38,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 16,
+        "stops": 18,
+        "targets": 19,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "DOT",
+      "train": {
+        "exits": 18,
+        "netUSDT": 1.5372,
+        "pf": 1.1274,
+        "wins": 8,
+        "losses": 10,
+        "winRatePct": 44.44,
+        "expectancy": 0.0854,
+        "drawdownPct": 0.603,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 2.7762057869422403,
+            "stops": 1,
+            "targets": 3,
+            "netUSDT": 2.7762
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 14,
+            "net": -1.239048198875377,
+            "stops": 9,
+            "targets": 5,
+            "netUSDT": -1.239
+          }
+        }
+      },
+      "review": {
+        "exits": 8,
+        "netUSDT": 2.5923,
+        "pf": 1.5391,
+        "wins": 4,
+        "losses": 4,
+        "winRatePct": 50,
+        "expectancy": 0.32404,
+        "drawdownPct": 0.24,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 4,
+            "net": -1.60527166544746,
+            "stops": 3,
+            "targets": 1,
+            "netUSDT": -1.6053
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 4.19757736710479,
+            "stops": 1,
+            "targets": 2,
+            "netUSDT": 4.1976
+          }
+        }
+      },
+      "holdout": {
+        "exits": 5,
+        "netUSDT": -2.5586,
+        "pf": 0.4363,
+        "wins": 1,
+        "losses": 4,
+        "winRatePct": 20,
+        "expectancy": -0.51172,
+        "drawdownPct": 0.454,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": -2.5586059408960056,
+            "stops": 4,
+            "targets": 1,
+            "netUSDT": -2.5586
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 5,
+        "netUSDT": -2.9074,
+        "pf": 0.383,
+        "wins": 1,
+        "losses": 4,
+        "winRatePct": 20,
+        "expectancy": -0.58148,
+        "drawdownPct": 0.471,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": -2.9073827906236294,
+            "stops": 4,
+            "targets": 1,
+            "netUSDT": -2.9074
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 420,
+        "volumeRejected": 903,
+        "rangeRejected": 503,
+        "noChannelBreak": 910,
+        "signalsLong": 28,
+        "signalsShort": 21,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 49,
+        "entries": 31,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 18,
+        "stops": 18,
+        "targets": 12,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "ATOM",
+      "train": {
+        "exits": 17,
+        "netUSDT": -4.4437,
+        "pf": 0.6716,
+        "wins": 5,
+        "losses": 12,
+        "winRatePct": 29.41,
+        "expectancy": -0.26139,
+        "drawdownPct": 0.599,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 14,
+            "net": -1.202814559833912,
+            "stops": 9,
+            "targets": 5,
+            "netUSDT": -1.2028
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 3,
+            "net": -3.2408894950347227,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.2409
+          }
+        }
+      },
+      "review": {
+        "exits": 6,
+        "netUSDT": -4.2182,
+        "pf": 0.2924,
+        "wins": 1,
+        "losses": 5,
+        "winRatePct": 16.67,
+        "expectancy": -0.70304,
+        "drawdownPct": 0.477,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 3,
+            "net": -3.5782734200372817,
+            "stops": 3,
+            "targets": 0,
+            "netUSDT": -3.5783
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 3,
+            "net": -0.6399732611678457,
+            "stops": 2,
+            "targets": 1,
+            "netUSDT": -0.64
+          }
+        }
+      },
+      "holdout": {
+        "exits": 9,
+        "netUSDT": 5.638,
+        "pf": 2.6005,
+        "wins": 6,
+        "losses": 3,
+        "winRatePct": 66.67,
+        "expectancy": 0.62644,
+        "drawdownPct": 0.24,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": 5.637985442590107,
+            "stops": 3,
+            "targets": 5,
+            "netUSDT": 5.638
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 9,
+        "netUSDT": 4.6415,
+        "pf": 2.294,
+        "wins": 6,
+        "losses": 3,
+        "winRatePct": 66.67,
+        "expectancy": 0.51573,
+        "drawdownPct": 0.24,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 9,
+            "net": 4.641527405669292,
+            "stops": 3,
+            "targets": 5,
+            "netUSDT": 4.6415
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 420,
+        "volumeRejected": 927,
+        "rangeRejected": 478,
+        "noChannelBreak": 908,
+        "signalsLong": 28,
+        "signalsShort": 24,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 52,
+        "entries": 32,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 20,
+        "stops": 20,
+        "targets": 11,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "FIL",
+      "train": {
+        "exits": 15,
+        "netUSDT": 2.6008,
+        "pf": 1.2805,
+        "wins": 7,
+        "losses": 8,
+        "winRatePct": 46.67,
+        "expectancy": 0.17339,
+        "drawdownPct": 0.446,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": 3.2458977077485,
+            "stops": 1,
+            "targets": 3,
+            "netUSDT": 3.2459
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 11,
+            "net": -0.6450534687881466,
+            "stops": 7,
+            "targets": 4,
+            "netUSDT": -0.6451
+          }
+        }
+      },
+      "review": {
+        "exits": 7,
+        "netUSDT": 0.9422,
+        "pf": 1.1955,
+        "wins": 3,
+        "losses": 4,
+        "winRatePct": 42.86,
+        "expectancy": 0.1346,
+        "drawdownPct": 0.361,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 5,
+            "net": 0.14082954565907801,
+            "stops": 3,
+            "targets": 2,
+            "netUSDT": 0.1408
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 2,
+            "net": 0.8013693588442203,
+            "stops": 1,
+            "targets": 1,
+            "netUSDT": 0.8014
+          }
+        }
+      },
+      "holdout": {
+        "exits": 10,
+        "netUSDT": 3.8359,
+        "pf": 1.6454,
+        "wins": 5,
+        "losses": 5,
+        "winRatePct": 50,
+        "expectancy": 0.38359,
+        "drawdownPct": 0.232,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": 3.8358773182079857,
+            "stops": 5,
+            "targets": 5,
+            "netUSDT": 3.8359
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 10,
+        "netUSDT": 2.8073,
+        "pf": 1.4667,
+        "wins": 5,
+        "losses": 5,
+        "winRatePct": 50,
+        "expectancy": 0.28073,
+        "drawdownPct": 0.24,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 10,
+            "net": 2.8072700675065914,
+            "stops": 5,
+            "targets": 5,
+            "netUSDT": 2.8073
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 387,
+        "volumeRejected": 882,
+        "rangeRejected": 605,
+        "noChannelBreak": 870,
+        "signalsLong": 22,
+        "signalsShort": 19,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 41,
+        "entries": 32,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 9,
+        "stops": 17,
+        "targets": 15,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "ICP",
+      "train": {
+        "exits": 16,
+        "netUSDT": -10.0757,
+        "pf": 0.3245,
+        "wins": 3,
+        "losses": 13,
+        "winRatePct": 18.75,
+        "expectancy": -0.62973,
+        "drawdownPct": 1.105,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 2,
+            "net": 0.24104470969658842,
+            "stops": 1,
+            "targets": 1,
+            "netUSDT": 0.241
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 14,
+            "net": -10.316757418685174,
+            "stops": 12,
+            "targets": 2,
+            "netUSDT": -10.3168
+          }
+        }
+      },
+      "review": {
+        "exits": 13,
+        "netUSDT": 0.1583,
+        "pf": 1.0167,
+        "wins": 5,
+        "losses": 8,
+        "winRatePct": 38.46,
+        "expectancy": 0.01218,
+        "drawdownPct": 0.593,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 8,
+            "net": -3.1832554750214506,
+            "stops": 6,
+            "targets": 2,
+            "netUSDT": -3.1833
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 3.3415570883329906,
+            "stops": 2,
+            "targets": 3,
+            "netUSDT": 3.3416
+          }
+        }
+      },
+      "holdout": {
+        "exits": 6,
+        "netUSDT": 1.7494,
+        "pf": 1.4958,
+        "wins": 3,
+        "losses": 3,
+        "winRatePct": 50,
+        "expectancy": 0.29157,
+        "drawdownPct": 0.119,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 2.9377834492930845,
+            "stops": 2,
+            "targets": 3,
+            "netUSDT": 2.9378
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 1,
+            "net": -1.1883413621294308,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -1.1883
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 6,
+        "netUSDT": 1.2821,
+        "pf": 1.3602,
+        "wins": 3,
+        "losses": 3,
+        "winRatePct": 50,
+        "expectancy": 0.21368,
+        "drawdownPct": 0.119,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 5,
+            "net": 2.468324573157964,
+            "stops": 2,
+            "targets": 3,
+            "netUSDT": 2.4683
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 1,
+            "net": -1.1862578776221164,
+            "stops": 1,
+            "targets": 0,
+            "netUSDT": -1.1863
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 422,
+        "volumeRejected": 956,
+        "rangeRejected": 487,
+        "noChannelBreak": 867,
+        "signalsLong": 31,
+        "signalsShort": 22,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 53,
+        "entries": 35,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 18,
+        "stops": 24,
+        "targets": 11,
+        "timeExits": 0
+      }
+    },
+    {
+      "coin": "SHIB",
+      "train": {
+        "exits": 9,
+        "netUSDT": 3.2182,
+        "pf": 1.6773,
+        "wins": 5,
+        "losses": 4,
+        "winRatePct": 55.56,
+        "expectancy": 0.35757,
+        "drawdownPct": 0.24,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 2,
+            "net": -2.3500656313401587,
+            "stops": 2,
+            "targets": 0,
+            "netUSDT": -2.3501
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 7,
+            "net": 5.568227961958206,
+            "stops": 2,
+            "targets": 4,
+            "netUSDT": 5.5682
+          }
+        }
+      },
+      "review": {
+        "exits": 8,
+        "netUSDT": -0.6336,
+        "pf": 0.886,
+        "wins": 3,
+        "losses": 5,
+        "winRatePct": 37.5,
+        "expectancy": -0.07921,
+        "drawdownPct": 0.323,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": -2.4062789554397273,
+            "stops": 2,
+            "targets": 0,
+            "netUSDT": -2.4063
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 6,
+            "net": 1.772638052926612,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 1.7726
+          }
+        }
+      },
+      "holdout": {
+        "exits": 8,
+        "netUSDT": 4.9718,
+        "pf": 2.389,
+        "wins": 5,
+        "losses": 3,
+        "winRatePct": 62.5,
+        "expectancy": 0.62147,
+        "drawdownPct": 0.237,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 4.9717919036571745,
+            "stops": 3,
+            "targets": 4,
+            "netUSDT": 4.9718
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 8,
+        "netUSDT": 3.9911,
+        "pf": 2.0999,
+        "wins": 5,
+        "losses": 3,
+        "winRatePct": 62.5,
+        "expectancy": 0.49889,
+        "drawdownPct": 0.242,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 8,
+            "net": 3.9910978793916874,
+            "stops": 3,
+            "targets": 4,
+            "netUSDT": 3.9911
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 372,
+        "volumeRejected": 959,
+        "rangeRejected": 463,
+        "noChannelBreak": 950,
+        "signalsLong": 15,
+        "signalsShort": 26,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 41,
+        "entries": 25,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 16,
+        "stops": 12,
+        "targets": 11,
+        "timeExits": 2
+      }
+    },
+    {
+      "coin": "OP",
+      "train": {
+        "exits": 21,
+        "netUSDT": 0.6188,
+        "pf": 1.0446,
+        "wins": 9,
+        "losses": 12,
+        "winRatePct": 42.86,
+        "expectancy": 0.02947,
+        "drawdownPct": 0.566,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": 1.068459002007861,
+            "stops": 3,
+            "targets": 3,
+            "netUSDT": 1.0685
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 14,
+            "net": -0.44961293810055025,
+            "stops": 9,
+            "targets": 5,
+            "netUSDT": -0.4496
+          }
+        }
+      },
+      "review": {
+        "exits": 9,
+        "netUSDT": -4.3494,
+        "pf": 0.4808,
+        "wins": 2,
+        "losses": 7,
+        "winRatePct": 22.22,
+        "expectancy": -0.48326,
+        "drawdownPct": 0.718,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 5,
+            "net": -2.740409028093373,
+            "stops": 4,
+            "targets": 1,
+            "netUSDT": -2.7404
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 4,
+            "net": -1.6089417095240803,
+            "stops": 3,
+            "targets": 1,
+            "netUSDT": -1.6089
+          }
+        }
+      },
+      "holdout": {
+        "exits": 11,
+        "netUSDT": 5.7742,
+        "pf": 1.9641,
+        "wins": 6,
+        "losses": 5,
+        "winRatePct": 54.55,
+        "expectancy": 0.52492,
+        "drawdownPct": 0.358,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": 5.774167882520361,
+            "stops": 5,
+            "targets": 6,
+            "netUSDT": 5.7742
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 11,
+        "netUSDT": 4.708,
+        "pf": 1.7889,
+        "wins": 6,
+        "losses": 5,
+        "winRatePct": 54.55,
+        "expectancy": 0.428,
+        "drawdownPct": 0.357,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": 4.707985134177928,
+            "stops": 5,
+            "targets": 6,
+            "netUSDT": 4.708
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 402,
+        "volumeRejected": 922,
+        "rangeRejected": 489,
+        "noChannelBreak": 913,
+        "signalsLong": 31,
+        "signalsShort": 28,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 59,
+        "entries": 41,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 18,
+        "stops": 24,
+        "targets": 16,
+        "timeExits": 1
+      }
+    },
+    {
+      "coin": "ARB",
+      "train": {
+        "exits": 18,
+        "netUSDT": -0.7952,
+        "pf": 0.9399,
+        "wins": 6,
+        "losses": 12,
+        "winRatePct": 33.33,
+        "expectancy": -0.04418,
+        "drawdownPct": 0.505,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 7,
+            "net": -7.238164202518801,
+            "stops": 7,
+            "targets": 0,
+            "netUSDT": -7.2382
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 11,
+            "net": 6.442958052134908,
+            "stops": 5,
+            "targets": 6,
+            "netUSDT": 6.443
+          }
+        }
+      },
+      "review": {
+        "exits": 6,
+        "netUSDT": -0.7792,
+        "pf": 0.8377,
+        "wins": 2,
+        "losses": 4,
+        "winRatePct": 33.33,
+        "expectancy": -0.12987,
+        "drawdownPct": 0.36,
+        "byPolicy": {
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 4,
+            "net": -1.5505874671567852,
+            "stops": 3,
+            "targets": 1,
+            "netUSDT": -1.5506
+          },
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 2,
+            "net": 0.7713903974177521,
+            "stops": 1,
+            "targets": 1,
+            "netUSDT": 0.7714
+          }
+        }
+      },
+      "holdout": {
+        "exits": 13,
+        "netUSDT": 0.1421,
+        "pf": 1.0148,
+        "wins": 5,
+        "losses": 8,
+        "winRatePct": 38.46,
+        "expectancy": 0.01093,
+        "drawdownPct": 0.286,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": -0.6401067452817288,
+            "stops": 7,
+            "targets": 4,
+            "netUSDT": -0.6401
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": 0.7822412776281411,
+            "stops": 1,
+            "targets": 1,
+            "netUSDT": 0.7822
+          }
+        }
+      },
+      "stressHoldout": {
+        "exits": 13,
+        "netUSDT": -0.7658,
+        "pf": 0.9202,
+        "wins": 5,
+        "losses": 8,
+        "winRatePct": 38.46,
+        "expectancy": -0.05891,
+        "drawdownPct": 0.304,
+        "byPolicy": {
+          "V5_1H_EXPANSION_SHORT": {
+            "exits": 11,
+            "net": -1.3819340557251605,
+            "stops": 7,
+            "targets": 4,
+            "netUSDT": -1.3819
+          },
+          "V5_1H_EXPANSION_LONG": {
+            "exits": 2,
+            "net": 0.6161373067543376,
+            "stops": 1,
+            "targets": 1,
+            "netUSDT": 0.6161
+          }
+        }
+      },
+      "qualified": false,
+      "first": "2026-07-22T10:00:00.000Z",
+      "last": "2026-11-24T10:00:00.000Z",
+      "signalCounts": {
+        "trendNotAligned": 405,
+        "volumeRejected": 898,
+        "rangeRejected": 509,
+        "noChannelBreak": 914,
+        "signalsLong": 27,
+        "signalsShort": 32,
+        "volatilityRejected": 0
+      },
+      "gates": {
+        "signalCount": 59,
+        "entries": 37,
+        "riskRejected": 0,
+        "costRejected": 0,
+        "inPosition": 22,
+        "stops": 24,
+        "targets": 13,
+        "timeExits": 0
+      }
+    }
+  ],
+  "noOlderStrategiesIncluded": true,
+  "noSavedV4PositionsIncluded": true,
+  "actualForwardPaperExits": 0,
+  "autoPromoted": false,
+  "brokerOrders": false,
+  "provenProfitable": false,
+  "historicalHoldoutConsideredDevelopmentResearch": true,
+  "warnings": [
+    "Review period was negative; no coin passed every predeclared requirement",
+    "Holdout performance largely came from SHORT signals; this may be market-regime specific",
+    "Historical next-hour open is NOT a verified bid/ask fill, spread or depth",
+    "No futures borrowing/funding or live order slippage modeled",
+    "This is not saved V4/V5 forward PnL, does not count toward account capital, and cannot appear in the active trade ledger"
+  ]
+}

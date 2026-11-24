@@ -8,8 +8,8 @@ const names=["LINK","DOGE","XRP","ARB","BTC","ETH"];
 const cfg=coin=>({coin,enabled:true,stopAtr:1.5,targetAtr:2.4,
  timeframe:"30m",riskPct:0.75,maxExposurePct:15});
 const exit=(coin,i,side="LONG",net=-2)=>({
- coin,side,entryTime:new Date(now-((i%3)+1)*24*3600000-3*3600000-i*2000).toISOString(),
- exitTime:new Date(now-((i%3)+1)*24*3600000-i*2000).toISOString(),
+ coin,side,entryTime:new Date(now-((i%2)+1)*24*3600000-3*3600000-i*2000).toISOString(),
+ exitTime:new Date(now-((i%2)+1)*24*3600000-i*2000).toISOString(),
  netPnl:net,entryFee:.15,exitFee:.16,
  entryExecutionSource:"OBSERVED_SPOT_BOOK",
  executionSource:"BINANCE_SPOT_BEST_BID_ASK"});

@@ -1498,7 +1498,8 @@ function renderMonitor(){
    challenger=a.challengerClosed??{},books=model.paper??{},profiles=model.profiles??{};
  const risk=model.riskRadar??null,dedicated=dedicatedPaperTerminal(),
   originalRiskGuards=model.originalRiskGuards??null,
-  portfolioDefense=model.originalPortfolioLossDefense??null;
+  portfolioDefense=model.originalPortfolioLossDefense??null,
+  directionalDefense=model.originalDirectionalLossDefense??null;
  renderLossDiagnostics();renderSignalFrequencyAudit();renderStrictShortCanary();
  const asOf=m.at??a.asOf??null;
  const browserMarks=browserSidePaperTotals(m),freshData=browserMarks.snapshotFresh;
@@ -1581,6 +1582,29 @@ function renderMonitor(){
      'Existing positions, history and saved profile settings unchanged. Not a profit forecast.'
     )+'</span></div>';
   }
+ // Only verified, completed ORIGINAL Spot round trips can activate a
+ // direction-specific cap. A losing LONG never generates a SHORT.
+ if(radar&&directionalDefense?.mode==="ORIGINAL_RECENT_DIRECTIONAL_DEFENSE_PAPER_ONLY"){
+  for(const side of ["LONG","SHORT"]){
+   const d=directionalDefense.directions?.[side];
+   if(!d)continue;
+   radar.innerHTML+='<div class="risk-radar-cell'+
+    (d.active?' risk-radar-watch':'')+'"><small>ORIGINAL '+side+
+    ' · VERIFIED DIRECTION DEFENSE</small><strong>'+
+    (d.active?'NEW '+side+' RISK REDUCED':'NO DIRECTION CAP')+
+    '</strong><span>'+html(
+      String(d.verifiedExits??0)+' verified exits · '+
+      String(d.distinctCoins??0)+' coins · '+
+      String(d.distinctUtcExitDays??0)+' UTC days · Net '+
+      num(d.netUSDT??0,2)+' USDT · Loss rate '+
+      (Number.isFinite(d.lossRate)?num(d.lossRate*100,1)+'%':'unverified')+
+      '. '+(d.active?
+        'New '+side+' risk at most 0.10%, exposure at most 3%; minimum modeled net reward/risk 1.35R. ':
+        'Existing guards still apply. ')+
+      'Saved trades, open positions and other directions unchanged. No reversal or cooldown; no profit prediction.'
+    )+'</span></div>';
+  }
+ }
  const baselineActive=Object.entries(books).filter(([coin,b])=>profiles[coin]?.enabled===true&&Number.isFinite(b?.realizedEquity));
  const baselineNet=Number.isFinite(model._baselineRealizedNet)?model._baselineRealizedNet:baselineActive.reduce((v,[,b])=>v+b.realizedEquity-1000,0);
  const mismatch=Number.isFinite(independentBaseOpen)&&Number.isFinite(m.overallOpen)&&
@@ -2657,6 +2681,7 @@ async function refreshPaperFast(manual=false){
     model.riskRadar=data.riskRadar??null;
     model.originalRiskGuards=data.originalRiskGuards??model.originalRiskGuards;
     model.originalPortfolioLossDefense=data.originalPortfolioLossDefense??model.originalPortfolioLossDefense;
+    model.originalDirectionalLossDefense=data.originalDirectionalLossDefense??model.originalDirectionalLossDefense;
     model.lossDiagnostics=data.lossDiagnostics??model.lossDiagnostics;
     model.originalPerformanceDrift=data.originalPerformanceDrift??
       model.originalPerformanceDrift;
@@ -2725,6 +2750,7 @@ async function refreshPaper(manual=false){
     model.restQuoteFreshnessStudy=latest.restQuoteFreshnessStudy;
     model.originalRiskGuards=latest.originalRiskGuards??model.originalRiskGuards;
     model.originalPortfolioLossDefense=latest.originalPortfolioLossDefense??model.originalPortfolioLossDefense;
+    model.originalDirectionalLossDefense=latest.originalDirectionalLossDefense??model.originalDirectionalLossDefense;
     model.originalEntryRanking=latest.originalEntryRanking??model.originalEntryRanking;
     model.challengerEntryRanking=latest.challengerEntryRanking??model.challengerEntryRanking;
     model.scheduler=latest.scheduler;

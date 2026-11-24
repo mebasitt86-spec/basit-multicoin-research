@@ -68,3 +68,35 @@ test("V4 Terminal places open quote integrity and fresh indicative equity beside
  assert.match(server,/summary\.openV4PositionIntegrity/);
  assert.doesNotMatch(engine,/from ".\/archive\/strategy/);
 });
+
+test("V4 equity matches only its own complete saved forward exits",()=>{
+ const b=saved();
+ b.trades=[{coin:"OP",timeframe:"30m",side:"SHORT",
+  entryTime:new Date(entry-3600000).toISOString(),
+  exitTime:new Date(entry-1800000).toISOString(),
+  entryPrice:.07,exitPrice:.069,qty:2,netPnl:-1.125}];
+ b.realizedEquity=998.875;
+ const ok=auditV4Position("OP",b,null,entry+6000);
+ assert.equal(ok.equityReconciliation,"MATCH");
+ assert.equal(ok.faults.length,0);
+ b.realizedEquity=1000;
+ const wrong=auditV4Position("OP",b,null,entry+6000);
+ assert.equal(wrong.equityReconciliation,"MISMATCH");
+ assert.ok(wrong.faults.includes("REALIZED_EQUITY_V4_EXIT_SUM_MISMATCH"));
+ b.realizedEquity=998.875;
+ b.trades.push({...b.trades[0]});
+ const duplicate=auditV4Position("OP",b,null,entry+6000);
+ assert.ok(duplicate.faults.includes("DUPLICATED_SAVED_EXIT"));
+});
+test("300-trade retention cap is not mistaken for full lifecycle PnL",()=>{
+ const b=saved();
+ const item={coin:"OP",side:"SHORT",
+  entryTime:new Date(entry-900000).toISOString(),
+  exitTime:new Date(entry-500000).toISOString(),
+  entryPrice:.07,exitPrice:.069,qty:1,netPnl:.1};
+ b.trades=Array.from({length:300},(_,i)=>({...item,exitTime:new Date(entry-500000+i).toISOString()}));
+ const z=auditV4Position("OP",b,null,entry+9000);
+ assert.equal(z.equityReconciliation,"RETAINED_EXIT_CAP");
+ assert.ok(z.warnings.includes("RETAINED_EXIT_CAP_LIFETIME_EQUITY_NOT_RECONCILABLE"));
+ assert.ok(!z.faults.includes("REALIZED_EQUITY_V4_EXIT_SUM_MISMATCH"));
+});

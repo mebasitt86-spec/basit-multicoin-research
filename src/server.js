@@ -840,6 +840,39 @@ async function scanSelectiveV3Paper(update){
  if(report.errors.length)console.warn("SELECTIVE_V3_SCAN_WARNINGS "+JSON.stringify(report.errors));
  return report;
 }
+let activeV4ScanBusy=false;
+async function scanActiveV4Paper(update=()=>{}){
+ if(!activeV4Paper)return {enabled:false,reason:"NOT_IN_V4_MODE"};
+ if(activeV4ScanBusy)return {enabled:true,busy:true,noDuplicateFetch:true};
+ activeV4ScanBusy=true;
+ const summary={enabled:true,configured:ACTIVE_V4_COINS.length,
+  scanned:0,upToDate:0,errors:[],newEntriesAreForwardOnly:true,
+  oldHistoryImported:false,realOrders:false};
+ try{
+  for(const coin of ACTIVE_V4_COINS){
+   if(!activeV4Paper.needsScan(coin)){summary.upToDate++;continue;}
+   update("V4 closed 30m candle: "+coin);
+   try{
+    const last=activeV4Paper.state.books[coin]?.lastProcessedTime;
+    const missed=last==null?0:Math.ceil((Date.now()-last)/1800000);
+    if(missed>5900)throw Error("V4 candle gap exceeds safe 5900-bar recovery");
+    const bars=await fetchCandles(coin,"30m",
+      Math.max(500,Math.min(6000,missed+165)),{noCache:true});
+    const result=await activeV4Paper.scan(coin,bars,DEFAULT_COSTS,Date.now());
+    if(result.changed){summary.scanned++;
+      if(result.pending)console.log("ACTIVE_V4_CLOSED_SIGNAL "+JSON.stringify(result));}
+    else summary.upToDate++;
+   }catch(err){
+    const error=String(err?.message??err).slice(0,160);
+    summary.errors.push({coin,error});
+    console.warn("ACTIVE_V4_SCAN_WARNING "+coin+" "+error);
+   }
+  }
+  console.log("ACTIVE_V4_PAPER_SCAN "+JSON.stringify(summary));
+  return summary;
+ }finally{activeV4ScanBusy=false;}
+}
+
 async function scanAllEnabled(update){
   const summary={total:0,updated:0,fetched:0,upToDate:0,errors:[]};
   for(const coin of COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="NIGHT"&&c!=="SUI")){

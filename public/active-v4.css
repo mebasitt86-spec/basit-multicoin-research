@@ -34,3 +34,19 @@
 .v4-audit-note{font-size:11px;color:#a3bbc8;line-height:1.55}
 .v4-audit-source{font-size:11px;color:#8dccf1}
 @media(max-width:760px){.v4-audit-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.v4-audit-kpis strong{font-size:12px}}
+
+/* Public guest is directed to Trading OS login, never to an API token error. */
+[hidden]{display:none!important}
+.v4-guest-signin{border:1px solid #327f94;border-radius:12px;
+ padding:18px 20px;background:#123447;display:flex;
+ align-items:center;justify-content:space-between;gap:18px;margin:18px 0}
+.v4-guest-signin small{display:block;color:#72cbdf;font-size:10px;
+ letter-spacing:.11em;font-weight:800}
+.v4-guest-signin strong{display:block;color:#eefcff;font-size:16px;
+ margin:7px 0}
+.v4-guest-signin p{font-size:12px;color:#b3d1de;max-width:720px;
+ line-height:1.5;margin:6px 0}
+.v4-guest-signin .button{white-space:nowrap;text-align:center;
+ text-decoration:none}
+@media(max-width:760px){.v4-guest-signin{flex-direction:column;
+ align-items:stretch;padding:15px}.v4-guest-signin .button{display:block}}

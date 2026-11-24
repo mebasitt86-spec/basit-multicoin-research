@@ -3,9 +3,28 @@
 const SIGNAL_EVENTS=new Set(["CLOSED_BAR_SIGNAL","CLOSED_SIGNAL_UNFILLED","PAPER_ENTRY","PAPER_EXIT"]);
 const ms=x=>{const v=Date.parse(x);return Number.isFinite(v)?v:null;};
 const r=x=>Math.round(x*10000)/10000;
+const when=x=>Number.isSafeInteger(x)&&x>0?x:typeof x==="string"?ms(x):null;
+/** Determine occupancy from saved V4 paper evidence only; never infer a missed fill. */
+function alreadyPositionedAtSignal(book,event){
+ if(typeof event.positionAlreadyOpenAtClose==="boolean")
+  return event.positionAlreadyOpenAtClose;
+ const at=ms(event.time);
+ if(at===null)return null;
+ const currentEntry=when(book?.position?.entryTime);
+ if(currentEntry!==null&&currentEntry<=at)return true;
+ const trades=Array.isArray(book?.trades)?book.trades:[];
+ for(const t of trades){
+  const start=when(t?.entryTime),end=when(t?.exitTime);
+  if(start!==null&&end!==null&&start<=at&&at<end)return true;
+ }
+ // A capped 300-exit book may omit the original opening/closing interval.
+ if(trades.length>=300)return null;
+ return false;
+}
 export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date.now()){
  const cutoff=now-86400000;
- const total={signals:0,unfilled:0,paperEntries:0,paperExits:0,
+ const total={signals:0,signalsWhilePositionOpen:0,signalsWithoutPositionAtClose:0,
+  signalsOccupancyUnknown:0,unfilled:0,paperEntries:0,paperExits:0,
   freshSpotQuotes:0,pending:0,open:0,last24hByPolicy:{},
   actionableSignals:0,unknownSignalPolicyCount:0};
  const coins={};
@@ -14,7 +33,8 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
    const t=ms(e.time);
    return SIGNAL_EVENTS.has(e.type)&&t!==null&&t>=cutoff&&t<=now+1000;
   });
-  const counts={signals:0,unfilled:0,paperEntries:0,paperExits:0,
+  const counts={signals:0,signalsWhilePositionOpen:0,signalsWithoutPositionAtClose:0,
+   signalsOccupancyUnknown:0,unfilled:0,paperEntries:0,paperExits:0,
    byPolicy:{},recentSignals:[],recentUnfilled:[],lastRecordedEntryAt:null};
   for(const e of events){
    if(e.type==="CLOSED_BAR_SIGNAL"){
@@ -23,7 +43,12 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
     counts.byPolicy[policy]=(counts.byPolicy[policy]??0)+1;
     if(policy==="UNKNOWN")total.unknownSignalPolicyCount++;
     total.last24hByPolicy[policy]=(total.last24hByPolicy[policy]??0)+1;
-    counts.recentSignals.push({at:e.time,side:e.side??null,policy});
+    const occupied=alreadyPositionedAtSignal(book,e);
+    const key=occupied===true?"signalsWhilePositionOpen":
+      occupied===false?"signalsWithoutPositionAtClose":"signalsOccupancyUnknown";
+    counts[key]++;total[key]++;
+    counts.recentSignals.push({at:e.time,side:e.side??null,policy,
+     alreadyInPositionAtClose:occupied});
    }else if(e.type==="CLOSED_SIGNAL_UNFILLED"){
     counts.unfilled++;total.unfilled++;
     counts.recentUnfilled.push({at:e.time,side:e.side??null,
@@ -53,7 +78,11 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
    quoteFresh:fresh,quoteAgeMs:age,quoteSpreadBps:Number.isFinite(q?.spreadBps)?r(q.spreadBps):null,
    latestSignal:counts.recentSignals.at(-1)??null,
    recentSignals:counts.recentSignals.slice(-5),
-   last24h:{closedSignals:counts.signals,unfilledWindows:counts.unfilled,
+   last24h:{closedSignals:counts.signals,
+    signalsWhilePositionOpen:counts.signalsWhilePositionOpen,
+    signalsWithoutPositionAtClose:counts.signalsWithoutPositionAtClose,
+    signalsOccupancyUnknown:counts.signalsOccupancyUnknown,
+    unfilledWindows:counts.unfilled,
     savedEntries:counts.paperEntries,savedExits:counts.paperExits,byPolicy:counts.byPolicy},
    mostRecentUnfilled:counts.recentUnfilled.at(-1)??null,
    lastRecordedEntryAt:counts.lastRecordedEntryAt,
@@ -65,7 +94,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   observationHours:24,total,coins,olderStrategiesIncluded:false,
   historicalBacktestSignalsIncluded:false,causalSavedEventsOnly:true,
   speculativeMissedTradeClaims:false,
-  warning:"Only actual retained V4 24-hour signal events and observed quote admission gates. Missing events may be truncated by the 800-event cap. Quote denial counts reset on engine process restart. No signal does not imply scanner error."};
+  warning:"Signals that occur while the SAME coin already has a position are not new entry opportunities. Other closed signals still require later executable quotes and admission controls; no signal count proves a missed trade. Inference from capped 300-exit history is explicitly unknown. Retained 800-event cap and process-restarted quote-gate counters limit telemetry."};
 }
 export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now()){
  if(!(gateStats instanceof Map)||typeof coin!=="string"||

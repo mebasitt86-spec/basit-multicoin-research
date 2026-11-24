@@ -18,7 +18,38 @@ export function auditV4Position(coin,book,mark=null,now=Date.now()){
  if(!valid(realized)||realized<0)faults.push("INVALID_REALIZED_EQUITY");
  if(!Array.isArray(book.trades)||!Array.isArray(book.events))
   faults.push("INVALID_SAVED_HISTORY");
- if(!opened)return {coin,opened:false,
+ // Only a complete retained V4 exit list can reconcile lifetime equity.
+ // After the 300-trade retention cap, report uncertainty instead of
+ // treating the missing oldest trades as zero.
+ let equityReconciliation="NOT_VERIFIED";
+ if(Array.isArray(book.trades)&&valid(capital)&&valid(realized)){
+  if(book.trades.length>=300){
+   warnings.push("RETAINED_EXIT_CAP_LIFETIME_EQUITY_NOT_RECONCILABLE");
+   equityReconciliation="RETAINED_EXIT_CAP";
+  }else{
+   let total=0,okay=true;
+   const seen=new Set();
+   for(const trade of book.trades){
+    if(!trade||!valid(trade.netPnl)||trade.coin!==coin||
+       !Number.isFinite(Date.parse(trade.entryTime))||
+       !Number.isFinite(Date.parse(trade.exitTime))||
+       Date.parse(trade.exitTime)<Date.parse(trade.entryTime)){
+     okay=false;faults.push("INVALID_SAVED_V4_EXIT");break;
+    }
+    const key=[trade.coin,trade.entryTime,trade.exitTime,trade.side,
+     trade.entryPrice,trade.exitPrice,trade.qty].join("|");
+    if(seen.has(key)){okay=false;faults.push("DUPLICATED_SAVED_EXIT");break;}
+    seen.add(key);total+=trade.netPnl;
+   }
+   if(okay){
+    const difference=capital+total-realized;
+    if(Math.abs(difference)>1e-5){
+     equityReconciliation="MISMATCH";faults.push("REALIZED_EQUITY_V4_EXIT_SUM_MISMATCH");
+    }else equityReconciliation="MATCH";
+   }
+  }
+ }
+ if(!opened)return {coin,opened:false,equityReconciliation,
   status:faults.length?"INVALID_SAVED_LEDGER":"NO_OPEN_POSITION",
   faults,warnings,markStatus:"NO_OPEN_POSITION",
   verifiedQuotePnlUSDT:null,paperOnly:true};
@@ -57,7 +88,7 @@ export function auditV4Position(coin,book,mark=null,now=Date.now()){
  if(!priced)warnings.push("OPEN_PNL_NOT_FRESHLY_PRICED");
  return {coin,opened:true,paperOnly:true,
   status:faults.length?"INVALID_SAVED_POSITION":priced?"VERIFIED_OPEN_PAPER_WITH_FRESH_MARK":"VERIFIED_OPEN_PAPER_MARK_UNAVAILABLE",
-  faults,warnings,side:side===1?"LONG":side===-1?"SHORT":"UNKNOWN",
+  faults,warnings,equityReconciliation,side:side===1?"LONG":side===-1?"SHORT":"UNKNOWN",
   entry:valid(entry)?entry:null,stop:valid(stop)?stop:null,
   target:valid(target)?target:null,qty:valid(qty)?qty:null,
   entryQuoteSource:pos.entryQuoteSource??null,

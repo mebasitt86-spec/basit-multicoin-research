@@ -1,0 +1,33 @@
+name: V4 Historical Walk-Forward Audit
+on:
+  pull_request:
+    paths:
+      - "scripts/v4-walkforward-audit.mjs"
+      - "src/active-regime-v4-signals.js"
+      - "src/active-regime-v4-paper.js"
+      - "test/v4-walkforward-audit.test.js"
+      - ".github/workflows/v4-historical-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  independent-real-ohlc-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate independent V4 audit
+        run: node --test test/v4-walkforward-audit.test.js
+      - name: Audit all V4 coins on real closed 30m OHLC
+        run: node scripts/v4-walkforward-audit.mjs
+      - name: Save independent research findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v4-walkforward-real-ohlc
+          path: v4-walkforward-audit.json
+          if-no-files-found: warn
+          retention-days: 30

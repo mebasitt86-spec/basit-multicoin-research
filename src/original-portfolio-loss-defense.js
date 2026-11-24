@@ -2,6 +2,7 @@
 // Evidence is the saved, independently recorded paper exits, NOT backtests or
 // a forecast. No saved profiles, trades, signals or open positions are mutated.
 import {originalLossRiskProfile} from "./original-loss-risk-guard.js";
+import {originalDirectionalLossDefense,effectiveDirectionalEntryLimits} from "./original-directional-loss-defense.js";
 
 const LOOKBACK_MS=72*3600000;
 const EXCLUDE=new Set(["SUI","NIGHT","XAU","XAG","TON"]);
@@ -72,20 +73,35 @@ export function originalPortfolioLossDefense(state,now=Date.now()){
 export function effectiveOriginalPaperRisk(book,profile,state,now=Date.now()){
  const local=originalLossRiskProfile(book,profile,now);
  const portfolio=originalPortfolioLossDefense(state,now);
- // Never raise risk/exposure. A portfolio loss signal cannot force a side,
- // stop, order, trade delay, or change a historical record.
- if(!portfolio.active)return {...local,portfolioActive:false,
-  portfolioCritical:false,portfolioTier:"NONE",entryLimits:{},
-  portfolioReason:portfolio.reason,portfolioVerifiedExits:portfolio.verifiedExits};
- const effective={...local.profile,
-  riskPct:Math.min(local.profile.riskPct,portfolio.cap.riskPct),
-  maxExposurePct:Math.min(local.profile.maxExposurePct,portfolio.cap.maxExposurePct)};
- return {...local,profile:effective,
-  active:local.active||effective.riskPct<profile.riskPct||
-   effective.maxExposurePct<profile.maxExposurePct,
-  portfolioActive:true,portfolioCritical:portfolio.criticalActive,
-  portfolioTier:portfolio.tier,entryLimits:portfolio.entryLimits,
-  portfolioReason:portfolio.reason,portfolioVerifiedExits:portfolio.verifiedExits,
-  reason:local.active?local.reason+"+PORTFOLIO_"+portfolio.tier+"_CAP":
-   "PORTFOLIO_"+portfolio.tier+"_CAP_AFTER_VERIFIED_LOSSES"};
+ let effective=local.profile,entryLimits={};
+ // Existing verified portfolio loss protection remains the first cap.
+ if(portfolio.active){
+  effective={...effective,
+   riskPct:Math.min(effective.riskPct,portfolio.cap.riskPct),
+   maxExposurePct:Math.min(effective.maxExposurePct,portfolio.cap.maxExposurePct)};
+  entryLimits={...portfolio.entryLimits};
+ }
+ // A new pending LONG can only be sized using previous REALIZED LONG exits.
+ // An existing position is NEVER changed, and a bad LONG never flips SHORT.
+ const pending=book?.position?null:
+  Number(book?.pendingSignal)===1?"LONG":
+  Number(book?.pendingSignal)===-1?"SHORT":null;
+ const sideAudit=originalDirectionalLossDefense(state,now);
+ const directional=effectiveDirectionalEntryLimits(effective,entryLimits,
+  sideAudit,pending);
+ effective=directional.profile;
+ entryLimits=directional.entryLimits;
+ const active=local.active||effective.riskPct<profile.riskPct||
+  effective.maxExposurePct<profile.maxExposurePct;
+ const reason=[local.active?local.reason:null,
+  portfolio.active?"PORTFOLIO_"+portfolio.tier+"_CAP":null,
+  directional.active?"VERIFIED_"+pending+"_SIDE_LOSS_DEFENSE":null]
+  .filter(Boolean).join("+")||local.reason;
+ return {...local,profile:effective,active,reason,
+  portfolioActive:portfolio.active,portfolioCritical:portfolio.criticalActive,
+  portfolioTier:portfolio.tier,portfolioReason:portfolio.reason,
+  portfolioVerifiedExits:portfolio.verifiedExits,
+  directionalActive:directional.active,directionalSide:directional.side,
+  directionalEvidence:pending?sideAudit.directions[pending]:null,
+  entryLimits};
 }

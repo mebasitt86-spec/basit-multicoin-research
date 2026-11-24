@@ -11,6 +11,8 @@ import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
 import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-paper.js";
+import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
+import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -73,6 +75,8 @@ const SUI_CANARY_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
   process.env.SUI_FACTOR_CANARY_ENABLED==="true";
 const SHORT_REGIME_ENABLED=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES&&
   process.env.SHORT_REGIME_FORWARD_CANARY!=="false";
+// Only the new independent V4 ledger may open NEW Spot entries after cutover.
+const V4_CUTOVER=PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES;
 if(PROD && TOKEN.length<32)throw new Error("Production requires ADMIN_TOKEN with at least 32 characters");
 if(PROD && !process.env.DATA_DIR)throw new Error("Production requires DATA_DIR pointing at a mounted persistent Railway volume");
 const store=await new Store(process.env.DATA_DIR??join(ROOT,"data")).init();
@@ -108,6 +112,16 @@ if(PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES){
  }catch(err){selectiveV3Paper=null;console.warn("SELECTIVE_V3_INIT_FAILED_SAFE "+
   String(err?.message??err).slice(0,150));}
 }
+// Fail closed before enabling V4 if the immutable original paper archive fails.
+const v4Archive=V4_CUTOVER?
+ await archivePriorPaperStrategies(process.env.DATA_DIR):null;
+const activeV4Paper=V4_CUTOVER?
+ await new ActiveRegimeV4Paper(process.env.DATA_DIR).init():null;
+if(V4_CUTOVER)console.log("ACTIVE_V4_ARCHIVE_BOOT "+JSON.stringify(v4Archive));
+if(activeV4Paper)console.log("ACTIVE_V4_BOOT "+JSON.stringify({
+ strategy:activeV4Paper.state.experiment,coins:ACTIVE_V4_COINS.length,
+ independentForwardPaper:true,oldHistoryImported:false,
+ originalEntryDisabled:true,challengerEntryDisabled:true,brokerOrders:false}));
 const shortRegimeResearch=new Map();
 console.log("SHORT_REGIME_FORWARD_ISOLATION "+JSON.stringify({
  enabled:!!shortRegimePaper,coins:shortRegimePaper?
@@ -530,7 +544,7 @@ async function sweepSpotPaperExits(){
       if(legacySui(coin)||coin==="NIGHT")continue; // dedicated 4h books only
       const q=quoteObserver.quotes.get(coin),current=store.state?.paper?.[coin];
       if(!current||!q)continue;
-      if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position){
+      if(PAPER_SPOT_QUOTE_ENTRIES&&!current.position&&!V4_CUTOVER){
         if(legacySui(coin)||coin==="NIGHT")continue; // dedicated books do not use baseline entries
         const profile=store.state.coins[coin];
         const preAt=Date.now();
@@ -625,7 +639,7 @@ async function sweepSpotPaperExits(){
         if(!q)continue;
         try{
           const observed=await challengers.observedQuote(coin,q,DEFAULT_COSTS,Date.now(),
-            {exitOnly:legacySui(coin)});
+            {exitOnly:V4_CUTOVER||legacySui(coin)});
           if(observed.changed)console.log("CHALLENGER_FORWARD_PAPER_"+observed.kind+" "+JSON.stringify({
             ...observed,simulated:true,liveOrders:false,
             independentLedger:true,source:"FRESH_SPOT_BID_ASK"}));
@@ -660,7 +674,7 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,155));}
       }
     }
-    if(selectiveV3Paper){
+    if(selectiveV3Paper&&!V4_CUTOVER){
       for(const coin of SELECTIVE_V3_COINS){
         if(!selectiveV3Paper.state.profiles?.[coin])continue;
         const quote=quoteObserver.quotes.get(coin);if(!quote)continue;
@@ -672,8 +686,21 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,155));}
       }
     }
+    // V4 is the only engine allowed to create NEW saved Spot paper entries.
+    if(activeV4Paper){
+      for(const coin of ACTIVE_V4_COINS){
+        const quote=quoteObserver.quotes.get(coin);
+        if(!quote)continue;
+        try{
+          const result=await activeV4Paper.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
+          if(result.changed)console.log("ACTIVE_V4_FORWARD_PAPER_"+result.kind+" "+
+            JSON.stringify(result));
+        }catch(err){console.warn("ACTIVE_V4_QUOTE_WARNING "+coin+" "+
+          String(err?.message??err).slice(0,165));}
+      }
+    }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
-    if(suiCanary){
+    if(suiCanary&&!V4_CUTOVER){
       const suiQuote=quoteObserver.quotes.get("SUI");
       if(suiQuote){
         try{

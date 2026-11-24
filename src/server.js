@@ -1289,6 +1289,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const profileMatch=/^\/api\/coins\/([A-Z0-9]+)$/.exec(url.pathname);
     if(req.method==="PATCH"&&profileMatch){
+      if(V4_CUTOVER)return json(res,409,{error:"Previous Original profiles are archived. Only new V4 strategy is active; old profiles cannot be changed."});
       const coin=profileMatch[1];if(!COINS.includes(coin))return json(res,404,{error:"Unknown asset"});
       if(legacySui(coin)||coin==="NIGHT")return json(res,409,{error:"Dedicated 4h independent paper strategy: original profile editing disabled, never overwrite saved ledgers."});
       const input=await bodyJson(req);const validated=validateCoinConfig(coin,input);
@@ -1355,6 +1356,7 @@ const server=http.createServer(async(req,res)=>{
         nightDedicatedHistory:coin==="NIGHT"?"/api/paper/night-strategy-history":null});
     }
     if(req.method==="POST"&&url.pathname==="/api/research/apply"){
+      if(V4_CUTOVER)return json(res,409,{error:"Legacy strategy promotion disabled after V4 cutover."});
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin))throw new Error("Invalid coin");
       if(legacySui(coin)||coin==="NIGHT")return json(res,409,{error:"Dedicated 4h paper model is fixed; classic strategy promotion is blocked."});
@@ -1368,6 +1370,7 @@ const server=http.createServer(async(req,res)=>{
       await store.update(s=>{s.coins[coin]=p;});return json(res,200,{profile:p,warning:"Paper only. This does not certify profit."});
     }
     if(req.method==="POST"&&url.pathname==="/api/paper/scan"){
+      if(V4_CUTOVER)return json(res,409,{error:"Old manual scanner is archived. V4 uses its own closed-bar scanner; old records are preserved."});
       const input=await bodyJson(req),coin=String(input.coin??"").toUpperCase();
       if(!COINS.includes(coin)||NON_BINANCE.has(coin))throw new Error("Unsupported coin for live data scan");
       const state=store.snapshot(),p=state.coins[coin];
@@ -1403,6 +1406,7 @@ const server=http.createServer(async(req,res)=>{
       });return json(res,202,{jobId:id});
     }
     if(req.method==="POST"&&url.pathname==="/api/paper/scan-all"){
+      if(V4_CUTOVER)return json(res,409,{error:"Old all-coin scan archived. V4 scans automatically without importing old fills."});
       const input=await bodyJson(req);
       if(input.acknowledgePaperOnly!==true)throw new Error("Confirm paper-only all-coin scan");
       const id=spawnJob("PAPER_SCAN_ALL",scanAllEnabled);return json(res,202,{jobId:id});

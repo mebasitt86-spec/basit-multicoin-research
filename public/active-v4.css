@@ -53,3 +53,14 @@
 
 /* Safety mode must remain visible on mobile rather than disappearing. */
 @media(max-width:760px){.paper-pill{display:inline-flex;white-space:normal;font-size:10px;line-height:1.4;flex-basis:100%;color:var(--good)}}
+
+/* Forward signals are observations, never artificial trade records. */
+.v4-signal-funnel{margin-top:12px}
+.funnel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.funnel-grid>div{border:1px solid #305266;border-radius:8px;padding:9px;background:#102335}
+.funnel-grid small{font-size:10px;color:#91aaba;display:block;line-height:1.45}
+.funnel-grid b{display:block;margin-top:5px;font-size:17px;font-variant-numeric:tabular-nums}
+.funnel-coin{border-top:1px solid #2b4659;padding-top:9px}
+.funnel-coin b{display:block;font-size:12px;line-height:1.4}
+.funnel-coin span{display:block;font-size:11px;color:#9cb6c6;margin-top:4px}
+.funnel-meta{font-size:11px;color:#aec3d3;line-height:1.55;overflow-wrap:anywhere;margin:7px 0}

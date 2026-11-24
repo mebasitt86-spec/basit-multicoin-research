@@ -13,6 +13,7 @@ import {activeRegimeV4Signals} from "./active-regime-v4-signals.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
+import {v4SignalFunnel,recordV4QuoteGate} from "./v4-signal-funnel.js";
 
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
  !NON_BINANCE.has(c)&&c!=="TON"));
@@ -31,7 +32,7 @@ const create=()=>({
 });
 export class ActiveRegimeV4Paper{
  constructor(dir){this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
-  this.state=null;this.queue=Promise.resolve();this.lastGate=new Map(); }
+  this.state=null;this.queue=Promise.resolve();this.lastGate=new Map();this.gateStats=new Map(); }
  async init(){
   await mkdir(this.dir,{recursive:true});let data;
   try{data=JSON.parse(await readFile(this.file,"utf8"));}
@@ -111,6 +112,7 @@ export class ActiveRegimeV4Paper{
     const policyGate=v4PolicyEntryGate(side,book.pendingSignalPolicy);
     if(!policyGate.allowed){
      this.lastGate.set(coin,{at:now,reason:policyGate.reason});
+     recordV4QuoteGate(this.gateStats,coin,policyGate.reason,now);
      return {changed:false,reason:policyGate.reason};
     }
    }
@@ -121,7 +123,16 @@ export class ActiveRegimeV4Paper{
   const check=book.position?
    applySpotPaperExit(book,quote,costs,now,limits):
    applySpotPaperEntry(book,quote,profile,costs,now,limits);
-  if(!check.changed){this.lastGate.set(coin,{at:now,reason:check.reason});return check;}
+  if(!check.changed){
+   // Idle quote ticks must never erase a meaningful blocked-entry reason.
+   if(check.reason!=="NO_VERIFIED_CLOSED_SIGNAL"&&
+      check.reason!=="ALREADY_IN_POSITION"){
+    this.lastGate.set(coin,{at:now,reason:check.reason});
+    if([-1,1].includes(side)&&!book.position)
+     recordV4QuoteGate(this.gateStats,coin,check.reason,now);
+   }
+   return check;
+  }
   return this.#edit(d=>{
    const current=d.books[coin];
    if(!current)return {changed:false,reason:"V4_BOOK_NOT_READY"};
@@ -202,6 +213,7 @@ export class ActiveRegimeV4Paper{
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
    entryPolicyGuard:v4PolicyEntryGuardStatus(),
    savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),
+   forwardSignalFunnel:v4SignalFunnel(this.state?.books,this.gateStats,quotes,now),
    asOf:new Date(now).toISOString(),startedAt:this.state?.startedAt??null,
    engine:"regime_v4_forward",strategy:"V4_REGIME_PULLBACK_OR_SWEEP_30M",
    paperOnly:true,liveOrders:false,provenProfitability:false,

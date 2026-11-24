@@ -874,6 +874,22 @@ async function scanActiveV4Paper(update=()=>{}){
     console.warn("ACTIVE_V4_SCAN_WARNING "+coin+" "+error);
    }
   }
+  // Read-only summary of the ACTUAL saved V4 forward-paper signal funnel.
+  // It must never pull archived ledgers, historical simulations, or quotes
+  // from the V5 research alternative into the active PnL.
+  const funnel=activeV4Paper.snapshot(Date.now(),quoteObserver.quotes,
+    DEFAULT_COSTS).forwardSignalFunnel;
+  summary.last24hActualSavedClosedSignals=funnel.total.signals;
+  summary.last24hActualSavedEntries=funnel.total.paperEntries;
+  summary.last24hActualSavedExits=funnel.total.paperExits;
+  summary.last24hSignalWindowsUnfilled=funnel.total.unfilled;
+  summary.currentPendingSignals=funnel.total.pending;
+  summary.freshSpotQuoteMarkets=funnel.total.freshSpotQuotes;
+  summary.signalPoliciesLast24h=funnel.total.last24hByPolicy;
+  summary.latestMeaningfulDenials=Object.fromEntries(
+    Object.entries(funnel.coins)
+      .filter(([,c])=>c.lastMeaningfulQuoteGate)
+      .slice(0,15).map(([coin,c])=>[coin,c.lastMeaningfulQuoteGate.reason]));
   console.log("ACTIVE_V4_PAPER_SCAN "+JSON.stringify(summary));
   return summary;
  }finally{activeV4ScanBusy=false;}
@@ -1019,7 +1035,17 @@ const server=http.createServer(async(req,res)=>{
         audit.provenProfitability!==false||audit.noSavedV4PaperTradesIncluded!==true||
         audit.coins.length!==28)
         return json(res,503,{error:"V4 research audit source failed validation"});
-      return json(res,200,audit);
+      // Separate, explicitly unqualified V5 alternative research. Never
+      // merge its hypothetical historical exits into saved V4 paper PnL.
+      const candidate=JSON.parse(await readFile(
+        join(ROOT,"public","v5-independent-research-audit.json"),"utf8"));
+      if(candidate.mode!=="V5_1H_INDEPENDENT_HISTORICAL_RESEARCH"||
+        candidate.coins.length!==28||
+        candidate.actualForwardPaperExits!==0||
+        candidate.noOlderStrategiesIncluded!==true||
+        candidate.provenProfitable!==false||candidate.autoPromoted!==false)
+        return json(res,503,{error:"V5 independent research failed source validation"});
+      return json(res,200,{...audit,independentV5Research:candidate});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

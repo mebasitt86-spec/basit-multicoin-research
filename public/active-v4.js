@@ -220,6 +220,47 @@ function renderV4PolicyAttribution(){
   ', unknown policy rows: '+report.unknownPolicyCount+
   '. Fees only shown when both entry/exit fields are recorded. No old strategy, historical backtest, or unverified quote mark is treated as a live fill.</p>';
 }
+function v5ResearchView(report,coin){
+ if(report?.mode!=="V5_1H_INDEPENDENT_HISTORICAL_RESEARCH"||
+   report.provenProfitable!==false||
+   report.actualForwardPaperExits!==0||
+   report.autoPromoted!==false)return "";
+ const c=report.coins?.find(x=>x.coin===coin);
+ if(!c)return "";
+ const summary=report.summary;
+ const format=(label,y)=>'<div><small>'+label+'</small><strong class="'+
+  signedClass(y.netUSDT)+'">'+pnl(y.netUSDT)+'</strong><small>'+
+  y.exits+' hypothetical exits</small></div>';
+ const attr=(phase,kind)=>report.directionEvidence?.[phase]?.[kind]?.netUSDT??null;
+ const long="V5_1H_EXPANSION_LONG",short="V5_1H_EXPANSION_SHORT";
+ return '<hr class="v5-separation"><h3 class="policy-coin-header">V5 alternative · 1H breakout · RESEARCH ONLY</h3>'+
+  '<p class="v4-audit-warning">This is a DIFFERENT, unqualified 1-hour breakout idea. Historical V5 has NO saved forward paper trades, NO account equity, and NO exchange fills. '+
+  'Review was negative and 0 of 28 coins passed all predeclared qualification checks. '+
+  'Later results favored SHORT trades; this may reflect one market regime. It is not the active strategy.</p>'+
+  '<div class="v4-audit-kpis">'+
+   format('V5 train · 28', {netUSDT:summary.trainNetUSDT,exits:summary.trainExits})+
+   format('V5 review · 28',{netUSDT:summary.reviewNetUSDT,exits:summary.reviewExits})+
+   format('V5 holdout · 28',{netUSDT:summary.holdoutNetUSDT,exits:summary.holdoutExits})+
+  '</div><p class="v4-audit-note">V5 stressed holdout '+pnl(summary.stressHoldoutNetUSDT)+
+   ' · '+summary.holdoutPositiveCoins+' positive and '+summary.holdoutNegativeCoins+
+   ' negative historical coin scenarios. These are 28 separate hypothetical 1,000-USDT models, NOT one portfolio.</p>'+
+  '<div class="policy-table-scroll"><table class="v4-audit-table"><thead><tr>'+
+   '<th>V5 1H direction</th><th>Training</th><th>Review</th><th>Holdout</th><th>Stress holdout</th>'+
+   '</tr></thead><tbody>'+
+   [long,short].map(k=>'<tr><td>'+e(k.endsWith("LONG")?"LONG breakout":"SHORT breakout")+'</td>'+
+    ['train','review','holdout','stressedHoldout'].map(p=>'<td class="'+
+     signedClass(attr(p,k))+'">'+pnl(attr(p,k))+'</td>').join('')+'</tr>').join('')+
+  '</tbody></table></div>'+
+  '<h3 class="policy-coin-header">'+e(coin)+' · V5 hypothetical 1H exits, not trade history</h3>'+
+  '<div class="v4-audit-kpis">'+format('V5 train',c.train)+
+   format('V5 review',c.review)+format('V5 holdout',c.holdout)+'</div>'+
+  '<p class="v4-audit-note">V5 '+e(coin)+' stressed holdout '+pnl(c.stressHoldout.netUSDT)+
+   ' · '+c.holdout.exits+' modeled exits. No live quote execution, futures funding, borrow costs, or cross-coin capacity. '+
+   'Historical selection can overfit; a new later forward sample is essential.</p>'+
+  '<a class="v4-audit-source" href="'+e(report.evidenceRun)+
+   '" target="_blank" rel="noopener noreferrer">Reproduce V5 research / CI evidence</a>';
+}
+
 function renderV4HistoricalAudit(){
  const host=$("v4HistoricalResults"),d=v4HistoricalReport;
  if(!host||!d)return;
@@ -257,7 +298,8 @@ function renderV4HistoricalAudit(){
   (c.holdout.profitFactor===null?'UNVERIFIED':f(c.holdout.profitFactor,2))+
   '. Simulated next-bar open and stop-first OHLC: no recorded executable spreads, quote depth, derivatives funding, borrowing, or 4-slot portfolio contention.</p>'+
   '<a class="v4-audit-source" target="_blank" rel="noopener noreferrer" href="'+e(d.auditRunURL)+
-  '">View reproducible GitHub historical audit</a>';
+  '">View reproducible GitHub historical audit</a>'+
+  v5ResearchView(d.independentV5Research,model.selected);
 }
 async function loadV4HistoricalAudit(){
  if(v4HistoricalBusy)return;
@@ -269,7 +311,10 @@ async function loadV4HistoricalAudit(){
   if(d.mode!=="HISTORICAL_V4_RESEARCH_READ_ONLY"||
    d.provenProfitability!==false||d.noSavedV4PaperTradesIncluded!==true||
    !Array.isArray(d.coins)||d.coins.length!==28||
-   d.summary?.coins!==28)
+   d.summary?.coins!==28||
+   d.independentV5Research?.mode!=="V5_1H_INDEPENDENT_HISTORICAL_RESEARCH"||
+   d.independentV5Research?.autoPromoted!==false||
+   d.independentV5Research?.provenProfitable!==false)
     throw Error("Historical V4 evidence fails source isolation");
   v4HistoricalReport=d;
   renderV4HistoricalAudit();
@@ -279,9 +324,56 @@ async function loadV4HistoricalAudit(){
  }finally{v4HistoricalBusy=false;}
 }
 
+
+function renderV4SignalFunnel(){
+ const box=$("v4SignalFunnel");
+ if(!box)return;
+ const report=model.snapshot?.forwardSignalFunnel;
+ if(report?.mode!=="V4_SAVED_FORWARD_SIGNAL_FUNNEL"||
+   report.olderStrategiesIncluded!==false||
+   report.historicalBacktestSignalsIncluded!==false){
+  box.textContent="Waiting for verified NEW V4 signal telemetry.";
+  return;
+ }
+ const total=report.total,c=report.coins[model.selected];
+ if(!c){box.textContent="No saved NEW V4 signal record for this coin.";return;}
+ const count=(n)=>String(Number.isFinite(n)?n:0);
+ const causes=Object.entries(c.quoteDenials??{})
+  .sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const signals=Object.entries(c.last24h.byPolicy??{})
+  .sort((a,b)=>b[1]-a[1]).slice(0,4);
+ box.innerHTML=
+  '<div class="funnel-grid">'+
+   '<div><small>28 coins · closed signals</small><b>'+count(total.signals)+'</b></div>'+
+   '<div><small>Saved V4 entries</small><b>'+count(total.paperEntries)+'</b></div>'+
+   '<div><small>Unfilled next-bar windows</small><b>'+count(total.unfilled)+'</b></div>'+
+   '<div><small>Current pending setups</small><b>'+count(total.pending)+'</b></div></div>'+
+  '<p class="funnel-coin"><b>'+e(model.selected)+' · '+e(c.phase)+'</b>'+
+   '<span>'+count(c.last24h.closedSignals)+' closed signals · '+
+    count(c.last24h.savedEntries)+' entries · '+
+    count(c.last24h.unfilledWindows)+' expired windows (24h)</span></p>'+
+  '<p class="funnel-meta">Fresh live quote: '+(c.quoteFresh?'YES':'NO')+
+   ' · age '+(c.quoteAgeMs==null?'not observed':count(c.quoteAgeMs)+' ms')+
+   ' · spread '+(c.quoteSpreadBps==null?'not observed':f(c.quoteSpreadBps,2)+' bps')+
+   '</p>'+
+  '<p class="funnel-meta">Latest confirmed signal: '+
+   (c.latestSignal?e(c.latestSignal.side)+' · '+
+    e(c.latestSignal.policy)+' · '+e(riya(c.latestSignal.at)):
+    'NONE IN RETAINED LAST 24H')+'</p>'+
+  '<p class="funnel-meta">Last meaningful quote gate: '+
+   (c.lastMeaningfulQuoteGate?e(c.lastMeaningfulQuoteGate.reason)+' · '+
+    e(riya(c.lastMeaningfulQuoteGate.at)):'NO ADMISSION FAILURE OBSERVED')+'</p>'+
+  '<p class="funnel-meta">Entry policies signaled: '+
+   (signals.length?signals.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE')+'</p>'+
+  '<p class="funnel-meta">Quote checks rejected: '+
+   (causes.length?causes.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE OBSERVED')+'</p>'+
+  '<p class="v4-audit-note">No signal means no saved closed-bar setup, not necessarily a scanner failure. An unfilled window is not proof an executable trade was missed. Gate counters reset after restart, and simulated historical trades are excluded.</p>';
+}
+
 function render(){
  renderSummary();renderMarkets();renderSelected();renderPositions();
  renderV4PolicyAttribution();
+ renderV4SignalFunnel();
  if(v4HistoricalReport&&$("v4HistoricalAudit")?.open)renderV4HistoricalAudit();
 }
 async function loadOverview(){

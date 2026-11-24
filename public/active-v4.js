@@ -22,7 +22,20 @@ const validQuote=(snap,mark)=>{
 const model={selected:"BTC",tf:"30m",snapshot:null,coinHistory:null,chart:null,series:null,
  seriesMarkers:null,priceLines:[],renderedAt:null,positionsFilter:"all",chartSeq:0,
  historySeq:0,loadingOverview:false,loadingChart:false};
+let authRequired=false;
+function showSignIn(){
+ authRequired=true;
+ const notice=$("v4AuthNotice");if(notice)notice.hidden=false;
+ const state=$("serverStatus");if(state)state.textContent="SIGN-IN REQUIRED";
+ const live=$("liveStatus");if(live)live.textContent="PLEASE SIGN IN";
+ const error=$("chartError");if(error)error.textContent="";
+}
+function clearSignIn(){
+ authRequired=false;
+ const notice=$("v4AuthNotice");if(notice)notice.hidden=true;
+}
 async function get(path){
+ if(authRequired)throw Error("SIGN_IN_REQUIRED");
  const token=sessionStorage.getItem("basitAdminToken")||"";
  let failure;
  for(let i=0;i<3;i++){
@@ -32,9 +45,21 @@ async function get(path){
      ...(token?{Authorization:"Bearer "+token}:{})}});
    if([502,503,504].includes(r.status)&&i<2){await pause(300+i*500);continue;}
    const v=await r.json();
-   if(!r.ok)throw Error(v.error??"Research data HTTP "+r.status);
+   if(r.status===401||r.status===403){
+    showSignIn();
+    throw Error("SIGN_IN_REQUIRED");
+   }
+   if(!r.ok){
+    const problem=Error(v.error??"Research data HTTP "+r.status);
+    problem.noRetry=true;throw problem;
+   }
    return v;
-  }catch(err){failure=err;if(i<2&&(/fetch|network|connection/i).test(String(err?.message)))await pause(400);}
+  }catch(err){
+   failure=err;
+   // Guest or invalid token must not trigger repeated 401 calls every 4s.
+   if(authRequired||err?.noRetry)throw err;
+   if(i<2&&(/fetch|network|connection/i).test(String(err?.message)))await pause(400);
+  }
  }
  throw failure;
 }
@@ -276,6 +301,7 @@ async function loadOverview(){
   $("chartError").textContent="";
   if(before!==null&&before!==coinRow()?.closed)void loadHistory();
  }catch(err){
+  if(authRequired){showSignIn();return;}
   $("serverStatus").textContent="CONNECTION ERROR";
   $("liveStatus").textContent="DATA UNAVAILABLE";
   $("chartError").textContent="V4 paper snapshot unavailable: "+String(err?.message??err).slice(0,140);
@@ -392,8 +418,10 @@ async function loadChart(force=false){
  }finally{if(seq===model.chartSeq)model.loadingChart=false;}
 }
 async function updateAll(force=false){
+ if(authRequired)return;
  await loadOverview();
- if(force)await Promise.all([loadChart(true),loadHistory()]);
+ if(force&&!authRequired&&model.snapshot)
+  await Promise.all([loadChart(true),loadHistory()]);
 }
 async function logout(){
  if(portal){
@@ -422,22 +450,31 @@ document.addEventListener("DOMContentLoaded",()=>{
  $("showSelected").addEventListener("click",()=>{
   model.positionsFilter="coin";$("showSelected").classList.add("selected");
   $("showAll").classList.remove("selected");renderPositions();});
- $("refreshNow").addEventListener("click",()=>void updateAll(true));
+ $("refreshNow").addEventListener("click",()=>{
+  if(authRequired&&(!portal&&!sessionStorage.getItem("basitAdminToken"))){
+   showSignIn();return;
+  }
+  clearSignIn();void updateAll(true);
+ });
  $("refreshHistory").addEventListener("click",()=>void loadHistory());
  $("logout").addEventListener("click",()=>void logout());
  $("connectApi").addEventListener("click",()=>{
   const token=$("adminToken").value.trim();
   if(token)sessionStorage.setItem("basitAdminToken",token);
   $("adminToken").value="";
+  if(!token&&!portal){showSignIn();return;}
+  clearSignIn();
   void updateAll(true);
  });
  $("logout").hidden=!portal&&!sessionStorage.getItem("basitAdminToken");
- void updateAll(true);
- setInterval(()=>{if(!document.hidden)void loadOverview();},4000);
- setInterval(()=>{if(!document.hidden)void loadChart();},16000);
+ if(!portal&&!sessionStorage.getItem("basitAdminToken"))
+  showSignIn();
+ else void updateAll(true);
+ setInterval(()=>{if(!document.hidden&&!authRequired)void loadOverview();},4000);
+ setInterval(()=>{if(!document.hidden&&!authRequired)void loadChart();},16000);
  document.addEventListener("visibilitychange",()=>{
   if(document.hidden)return;
   render();
-  void updateAll(true);
+  if(!authRequired)void updateAll(true);
  });
 });

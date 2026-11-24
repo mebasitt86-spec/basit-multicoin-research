@@ -252,6 +252,7 @@ async function loadChart(force=false){
    drawLine(curr.open.target,"SAVED TARGET","#6ac9df");
   }
   const closed=candles.filter(b=>!b.provisional);
+  // Liquidity is an OHLC swing estimate, not visible resting exchange orders.
   const liquidity=closed.slice(-20);
   if(liquidity.length>=20){
    const high=Math.max(...liquidity.map(b=>b.high)),

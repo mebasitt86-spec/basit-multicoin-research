@@ -29,3 +29,10 @@ test("closed-bar fallback saves stop target when market depth feed is absent",as
  assert.match(src,/savedTargetAtExit:Number\.isFinite\(p\.target\)\?p\.target:null/);
  assert.match(src,/quoteDriven\?reason\+"_BAR_CLOSE_FALLBACK"/);
 });
+test("Only new V4 active feed exits expose saved SL/TP to Telegram; missing old values are not guessed",async()=>{
+ const src=await readFile(new URL("../src/active-regime-v4-paper.js",import.meta.url),"utf8");
+ assert.match(src,/savedStopAtExit:t\.savedStopAtExit\?\?null/);
+ assert.match(src,/savedTargetAtExit:t\.savedTargetAtExit\?\?null/);
+ assert.match(src,/lastExits:/);
+ assert.match(src,/oldDataVisible:false/);
+});

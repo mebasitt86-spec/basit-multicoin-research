@@ -14,6 +14,7 @@ import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
 import {v4SignalFunnel,recordV4QuoteGate} from "./v4-signal-funnel.js";
+import {auditV4PortfolioPositions} from "./v4-position-integrity.js";
 
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
  !NON_BINANCE.has(c)&&c!=="TON"));
@@ -179,6 +180,7 @@ export class ActiveRegimeV4Paper{
  }
  snapshot(now=Date.now(),quotes=null,costs={}){
   let closed=0,open=0,realizedNet=0,initialized=0,marked=0;
+  const marksByCoin={};
   const coins=ACTIVE_V4_COINS.map(coin=>{
    const b=this.state?.books?.[coin],p=this.state?.profiles?.[coin];
    const stats=summarizePaperBook(b,p);
@@ -188,6 +190,7 @@ export class ActiveRegimeV4Paper{
    const mark=b?.position?
     selectiveV3Mark(coin,b.position,quotes?.get?.(coin),costs,now):null;
    if(mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE")marked++;
+   marksByCoin[coin]=mark;
    const pos=b?.position;
    return {coin,enabled:true,initialized:!!b,timeframe:TF,
     strategy:"v4_regime_pullback_or_sweep",currentPolicy:b?.pendingSignalPolicy??null,
@@ -214,6 +217,7 @@ export class ActiveRegimeV4Paper{
    entryPolicyGuard:v4PolicyEntryGuardStatus(),
    savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),
    forwardSignalFunnel:v4SignalFunnel(this.state?.books,this.gateStats,quotes,now),
+   positionIntegrity:auditV4PortfolioPositions(this.state?.books,marksByCoin,now),
    asOf:new Date(now).toISOString(),startedAt:this.state?.startedAt??null,
    engine:"regime_v4_forward",strategy:"V4_REGIME_PULLBACK_OR_SWEEP_30M",
    paperOnly:true,liveOrders:false,provenProfitability:false,

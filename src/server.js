@@ -1450,6 +1450,17 @@ server.listen(PORT,HOST,()=>{
   }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
+    if(activeV4Paper){
+      // Independently scan CLOSED 30m bars every 2.5 minutes, including after
+      // resume. Quotes may only create V4 entries in the NEXT live bar.
+      // A slow/failed provider scan is never backfilled with fabricated fills.
+      setTimeout(()=>{void scanActiveV4Paper().catch(err=>
+        console.warn("ACTIVE_V4_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,160)));
+      },12000).unref();
+      setInterval(()=>{void scanActiveV4Paper().catch(err=>
+        console.warn("ACTIVE_V4_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,160)));
+      },150000).unref();
+    }
     setInterval(()=>{try{leadLagResearch.tick(quoteObserver.quotes,Date.now());}
       catch(e){console.warn("LEAD_LAG_OBSERVER_WARNING: "+String(e?.message||e).slice(0,130));}},1000).unref();
     setInterval(persistLeadLag,60000).unref();

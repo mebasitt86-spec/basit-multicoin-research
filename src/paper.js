@@ -40,6 +40,8 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       entryTime:new Date(p.entryTime).toISOString(),
       exitTime:new Date(quoteDriven?b.time+intervalMs:b.time).toISOString(),
       entryPrice:p.entry,exitPrice:fill,qty:p.qty,netPnl:pnl,
+      savedStopAtExit:Number.isFinite(p.stop)?p.stop:null,
+      savedTargetAtExit:Number.isFinite(p.target)?p.target:null,
       entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?
         "OBSERVED_SPOT_BOOK":"LEGACY_OR_UNVERIFIED_ENTRY",
       entryFee:p.entryFee!=null&&Number.isFinite(Number(p.entryFee))?Number(p.entryFee):null,

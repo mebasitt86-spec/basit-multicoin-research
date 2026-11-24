@@ -11,6 +11,8 @@ import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {activeRegimeV4Signals} from "./active-regime-v4-signals.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
+import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
+import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
 
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
  !NON_BINANCE.has(c)&&c!=="TON"));
@@ -74,8 +76,12 @@ export class ActiveRegimeV4Paper{
    if(!hasUnprocessedClosedBar(previous?.lastProcessedTime??null,TF,now))
     return {changed:false,reason:"ALREADY_PROCESSED"};
    const signals=activeRegimeV4Signals(bars),p=d.profiles[coin];
+   // Historical evidence gate affects only NEW signals. It never changes
+   // saved positions, original entry records or the underlying candles.
+   const effectiveSignals=signals.signals.map((side,i)=>
+    side&&v4PolicyEntryGate(side,signals.policies[i]).allowed?side:0);
    const next=advancePaper(previous,bars,p,costs,{
-    quoteDrivenEntries:true,signals:signals.signals,
+    quoteDrivenEntries:true,signals:effectiveSignals,
     signalPolicies:signals.policies});
    d.books[coin]=next.book;
    return {changed:true,kind:"CLOSED_CANDLE_SCAN",coin,
@@ -84,6 +90,9 @@ export class ActiveRegimeV4Paper{
     pending:next.book.pendingSignal===1?"LONG":
       next.book.pendingSignal===-1?"SHORT":null,
     policy:next.book.pendingSignalPolicy??null,
+    blockedLatestPolicy:signals.signals.at(-1)!==0&&
+     effectiveSignals.at(-1)===0?signals.policies.at(-1):null,
+    guard:v4PolicyEntryGuardStatus().version,
     newPaperHistoryOnly:true,brokerOrders:false};
   });
  }
@@ -98,6 +107,13 @@ export class ActiveRegimeV4Paper{
    .map(b=>b?.position).filter(Boolean);
   const side=Number(book.pendingSignal);
   if(!book.position){
+   if([-1,1].includes(side)){
+    const policyGate=v4PolicyEntryGate(side,book.pendingSignalPolicy);
+    if(!policyGate.allowed){
+     this.lastGate.set(coin,{at:now,reason:policyGate.reason});
+     return {changed:false,reason:policyGate.reason};
+    }
+   }
    if(active.length>=MAX_OPEN)return {changed:false,reason:"V4_PORTFOLIO_POSITION_LIMIT"};
    if([-1,1].includes(side)&&active.filter(p=>Number(p.side)===side).length>=MAX_SAME_SIDE)
     return {changed:false,reason:"V4_SAME_SIDE_CONCENTRATION_LIMIT"};
@@ -110,6 +126,13 @@ export class ActiveRegimeV4Paper{
    const current=d.books[coin];
    if(!current)return {changed:false,reason:"V4_BOOK_NOT_READY"};
    if(!current.position){
+    // Recheck after asynchronous serialized writes to avoid bypassing an
+    // evidence block through an earlier cached quote preview.
+    if([-1,1].includes(Number(current.pendingSignal))){
+     const gate=v4PolicyEntryGate(Number(current.pendingSignal),
+       current.pendingSignalPolicy);
+     if(!gate.allowed)return {changed:false,reason:gate.reason};
+    }
     const open=Object.values(d.books).map(b=>b?.position).filter(Boolean);
     if(open.length>=MAX_OPEN)return {changed:false,reason:"V4_PORTFOLIO_POSITION_LIMIT"};
     const s=Number(current.pendingSignal);
@@ -177,6 +200,8 @@ export class ActiveRegimeV4Paper{
      executionSource:t.executionSource}))};
   });
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
+   entryPolicyGuard:v4PolicyEntryGuardStatus(),
+   savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),
    asOf:new Date(now).toISOString(),startedAt:this.state?.startedAt??null,
    engine:"regime_v4_forward",strategy:"V4_REGIME_PULLBACK_OR_SWEEP_30M",
    paperOnly:true,liveOrders:false,provenProfitability:false,

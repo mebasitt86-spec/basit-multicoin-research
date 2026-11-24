@@ -142,8 +142,122 @@ function renderPositions(){
  h.querySelectorAll(".position-card").forEach(b=>b.addEventListener("click",()=>
   selectCoin(b.dataset.coin)));
 }
+
+const V4_POLICY_NAMES=Object.freeze({
+ V4_TREND_RECLAIM_LONG:"Trend reclaim LONG",
+ V4_TREND_RECLAIM_SHORT:"Trend reclaim SHORT",
+ V4_SWEEP_RECLAIM_LONG:"Sweep rejection LONG",
+ V4_SWEEP_RECLAIM_SHORT:"Sweep rejection SHORT"
+});
+let v4HistoricalReport=null,v4HistoricalBusy=false;
+function policyStatisticsTable(source,blocked){
+ const items=Object.entries(V4_POLICY_NAMES);
+ return '<div class="policy-table-scroll"><table class="policy-score-table">'+
+  '<thead><tr><th>Entry setup</th><th>Saved exits</th><th>Realized net</th>'+
+  '<th>Profit factor</th><th>Stop / TP</th><th>Verified exit source</th>'+
+  '<th>Modeled fees</th></tr></thead><tbody>'+
+  items.map(([code,label])=>{
+   const x=source?.[code],n=x?.closed??0,disabled=blocked.includes(code);
+   return '<tr><td class="policy-name">'+e(label)+
+    (disabled?'<span class="policy-blocked">NEW ENTRIES BLOCKED</span>':'')+
+    '</td><td>'+n+'</td><td class="'+signedClass(n?x.netUSDT:null)+'">'+
+    (n?pnl(x.netUSDT):'NO FORWARD EXITS')+'</td>'+
+    '<td>'+(n&&x.profitFactor!=null?f(x.profitFactor,2):'UNPROVEN')+'</td>'+
+    '<td>'+((x?.stopExits??0)+' / '+(x?.targetExits??0))+'</td>'+
+    '<td>'+((x?.quoteObservedExits??0)+' observed · '+
+     (x?.candleFallbackExits??0)+' fallback')+'</td>'+
+    '<td>'+(x?.modeledFeesUSDT==null?'NOT VERIFIED':f(x.modeledFeesUSDT,3))+
+    '</td></tr>';
+  }).join('')+'</tbody></table></div>';
+}
+function renderV4PolicyAttribution(){
+ const host=$("v4PolicyAttribution"),s=model.snapshot;
+ if(!host)return;
+ if(!s){host.textContent='No saved V4 evidence yet.';return;}
+ const report=s.savedForwardPolicyAttribution,guard=s.entryPolicyGuard;
+ if(report?.mode!=="SAVED_V4_FORWARD_POLICY_ATTRIBUTION"||
+    report.noOldEnginesIncluded!==true||!guard||
+    guard.onlyNewPaperEntries!==true){
+  host.innerHTML='<p class="empty">V4 policy attribution is unavailable or failed isolation checks. Archived history is not a fallback.</p>';
+  return;
+ }
+ const blocked=Array.isArray(guard.disabledForNewEntries)?guard.disabledForNewEntries:[];
+ const selected=report.byCoin?.[model.selected]??{};
+ host.innerHTML='<div class="v4-audit-warning"><b>Active risk filter:</b> '+
+  'Trend-reclaim LONG cannot open NEW V4 paper trades because it was negative in training, review and holdout. '+
+  'Existing saved positions retain their SL/TP and normal exits. The remaining patterns are still experimental, not proven profitable.</div>'+
+  '<h3 class="policy-coin-header">'+e(model.selected)+' · actual saved V4 exits by setup</h3>'+
+  policyStatisticsTable(selected,blocked)+
+  '<h3 class="policy-coin-header">All 28 V4 coins · separate simulated balances, setup attribution</h3>'+
+  policyStatisticsTable(report.policies,blocked)+
+  '<p class="v4-audit-note">Total saved exits allocated: '+report.retainedClosedCount+
+  '. Invalid rows: '+report.invalidCount+
+  ', unknown policy rows: '+report.unknownPolicyCount+
+  '. Fees only shown when both entry/exit fields are recorded. No old strategy, historical backtest, or unverified quote mark is treated as a live fill.</p>';
+}
+function renderV4HistoricalAudit(){
+ const host=$("v4HistoricalResults"),d=v4HistoricalReport;
+ if(!host||!d)return;
+ const c=d.coins.find(x=>x.coin===model.selected);
+ if(!c)return;
+ const x=d.summary,b=d.byPolicy;
+ const period=(name,y)=>'<div><small>'+name+'</small><strong class="'+
+  signedClass(y.netUSDT)+'">'+pnl(y.netUSDT)+'</strong>'+
+  '<small>'+y.exits+' simulated historical exits</small></div>';
+ const rows=Object.entries(V4_POLICY_NAMES).map(([k,label])=>{
+  const review=b.review?.[k],hold=b.holdout?.[k],stress=b.stressHoldout?.[k];
+  return '<tr><td>'+e(label)+'</td><td class="'+signedClass(review?.netUSDT)+
+   '">'+pnl(review?.netUSDT)+'</td><td class="'+signedClass(hold?.netUSDT)+
+   '">'+pnl(hold?.netUSDT)+'</td><td class="'+signedClass(stress?.netUSDT)+
+   '">'+pnl(stress?.netUSDT)+'</td></tr>';
+ }).join('');
+ host.innerHTML='<p class="v4-audit-warning"><b>Historical V4 was net negative:</b> 28 independent Spot models, '+
+  'not actual V4 forward fills. Negative holdout performance means the original V4 strategy did not demonstrate an edge. '+
+  'Removing losing entries now makes the previous holdout development data for the modified strategy; a new future evaluation is required.</p>'+
+  '<div class="v4-audit-kpis">'+period('TRAIN · all 28',x.train)+
+  period('REVIEW · all 28',x.review)+period('HOLDOUT · all 28',x.holdout)+'</div>'+
+  '<p class="v4-audit-note">Holdout: '+x.holdoutPositiveCoins+' positive coins, '+
+  x.holdoutNegativeCoins+' negative. Stress-model holdout: '+
+  pnl(x.stressedHoldoutNetUSDT)+
+  '. Only FIL passed the predeclared historical thresholds, but its training result was negative and none of these are proven executable trades.</p>'+
+  '<div class="policy-table-scroll"><table class="v4-audit-table"><thead><tr>'+
+  '<th>Entry type</th><th>Review net</th><th>Holdout net</th><th>Stress holdout net</th>'+
+  '</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<h3 class="policy-coin-header">'+e(model.selected)+' · historical counterfactual (NOT SAVED FORWARD TRADES)</h3>'+
+  '<div class="v4-audit-kpis">'+period('TRAIN · '+e(model.selected),c.train)+
+  period('REVIEW · '+e(model.selected),c.review)+
+  period('HOLDOUT · '+e(model.selected),c.holdout)+'</div>'+
+  '<p class="v4-audit-note">Stress holdout '+pnl(c.stressedHoldout.netUSDT)+
+  ' · '+c.holdout.exits+' holdout exits · holdout PF '+
+  (c.holdout.profitFactor===null?'UNVERIFIED':f(c.holdout.profitFactor,2))+
+  '. Simulated next-bar open and stop-first OHLC: no recorded executable spreads, quote depth, derivatives funding, borrowing, or 4-slot portfolio contention.</p>'+
+  '<a class="v4-audit-source" target="_blank" rel="noopener noreferrer" href="'+e(d.auditRunURL)+
+  '">View reproducible GitHub historical audit</a>';
+}
+async function loadV4HistoricalAudit(){
+ if(v4HistoricalBusy)return;
+ if(v4HistoricalReport){renderV4HistoricalAudit();return;}
+ v4HistoricalBusy=true;
+ $("v4HistoricalResults").innerHTML='<p class="fine">Loading the independent 28-market real-OHLC audit...</p>';
+ try{
+  const d=await get("/api/paper/v4/historical-audit");
+  if(d.mode!=="HISTORICAL_V4_RESEARCH_READ_ONLY"||
+   d.provenProfitability!==false||d.noSavedV4PaperTradesIncluded!==true||
+   !Array.isArray(d.coins)||d.coins.length!==28||
+   d.summary?.coins!==28)
+    throw Error("Historical V4 evidence fails source isolation");
+  v4HistoricalReport=d;
+  renderV4HistoricalAudit();
+ }catch(err){
+  $("v4HistoricalResults").innerHTML='<p class="v4-audit-warning">Historical risk audit unavailable: '+
+   e(err.message)+'. This is not evidence of positive performance.</p>';
+ }finally{v4HistoricalBusy=false;}
+}
+
 function render(){
  renderSummary();renderMarkets();renderSelected();renderPositions();
+ renderV4PolicyAttribution();
+ if(v4HistoricalReport&&$("v4HistoricalAudit")?.open)renderV4HistoricalAudit();
 }
 async function loadOverview(){
  if(model.loadingOverview)return;
@@ -293,6 +407,9 @@ async function logout(){
 }
 document.addEventListener("DOMContentLoaded",()=>{
  $("marketSearch").addEventListener("input",renderMarkets);
+ $("v4HistoricalAudit")?.addEventListener("toggle",()=>{
+  if($("v4HistoricalAudit").open)void loadV4HistoricalAudit();
+ });
  for(const b of document.querySelectorAll("[data-tf]"))b.addEventListener("click",()=>{
   model.tf=b.dataset.tf;
   for(const x of document.querySelectorAll("[data-tf]"))

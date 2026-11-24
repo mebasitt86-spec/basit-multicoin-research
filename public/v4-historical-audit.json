@@ -1,0 +1,3537 @@
+{
+  "mode": "HISTORICAL_V4_RESEARCH_READ_ONLY",
+  "asOf": "2026-11-24",
+  "auditRunURL": "https://github.com/mebasitt86-spec/basit-multicoin-research/actions/runs/45360253199",
+  "marketSource": "Binance public Spot REST closed 30m OHLC",
+  "candlesPerCoin": 3000,
+  "baseCosts": {
+    "entryFeeBps": 10,
+    "exitFeeBps": 10,
+    "entrySlippageBps": 5,
+    "exitSlippageBps": 5
+  },
+  "stressCosts": {
+    "entryFeeBps": 15,
+    "exitFeeBps": 15,
+    "entrySlippageBps": 12,
+    "exitSlippageBps": 12
+  },
+  "cohorts": "50% earliest train / next 25% review / latest 25% holdout",
+  "summary": {
+    "coins": 28,
+    "qualifiedByHistoricalThresholds": [
+      "FIL"
+    ],
+    "train": {
+      "exits": 566,
+      "netUSDT": -121.7713
+    },
+    "review": {
+      "exits": 306,
+      "netUSDT": -48.3947
+    },
+    "holdout": {
+      "exits": 384,
+      "netUSDT": -41.4183
+    },
+    "stressedHoldoutNetUSDT": -48.3623,
+    "holdoutPositiveCoins": 8,
+    "holdoutNegativeCoins": 19,
+    "noHoldoutExits": 1
+  },
+  "byPolicy": {
+    "train": {
+      "V4_TREND_RECLAIM_SHORT": {
+        "closed": 284,
+        "net": -27.872400000000006,
+        "stops": 160,
+        "targets": 99,
+        "netUSDT": -27.8724
+      },
+      "V4_SWEEP_RECLAIM_SHORT": {
+        "closed": 52,
+        "net": -9.003499999999999,
+        "stops": 32,
+        "targets": 16,
+        "netUSDT": -9.0035
+      },
+      "V4_SWEEP_RECLAIM_LONG": {
+        "closed": 33,
+        "net": -18.5975,
+        "stops": 26,
+        "targets": 3,
+        "netUSDT": -18.5975
+      },
+      "V4_TREND_RECLAIM_LONG": {
+        "closed": 197,
+        "net": -66.2976,
+        "stops": 140,
+        "targets": 43,
+        "netUSDT": -66.2976
+      }
+    },
+    "review": {
+      "V4_TREND_RECLAIM_SHORT": {
+        "closed": 174,
+        "net": -41.04809999999999,
+        "stops": 102,
+        "targets": 39,
+        "netUSDT": -41.0481
+      },
+      "V4_TREND_RECLAIM_LONG": {
+        "closed": 58,
+        "net": -22.2548,
+        "stops": 42,
+        "targets": 12,
+        "netUSDT": -22.2548
+      },
+      "V4_SWEEP_RECLAIM_SHORT": {
+        "closed": 45,
+        "net": 8.9942,
+        "stops": 21,
+        "targets": 20,
+        "netUSDT": 8.9942
+      },
+      "V4_SWEEP_RECLAIM_LONG": {
+        "closed": 29,
+        "net": 5.9138,
+        "stops": 14,
+        "targets": 13,
+        "netUSDT": 5.9138
+      }
+    },
+    "holdout": {
+      "V4_TREND_RECLAIM_SHORT": {
+        "closed": 283,
+        "net": -10.8124,
+        "stops": 154,
+        "targets": 103,
+        "netUSDT": -10.8124
+      },
+      "V4_TREND_RECLAIM_LONG": {
+        "closed": 40,
+        "net": -20.249299999999995,
+        "stops": 32,
+        "targets": 7,
+        "netUSDT": -20.2493
+      },
+      "V4_SWEEP_RECLAIM_LONG": {
+        "closed": 29,
+        "net": -13.2197,
+        "stops": 22,
+        "targets": 6,
+        "netUSDT": -13.2197
+      },
+      "V4_SWEEP_RECLAIM_SHORT": {
+        "closed": 32,
+        "net": 2.8631000000000006,
+        "stops": 15,
+        "targets": 13,
+        "netUSDT": 2.8631
+      }
+    },
+    "stressHoldout": {
+      "V4_TREND_RECLAIM_SHORT": {
+        "closed": 89,
+        "net": -28.811,
+        "stops": 55,
+        "targets": 26,
+        "netUSDT": -28.811
+      },
+      "V4_SWEEP_RECLAIM_SHORT": {
+        "closed": 12,
+        "net": -2.835,
+        "stops": 7,
+        "targets": 4,
+        "netUSDT": -2.835
+      },
+      "V4_TREND_RECLAIM_LONG": {
+        "closed": 18,
+        "net": -9.172899999999998,
+        "stops": 13,
+        "targets": 4,
+        "netUSDT": -9.1729
+      },
+      "V4_SWEEP_RECLAIM_LONG": {
+        "closed": 9,
+        "net": -7.5433,
+        "stops": 7,
+        "targets": 1,
+        "netUSDT": -7.5433
+      }
+    }
+  },
+  "coins": [
+    {
+      "coin": "BTC",
+      "train": {
+        "candles": 1500,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "review": {
+        "candles": 750,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 7,
+        "netUSDT": -0.049,
+        "profitFactor": 0.9835,
+        "winRatePct": 42.86,
+        "expectancy": -0.007,
+        "maxClosedDrawdownPct": 0.182,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 6,
+            "net": -0.9303,
+            "stops": 3,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 0.8812,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 2,
+        "netUSDT": -2.4377,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.2188,
+        "maxClosedDrawdownPct": 0.244,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -2.4377,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 135,
+        "accepted": 7,
+        "stops": 3,
+        "targets": 3,
+        "timeExits": 1,
+        "inPosition": 14,
+        "entryCostGateRejected": 114,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "ETH",
+      "train": {
+        "candles": 1500,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "review": {
+        "candles": 750,
+        "exits": 3,
+        "netUSDT": -1.7339,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -0.578,
+        "maxClosedDrawdownPct": 0.173,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -1.0471,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.6868,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 9,
+        "netUSDT": -1.4171,
+        "profitFactor": 0.6841,
+        "winRatePct": 44.44,
+        "expectancy": -0.1575,
+        "maxClosedDrawdownPct": 0.449,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": -0.5925,
+            "stops": 4,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.8245,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 1,
+        "netUSDT": -1.2657,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.2657,
+        "maxClosedDrawdownPct": 0.127,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.2657,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 147,
+        "accepted": 13,
+        "stops": 7,
+        "targets": 3,
+        "timeExits": 2,
+        "inPosition": 12,
+        "entryCostGateRejected": 122,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "SOL",
+      "train": {
+        "candles": 1500,
+        "exits": 14,
+        "netUSDT": -5.5439,
+        "profitFactor": 0.2182,
+        "winRatePct": 28.57,
+        "expectancy": -0.396,
+        "maxClosedDrawdownPct": 0.606,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 9,
+            "net": -3.8475,
+            "stops": 6,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.7259,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -1.0868,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 0.1163,
+            "stops": 0,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 3,
+        "netUSDT": -1.5998,
+        "profitFactor": 0.0137,
+        "winRatePct": 33.33,
+        "expectancy": -0.5333,
+        "maxClosedDrawdownPct": 0.162,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7965,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -0.8033,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 18,
+        "netUSDT": -3.9802,
+        "profitFactor": 0.6157,
+        "winRatePct": 38.89,
+        "expectancy": -0.2211,
+        "maxClosedDrawdownPct": 0.633,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": -1.6558,
+            "stops": 7,
+            "targets": 4
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7786,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.1879,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.7337,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 4,
+        "netUSDT": -5.1775,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.2944,
+        "maxClosedDrawdownPct": 0.518,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": -5.1775,
+            "stops": 4,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 179,
+        "accepted": 35,
+        "stops": 22,
+        "targets": 6,
+        "timeExits": 7,
+        "inPosition": 46,
+        "entryCostGateRejected": 98,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "BNB",
+      "train": {
+        "candles": 1500,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "review": {
+        "candles": 750,
+        "exits": 1,
+        "netUSDT": -0.2849,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -0.2849,
+        "maxClosedDrawdownPct": 0.028,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.2849,
+            "stops": 0,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 5,
+        "netUSDT": -2.3191,
+        "profitFactor": 0.2769,
+        "winRatePct": 20,
+        "expectancy": -0.4638,
+        "maxClosedDrawdownPct": 0.321,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": -1.6059,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7132,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 1,
+        "netUSDT": -1.1901,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.1901,
+        "maxClosedDrawdownPct": 0.119,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.1901,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 130,
+        "accepted": 7,
+        "stops": 4,
+        "targets": 1,
+        "timeExits": 1,
+        "inPosition": 3,
+        "entryCostGateRejected": 120,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "XRP",
+      "train": {
+        "candles": 1500,
+        "exits": 10,
+        "netUSDT": -4.7429,
+        "profitFactor": 0.282,
+        "winRatePct": 20,
+        "expectancy": -0.4743,
+        "maxClosedDrawdownPct": 0.571,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": -5.0153,
+            "stops": 7,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 0.2724,
+            "stops": 1,
+            "targets": 1
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 4,
+        "netUSDT": -0.4422,
+        "profitFactor": 0.6893,
+        "winRatePct": 25,
+        "expectancy": -0.1106,
+        "maxClosedDrawdownPct": 0.142,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.222,
+            "stops": 0,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.4816,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7018,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 21,
+        "netUSDT": -2.56,
+        "profitFactor": 0.7704,
+        "winRatePct": 38.1,
+        "expectancy": -0.1219,
+        "maxClosedDrawdownPct": 0.511,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 14,
+            "net": 1.1402,
+            "stops": 7,
+            "targets": 6
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -2.3548,
+            "stops": 3,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -0.6475,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.6979,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 2,
+        "netUSDT": -2.4809,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.2405,
+        "maxClosedDrawdownPct": 0.248,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -2.4809,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 147,
+        "accepted": 36,
+        "stops": 22,
+        "targets": 10,
+        "timeExits": 3,
+        "inPosition": 33,
+        "entryCostGateRejected": 78,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "DOGE",
+      "train": {
+        "candles": 1500,
+        "exits": 9,
+        "netUSDT": -3.8436,
+        "profitFactor": 0.2834,
+        "winRatePct": 22.22,
+        "expectancy": -0.4271,
+        "maxClosedDrawdownPct": 0.445,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": -3.078,
+            "stops": 5,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7655,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 3,
+        "netUSDT": -2.5739,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -0.858,
+        "maxClosedDrawdownPct": 0.257,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -2.5739,
+            "stops": 3,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 12,
+        "netUSDT": -5.3524,
+        "profitFactor": 0.3628,
+        "winRatePct": 25,
+        "expectancy": -0.446,
+        "maxClosedDrawdownPct": 0.576,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -3.6442,
+            "stops": 7,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7849,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.9233,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 1,
+        "netUSDT": -1.5,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.5,
+        "maxClosedDrawdownPct": 0.15,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.5,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 112,
+        "accepted": 25,
+        "stops": 18,
+        "targets": 4,
+        "timeExits": 2,
+        "inPosition": 24,
+        "entryCostGateRejected": 63,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "ADA",
+      "train": {
+        "candles": 1500,
+        "exits": 29,
+        "netUSDT": -8.0352,
+        "profitFactor": 0.5373,
+        "winRatePct": 31.03,
+        "expectancy": -0.2771,
+        "maxClosedDrawdownPct": 1.216,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 8,
+            "net": -4.52,
+            "stops": 7,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 18,
+            "net": -5.3701,
+            "stops": 11,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.2491,
+            "stops": 0,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 2.104,
+            "stops": 0,
+            "targets": 2
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 7,
+        "netUSDT": -2.4868,
+        "profitFactor": 0.3809,
+        "winRatePct": 28.57,
+        "expectancy": -0.3553,
+        "maxClosedDrawdownPct": 0.314,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": -0.9534,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.6843,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.8491,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 13,
+        "netUSDT": -4.2135,
+        "profitFactor": 0.4706,
+        "winRatePct": 23.08,
+        "expectancy": -0.3241,
+        "maxClosedDrawdownPct": 0.523,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -1.4509,
+            "stops": 6,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.8166,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.946,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 1,
+        "netUSDT": -0.3008,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -0.3008,
+        "maxClosedDrawdownPct": 0.03,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.3008,
+            "stops": 0,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 136,
+        "accepted": 49,
+        "stops": 31,
+        "targets": 12,
+        "timeExits": 6,
+        "inPosition": 52,
+        "entryCostGateRejected": 35,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "LINK",
+      "train": {
+        "candles": 1500,
+        "exits": 18,
+        "netUSDT": 3.4605,
+        "profitFactor": 1.5511,
+        "winRatePct": 44.44,
+        "expectancy": 0.1923,
+        "maxClosedDrawdownPct": 0.391,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 4,
+            "net": 2.0671,
+            "stops": 1,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 12,
+            "net": 2.3911,
+            "stops": 4,
+            "targets": 6
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.1533,
+            "stops": 0,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.8443,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 13,
+        "netUSDT": -3.3038,
+        "profitFactor": 0.5262,
+        "winRatePct": 38.46,
+        "expectancy": -0.2541,
+        "maxClosedDrawdownPct": 0.438,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -2.6146,
+            "stops": 6,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 0.2089,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.8981,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 14,
+        "netUSDT": -4.5992,
+        "profitFactor": 0.5162,
+        "winRatePct": 28.57,
+        "expectancy": -0.3285,
+        "maxClosedDrawdownPct": 0.556,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 11,
+            "net": -1.9101,
+            "stops": 7,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.7961,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.893,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 2,
+        "netUSDT": -2.7307,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.3653,
+        "maxClosedDrawdownPct": 0.273,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -2.7307,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 153,
+        "accepted": 46,
+        "stops": 24,
+        "targets": 15,
+        "timeExits": 6,
+        "inPosition": 57,
+        "entryCostGateRejected": 50,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "AVAX",
+      "train": {
+        "candles": 1500,
+        "exits": 28,
+        "netUSDT": -9.3475,
+        "profitFactor": 0.4961,
+        "winRatePct": 28.57,
+        "expectancy": -0.3338,
+        "maxClosedDrawdownPct": 1.228,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 10,
+            "net": -4.7748,
+            "stops": 8,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -2.1275,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 14,
+            "net": -0.5353,
+            "stops": 8,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -1.9099,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 12,
+        "netUSDT": -3.7157,
+        "profitFactor": 0.4763,
+        "winRatePct": 25,
+        "expectancy": -0.3096,
+        "maxClosedDrawdownPct": 0.381,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 7,
+            "net": -3.5923,
+            "stops": 5,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 1.2321,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 0.4298,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.7853,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 17,
+        "netUSDT": -7.8978,
+        "profitFactor": 0.311,
+        "winRatePct": 23.53,
+        "expectancy": -0.4646,
+        "maxClosedDrawdownPct": 0.79,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 14,
+            "net": -5.2774,
+            "stops": 9,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.8471,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.7733,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 4,
+        "netUSDT": -2.916,
+        "profitFactor": 0.0261,
+        "winRatePct": 25,
+        "expectancy": -0.729,
+        "maxClosedDrawdownPct": 0.299,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": -2.916,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 130,
+        "accepted": 58,
+        "stops": 40,
+        "targets": 13,
+        "timeExits": 4,
+        "inPosition": 41,
+        "entryCostGateRejected": 31,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "SUI",
+      "train": {
+        "candles": 1500,
+        "exits": 31,
+        "netUSDT": -10.1439,
+        "profitFactor": 0.5158,
+        "winRatePct": 32.26,
+        "expectancy": -0.3272,
+        "maxClosedDrawdownPct": 1.239,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 9,
+            "net": -5.1439,
+            "stops": 7,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 16,
+            "net": -3.1606,
+            "stops": 10,
+            "targets": 6
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 5,
+            "net": -1.8498,
+            "stops": 4,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 0.0105,
+            "stops": 0,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 15,
+        "netUSDT": -6.7427,
+        "profitFactor": 0.3246,
+        "winRatePct": 20,
+        "expectancy": -0.4495,
+        "maxClosedDrawdownPct": 0.9,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 12,
+            "net": -4.1049,
+            "stops": 8,
+            "targets": 3
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.8774,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7605,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 15,
+        "netUSDT": -5.006,
+        "profitFactor": 0.5112,
+        "winRatePct": 26.67,
+        "expectancy": -0.3337,
+        "maxClosedDrawdownPct": 0.817,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 11,
+            "net": -3.6386,
+            "stops": 8,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.5245,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.8803,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.0117,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 3,
+        "netUSDT": -1.1168,
+        "profitFactor": 0.5732,
+        "winRatePct": 33.33,
+        "expectancy": -0.3723,
+        "maxClosedDrawdownPct": 0.262,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -1.1168,
+            "stops": 2,
+            "targets": 1
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 141,
+        "accepted": 61,
+        "stops": 43,
+        "targets": 15,
+        "timeExits": 3,
+        "inPosition": 56,
+        "entryCostGateRejected": 24,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "NIGHT",
+      "train": {
+        "candles": 1500,
+        "exits": 38,
+        "netUSDT": -1.612,
+        "profitFactor": 0.9428,
+        "winRatePct": 39.47,
+        "expectancy": -0.0424,
+        "maxClosedDrawdownPct": 0.812,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 20,
+            "net": 0.9604,
+            "stops": 12,
+            "targets": 7
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 17,
+            "net": -1.4053,
+            "stops": 10,
+            "targets": 6
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.1672,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 19,
+        "netUSDT": -0.6466,
+        "profitFactor": 0.9422,
+        "winRatePct": 47.37,
+        "expectancy": -0.034,
+        "maxClosedDrawdownPct": 0.336,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": -0.9717,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 10,
+            "net": -0.8054,
+            "stops": 6,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": -0.134,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 1.2645,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 17,
+        "netUSDT": 2.2709,
+        "profitFactor": 1.191,
+        "winRatePct": 41.18,
+        "expectancy": 0.1336,
+        "maxClosedDrawdownPct": 0.414,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 1.6434,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 8,
+            "net": -1.8533,
+            "stops": 5,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 0.4925,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": 1.9883,
+            "stops": 2,
+            "targets": 2
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 17,
+        "netUSDT": -0.0786,
+        "profitFactor": 0.994,
+        "winRatePct": 41.18,
+        "expectancy": -0.0046,
+        "maxClosedDrawdownPct": 0.427,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.6886,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 8,
+            "net": -2.4729,
+            "stops": 5,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 0.317,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": 1.3888,
+            "stops": 2,
+            "targets": 2
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 134,
+        "accepted": 75,
+        "stops": 41,
+        "targets": 25,
+        "timeExits": 8,
+        "inPosition": 59,
+        "entryCostGateRejected": 0,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "NEAR",
+      "train": {
+        "candles": 1500,
+        "exits": 36,
+        "netUSDT": -0.4733,
+        "profitFactor": 0.983,
+        "winRatePct": 38.89,
+        "expectancy": -0.0131,
+        "maxClosedDrawdownPct": 1.245,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 15,
+            "net": -6.2348,
+            "stops": 11,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 6,
+            "net": 0.3056,
+            "stops": 3,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": -0.9173,
+            "stops": 3,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": 6.3731,
+            "stops": 4,
+            "targets": 6
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 20,
+        "netUSDT": -6.6847,
+        "profitFactor": 0.5359,
+        "winRatePct": 25,
+        "expectancy": -0.3342,
+        "maxClosedDrawdownPct": 0.735,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 12,
+            "net": -1.979,
+            "stops": 7,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -0.061,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -2.8755,
+            "stops": 3,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.7691,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 14,
+        "netUSDT": 2.8656,
+        "profitFactor": 1.3319,
+        "winRatePct": 50,
+        "expectancy": 0.2047,
+        "maxClosedDrawdownPct": 0.508,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 6,
+            "net": -2.2688,
+            "stops": 4,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 3,
+            "net": 1.6265,
+            "stops": 1,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": 3.5079,
+            "stops": 2,
+            "targets": 3
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 10,
+        "netUSDT": -4.0114,
+        "profitFactor": 0.5632,
+        "winRatePct": 30,
+        "expectancy": -0.4011,
+        "maxClosedDrawdownPct": 0.562,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": -3.8015,
+            "stops": 4,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -2.4499,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": 2.24,
+            "stops": 1,
+            "targets": 2
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 137,
+        "accepted": 71,
+        "stops": 42,
+        "targets": 25,
+        "timeExits": 3,
+        "inPosition": 65,
+        "entryCostGateRejected": 1,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "UNI",
+      "train": {
+        "candles": 1500,
+        "exits": 31,
+        "netUSDT": -5.896,
+        "profitFactor": 0.7049,
+        "winRatePct": 35.48,
+        "expectancy": -0.1902,
+        "maxClosedDrawdownPct": 1.396,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 9,
+            "net": -3.1134,
+            "stops": 7,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 7,
+            "net": -2.4302,
+            "stops": 5,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": 1.6295,
+            "stops": 6,
+            "targets": 6
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.9819,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 22,
+        "netUSDT": -6.0074,
+        "profitFactor": 0.5772,
+        "winRatePct": 31.82,
+        "expectancy": -0.2731,
+        "maxClosedDrawdownPct": 0.937,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": -0.8044,
+            "stops": 3,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 9,
+            "net": -6.6907,
+            "stops": 8,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -0.8083,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 5,
+            "net": 2.2959,
+            "stops": 2,
+            "targets": 3
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 17,
+        "netUSDT": 2.1629,
+        "profitFactor": 1.2034,
+        "winRatePct": 47.06,
+        "expectancy": 0.1272,
+        "maxClosedDrawdownPct": 0.533,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": 2.0328,
+            "stops": 5,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": 2.528,
+            "stops": 2,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.1804,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.2174,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 12,
+        "netUSDT": -0.8328,
+        "profitFactor": 0.91,
+        "winRatePct": 41.67,
+        "expectancy": -0.0694,
+        "maxClosedDrawdownPct": 0.524,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": 1.2716,
+            "stops": 4,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.4648,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.266,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.3032,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 142,
+        "accepted": 71,
+        "stops": 44,
+        "targets": 24,
+        "timeExits": 2,
+        "inPosition": 68,
+        "entryCostGateRejected": 3,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "AAVE",
+      "train": {
+        "candles": 1500,
+        "exits": 30,
+        "netUSDT": -12.0585,
+        "profitFactor": 0.4079,
+        "winRatePct": 26.67,
+        "expectancy": -0.4019,
+        "maxClosedDrawdownPct": 1.401,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 15,
+            "net": -8.4767,
+            "stops": 12,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 14,
+            "net": -2.6563,
+            "stops": 9,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.9255,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 18,
+        "netUSDT": -1.1249,
+        "profitFactor": 0.8828,
+        "winRatePct": 38.89,
+        "expectancy": -0.0625,
+        "maxClosedDrawdownPct": 0.53,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -3.6307,
+            "stops": 6,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 1.641,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 4,
+            "net": 1.848,
+            "stops": 1,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -0.9832,
+            "stops": 2,
+            "targets": 1
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 14,
+        "netUSDT": 5.1795,
+        "profitFactor": 2.1038,
+        "winRatePct": 64.29,
+        "expectancy": 0.37,
+        "maxClosedDrawdownPct": 0.197,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.3405,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.7923,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": 4.9022,
+            "stops": 2,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 1.7291,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 4,
+        "netUSDT": -0.769,
+        "profitFactor": 0.6673,
+        "winRatePct": 50,
+        "expectancy": -0.1922,
+        "maxClosedDrawdownPct": 0.231,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.1838,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.3377,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 0.0771,
+            "stops": 0,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 129,
+        "accepted": 63,
+        "stops": 36,
+        "targets": 21,
+        "timeExits": 5,
+        "inPosition": 58,
+        "entryCostGateRejected": 8,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "PEPE",
+      "train": {
+        "candles": 1500,
+        "exits": 25,
+        "netUSDT": 1.5239,
+        "profitFactor": 1.1162,
+        "winRatePct": 48,
+        "expectancy": 0.061,
+        "maxClosedDrawdownPct": 0.757,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": 3.716,
+            "stops": 5,
+            "targets": 7
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -2.3688,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 9,
+            "net": 1.1728,
+            "stops": 4,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.996,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 23,
+        "netUSDT": -2.6013,
+        "profitFactor": 0.8561,
+        "winRatePct": 34.78,
+        "expectancy": -0.1131,
+        "maxClosedDrawdownPct": 1.077,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 9,
+            "net": 0.4968,
+            "stops": 5,
+            "targets": 3
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 8,
+            "net": 0.737,
+            "stops": 4,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 3,
+            "net": 0.1468,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -3.982,
+            "stops": 3,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 20,
+        "netUSDT": -4.3099,
+        "profitFactor": 0.7447,
+        "winRatePct": 35,
+        "expectancy": -0.2155,
+        "maxClosedDrawdownPct": 0.614,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 4,
+            "net": -2.049,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.9042,
+            "stops": 0,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": 1.5985,
+            "stops": 6,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -2.9552,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 20,
+        "netUSDT": -5.6777,
+        "profitFactor": 0.6729,
+        "winRatePct": 35,
+        "expectancy": -0.2839,
+        "maxClosedDrawdownPct": 0.717,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 4,
+            "net": -2.2964,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.9556,
+            "stops": 0,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": 0.5346,
+            "stops": 6,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -2.9603,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 121,
+        "accepted": 69,
+        "stops": 37,
+        "targets": 23,
+        "timeExits": 8,
+        "inPosition": 49,
+        "entryCostGateRejected": 3,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "TRX",
+      "train": {
+        "candles": 1500,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "review": {
+        "candles": 750,
+        "exits": 2,
+        "netUSDT": -0.3914,
+        "profitFactor": 0.7391,
+        "winRatePct": 50,
+        "expectancy": -0.1957,
+        "maxClosedDrawdownPct": 0.15,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.5,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 1.1086,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 82,
+        "accepted": 2,
+        "stops": 1,
+        "targets": 1,
+        "timeExits": 0,
+        "inPosition": 0,
+        "entryCostGateRejected": 80,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "LTC",
+      "train": {
+        "candles": 1500,
+        "exits": 10,
+        "netUSDT": 0.2448,
+        "profitFactor": 1.0578,
+        "winRatePct": 40,
+        "expectancy": 0.0245,
+        "maxClosedDrawdownPct": 0.213,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -0.5302,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 6,
+            "net": 1.526,
+            "stops": 2,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.751,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 6,
+        "netUSDT": 0.2403,
+        "profitFactor": 1.1021,
+        "winRatePct": 33.33,
+        "expectancy": 0.0401,
+        "maxClosedDrawdownPct": 0.149,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.6096,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 1.1228,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -1.4921,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 12,
+        "netUSDT": -0.5684,
+        "profitFactor": 0.8868,
+        "winRatePct": 41.67,
+        "expectancy": -0.0474,
+        "maxClosedDrawdownPct": 0.239,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 11,
+            "net": -1.5517,
+            "stops": 6,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 0.9833,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 125,
+        "accepted": 29,
+        "stops": 14,
+        "targets": 10,
+        "timeExits": 4,
+        "inPosition": 26,
+        "entryCostGateRejected": 70,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "BCH",
+      "train": {
+        "candles": 1500,
+        "exits": 21,
+        "netUSDT": -9.8773,
+        "profitFactor": 0.2352,
+        "winRatePct": 14.29,
+        "expectancy": -0.4703,
+        "maxClosedDrawdownPct": 0.988,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": -4.2848,
+            "stops": 9,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -1.3619,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.6735,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 5,
+            "net": -3.5571,
+            "stops": 5,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 10,
+        "netUSDT": 6.5272,
+        "profitFactor": 4.378,
+        "winRatePct": 80,
+        "expectancy": 0.6527,
+        "maxClosedDrawdownPct": 0.119,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -1.7636,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 3,
+            "net": 2.4235,
+            "stops": 0,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 2.3716,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": 3.4958,
+            "stops": 0,
+            "targets": 2
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 11,
+        "netUSDT": 1.2045,
+        "profitFactor": 1.2447,
+        "winRatePct": 45.45,
+        "expectancy": 0.1095,
+        "maxClosedDrawdownPct": 0.246,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 9,
+            "net": 2.9098,
+            "stops": 4,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7751,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.9302,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 141,
+        "accepted": 43,
+        "stops": 25,
+        "targets": 13,
+        "timeExits": 4,
+        "inPosition": 42,
+        "entryCostGateRejected": 56,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "XLM",
+      "train": {
+        "candles": 1500,
+        "exits": 15,
+        "netUSDT": -2.8269,
+        "profitFactor": 0.6559,
+        "winRatePct": 33.33,
+        "expectancy": -0.1885,
+        "maxClosedDrawdownPct": 0.425,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 6,
+            "net": -2.1918,
+            "stops": 5,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.9124,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 7,
+            "net": -0.6936,
+            "stops": 3,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 0.9709,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 8,
+        "netUSDT": -3.5633,
+        "profitFactor": 0.2874,
+        "winRatePct": 25,
+        "expectancy": -0.4454,
+        "maxClosedDrawdownPct": 0.426,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.228,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": -2.1502,
+            "stops": 3,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.845,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.7961,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 16,
+        "netUSDT": -6.9596,
+        "profitFactor": 0.3721,
+        "winRatePct": 25,
+        "expectancy": -0.435,
+        "maxClosedDrawdownPct": 0.876,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 12,
+            "net": -4.3278,
+            "stops": 9,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -0.8491,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.8079,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.9748,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 2,
+        "netUSDT": -0.0223,
+        "profitFactor": 0.9851,
+        "winRatePct": 50,
+        "expectancy": -0.0112,
+        "maxClosedDrawdownPct": 0.15,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -0.0223,
+            "stops": 1,
+            "targets": 1
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 139,
+        "accepted": 40,
+        "stops": 27,
+        "targets": 8,
+        "timeExits": 4,
+        "inPosition": 29,
+        "entryCostGateRejected": 70,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "HBAR",
+      "train": {
+        "candles": 1500,
+        "exits": 22,
+        "netUSDT": -1.0959,
+        "profitFactor": 0.9046,
+        "winRatePct": 40.91,
+        "expectancy": -0.0498,
+        "maxClosedDrawdownPct": 0.386,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 6,
+            "net": -3.0865,
+            "stops": 5,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": 2.4888,
+            "stops": 6,
+            "targets": 6
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.4466,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.9448,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 10,
+        "netUSDT": -2.993,
+        "profitFactor": 0.4546,
+        "winRatePct": 20,
+        "expectancy": -0.2993,
+        "maxClosedDrawdownPct": 0.352,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 9,
+            "net": -2.1048,
+            "stops": 6,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.8882,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 11,
+        "netUSDT": -0.7342,
+        "profitFactor": 0.8681,
+        "winRatePct": 45.45,
+        "expectancy": -0.0667,
+        "maxClosedDrawdownPct": 0.249,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 11,
+            "net": -0.7342,
+            "stops": 6,
+            "targets": 4
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 1,
+        "netUSDT": -1.4272,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.4272,
+        "maxClosedDrawdownPct": 0.143,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.4272,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 161,
+        "accepted": 43,
+        "stops": 26,
+        "targets": 14,
+        "timeExits": 3,
+        "inPosition": 44,
+        "entryCostGateRejected": 74,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "ETC",
+      "train": {
+        "candles": 1500,
+        "exits": 13,
+        "netUSDT": -2.4219,
+        "profitFactor": 0.6233,
+        "winRatePct": 30.77,
+        "expectancy": -0.1863,
+        "maxClosedDrawdownPct": 0.389,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 1.0813,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 4,
+            "net": -2.8872,
+            "stops": 4,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": -0.616,
+            "stops": 3,
+            "targets": 2
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 5,
+        "netUSDT": 0.9264,
+        "profitFactor": 1.7089,
+        "winRatePct": 60,
+        "expectancy": 0.1853,
+        "maxClosedDrawdownPct": 0.081,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 0.9816,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -1.0294,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 0.9742,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 12,
+        "netUSDT": 0.6813,
+        "profitFactor": 1.1392,
+        "winRatePct": 58.33,
+        "expectancy": 0.0568,
+        "maxClosedDrawdownPct": 0.238,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": 0.4656,
+            "stops": 4,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.2157,
+            "stops": 1,
+            "targets": 1
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 2,
+        "netUSDT": -2.6589,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.3295,
+        "maxClosedDrawdownPct": 0.266,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -2.6589,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 122,
+        "accepted": 31,
+        "stops": 13,
+        "targets": 10,
+        "timeExits": 7,
+        "inPosition": 31,
+        "entryCostGateRejected": 60,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "DOT",
+      "train": {
+        "candles": 1500,
+        "exits": 35,
+        "netUSDT": -10.0871,
+        "profitFactor": 0.5631,
+        "winRatePct": 31.43,
+        "expectancy": -0.2882,
+        "maxClosedDrawdownPct": 1.202,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 16,
+            "net": -5.0606,
+            "stops": 10,
+            "targets": 3
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 11,
+            "net": -0.5151,
+            "stops": 6,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": -1.8269,
+            "stops": 4,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -2.6844,
+            "stops": 3,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 14,
+        "netUSDT": 1.2316,
+        "profitFactor": 1.211,
+        "winRatePct": 50,
+        "expectancy": 0.088,
+        "maxClosedDrawdownPct": 0.271,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -2.3206,
+            "stops": 5,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": 3.5522,
+            "stops": 1,
+            "targets": 2
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 13,
+        "netUSDT": -2.2258,
+        "profitFactor": 0.7096,
+        "winRatePct": 38.46,
+        "expectancy": -0.1712,
+        "maxClosedDrawdownPct": 0.462,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 12,
+            "net": -1.0055,
+            "stops": 7,
+            "targets": 4
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.2203,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 2,
+        "netUSDT": -2.7973,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.3987,
+        "maxClosedDrawdownPct": 0.28,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.4919,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.3054,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 151,
+        "accepted": 63,
+        "stops": 37,
+        "targets": 16,
+        "timeExits": 9,
+        "inPosition": 74,
+        "entryCostGateRejected": 14,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "ATOM",
+      "train": {
+        "candles": 1500,
+        "exits": 24,
+        "netUSDT": -10.678,
+        "profitFactor": 0.3735,
+        "winRatePct": 25,
+        "expectancy": -0.4449,
+        "maxClosedDrawdownPct": 1.192,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 12,
+            "net": -5.4022,
+            "stops": 9,
+            "targets": 3
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -5.2888,
+            "stops": 8,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.013,
+            "stops": 1,
+            "targets": 1
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 9,
+        "netUSDT": -0.7044,
+        "profitFactor": 0.819,
+        "winRatePct": 44.44,
+        "expectancy": -0.0783,
+        "maxClosedDrawdownPct": 0.31,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 7,
+            "net": -0.9799,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.2755,
+            "stops": 1,
+            "targets": 1
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 13,
+        "netUSDT": -0.5617,
+        "profitFactor": 0.9124,
+        "winRatePct": 38.46,
+        "expectancy": -0.0432,
+        "maxClosedDrawdownPct": 0.239,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 7,
+            "net": 0.2004,
+            "stops": 4,
+            "targets": 3
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 4,
+            "net": -0.8903,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 0.1282,
+            "stops": 1,
+            "targets": 1
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 1,
+        "netUSDT": -1.1835,
+        "profitFactor": 0,
+        "winRatePct": 0,
+        "expectancy": -1.1835,
+        "maxClosedDrawdownPct": 0.118,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.1835,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 115,
+        "accepted": 46,
+        "stops": 30,
+        "targets": 13,
+        "timeExits": 3,
+        "inPosition": 38,
+        "entryCostGateRejected": 31,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "FIL",
+      "train": {
+        "candles": 1500,
+        "exits": 26,
+        "netUSDT": -0.7957,
+        "profitFactor": 0.9463,
+        "winRatePct": 42.31,
+        "expectancy": -0.0306,
+        "maxClosedDrawdownPct": 0.665,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 11,
+            "net": -1.3754,
+            "stops": 5,
+            "targets": 3
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 11,
+            "net": -1.675,
+            "stops": 7,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": 2.2547,
+            "stops": 1,
+            "targets": 2
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 20,
+        "netUSDT": 2.194,
+        "profitFactor": 1.2568,
+        "winRatePct": 50,
+        "expectancy": 0.1097,
+        "maxClosedDrawdownPct": 0.226,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 15,
+            "net": -1.4768,
+            "stops": 9,
+            "targets": 5
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": 3.4836,
+            "stops": 1,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 0.1872,
+            "stops": 0,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 17,
+        "netUSDT": 1.8779,
+        "profitFactor": 1.1978,
+        "winRatePct": 47.06,
+        "expectancy": 0.1105,
+        "maxClosedDrawdownPct": 0.286,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 17,
+            "net": 1.8779,
+            "stops": 9,
+            "targets": 7
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 8,
+        "netUSDT": 0.3636,
+        "profitFactor": 1.0711,
+        "winRatePct": 50,
+        "expectancy": 0.0455,
+        "maxClosedDrawdownPct": 0.243,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": 0.3636,
+            "stops": 4,
+            "targets": 3
+          }
+        }
+      },
+      "historicalThresholdPassed": true,
+      "entryGates": {
+        "signaled": 143,
+        "accepted": 64,
+        "stops": 32,
+        "targets": 24,
+        "timeExits": 7,
+        "inPosition": 71,
+        "entryCostGateRejected": 8,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "ICP",
+      "train": {
+        "candles": 1500,
+        "exits": 31,
+        "netUSDT": -10.0681,
+        "profitFactor": 0.5102,
+        "winRatePct": 32.26,
+        "expectancy": -0.3248,
+        "maxClosedDrawdownPct": 1.468,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 9,
+            "net": -7.1522,
+            "stops": 8,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -2.0097,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": -1.6451,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 16,
+            "net": 0.7389,
+            "stops": 8,
+            "targets": 6
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 15,
+        "netUSDT": -0.0053,
+        "profitFactor": 0.9992,
+        "winRatePct": 40,
+        "expectancy": -0.0004,
+        "maxClosedDrawdownPct": 0.359,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": -0.9855,
+            "stops": 4,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": 2.0025,
+            "stops": 1,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -0.22,
+            "stops": 2,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -0.8023,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 15,
+        "netUSDT": -2.5592,
+        "profitFactor": 0.7549,
+        "winRatePct": 33.33,
+        "expectancy": -0.1706,
+        "maxClosedDrawdownPct": 0.673,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 8,
+            "net": 0.3128,
+            "stops": 5,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -0.2252,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 5,
+            "net": -2.6468,
+            "stops": 4,
+            "targets": 1
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 9,
+        "netUSDT": -2.3373,
+        "profitFactor": 0.6857,
+        "winRatePct": 33.33,
+        "expectancy": -0.2597,
+        "maxClosedDrawdownPct": 0.631,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -3.534,
+            "stops": 3,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -1.3721,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": 2.5687,
+            "stops": 2,
+            "targets": 3
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 137,
+        "accepted": 62,
+        "stops": 39,
+        "targets": 18,
+        "timeExits": 4,
+        "inPosition": 55,
+        "entryCostGateRejected": 20,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "SHIB",
+      "train": {
+        "candles": 1500,
+        "exits": 14,
+        "netUSDT": -3.4295,
+        "profitFactor": 0.543,
+        "winRatePct": 35.71,
+        "expectancy": -0.245,
+        "maxClosedDrawdownPct": 0.579,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 4,
+            "net": -1.3143,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 9,
+            "net": -1.2604,
+            "stops": 5,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.8548,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 13,
+        "netUSDT": -4.0305,
+        "profitFactor": 0.4602,
+        "winRatePct": 30.77,
+        "expectancy": -0.31,
+        "maxClosedDrawdownPct": 0.552,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 7,
+            "net": -1.4809,
+            "stops": 4,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 4,
+            "net": -3.1828,
+            "stops": 4,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": 0.6331,
+            "stops": 1,
+            "targets": 1
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 13,
+        "netUSDT": -0.4947,
+        "profitFactor": 0.9099,
+        "winRatePct": 38.46,
+        "expectancy": -0.0381,
+        "maxClosedDrawdownPct": 0.359,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": 1.4772,
+            "stops": 3,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.1487,
+            "stops": 0,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -1.8232,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 0,
+        "netUSDT": 0,
+        "profitFactor": null,
+        "winRatePct": 0,
+        "expectancy": 0,
+        "maxClosedDrawdownPct": 0,
+        "bySetup": {}
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 102,
+        "accepted": 40,
+        "stops": 23,
+        "targets": 10,
+        "timeExits": 7,
+        "inPosition": 25,
+        "entryCostGateRejected": 37,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "OP",
+      "train": {
+        "candles": 1500,
+        "exits": 28,
+        "netUSDT": -14.1393,
+        "profitFactor": 0.3867,
+        "winRatePct": 21.43,
+        "expectancy": -0.505,
+        "maxClosedDrawdownPct": 1.771,
+        "bySetup": {
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 12,
+            "net": -3.8383,
+            "stops": 9,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 13,
+            "net": -9.5021,
+            "stops": 10,
+            "targets": 2
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 3,
+            "net": -0.7989,
+            "stops": 2,
+            "targets": 1
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 14,
+        "netUSDT": -5.8532,
+        "profitFactor": 0.3771,
+        "winRatePct": 21.43,
+        "expectancy": -0.4181,
+        "maxClosedDrawdownPct": 0.585,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -8.575,
+            "stops": 10,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": 1.6097,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 2,
+            "net": 0.109,
+            "stops": 1,
+            "targets": 1
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 1.003,
+            "stops": 0,
+            "targets": 1
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 20,
+        "netUSDT": -2.4887,
+        "profitFactor": 0.7939,
+        "winRatePct": 40,
+        "expectancy": -0.1244,
+        "maxClosedDrawdownPct": 0.374,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 18,
+            "net": -0.4833,
+            "stops": 10,
+            "targets": 6
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 1,
+            "net": -0.8348,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.1706,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 11,
+        "netUSDT": -4.8691,
+        "profitFactor": 0.4948,
+        "winRatePct": 27.27,
+        "expectancy": -0.4426,
+        "maxClosedDrawdownPct": 0.567,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -3.6079,
+            "stops": 7,
+            "targets": 3
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 1,
+            "net": -1.2612,
+            "stops": 1,
+            "targets": 0
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 120,
+        "accepted": 62,
+        "stops": 44,
+        "targets": 14,
+        "timeExits": 4,
+        "inPosition": 50,
+        "entryCostGateRejected": 8,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    },
+    {
+      "coin": "ARB",
+      "train": {
+        "candles": 1500,
+        "exits": 28,
+        "netUSDT": 0.116,
+        "profitFactor": 1.0068,
+        "winRatePct": 42.86,
+        "expectancy": 0.0041,
+        "maxClosedDrawdownPct": 0.813,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": 0.2757,
+            "stops": 3,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 15,
+            "net": 2.1684,
+            "stops": 8,
+            "targets": 7
+          },
+          "V4_SWEEP_RECLAIM_LONG": {
+            "trades": 2,
+            "net": -0.8664,
+            "stops": 1,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 6,
+            "net": -1.4617,
+            "stops": 4,
+            "targets": 2
+          }
+        }
+      },
+      "review": {
+        "candles": 750,
+        "exits": 17,
+        "netUSDT": -2.0245,
+        "profitFactor": 0.7865,
+        "winRatePct": 41.18,
+        "expectancy": -0.1191,
+        "maxClosedDrawdownPct": 0.401,
+        "bySetup": {
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 10,
+            "net": -0.6755,
+            "stops": 6,
+            "targets": 4
+          },
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 4,
+            "net": 0.6143,
+            "stops": 2,
+            "targets": 2
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 3,
+            "net": -1.9632,
+            "stops": 2,
+            "targets": 0
+          }
+        }
+      },
+      "holdout": {
+        "candles": 750,
+        "exits": 18,
+        "netUSDT": 0.6356,
+        "profitFactor": 1.0649,
+        "winRatePct": 38.89,
+        "expectancy": 0.0353,
+        "maxClosedDrawdownPct": 0.389,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -2.5611,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 1.8378,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 15,
+            "net": 1.3589,
+            "stops": 7,
+            "targets": 6
+          }
+        }
+      },
+      "stressedHoldout": {
+        "candles": 750,
+        "exits": 8,
+        "netUSDT": -0.9446,
+        "profitFactor": 0.8404,
+        "winRatePct": 37.5,
+        "expectancy": -0.1181,
+        "maxClosedDrawdownPct": 0.334,
+        "bySetup": {
+          "V4_SWEEP_RECLAIM_SHORT": {
+            "trades": 2,
+            "net": -2.7169,
+            "stops": 2,
+            "targets": 0
+          },
+          "V4_TREND_RECLAIM_LONG": {
+            "trades": 1,
+            "net": 1.739,
+            "stops": 0,
+            "targets": 1
+          },
+          "V4_TREND_RECLAIM_SHORT": {
+            "trades": 5,
+            "net": 0.0334,
+            "stops": 2,
+            "targets": 2
+          }
+        }
+      },
+      "historicalThresholdPassed": false,
+      "entryGates": {
+        "signaled": 133,
+        "accepted": 63,
+        "stops": 35,
+        "targets": 23,
+        "timeExits": 5,
+        "inPosition": 69,
+        "entryCostGateRejected": 1,
+        "riskSizeRejected": 0,
+        "noSignal": 0
+      }
+    }
+  ],
+  "note": "Historical thresholds are NOT proof of a tradable edge: 28 coins and 4 policy types were examined. Even FIL has negative train. A decision to remove losing trend-long makes this holdout no longer untouched for the modified candidate.",
+  "noSavedV4PaperTradesIncluded": true,
+  "autoPromote": false,
+  "provenProfitability": false,
+  "missingHistoricExecutableQuotes": true,
+  "notAFundedPortfolio": true,
+  "missingFundingBorrowSpreadDepthAndCrossMarketCapacity": true
+}

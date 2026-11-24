@@ -1011,6 +1011,16 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS));
     }
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
+      if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      const file=await readFile(join(ROOT,"public","v4-historical-audit.json"),"utf8");
+      const audit=JSON.parse(file);
+      if(audit.mode!=="HISTORICAL_V4_RESEARCH_READ_ONLY"||
+        audit.provenProfitability!==false||audit.noSavedV4PaperTradesIncluded!==true||
+        audit.coins.length!==28)
+        return json(res,503,{error:"V4 research audit source failed validation"});
+      return json(res,200,audit);
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
       const coin=String(url.searchParams.get("coin")??"").toUpperCase();

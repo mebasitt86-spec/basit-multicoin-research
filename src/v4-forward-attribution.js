@@ -9,6 +9,8 @@ const empty=policy=>({policy,closed:0,win:0,loss:0,flat:0,
  feeReconciled:0,modeledFees:0,unreconciledFeeRows:0,
  stopExits:0,targetExits:0,timeExits:0,otherExits:0,
  quoteObservedExits:0,candleFallbackExits:0,unverifiedExitSource:0,
+ quoteObservedNet:0,candleFallbackNet:0,unverifiedSourceNet:0,
+ quoteObservedWins:0,quoteObservedLosses:0,quoteObservedGrossWin:0,quoteObservedGrossLoss:0,
  affectedCoins:new Set(),duplicateCandidates:0});
 const plausibleTrade=t=>{
  if(!t||typeof t!=="object"||!["LONG","SHORT"].includes(t.side))return false;
@@ -50,9 +52,13 @@ export function v4SavedForwardAttribution(books){
     else if(reason.includes("TIME"))agg.timeExits++;
     else agg.otherExits++;
     const src=String(t.executionSource??"");
-    if(src==="BINANCE_SPOT_BEST_BID_ASK")agg.quoteObservedExits++;
-    else if(src==="CLOSED_SPOT_OHLC_FALLBACK")agg.candleFallbackExits++;
-    else agg.unverifiedExitSource++;
+    if(src==="BINANCE_SPOT_BEST_BID_ASK"){
+     agg.quoteObservedExits++;agg.quoteObservedNet+=v;
+     if(v>0){agg.quoteObservedWins++;agg.quoteObservedGrossWin+=v;}
+     else if(v<0){agg.quoteObservedLosses++;agg.quoteObservedGrossLoss+=-v;}
+    }else if(src==="CLOSED_SPOT_OHLC_FALLBACK"){
+     agg.candleFallbackExits++;agg.candleFallbackNet+=v;
+    }else{agg.unverifiedExitSource++;agg.unverifiedSourceNet+=v;}
     const ef=t.entryFee,xf=t.exitFee;
     if(ef!==null&&ef!==undefined&&xf!==null&&xf!==undefined&&
      Number.isFinite(Number(ef))&&Number.isFinite(Number(xf))&&
@@ -66,11 +72,28 @@ export function v4SavedForwardAttribution(books){
    .map(([k,v])=>[k,finalize(v)]));
  }
  const policies=Object.fromEntries(Object.entries(all).map(([k,x])=>[k,finalize(x)]));
+ const groups=Object.values(all),sum=k=>groups.reduce((n,row)=>n+row[k],0);
+ const sources={observedQuoteExitCount:sum("quoteObservedExits"),
+  observedQuoteExitNetUSDT:round(sum("quoteObservedNet")),
+  observedQuoteExitWins:sum("quoteObservedWins"),
+  observedQuoteExitLosses:sum("quoteObservedLosses"),
+  observedQuoteExitProfitFactor:sum("quoteObservedGrossLoss")>0?
+   round(sum("quoteObservedGrossWin")/sum("quoteObservedGrossLoss")):null,
+  closedOHLCFallbackExitCount:sum("candleFallbackExits"),
+  closedOHLCFallbackExitNetUSDT:round(sum("candleFallbackNet")),
+  unverifiedExitSourceCount:sum("unverifiedExitSource"),
+  unverifiedExitSourceNetUSDT:round(sum("unverifiedSourceNet")),
+  totalValidAttributedNetUSDT:round(sum("net")),
+  sourcePnlReconciled:Math.abs(sum("quoteObservedNet")+
+   sum("candleFallbackNet")+sum("unverifiedSourceNet")-sum("net"))<1e-8,
+  quoteSourceIsNotBrokerFill:true,
+  fallbackIsNotObservedExecutableQuote:true};
  return {mode:"SAVED_V4_FORWARD_POLICY_ATTRIBUTION",
   paperOnly:true,brokerOrders:false,historicalBacktestsIncluded:false,
   noOldEnginesIncluded:true,tradeSource:"ACTIVE_REGIME_V4_SAVED_FORWARD_LEDGER",
   retainedClosedCount:Object.values(policies).reduce((n,x)=>n+x.closed,0),
   independentSeedPerCoinUSDT:1000,policies,byCoin,
+  exitEvidenceBreakdown:sources,
   invalidCount:invalid.length,invalid:invalid.slice(0,8),
   unknownPolicyCount:unknownPolicy.length,unknownPolicies:unknownPolicy.slice(0,8),
   sampleQualifiedForProfitClaims:false,
@@ -88,8 +111,17 @@ function finalize(x){
   stopExits:x.stopExits,targetExits:x.targetExits,
   timeExits:x.timeExits,otherExits:x.otherExits,
   quoteObservedExits:x.quoteObservedExits,
+  quoteObservedExitNetUSDT:round(x.quoteObservedNet),
+  quoteObservedExitWins:x.quoteObservedWins,
+  quoteObservedExitLosses:x.quoteObservedLosses,
+  quoteObservedExitProfitFactor:x.quoteObservedGrossLoss>0?
+   round(x.quoteObservedGrossWin/x.quoteObservedGrossLoss):null,
   candleFallbackExits:x.candleFallbackExits,
+  closedOHLCFallbackExitNetUSDT:round(x.candleFallbackNet),
   unverifiedExitSources:x.unverifiedExitSource,
+  unverifiedExitSourceNetUSDT:round(x.unverifiedSourceNet),
+  sourcePnlReconciled:Math.abs(x.quoteObservedNet+x.candleFallbackNet+
+   x.unverifiedSourceNet-x.net)<1e-8,
   duplicateCandidateExits:x.duplicateCandidates,
   sufficientForwardSample:x.closed>=30&&x.affectedCoins.size>=8,
   provenProfitability:false};

@@ -108,18 +108,24 @@ export class ActiveRegimeV4Paper{
   const snapshot=this.state,active=Object.values(snapshot.books)
    .map(b=>b?.position).filter(Boolean);
   const side=Number(book.pendingSignal);
+  // Audit only actual pending V4 quote admission attempts.
+  // The entry decision and saved ledger are unchanged.
+  const denyEntry=(reason,hasSignal=true)=>{
+   if(hasSignal){
+    this.lastGate.set(coin,{at:now,reason});
+    recordV4QuoteGate(this.gateStats,coin,reason,now);
+   }
+   return {changed:false,reason};
+  };
   if(!book.position){
    if([-1,1].includes(side)){
     const policyGate=v4PolicyEntryGate(side,book.pendingSignalPolicy);
-    if(!policyGate.allowed){
-     this.lastGate.set(coin,{at:now,reason:policyGate.reason});
-     recordV4QuoteGate(this.gateStats,coin,policyGate.reason,now);
-     return {changed:false,reason:policyGate.reason};
-    }
+    if(!policyGate.allowed)return denyEntry(policyGate.reason);
    }
-   if(active.length>=MAX_OPEN)return {changed:false,reason:"V4_PORTFOLIO_POSITION_LIMIT"};
+   if(active.length>=MAX_OPEN)
+    return denyEntry("V4_PORTFOLIO_POSITION_LIMIT",[-1,1].includes(side));
    if([-1,1].includes(side)&&active.filter(p=>Number(p.side)===side).length>=MAX_SAME_SIDE)
-    return {changed:false,reason:"V4_SAME_SIDE_CONCENTRATION_LIMIT"};
+    return denyEntry("V4_SAME_SIDE_CONCENTRATION_LIMIT");
   }
   const check=book.position?
    applySpotPaperExit(book,quote,costs,now,limits):
@@ -143,13 +149,14 @@ export class ActiveRegimeV4Paper{
     if([-1,1].includes(Number(current.pendingSignal))){
      const gate=v4PolicyEntryGate(Number(current.pendingSignal),
        current.pendingSignalPolicy);
-     if(!gate.allowed)return {changed:false,reason:gate.reason};
+     if(!gate.allowed)return denyEntry(gate.reason);
     }
     const open=Object.values(d.books).map(b=>b?.position).filter(Boolean);
-    if(open.length>=MAX_OPEN)return {changed:false,reason:"V4_PORTFOLIO_POSITION_LIMIT"};
+    if(open.length>=MAX_OPEN)
+     return denyEntry("V4_PORTFOLIO_POSITION_LIMIT",[-1,1].includes(Number(current.pendingSignal)));
     const s=Number(current.pendingSignal);
     if(open.filter(p=>Number(p.side)===s).length>=MAX_SAME_SIDE)
-     return {changed:false,reason:"V4_SAME_SIDE_CONCENTRATION_LIMIT"};
+     return denyEntry("V4_SAME_SIDE_CONCENTRATION_LIMIT",[-1,1].includes(s));
    }
    const r=current.position?
     applySpotPaperExit(current,quote,costs,now,limits):

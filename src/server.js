@@ -935,7 +935,8 @@ async function scanActiveV4Paper(update=()=>{}){
    sampleQualifiedForProfitClaims:attribution.sampleQualifiedForProfitClaims,
    invalidExitCount:attribution.invalidCount,
    unknownPolicyCount:attribution.unknownPolicyCount,
-   byPolicy,recentExits
+   byPolicy,recentExits,
+   exitEvidenceBreakdown:attribution.exitEvidenceBreakdown
   };
   // These are QUOTE ATTEMPTS, not counts of distinct missed trades.
   // The counters reset on every engine restart.

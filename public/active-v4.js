@@ -187,7 +187,7 @@ function policyStatisticsTable(source,blocked){
  return '<div class="policy-table-scroll"><table class="policy-score-table">'+
   '<thead><tr><th>Entry setup</th><th>Saved exits</th><th>Realized net</th>'+
   '<th>Profit factor</th><th>Stop / TP</th><th>Verified exit source</th>'+
-  '<th>Modeled fees</th></tr></thead><tbody>'+
+  '<th>Modeled fees</th><th>Observed quote exit net</th><th>OHLC fallback exit net</th></tr></thead><tbody>'+
   items.map(([code,label])=>{
    const x=source?.[code],n=x?.closed??0,disabled=blocked.includes(code);
    return '<tr><td class="policy-name">'+e(label)+
@@ -198,8 +198,11 @@ function policyStatisticsTable(source,blocked){
     '<td>'+((x?.stopExits??0)+' / '+(x?.targetExits??0))+'</td>'+
     '<td>'+((x?.quoteObservedExits??0)+' observed · '+
      (x?.candleFallbackExits??0)+' fallback')+'</td>'+
-    '<td>'+(x?.modeledFeesUSDT==null?'NOT VERIFIED':f(x.modeledFeesUSDT,3))+
-    '</td></tr>';
+    '<td>'+(x?.modeledFeesUSDT==null?'NOT VERIFIED':f(x.modeledFeesUSDT,3))+'</td>'+
+    '<td class="'+signedClass(n?x.quoteObservedExitNetUSDT:null)+'">'+
+     (n?pnl(x.quoteObservedExitNetUSDT):'—')+'</td>'+
+    '<td class="'+signedClass(n?x.closedOHLCFallbackExitNetUSDT:null)+'">'+
+     (n?pnl(x.closedOHLCFallbackExitNetUSDT):'—')+'</td></tr>';
   }).join('')+'</tbody></table></div>';
 }
 function renderV4PolicyAttribution(){
@@ -215,7 +218,22 @@ function renderV4PolicyAttribution(){
  }
  const blocked=Array.isArray(guard.disabledForNewEntries)?guard.disabledForNewEntries:[];
  const selected=report.byCoin?.[model.selected]??{};
- host.innerHTML='<div class="v4-audit-warning"><b>Active risk filter:</b> '+
+ const evidence=report.exitEvidenceBreakdown;
+ const sourceAudit=evidence&&evidence.sourcePnlReconciled===true?
+  '<div class="v4-audit-kpis"><div><small>Observed bid/ask PAPER exit net</small>'+
+   '<strong class="'+signedClass(evidence.observedQuoteExitNetUSDT)+'">'+
+    pnl(evidence.observedQuoteExitNetUSDT)+'</strong>'+
+   '<small>'+evidence.observedQuoteExitCount+' observed-side exits</small></div>'+
+   '<div><small>Closed-candle OHLC FALLBACK net</small>'+
+    '<strong class="'+signedClass(evidence.closedOHLCFallbackExitNetUSDT)+'">'+
+     pnl(evidence.closedOHLCFallbackExitNetUSDT)+'</strong>'+
+    '<small>'+evidence.closedOHLCFallbackExitCount+' simulated fallback exits</small></div></div>'+
+   '<p class="v4-audit-note">These are modeled PAPER returns, not real fills. '+
+    'Fallback candle prices are not observed executable bid/ask quotes; neither type includes borrow/funding. '+
+    'Do not interpret a positive combined paper total as verified trading profit.</p>':
+   '<p class="v4-integrity-alert">Exit source PnL reconciliation UNVERIFIED. '+
+    'Do not compare total saved PnL as execution-confirmed.</p>';
+ host.innerHTML=sourceAudit+'<div class="v4-audit-warning"><b>Active risk filter:</b> '+
   'Trend-reclaim LONG cannot open NEW V4 paper trades because it was negative in training, review and holdout. '+
   'Existing saved positions retain their SL/TP and normal exits. The remaining patterns are still experimental, not proven profitable.</div>'+
   '<h3 class="policy-coin-header">'+e(model.selected)+' · actual saved V4 exits by setup</h3>'+

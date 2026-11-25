@@ -234,8 +234,9 @@ function renderV4PolicyAttribution(){
    '<p class="v4-integrity-alert">Exit source PnL reconciliation UNVERIFIED. '+
     'Do not compare total saved PnL as execution-confirmed.</p>';
  host.innerHTML=sourceAudit+'<div class="v4-audit-warning"><b>Active risk filter:</b> '+
-  'Trend-reclaim LONG cannot open NEW V4 paper trades because it was negative in training, review and holdout. '+
-  'Existing saved positions retain their SL/TP and normal exits. The remaining patterns are still experimental, not proven profitable.</div>'+
+  'NEW V4 trend-reclaim LONG and sweep-reclaim LONG entries are defensively blocked. '+
+  'Trend LONG lost in training, review and holdout; sweep LONG lost in training, holdout, stressed holdout and its first two observed-quote exits (historical review was positive). '+
+  'The two forward exits are far too few to establish expectancy. Existing positions keep their SL/TP and normal exits. SHORT patterns remain experimental, not proven profitable.</div>'+
   '<h3 class="policy-coin-header">'+e(model.selected)+' · actual saved V4 exits by setup</h3>'+
   policyStatisticsTable(selected,blocked)+
   '<h3 class="policy-coin-header">All 28 V4 coins · separate simulated balances, setup attribution</h3>'+

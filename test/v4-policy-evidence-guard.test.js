@@ -4,18 +4,23 @@ import {mkdtemp,rm,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus,
- V4_BLOCKED_POLICY} from "../src/v4-entry-policy.js";
+ V4_BLOCKED_POLICY,V4_SWEEP_LONG_POLICY} from "../src/v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "../src/v4-forward-attribution.js";
 import {ActiveRegimeV4Paper} from "../src/active-regime-v4-paper.js";
 
-test("V4 blocks just the long trend reclaim for NEW forward paper entries",()=>{
+test("V4 defensively blocks two long setups for NEW forward paper entries only",()=>{
  const status=v4PolicyEntryGuardStatus();
- assert.deepEqual(status.disabledForNewEntries,[V4_BLOCKED_POLICY]);
+ assert.deepEqual(status.disabledForNewEntries,[V4_BLOCKED_POLICY,V4_SWEEP_LONG_POLICY]);
  assert.equal(v4PolicyEntryGate(1,V4_BLOCKED_POLICY).allowed,false);
  assert.equal(v4PolicyEntryGate(1,V4_BLOCKED_POLICY).reason,
   "V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
+ assert.equal(v4PolicyEntryGate(1,V4_SWEEP_LONG_POLICY).allowed,false);
+ assert.equal(v4PolicyEntryGate(1,V4_SWEEP_LONG_POLICY).reason,
+  "V4_SWEEP_LONG_NEGATIVE_HISTORICAL_AND_FORWARD_EVIDENCE");
+ assert.equal(status.sweepLongDecisionEvidence.savedObservedQuoteExits.sample,2);
+ assert.equal(status.sweepLongDecisionEvidence.reviewWasPositive,true);
  for(const [side,policy] of [[-1,"V4_TREND_RECLAIM_SHORT"],
-  [-1,"V4_SWEEP_RECLAIM_SHORT"],[1,"V4_SWEEP_RECLAIM_LONG"]])
+  [-1,"V4_SWEEP_RECLAIM_SHORT"]])
   assert.equal(v4PolicyEntryGate(side,policy).allowed,true,policy);
  assert.equal(v4PolicyEntryGate(1,"V4_TREND_RECLAIM_SHORT").allowed,false);
  assert.equal(v4PolicyEntryGate(1,"OLD_ORIGINAL_LONG").allowed,false);
@@ -110,4 +115,41 @@ test("published historical OHLC report is explicitly separated from actual V4 fo
  assert.match(app,/historicalBacktestsIncluded|historical V4|Historical V4/i);
  assert.match(server,/HISTORICAL_V4_RESEARCH_READ_ONLY/);
  assert.doesNotMatch(app,/\/api\/paper\/all-trades|\/api\/paper\/coin-history/);
+});
+
+test("old sweep-long pending signal cannot open, but an already-open sweep-long position can exit",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v4-sweep-entry-block-"));
+ try{
+  const pilot=await new ActiveRegimeV4Paper(dir).init();
+  const now=Date.UTC(2026,10,24,12,0),last=now-1800000;
+  const bars=Array.from({length:200},(_,i)=>{
+   const close=100+i*.01;
+   return {time:last-(199-i)*1800000,open:close-.1,high:close+.5,
+    low:close-.5,close,volume:900};
+  });
+  await pilot.scan("BTC",bars,{},now);
+  const saved=pilot.state.books.BTC;
+  saved.pendingSignal=1;
+  saved.pendingSignalAtr=.8;
+  saved.pendingSignalTime=last;
+  saved.pendingSignalPolicy=V4_SWEEP_LONG_POLICY;
+  const quote={coin:"BTC",symbol:"BTCUSDT",bid:99.8,ask:99.9,
+   bidQty:200,askQty:200,spreadBps:10,receivedAt:now+1200};
+  const before=JSON.stringify(saved);
+  const denied=await pilot.observedQuote("BTC",quote,{},now+1300);
+  assert.equal(denied.changed,false);
+  assert.equal(denied.reason,"V4_SWEEP_LONG_NEGATIVE_HISTORICAL_AND_FORWARD_EVIDENCE");
+  assert.equal(JSON.stringify(saved),before,"blocked entry must not change ledger");
+  // A pre-existing position retains its real saved stop/target.
+  saved.position={side:1,qty:1,entry:101,entryFee:.01,entryTime:now-60000,
+   stop:100,target:104,exitMode:"fixed",trailActive:false,
+   signalPolicy:V4_SWEEP_LONG_POLICY,entryQuoteSource:"OBSERVED_SPOT_BOOK"};
+  const exited=await pilot.observedQuote("BTC",quote,{},now+1300);
+  assert.equal(exited.changed,true);
+  assert.equal(exited.kind,"EXIT");
+  assert.equal(pilot.state.books.BTC.position,null);
+  assert.equal(pilot.state.books.BTC.trades.length,1);
+  assert.equal(pilot.state.books.BTC.trades[0].reason,"STOP");
+  assert.equal(pilot.state.books.BTC.trades[0].signalPolicy,V4_SWEEP_LONG_POLICY);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

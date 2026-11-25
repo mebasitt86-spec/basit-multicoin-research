@@ -909,6 +909,43 @@ async function scanActiveV4Paper(update=()=>{}){
     Object.entries(funnel.coins)
       .filter(([,c])=>c.lastMeaningfulQuoteGate)
       .slice(0,15).map(([coin,c])=>[coin,c.lastMeaningfulQuoteGate.reason]));
+  // READ-ONLY: actual saved V4 paper exits, not historical model performance.
+  const attribution=auditSnapshot.savedForwardPolicyAttribution;
+  const byPolicy=Object.fromEntries(Object.entries(attribution.policies)
+   .filter(([,row])=>row.closed>0)
+   .map(([policy,row])=>[policy,{
+    closed:row.closed,wins:row.wins,losses:row.losses,
+    netUSDT:row.netUSDT,expectancyUSDT:row.expectancyUSDT,
+    profitFactor:row.profitFactor,
+    stopExits:row.stopExits,targetExits:row.targetExits,
+    timeExits:row.timeExits,candleFallbackExits:row.candleFallbackExits,
+    quoteObservedExits:row.quoteObservedExits
+   }]));
+  const recentExits=auditSnapshot.coins
+   .flatMap(c=>(c.lastExits??[]).map(t=>({
+    coin:c.coin,policy:t.policy,side:t.side,exitAt:t.exitTime,
+    netPnlUSDT:t.netPnl,reason:t.reason,exitSource:t.executionSource,
+    savedStopAtExit:t.savedStopAtExit,savedTargetAtExit:t.savedTargetAtExit
+   })))
+   .sort((a,b)=>Date.parse(b.exitAt)-Date.parse(a.exitAt)).slice(0,8);
+  summary.savedV4ClosedPerformance={
+   forwardSavedOnly:true,olderLedgersExcluded:true,
+   closed:attribution.retainedClosedCount,
+   realizedNetUSDT:auditSnapshot.allCoinIndependentRealizedNetUSDT,
+   sampleQualifiedForProfitClaims:attribution.sampleQualifiedForProfitClaims,
+   invalidExitCount:attribution.invalidCount,
+   unknownPolicyCount:attribution.unknownPolicyCount,
+   byPolicy,recentExits
+  };
+  // These are QUOTE ATTEMPTS, not counts of distinct missed trades.
+  // The counters reset on every engine restart.
+  const reasons={};
+  for(const c of Object.values(funnel.coins))
+   for(const [reason,count]of Object.entries(c.quoteDenials??{}))
+    reasons[reason]=(reasons[reason]??0)+count;
+  summary.quoteAdmissionDenialsSinceRestart=
+   Object.fromEntries(Object.entries(reasons)
+    .sort((a,b)=>b[1]-a[1]).slice(0,8));
   console.log("ACTIVE_V4_PAPER_SCAN "+JSON.stringify(summary));
   return summary;
  }finally{activeV4ScanBusy=false;}

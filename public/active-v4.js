@@ -377,7 +377,7 @@ function renderV4SignalFunnel(){
     e(riya(c.lastMeaningfulQuoteGate.at)):'NO ADMISSION FAILURE OBSERVED')+'</p>'+
   '<p class="funnel-meta">Entry policies signaled: '+
    (signals.length?signals.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE')+'</p>'+
-  '<p class="funnel-meta">Quote checks rejected: '+
+  '<p class="funnel-meta">Quote checks rejected (observed attempts, not missed trade count): '+
    (causes.length?causes.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE OBSERVED')+'</p>'+
   '<p class="v4-audit-note">A repeated signal while the same coin already has an open paper position is not a new trade opportunity. Other signals still require a fresh executable-side quote, enough depth, and risk approval. '+count(total.signalsOccupancyUnknown)+' signals have unknown occupancy. An unfilled window is not proof an executable trade was missed. Quote gate counters reset after restart; archived and historical trades are excluded.</p>';
 }

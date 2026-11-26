@@ -38,7 +38,7 @@ test("real production visual QA validates guest unknown state and responsive mob
 });
 
 test("real V4 guest renderer wipes a cached open trade and shows no false zero",()=>{
- const ids=[...html.matchAll(/\\bid="([^"]+)"/g)].map(x=>x[1]);
+ const ids=[...html.matchAll(/id="([^"]+)"/g)].map(x=>x[1]);
  const nodes=Object.fromEntries(ids.map(id=>[id,{
   textContent:"",innerHTML:"",className:"",hidden:false,value:"",
   style:{},addEventListener(){} }]));

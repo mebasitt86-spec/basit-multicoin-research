@@ -215,6 +215,14 @@ export class ActiveRegimeV4Paper{
  }
  snapshot(now=Date.now(),quotes=null,costs={}){
   let closed=0,open=0,realizedNet=0,initialized=0,marked=0;
+  // Transparent, separately attributed paper pilot results. An older saved
+  // V4 sweep short can never be silently relabeled as a new pilot fill.
+  const pilotTrades=ACTIVE_V4_COINS.flatMap(c=>
+   (this.state?.books?.[c]?.trades??[]).filter(t=>
+    t?.experimentalPilot?.id===V4_SWEEP_SHORT_PILOT_ID));
+  const pilotOpen=ACTIVE_V4_COINS.filter(c=>
+   this.state?.books?.[c]?.position?.experimentalPilot?.id===
+    V4_SWEEP_SHORT_PILOT_ID).length;
   const marksByCoin={};
   const coins=ACTIVE_V4_COINS.map(coin=>{
    const b=this.state?.books?.[coin],p=this.state?.profiles?.[coin];
@@ -271,7 +279,14 @@ export class ActiveRegimeV4Paper{
     maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
     minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
     version:V4_SWEEP_SHORT_PILOT_ID,existingPositionsUnaffected:true,
-    paperOnly:true,profitabilityProven:false},
+    paperOnly:true,profitabilityProven:false,
+    observedForward:{
+     savedOpen:pilotOpen,savedClosed:pilotTrades.length,
+     realizedNetUSDT:Math.round(pilotTrades.reduce((a,t)=>a+Number(t.netPnl??0),0)*10000)/10000,
+     quoteObservedExits:pilotTrades.filter(t=>
+      t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length,
+     note:"Forward V4 quote-observed pilot trades only, NOT historical strategy results or independent profit validation."
+    }},
    coins,
    warning:"New strategy only; each coin has a separate 1,000 USDT simulated ledger. Aggregate realized PnL is a sum of separate hypothetical wallets, not one account. Funding/borrow costs not included."};
  }

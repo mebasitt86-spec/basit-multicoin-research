@@ -456,6 +456,19 @@ function renderV4SignalFunnel(){
    (Object.keys(c.firstDenialByReason24h??{}).length?
      Object.entries(c.firstDenialByReason24h).map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):
      'NONE OBSERVED')+'</p>'+
+  '<p class="funnel-meta">Expired signal windows with saved first observed quote-denial evidence (24h): '+
+   (Object.keys(total.persistedUnfilledObservedFirstDenials??{}).length?
+    Object.entries(total.persistedUnfilledObservedFirstDenials).map(([k,v])=>
+      e(k)+' ('+count(v)+')').join(', '):'NONE')+
+   ' · expired windows without captured denial: '+
+   count(total.persistedUnfilledDenialUnknown)+'</p>'+
+  '<p class="funnel-meta">Latest selected-coin expired signal: '+
+   (c.mostRecentUnfilled?
+     e(riya(c.mostRecentUnfilled.at))+' · '+
+     (c.mostRecentUnfilled.denialEvidence==='OBSERVED_FIRST_REJECTED_ENTRY_QUOTE'?
+       'first observed blocker: '+e(c.mostRecentUnfilled.firstObservedDenialReason):
+       'specific blocker NOT CAPTURED'):
+     'NONE IN RETAINED LAST 24H')+'</p>'+
   '<p class="funnel-meta">Most recent policy-blocked pattern: '+
    (c.mostRecentBlockedPolicySignal?e(c.mostRecentBlockedPolicySignal.policy)+' · '+
     e(riya(c.mostRecentBlockedPolicySignal.at))+
@@ -463,7 +476,7 @@ function renderV4SignalFunnel(){
      ' · coin was already open':''):'NONE RECORDED')+'</p>'+
   '<p class="funnel-meta">Quote checks rejected (observed attempts, not missed trade count): '+
    (causes.length?causes.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE OBSERVED')+'</p>'+
-  '<p class="v4-audit-note">A repeated signal while the same coin already has an open paper position is not a new trade opportunity. Other signals still require a fresh executable-side quote, enough depth, and risk approval. '+count(total.signalsOccupancyUnknown)+' signals have unknown occupancy. An unfilled window is not proof an executable trade was missed. *A unique quote-denied signal may subsequently open and is NOT a missed trade. Policy-blocked patterns never open or reverse automatically. Older blocked events predate this audit. Quote counters reset after restart; archived and historical trades are excluded.</p>';
+  '<p class="v4-audit-note">A repeated signal while the same coin already has an open paper position is not a new trade opportunity. Other signals still require a fresh executable-side quote, enough depth, and risk approval. '+count(total.signalsOccupancyUnknown)+' signals have unknown occupancy. An unfilled window is not proof an executable trade was missed. *A unique quote-denied signal may subsequently open and is NOT a missed trade. Policy-blocked patterns never open or reverse automatically. Older blocked events predate this audit. Quote counters reset after restart; saved first-denial reasons survive restarts but are not proof of a missed executable trade. Archived and historical trades are excluded.</p>';
 }
 
 function renderV4PositionIntegrity(){

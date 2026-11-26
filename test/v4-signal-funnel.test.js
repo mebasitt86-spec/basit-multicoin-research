@@ -103,4 +103,12 @@ test("repeated quote rejection ticks are one unique saved signal window",()=>{
  assert.equal(q2.total.distinctQuoteDeniedWindows24h,2);
  assert.equal(q2.total.firstDenialByReason24h.SPREAD_TOO_WIDE,1);
  assert.equal(q2.total.paperEntries,0);
+ // Premature quotes and an expired saved signal never qualify as new
+ // entry-window opportunities even if the raw quote check is rejected.
+ recordV4QuoteGate(gates,"LINK","SPREAD_TOO_WIDE",stamp-1,{
+  ...signal,pendingSignalTime:stamp-1800000, pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"});
+ recordV4QuoteGate(gates,"LINK","SPREAD_TOO_WIDE",stamp+3600000,{
+  ...signal,pendingSignalTime:stamp, pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"});
+ const q3=v4SignalFunnel({LINK:{coin:"LINK",events:[]}},gates,null,stamp+3600000);
+ assert.equal(q3.total.distinctQuoteDeniedWindows24h,2);
 });

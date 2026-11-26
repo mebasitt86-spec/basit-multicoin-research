@@ -370,7 +370,9 @@ function renderV4SignalFunnel(){
   .sort((a,b)=>b[1]-a[1]).slice(0,4);
  box.innerHTML=
   '<div class="funnel-grid">'+
-   '<div><small>28 coins · closed signals</small><b>'+count(total.signals)+'</b></div>'+
+   '<div><small>28 coins · admitted-policy signals</small><b>'+count(total.signals)+'</b></div>'+
+   '<div><small>Policy-blocked patterns</small><b>'+count(total.policyBlockedSignals)+'</b></div>'+
+   '<div><small>Unique quote-denied signal windows*</small><b>'+count(total.distinctQuoteDeniedWindows24h)+'</b></div>'+
    '<div><small>Signals while coin occupied</small><b>'+count(total.signalsWhilePositionOpen)+'</b></div>'+
    '<div><small>Saved V4 entries</small><b>'+count(total.paperEntries)+'</b></div>'+
    '<div><small>Unfilled next-bar windows</small><b>'+count(total.unfilled)+'</b></div>'+
@@ -379,7 +381,8 @@ function renderV4SignalFunnel(){
    '<span>'+count(c.last24h.closedSignals)+' closed signals · '+
     count(c.last24h.signalsWhilePositionOpen)+' while this coin already open · '+
     count(c.last24h.savedEntries)+' entries · '+
-    count(c.last24h.unfilledWindows)+' expired windows (24h)</span></p>'+
+    count(c.last24h.unfilledWindows)+' expired windows · '+
+    count(c.last24h.policyBlockedSignals)+' policy-blocked patterns (24h)</span></p>'+
   '<p class="funnel-meta">Fresh live quote: '+(c.quoteFresh?'YES':'NO')+
    ' · age '+(c.quoteAgeMs==null?'not observed':count(c.quoteAgeMs)+' ms')+
    ' · spread '+(c.quoteSpreadBps==null?'not observed':f(c.quoteSpreadBps,2)+' bps')+
@@ -396,9 +399,19 @@ function renderV4SignalFunnel(){
     e(riya(c.lastMeaningfulQuoteGate.at)):'NO ADMISSION FAILURE OBSERVED')+'</p>'+
   '<p class="funnel-meta">Entry policies signaled: '+
    (signals.length?signals.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE')+'</p>'+
+  '<p class="funnel-meta">Distinct selected-coin signals with at least one quote rejection since latest restart (24h): '+
+   count(c.distinctQuoteDeniedWindows24h)+' · first reason: '+
+   (Object.keys(c.firstDenialByReason24h??{}).length?
+     Object.entries(c.firstDenialByReason24h).map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):
+     'NONE OBSERVED')+'</p>'+
+  '<p class="funnel-meta">Most recent policy-blocked pattern: '+
+   (c.mostRecentBlockedPolicySignal?e(c.mostRecentBlockedPolicySignal.policy)+' · '+
+    e(riya(c.mostRecentBlockedPolicySignal.at))+
+    (c.mostRecentBlockedPolicySignal.alreadyInPositionAtClose===true?
+     ' · coin was already open':''):'NONE RECORDED')+'</p>'+
   '<p class="funnel-meta">Quote checks rejected (observed attempts, not missed trade count): '+
    (causes.length?causes.map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE OBSERVED')+'</p>'+
-  '<p class="v4-audit-note">A repeated signal while the same coin already has an open paper position is not a new trade opportunity. Other signals still require a fresh executable-side quote, enough depth, and risk approval. '+count(total.signalsOccupancyUnknown)+' signals have unknown occupancy. An unfilled window is not proof an executable trade was missed. Quote gate counters reset after restart; archived and historical trades are excluded.</p>';
+  '<p class="v4-audit-note">A repeated signal while the same coin already has an open paper position is not a new trade opportunity. Other signals still require a fresh executable-side quote, enough depth, and risk approval. '+count(total.signalsOccupancyUnknown)+' signals have unknown occupancy. An unfilled window is not proof an executable trade was missed. *A unique quote-denied signal may subsequently open and is NOT a missed trade. Policy-blocked patterns never open or reverse automatically. Older blocked events predate this audit. Quote counters reset after restart; archived and historical trades are excluded.</p>';
 }
 
 function renderV4PositionIntegrity(){

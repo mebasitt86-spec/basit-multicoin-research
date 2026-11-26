@@ -25,9 +25,16 @@ test("V4 same-side exposure cap is recorded as a REAL quote-denial reason withou
  assert.equal(r.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
  assert.equal(p.gateStats.get("LINK").counts.V4_SAME_SIDE_CONCENTRATION_LIMIT,1);
  assert.equal(p.lastGate.get("LINK").reason,r.reason);
+ assert.equal(p.gateStats.get("LINK").windows.length,1);
+ const repeat=await p.observedQuote("LINK",quote,{},stamp+1);
+ assert.equal(repeat.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
+ assert.equal(p.gateStats.get("LINK").counts.V4_SAME_SIDE_CONCENTRATION_LIMIT,2);
+ assert.equal(p.gateStats.get("LINK").windows.length,1,
+  "Repeated quote ticks must not become additional blocked signals");
  assert.equal(JSON.stringify(p.state),before);
  const f=v4SignalFunnel(p.state.books,p.gateStats,null,stamp);
- assert.equal(f.coins.LINK.quoteDenials.V4_SAME_SIDE_CONCENTRATION_LIMIT,1);
+ assert.equal(f.coins.LINK.quoteDenials.V4_SAME_SIDE_CONCENTRATION_LIMIT,2);
+ assert.equal(f.coins.LINK.distinctQuoteDeniedWindows24h,1);
 });
 test("V4 total 4-position cap is recorded without fake entry or account impact",async()=>{
  const p=make([["BTC",-1],["ETH",1],["SOL",1],["DOGE",-1]]);

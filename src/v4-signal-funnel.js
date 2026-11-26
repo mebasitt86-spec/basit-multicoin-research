@@ -169,7 +169,11 @@ export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null
   Number.isFinite(w.firstAt)&&w.firstAt>=now-86400000&&w.firstAt<=now+1000);
  const side=Number(book?.pendingSignal),signalTime=Number(book?.pendingSignalTime);
  const policy=String(book?.pendingSignalPolicy??"");
+ // A 30m closed-bar signal is admissible only during its NEXT 30m bar.
+ // An old pending signal, or a premature tick, is not a distinct opportunity.
+ const windowAge=now-signalTime;
  if([-1,1].includes(side)&&Number.isSafeInteger(signalTime)&&signalTime>0&&
+    windowAge>=1800000&&windowAge<3600000&&
     policy.startsWith("V4_")){
   const key=[signalTime,side,policy].join("|");
   if(!windows.some(w=>w.key===key))

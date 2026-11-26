@@ -1,0 +1,32 @@
+name: V6 Selective Failed-LONG Reversal Research
+on:
+  pull_request:
+    paths:
+      - "src/v6-failed-long-reversal-research.js"
+      - "test/v6-failed-long-reversal-research.test.js"
+      - "scripts/v6-failed-long-reversal-audit.mjs"
+      - ".github/workflows/v6-failed-long-reversal.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  independent-v6-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test causal V6 research and immutable saved ledger
+        run: node --test test/v6-failed-long-reversal-research.test.js
+      - name: Audit 28 coins with chronological splits and stressed costs
+        run: node scripts/v6-failed-long-reversal-audit.mjs
+      - name: Save separate V6 research artifact (never paper ledger)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v6-failed-long-confirmed-reversal
+          path: v6-failed-long-reversal-audit.json
+          if-no-files-found: warn
+          retention-days: 30

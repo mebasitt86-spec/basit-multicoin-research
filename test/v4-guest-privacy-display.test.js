@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {createContext,runInContext} from "node:vm";
 
 const app=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
 const html=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8");
@@ -34,4 +35,36 @@ test("real production visual QA validates guest unknown state and responsive mob
  assert.match(qa,/row\.mobileMediaQuery=/);
  assert.match(qa,/row\.horizontalOverflow=/);
  assert.match(qa,/V4_RESPONSIVE_LAYOUT_REGRESSION/);
+});
+
+test("real V4 guest renderer wipes a cached open trade and shows no false zero",()=>{
+ const ids=[...html.matchAll(/\\bid="([^"]+)"/g)].map(x=>x[1]);
+ const nodes=Object.fromEntries(ids.map(id=>[id,{
+  textContent:"",innerHTML:"",className:"",hidden:false,value:"",
+  style:{},addEventListener(){} }]));
+ const context=createContext({
+  document:{getElementById:id=>nodes[id]??null,addEventListener(){},
+   querySelectorAll:()=>[]},
+  location:{pathname:"/"},sessionStorage:{getItem:()=>null},
+  window:{},setInterval(){},fetch(){throw Error("Guest must not fetch private data");}
+ });
+ runInContext(app,context);
+ runInContext(`model.snapshot={coins:[{coin:"NIGHT",open:{side:"SHORT"}}]};
+  model.coinHistory={trades:[{netPnl:100}]};
+  model.chartSeq=6;model.historySeq=11;
+  model.series={setData(rows){globalThis.chartCleared=rows.length===0;}};
+  model.seriesMarkers={setMarkers(rows){globalThis.markersCleared=rows.length===0;}};
+  showSignIn();render();
+  globalThis.cleared=(model.snapshot===null&&model.coinHistory===null);
+  globalThis.seqProtected=model.chartSeq===8&&model.historySeq===13;`,context);
+ assert.equal(context.cleared,true);
+ assert.equal(context.chartCleared,true);
+ assert.equal(context.markersCleared,true);
+ assert.equal(context.seqProtected,true);
+ assert.equal(nodes.totalOpen.textContent,"SIGN IN TO VIEW");
+ assert.equal(nodes.positionsCount.textContent,"SIGN IN TO VIEW");
+ assert.equal(nodes.totalRealized.textContent,"SIGN IN TO VIEW");
+ assert.match(nodes.positionCards.innerHTML,/Sign in/);
+ assert.match(nodes.coinHistory.innerHTML,/Sign in/);
+ assert.equal(nodes.v4AuthNotice.hidden,false);
 });

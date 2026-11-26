@@ -1,6 +1,33 @@
 // V4 present-tense signal funnel. Only ACTIVE_V4 ledger events count.
 // No archived ledgers, synthetic trades, or historical backtest signals.
-const SIGNAL_EVENTS=new Set(["CLOSED_BAR_SIGNAL","CLOSED_SIGNAL_UNFILLED","PAPER_ENTRY","PAPER_EXIT"]);
+import {v4PolicyEntryGate} from "./v4-entry-policy.js";
+const SIGNAL_EVENTS=new Set(["CLOSED_BAR_SIGNAL","CLOSED_SIGNAL_UNFILLED",
+ "V4_POLICY_SIGNAL_BLOCKED","PAPER_ENTRY","PAPER_EXIT"]);
+
+// Record ONLY newly completed V4 signals that the existing policy gate excluded.
+// Diagnostic event, not a paper entry; never replay old bars into saved history.
+export function v4BlockedPolicyEvents(bars,raw,allowed,policies,previousTime=null,intervalMs=1800000){
+ if(!Array.isArray(bars)||!Array.isArray(raw)||!Array.isArray(allowed)||
+    !Array.isArray(policies)||bars.length!==raw.length||
+    bars.length!==allowed.length||bars.length!==policies.length||
+    ![null,undefined].includes(previousTime)&&!Number.isSafeInteger(previousTime))
+  throw Error("Invalid V4 blocked-policy observation input");
+ const events=[];
+ for(let i=0;i<bars.length;i++){
+  const b=bars[i],fresh=previousTime==null?
+   i===bars.length-1:b.time>previousTime;
+  if(!fresh||![-1,1].includes(raw[i])||allowed[i]!==0)continue;
+  const gate=v4PolicyEntryGate(raw[i],policies[i]);
+  if(gate.allowed)continue;
+  if(!Number.isSafeInteger(b.time)||!Number.isSafeInteger(intervalMs)||
+     intervalMs<=0)throw Error("Invalid V4 signal-close event time");
+  events.push({time:new Date(b.time+intervalMs).toISOString(),
+   type:"V4_POLICY_SIGNAL_BLOCKED",side:raw[i]===1?"LONG":"SHORT",
+   signalPolicy:policies[i],reason:gate.reason,
+   note:"Original closed-bar pattern rejected for NEW entries only. No reversal or historical paper fill."});
+ }
+ return events;
+}
 const ms=x=>{const v=Date.parse(x);return Number.isFinite(v)?v:null;};
 const r=x=>Math.round(x*10000)/10000;
 const when=x=>Number.isSafeInteger(x)&&x>0?x:typeof x==="string"?ms(x):null;
@@ -26,6 +53,10 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
  const total={signals:0,signalsWhilePositionOpen:0,signalsWithoutPositionAtClose:0,
   signalsOccupancyUnknown:0,unfilled:0,paperEntries:0,paperExits:0,
   freshSpotQuotes:0,pending:0,open:0,last24hByPolicy:{},
+  policyBlockedSignals:0,blockedByPolicy:{},
+  blockedSignalsWhilePositionOpen:0,blockedSignalsWithoutPosition:0,
+  blockedSignalsOccupancyUnknown:0,
+  distinctQuoteDeniedWindows24h:0,firstDenialByReason24h:{},
   actionableSignals:0,unknownSignalPolicyCount:0};
  const coins={};
  for(const [coin,book] of Object.entries(books)){
@@ -35,7 +66,10 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   });
   const counts={signals:0,signalsWhilePositionOpen:0,signalsWithoutPositionAtClose:0,
    signalsOccupancyUnknown:0,unfilled:0,paperEntries:0,paperExits:0,
-   byPolicy:{},recentSignals:[],recentUnfilled:[],lastRecordedEntryAt:null};
+   byPolicy:{},blockedByPolicy:{},policyBlockedSignals:0,
+   blockedSignalsWhilePositionOpen:0,blockedSignalsWithoutPosition:0,
+   blockedSignalsOccupancyUnknown:0,
+   recentBlocked:[],recentSignals:[],recentUnfilled:[],lastRecordedEntryAt:null};
   for(const e of events){
    if(e.type==="CLOSED_BAR_SIGNAL"){
     counts.signals++;total.signals++;
@@ -49,6 +83,17 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
     counts[key]++;total[key]++;
     counts.recentSignals.push({at:e.time,side:e.side??null,policy,
      alreadyInPositionAtClose:occupied});
+   }else if(e.type==="V4_POLICY_SIGNAL_BLOCKED"){
+    counts.policyBlockedSignals++;total.policyBlockedSignals++;
+    const policy=String(e.signalPolicy??"UNKNOWN");
+    counts.blockedByPolicy[policy]=(counts.blockedByPolicy[policy]??0)+1;
+    total.blockedByPolicy[policy]=(total.blockedByPolicy[policy]??0)+1;
+    const occupied=alreadyPositionedAtSignal(book,e);
+    const key=occupied===true?"blockedSignalsWhilePositionOpen":
+     occupied===false?"blockedSignalsWithoutPosition":"blockedSignalsOccupancyUnknown";
+    counts[key]++;total[key]++;
+    counts.recentBlocked.push({at:e.time,side:e.side??null,policy,
+     reason:e.reason??"UNKNOWN_GUARD",alreadyInPositionAtClose:occupied});
    }else if(e.type==="CLOSED_SIGNAL_UNFILLED"){
     counts.unfilled++;total.unfilled++;
     counts.recentUnfilled.push({at:e.time,side:e.side??null,
@@ -68,6 +113,15 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   const fresh=age!==null&&age>=0&&age<=1500;
   if(fresh)total.freshSpotQuotes++;
   const savedGate=gateStats?.get?.(coin)??null;
+  const deniedWindows=(savedGate?.windows??[]).filter(w=>
+   Number.isFinite(w.firstAt)&&w.firstAt>=cutoff&&w.firstAt<=now+1000);
+  const firstDenialByReason24h={};
+  for(const w of deniedWindows){
+   const reason=String(w.firstReason??"UNKNOWN");
+   firstDenialByReason24h[reason]=(firstDenialByReason24h[reason]??0)+1;
+   total.firstDenialByReason24h[reason]=(total.firstDenialByReason24h[reason]??0)+1;
+  }
+  total.distinctQuoteDeniedWindows24h+=deniedWindows.length;
   const pTime=Number(book?.pendingSignalTime);
   const phase=book?.position?"OPEN_PAPER_POSITION":
    hasPending?"AWAITING_QUOTE_ADMISSION":
@@ -79,14 +133,22 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
    latestSignal:counts.recentSignals.at(-1)??null,
    recentSignals:counts.recentSignals.slice(-5),
    last24h:{closedSignals:counts.signals,
+    policyBlockedSignals:counts.policyBlockedSignals,
+    blockedByPolicy:counts.blockedByPolicy,
+    blockedSignalsWhilePositionOpen:counts.blockedSignalsWhilePositionOpen,
+    blockedSignalsWithoutPosition:counts.blockedSignalsWithoutPosition,
+    blockedSignalsOccupancyUnknown:counts.blockedSignalsOccupancyUnknown,
     signalsWhilePositionOpen:counts.signalsWhilePositionOpen,
     signalsWithoutPositionAtClose:counts.signalsWithoutPositionAtClose,
     signalsOccupancyUnknown:counts.signalsOccupancyUnknown,
     unfilledWindows:counts.unfilled,
     savedEntries:counts.paperEntries,savedExits:counts.paperExits,byPolicy:counts.byPolicy},
+   mostRecentBlockedPolicySignal:counts.recentBlocked.at(-1)??null,
    mostRecentUnfilled:counts.recentUnfilled.at(-1)??null,
    lastRecordedEntryAt:counts.lastRecordedEntryAt,
    quoteDenials:savedGate?.counts??{},
+   distinctQuoteDeniedWindows24h:deniedWindows.length,
+   firstDenialByReason24h,
    lastMeaningfulQuoteGate:savedGate?.last??null,
    warning:"Signal is NOT a fill. Unfilled windows cannot prove an executable quote was missed."};
  }
@@ -94,12 +156,27 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   observationHours:24,total,coins,olderStrategiesIncluded:false,
   historicalBacktestSignalsIncluded:false,causalSavedEventsOnly:true,
   speculativeMissedTradeClaims:false,
-  warning:"Signals that occur while the SAME coin already has a position are not new entry opportunities. Other closed signals still require later executable quotes and admission controls; no signal count proves a missed trade. Inference from capped 300-exit history is explicitly unknown. Retained 800-event cap and process-restarted quote-gate counters limit telemetry."};
+  warning:"Policy-blocked closed patterns are not executed or reversed. Distinct quote-denied windows count signals encountering at least one rejection, including those potentially filled later, NOT lost trades. Quote windows and attempts reset on service restart. Some historical guard exclusions predate this event capture. Event cap 800 and position history cap 300 limit the lookback."};
 }
-export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now()){
+export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null){
  if(!(gateStats instanceof Map)||typeof coin!=="string"||
   typeof reason!=="string"||!reason||reason==="NO_VERIFIED_CLOSED_SIGNAL")return;
- const previous=gateStats.get(coin)??{counts:{},last:null};
+ const previous=gateStats.get(coin)??{counts:{},last:null,windows:[]};
  const counts={...previous.counts,[reason]:(previous.counts[reason]??0)+1};
- gateStats.set(coin,{counts,last:{at:new Date(now).toISOString(),reason}});
+ // Keep a bounded, ephemeral one-record-per-SAVED-signal fingerprint.
+ // Repeated ticks are still counted above, never misrepresented as new signals.
+ const windows=(previous.windows??[]).filter(w=>
+  Number.isFinite(w.firstAt)&&w.firstAt>=now-86400000&&w.firstAt<=now+1000);
+ const side=Number(book?.pendingSignal),signalTime=Number(book?.pendingSignalTime);
+ const policy=String(book?.pendingSignalPolicy??"");
+ if([-1,1].includes(side)&&Number.isSafeInteger(signalTime)&&signalTime>0&&
+    policy.startsWith("V4_")){
+  const key=[signalTime,side,policy].join("|");
+  if(!windows.some(w=>w.key===key))
+   windows.push({key,firstAt:now,firstReason:reason});
+ }
+ // 30m candles imply at most ~48 unique keys per coin per day.
+ // Hard bound prevents unbounded growth if upstream state becomes malformed.
+ const bounded=windows.slice(-120);
+ gateStats.set(coin,{counts,windows:bounded,last:{at:new Date(now).toISOString(),reason}});
 }

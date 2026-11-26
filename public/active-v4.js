@@ -132,7 +132,12 @@ function renderSummary(){
  $("totalRealized").className=signedClass(s.allCoinIndependentRealizedNetUSDT);
  $("totalClosed").textContent=String(s.closedTradesRetained);
  $("totalOpen").textContent=String(s.openPositions);
- $("openLimit").textContent="Max "+s.maxConcurrentPositions+" · max "+s.maxSameSidePositions+" same side";
+ $("openLimit").textContent="Max "+s.maxConcurrentPositions+
+  " · "+s.maxSameSidePositions+" same side normally"+
+  (s.experimentalSweepShortSlot?.paperOnly&&
+   s.experimentalSweepShortSlot?.profitabilityProven===false?
+   " · third sweep SHORT pilot at 0.075% risk"+
+   " · "+(s.experimentalSweepShortSlot.observedForward?.savedClosed??0)+" closed pilot trades":"");
  const open=s.coins.filter(x=>x.open);
  const priced=open.filter(x=>validQuote(s,x.mark));
  $("totalUnrealized").textContent=priced.length?
@@ -167,6 +172,8 @@ function renderSelected(){
   c.closed?"SMALL SAMPLE ("+c.closed+")":"NO SAVED EXITS";
  $("selectedPosition").innerHTML=c.open?
   '<b>V4 '+e(c.open.side)+' · '+e(c.coin)+'USDT</b>'+
+  (c.open.experimentalPilot?.id?
+   ' · HALF-RISK SWEEP SHORT PILOT':'')+
   ' · Entry '+px(c.open.entry)+' · Qty '+px(c.open.qty)+
   ' · Stop '+px(c.open.stop)+' · Target '+px(c.open.target)+
   ' · Open PnL '+(validQuote(s,c.mark)?pnl(c.mark.netUnrealizedUSDT):
@@ -190,7 +197,8 @@ function positionCard(c){
  const o=c.open,mark=c.mark,good=validQuote(model.snapshot,mark);
  return '<article class="position-card" data-coin="'+e(c.coin)+'">'+
   '<div class="position-top"><strong>'+e(c.coin)+'USDT · '+e(o.side)+'</strong>'+
-  '<em>V4 PAPER</em></div><div class="position-levels">'+
+  '<em>'+(o.experimentalPilot?.id?'V4 THIRD SHORT PILOT':'V4 PAPER')+
+  '</em></div><div class="position-levels">'+
   '<span>ENTRY <b>'+px(o.entry)+'</b></span><span>QTY <b>'+px(o.qty)+'</b></span>'+
   '<span>STOP <b>'+px(o.stop)+'</b></span><span>TARGET <b>'+px(o.target)+'</b></span></div>'+
   '<div class="position-foot"><small>'+e(riya(o.enteredAt))+'</small>'+
@@ -551,7 +559,9 @@ async function loadHistory(){
   const sorted=[...d.trades].sort((a,b)=>Date.parse(b.exitTime)-Date.parse(a.exitTime));
   $("coinHistory").innerHTML=sorted.length?sorted.map(t=>
    '<tr><td>'+e(riya(t.exitTime))+'</td><td>'+e(t.side)+'<br><small>'+
-   e(t.signalPolicy??"V4")+'</small></td><td>'+px(t.entryPrice)+
+   e(t.signalPolicy??"V4")+
+   (t.experimentalPilot?.id?" · HALF-RISK THIRD SHORT PILOT":"")+
+   '</small></td><td>'+px(t.entryPrice)+
    '</td><td>'+px(t.exitPrice)+'</td><td>'+px(t.qty)+'</td><td>'+
    e(t.reason)+'</td><td class="'+signedClass(t.netPnl)+'">'+
    pnl(t.netPnl)+'</td></tr>').join(""):

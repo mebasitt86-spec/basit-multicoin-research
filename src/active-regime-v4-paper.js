@@ -15,11 +15,17 @@ import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
 import {v4SignalFunnel,recordV4QuoteGate,v4BlockedPolicyEvents} from "./v4-signal-funnel.js";
 import {auditV4PortfolioPositions} from "./v4-position-integrity.js";
+import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
+ V4_NORMAL_MAX_SAME_SIDE,V4_MAX_TOTAL,V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,
+ V4_SWEEP_SHORT_PILOT_ID,V4_SWEEP_SHORT_PILOT_RISK_PCT,
+ V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
+ V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
+ V4_STANDARD_MIN_NET_REFERENCE_R} from "./v4-portfolio-entry-slots.js";
 
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
  !NON_BINANCE.has(c)&&c!=="TON"));
 export const ACTIVE_V4_EXPERIMENT="ACTIVE_REGIME_SWEEP_CONFIRMATION_V4_20261124";
-const TF="30m",MAX_OPEN=4,MAX_SAME_SIDE=2;
+const TF="30m";
 const create=()=>({
  version:1,experiment:ACTIVE_V4_EXPERIMENT,
  startedAt:new Date().toISOString(),paperOnly:true,realOrders:false,
@@ -108,7 +114,7 @@ export class ActiveRegimeV4Paper{
   if(quote?.coin!==coin||quote?.symbol!==coin+"USDT")
    return {changed:false,reason:"QUOTE_SYMBOL_MISMATCH"};
   const limits={maxAgeMs:1500,maxSpreadBps:18,
-   minNetReferenceR:1.30};
+   minNetReferenceR:V4_STANDARD_MIN_NET_REFERENCE_R};
   const snapshot=this.state,active=Object.values(snapshot.books)
    .map(b=>b?.position).filter(Boolean);
   const side=Number(book.pendingSignal);
@@ -121,19 +127,21 @@ export class ActiveRegimeV4Paper{
    }
    return {changed:false,reason};
   };
+  let preflightAdmission=null;
   if(!book.position){
    if([-1,1].includes(side)){
     const policyGate=v4PolicyEntryGate(side,book.pendingSignalPolicy);
     if(!policyGate.allowed)return denyEntry(policyGate.reason);
    }
-   if(active.length>=MAX_OPEN)
-    return denyEntry("V4_PORTFOLIO_POSITION_LIMIT",[-1,1].includes(side));
-   if([-1,1].includes(side)&&active.filter(p=>Number(p.side)===side).length>=MAX_SAME_SIDE)
-    return denyEntry("V4_SAME_SIDE_CONCENTRATION_LIMIT");
+   const slot=v4PortfolioEntrySlot(active,book);
+   if(!slot.allowed)
+    return denyEntry(slot.reason,[-1,1].includes(side));
+   preflightAdmission=v4EntryAdmissionForSlot(profile,slot);
   }
   const check=book.position?
    applySpotPaperExit(book,quote,costs,now,limits):
-   applySpotPaperEntry(book,quote,profile,costs,now,limits);
+   applySpotPaperEntry(book,quote,preflightAdmission.profile,costs,now,
+    {...limits,minNetReferenceR:preflightAdmission.minimumNetReferenceR});
   if(!check.changed){
    // Idle quote ticks must never erase a meaningful blocked-entry reason.
    if(check.reason!=="NO_VERIFIED_CLOSED_SIGNAL"&&
@@ -147,25 +155,40 @@ export class ActiveRegimeV4Paper{
   return this.#edit(d=>{
    const current=d.books[coin];
    if(!current)return {changed:false,reason:"V4_BOOK_NOT_READY"};
+   let committedSlot=null,committedAdmission=null;
    if(!current.position){
-    // Recheck after asynchronous serialized writes to avoid bypassing an
-    // evidence block through an earlier cached quote preview.
+    // Recheck after serialized writes; the third-short permission and
+    // HALF-risk sizing must be evaluated against the actual latest portfolio.
     if([-1,1].includes(Number(current.pendingSignal))){
      const gate=v4PolicyEntryGate(Number(current.pendingSignal),
        current.pendingSignalPolicy);
      if(!gate.allowed)return denyEntry(gate.reason,true,current);
     }
     const open=Object.values(d.books).map(b=>b?.position).filter(Boolean);
-    if(open.length>=MAX_OPEN)
-     return denyEntry("V4_PORTFOLIO_POSITION_LIMIT",[-1,1].includes(Number(current.pendingSignal)),current);
-    const s=Number(current.pendingSignal);
-    if(open.filter(p=>Number(p.side)===s).length>=MAX_SAME_SIDE)
-     return denyEntry("V4_SAME_SIDE_CONCENTRATION_LIMIT",[-1,1].includes(s),current);
+    committedSlot=v4PortfolioEntrySlot(open,current);
+    if(!committedSlot.allowed)
+     return denyEntry(committedSlot.reason,
+      [-1,1].includes(Number(current.pendingSignal)),current);
+    committedAdmission=v4EntryAdmissionForSlot(d.profiles[coin],committedSlot);
    }
    const r=current.position?
     applySpotPaperExit(current,quote,costs,now,limits):
-    applySpotPaperEntry(current,quote,d.profiles[coin],costs,now,limits);
+    applySpotPaperEntry(current,quote,committedAdmission.profile,costs,now,
+     {...limits,minNetReferenceR:committedAdmission.minimumNetReferenceR});
    if(!r.changed)return r;
+   if(committedSlot?.pilot&&r.position){
+    // Only a fresh, cost-qualified observed quote can save a pilot entry.
+    // Add explicit attribution; never change any existing saved trade.
+    const pilot={id:V4_SWEEP_SHORT_PILOT_ID,
+     riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,
+     maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
+     minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
+     forwardOnly:true,noRealOrders:true};
+    r.position.experimentalPilot=pilot;
+    r.book.position.experimentalPilot=pilot;
+    const lastEvent=r.book.events?.at(-1);
+    if(lastEvent?.type==="PAPER_ENTRY")lastEvent.experimentalPilot=pilot;
+   }
    d.books[coin]=r.book;
    this.lastGate.set(coin,{at:now,reason:r.reason});
    return {changed:true,coin,kind:r.trade?"EXIT":"ENTRY",
@@ -173,6 +196,7 @@ export class ActiveRegimeV4Paper{
     price:r.trade?.exitPrice??r.position?.entry??null,
     netPnl:r.trade?.netPnl??null,
     policy:r.trade?.signalPolicy??r.position?.signalPolicy??null,
+    experimentalPilot:r.position?.experimentalPilot??r.trade?.experimentalPilot??null,
     independentV4:true,liveOrders:false};
   });
  }
@@ -191,6 +215,14 @@ export class ActiveRegimeV4Paper{
  }
  snapshot(now=Date.now(),quotes=null,costs={}){
   let closed=0,open=0,realizedNet=0,initialized=0,marked=0;
+  // Transparent, separately attributed paper pilot results. An older saved
+  // V4 sweep short can never be silently relabeled as a new pilot fill.
+  const pilotTrades=ACTIVE_V4_COINS.flatMap(c=>
+   (this.state?.books?.[c]?.trades??[]).filter(t=>
+    t?.experimentalPilot?.id===V4_SWEEP_SHORT_PILOT_ID));
+  const pilotOpen=ACTIVE_V4_COINS.filter(c=>
+   this.state?.books?.[c]?.position?.experimentalPilot?.id===
+    V4_SWEEP_SHORT_PILOT_ID).length;
   const marksByCoin={};
   const coins=ACTIVE_V4_COINS.map(coin=>{
    const b=this.state?.books?.[coin],p=this.state?.profiles?.[coin];
@@ -211,7 +243,8 @@ export class ActiveRegimeV4Paper{
     open:pos?{side:pos.side===1?"LONG":"SHORT",
      entry:pos.entry,qty:pos.qty,stop:pos.stop,target:pos.target,
      enteredAt:new Date(pos.entryTime).toISOString(),policy:pos.signalPolicy,
-     riskBudgetUSDT:pos.riskBudgetUSDT??null}:null,
+     riskBudgetUSDT:pos.riskBudgetUSDT??null,
+     experimentalPilot:pos.experimentalPilot??null}:null,
     mark,
     initialCapitalUSDT:b?.capital??1000,recordedEquityUSDT:b?.realizedEquity??1000,
     realizedNetUSDT:b?b.realizedEquity-b.capital:0,
@@ -238,8 +271,23 @@ export class ActiveRegimeV4Paper{
    historyImported:false,coinsConfigured:coins.length,
    coinsInitialized:initialized,openPositions:open,closedTradesRetained:closed,
    allCoinIndependentRealizedNetUSDT:Math.round(realizedNet*10000)/10000,
-   openPositionsMarked:marked,maxConcurrentPositions:MAX_OPEN,
-   maxSameSidePositions:MAX_SAME_SIDE,coins,
+   openPositionsMarked:marked,maxConcurrentPositions:V4_MAX_TOTAL,
+   maxSameSidePositions:V4_NORMAL_MAX_SAME_SIDE,
+   experimentalSweepShortSlot:{
+    policy:"V4_SWEEP_RECLAIM_SHORT",thirdSameSideLimit:V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,
+    riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,
+    maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
+    minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
+    version:V4_SWEEP_SHORT_PILOT_ID,existingPositionsUnaffected:true,
+    paperOnly:true,profitabilityProven:false,
+    observedForward:{
+     savedOpen:pilotOpen,savedClosed:pilotTrades.length,
+     realizedNetUSDT:Math.round(pilotTrades.reduce((a,t)=>a+Number(t.netPnl??0),0)*10000)/10000,
+     quoteObservedExits:pilotTrades.filter(t=>
+      t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length,
+     note:"Forward V4 quote-observed pilot trades only, NOT historical strategy results or independent profit validation."
+    }},
+   coins,
    warning:"New strategy only; each coin has a separate 1,000 USDT simulated ledger. Aggregate realized PnL is a sum of separate hypothetical wallets, not one account. Funding/borrow costs not included."};
  }
 }

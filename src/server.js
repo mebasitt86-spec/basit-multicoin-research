@@ -881,6 +881,7 @@ async function scanActiveV4Paper(update=()=>{}){
     DEFAULT_COSTS);
   const funnel=auditSnapshot.forwardSignalFunnel;
   const integrity=auditSnapshot.positionIntegrity;
+  summary.v4ThirdSweepShortPilot=auditSnapshot.experimentalSweepShortSlot;
   summary.openV4PositionIntegrity={
     open:integrity.total.open,validated:integrity.total.validatedOpen,
     invalid:integrity.total.invalidOpen,

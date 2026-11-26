@@ -500,6 +500,7 @@ function renderV4PositionIntegrity(){
 }
 
 function render(){
+ if(authRequired){showSignIn();return;}
  renderSummary();renderMarkets();renderSelected();renderPositions();
  renderV4PolicyAttribution();
  renderV4SignalFunnel();
@@ -644,7 +645,9 @@ async function loadChart(force=false){
   $("chartError").textContent=data.unplacedMarkers?
    data.unplacedMarkers+" saved V4 markers fall outside these real candles; no artificial candles were created.":"";
  }catch(err){
-  if(seq===model.chartSeq)$("chartError").textContent=
+  if(authRequired){
+   $("chartError").textContent="Sign in to load protected chart and trading data.";
+  }else if(seq===model.chartSeq)$("chartError").textContent=
    "V4 chart unavailable: "+String(err?.message??err).slice(0,170);
  }finally{if(seq===model.chartSeq)model.loadingChart=false;}
 }

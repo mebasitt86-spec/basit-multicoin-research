@@ -22,12 +22,23 @@ const book=(policy="V4_SWEEP_RECLAIM_SHORT",atr=.5)=>({
 });
 const quote={coin:"LINK",symbol:"LINKUSDT",bid:10,ask:10.0008,
  bidQty:100,askQty:100,spreadBps:.8,receivedAt:now};
+// Existing positions must be structurally valid: the real V4 snapshot audits
+// every saved position and formats its entry time. A {side:-1} mock is invalid.
+const existingShort=coin=>({coin,timeframe:"30m",capital:1000,realizedEquity:1000,
+ lastProcessedTime:now-1800000,pendingSignal:0,pendingSignalTime:null,
+ pendingSignalAtr:null,pendingSignalPolicy:null,trades:[],events:[],
+ position:{side:-1,entry:10,qty:1,stop:10.5,target:9.5,
+  entryTime:now-3600000,signalCandleStart:now-5400000,
+  entryFee:.01,entryQuoteSource:"OBSERVED_SPOT_BOOK",
+  entrySpreadBps:1,entryQuoteAgeMs:100,
+  feeAwareRiskSizing:true,riskBudgetUSDT:1.5,
+  plannedStopLossAtEntryUSDT:1.1,signalPolicy:"V4_TREND_RECLAIM_SHORT"}});
 async function harness(){
  const dir=await mkdtemp(join(tmpdir(),"v4-third-short-pilot-"));
  const p=await new ActiveRegimeV4Paper(dir).init();
  p.state.books.LINK=book();
- p.state.books.BTC={coin:"BTC",position:{side:-1}};
- p.state.books.ETH={coin:"ETH",position:{side:-1}};
+ p.state.books.BTC=existingShort("BTC");
+ p.state.books.ETH=existingShort("ETH");
  return {dir,p};
 }
 test("third short slot is sweep-only, half-risk, never a LONG or fourth short",()=>{

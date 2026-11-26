@@ -136,7 +136,7 @@ test("existing SHORT stop still exits even when all four slots are occupied",asy
     signalPolicy:"V4_SWEEP_RECLAIM_SHORT"},
    realizedEquity:1000};
   p.state.books.SOL={coin:"SOL",position:{side:1}};
-  const hit={...quote,bid:10.599,ask:10.60,spreadBps:1,receivedAt:now};
+  const hit={...quote,bid:10.899,ask:10.90,spreadBps:1,receivedAt:now};
   const r=await p.observedQuote("LINK",hit,{},now);
   assert.equal(r.changed,true);
   assert.equal(r.kind,"EXIT");

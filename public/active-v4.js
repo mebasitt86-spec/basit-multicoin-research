@@ -136,7 +136,8 @@ function renderSummary(){
   " · "+s.maxSameSidePositions+" same side normally"+
   (s.experimentalSweepShortSlot?.paperOnly&&
    s.experimentalSweepShortSlot?.profitabilityProven===false?
-   " · third sweep SHORT pilot at 0.075% risk":"");
+   " · third sweep SHORT pilot at 0.075% risk"+
+   " · "+(s.experimentalSweepShortSlot.observedForward?.savedClosed??0)+" closed pilot trades":"");
  const open=s.coins.filter(x=>x.open);
  const priced=open.filter(x=>validQuote(s,x.mark));
  $("totalUnrealized").textContent=priced.length?
@@ -558,7 +559,9 @@ async function loadHistory(){
   const sorted=[...d.trades].sort((a,b)=>Date.parse(b.exitTime)-Date.parse(a.exitTime));
   $("coinHistory").innerHTML=sorted.length?sorted.map(t=>
    '<tr><td>'+e(riya(t.exitTime))+'</td><td>'+e(t.side)+'<br><small>'+
-   e(t.signalPolicy??"V4")+'</small></td><td>'+px(t.entryPrice)+
+   e(t.signalPolicy??"V4")+
+   (t.experimentalPilot?.id?" · HALF-RISK THIRD SHORT PILOT":"")+
+   '</small></td><td>'+px(t.entryPrice)+
    '</td><td>'+px(t.exitPrice)+'</td><td>'+px(t.qty)+'</td><td>'+
    e(t.reason)+'</td><td class="'+signedClass(t.netPnl)+'">'+
    pnl(t.netPnl)+'</td></tr>').join(""):

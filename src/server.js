@@ -895,6 +895,10 @@ async function scanActiveV4Paper(update=()=>{}){
         budgetUSDT:x.riskBudgetUSDT,
         plannedStopLossUSDT:x.plannedStopLossAtEntryUSDT,
         markStatus:x.markStatus,markedPnlUSDT:x.modeledUnrealizedUSDT}))};
+  summary.last24hPolicyBlockedClosedSignals=funnel.total.policyBlockedSignals;
+  summary.last24hBlockedSignalPolicies=funnel.total.blockedByPolicy;
+  summary.last24hDistinctQuoteDeniedWindowsSinceRestart=funnel.total.distinctQuoteDeniedWindows24h;
+  summary.last24hFirstQuoteDenialReasons=funnel.total.firstDenialByReason24h;
   summary.last24hActualSavedClosedSignals=funnel.total.signals;
   summary.last24hSignalsDuringExistingPosition=funnel.total.signalsWhilePositionOpen;
   summary.last24hSignalsWithoutOpenPosition=funnel.total.signalsWithoutPositionAtClose;

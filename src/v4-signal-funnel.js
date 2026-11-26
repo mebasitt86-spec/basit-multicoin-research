@@ -165,8 +165,12 @@ export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null
  const counts={...previous.counts,[reason]:(previous.counts[reason]??0)+1};
  // Keep a bounded, ephemeral one-record-per-SAVED-signal fingerprint.
  // Repeated ticks are still counted above, never misrepresented as new signals.
+ // Out-of-order callbacks must not discard an already observed later window.
+ const previousAt=Date.parse(previous.last?.at??"");
+ const watermark=Number.isFinite(previousAt)?Math.max(now,previousAt):now;
  const windows=(previous.windows??[]).filter(w=>
-  Number.isFinite(w.firstAt)&&w.firstAt>=now-86400000&&w.firstAt<=now+1000);
+  Number.isFinite(w.firstAt)&&w.firstAt>=watermark-86400000&&
+  w.firstAt<=watermark+1000);
  const side=Number(book?.pendingSignal),signalTime=Number(book?.pendingSignalTime);
  const policy=String(book?.pendingSignalPolicy??"");
  // A 30m closed-bar signal is admissible only during its NEXT 30m bar.
@@ -182,5 +186,7 @@ export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null
  // 30m candles imply at most ~48 unique keys per coin per day.
  // Hard bound prevents unbounded growth if upstream state becomes malformed.
  const bounded=windows.slice(-120);
- gateStats.set(coin,{counts,windows:bounded,last:{at:new Date(now).toISOString(),reason}});
+ const last=Number.isFinite(previousAt)&&previousAt>now?
+  previous.last:{at:new Date(now).toISOString(),reason};
+ gateStats.set(coin,{counts,windows:bounded,last});
 }

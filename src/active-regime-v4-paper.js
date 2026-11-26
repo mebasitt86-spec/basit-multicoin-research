@@ -14,6 +14,7 @@ import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
 import {v4SignalFunnel,recordV4QuoteGate,v4BlockedPolicyEvents} from "./v4-signal-funnel.js";
+import {v4AnnotateUnfilledFirstDenial} from "./v4-unfilled-denial-evidence.js";
 import {auditV4PortfolioPositions} from "./v4-position-integrity.js";
 import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_NORMAL_MAX_SAME_SIDE,V4_MAX_TOTAL,V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,
@@ -91,6 +92,9 @@ export class ActiveRegimeV4Paper{
    const next=advancePaper(previous,bars,p,costs,{
     quoteDrivenEntries:true,signals:effectiveSignals,
     signalPolicies:signals.policies});
+   // Stamp a finished unfilled window using an actually observed first quote
+   // rejection, if one exists. Unknown stays unknown across restarts.
+   v4AnnotateUnfilledFirstDenial(next.book,previous,this.gateStats.get(coin));
    const blocked=v4BlockedPolicyEvents(bars,signals.signals,effectiveSignals,
     signals.policies,previous?.lastProcessedTime??null);
    if(blocked.length)

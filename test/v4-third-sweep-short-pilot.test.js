@@ -9,6 +9,7 @@ import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R} from "../src/v4-portfolio-entry-slots.js";
 import {ActiveRegimeV4Paper} from "../src/active-regime-v4-paper.js";
 import {applySpotPaperEntry} from "../src/spot-paper-entry.js";
+import {v4PolicyEntryGate} from "../src/v4-entry-policy.js";
 const now=Date.UTC(2026,10,26,16,0);
 const short=()=>({side:-1});
 const two=[short(),short()];
@@ -38,7 +39,10 @@ test("third short slot is sweep-only, half-risk, never a LONG or fourth short",(
  assert.equal(v4PortfolioEntrySlot(two,book("V4_TREND_RECLAIM_SHORT")).allowed,false);
  assert.equal(v4PortfolioEntrySlot([...two,short()],book()).allowed,false);
  assert.equal(v4PortfolioEntrySlot([short(),short(),{side:1},{side:1}],book()).allowed,false);
- assert.equal(v4PortfolioEntrySlot(two,{pendingSignal:1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_LONG"}).allowed,false);
+ // Portfolio slot alone does not decide the direction-policy guard.
+ const long={pendingSignal:1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_LONG"};
+ assert.equal(v4PortfolioEntrySlot(two,long).pilot,false);
+ assert.equal(v4PolicyEntryGate(1,long.pendingSignalPolicy).allowed,false);
  const options=v4EntryAdmissionForSlot({
   coin:"LINK",riskPct:.15,maxExposurePct:5},pilot);
  assert.equal(options.profile.riskPct,V4_SWEEP_SHORT_PILOT_RISK_PCT);

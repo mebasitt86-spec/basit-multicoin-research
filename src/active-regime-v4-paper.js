@@ -13,7 +13,7 @@ import {activeRegimeV4Signals} from "./active-regime-v4-signals.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
-import {v4SignalFunnel,recordV4QuoteGate} from "./v4-signal-funnel.js";
+import {v4SignalFunnel,recordV4QuoteGate,v4BlockedPolicyEvents} from "./v4-signal-funnel.js";
 import {auditV4PortfolioPositions} from "./v4-position-integrity.js";
 
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
@@ -85,10 +85,14 @@ export class ActiveRegimeV4Paper{
    const next=advancePaper(previous,bars,p,costs,{
     quoteDrivenEntries:true,signals:effectiveSignals,
     signalPolicies:signals.policies});
+   const blocked=v4BlockedPolicyEvents(bars,signals.signals,effectiveSignals,
+    signals.policies,previous?.lastProcessedTime??null);
+   if(blocked.length)
+    next.book.events=[...(next.book.events??[]),...blocked].slice(-800);
    d.books[coin]=next.book;
    return {changed:true,kind:"CLOSED_CANDLE_SCAN",coin,
     processed:new Date(next.book.lastProcessedTime).toISOString(),
-    savedBars:next.newCandles,
+    savedBars:next.newCandles,blockedPolicySignals:blocked.length,
     pending:next.book.pendingSignal===1?"LONG":
       next.book.pendingSignal===-1?"SHORT":null,
     policy:next.book.pendingSignalPolicy??null,
@@ -110,10 +114,10 @@ export class ActiveRegimeV4Paper{
   const side=Number(book.pendingSignal);
   // Audit only actual pending V4 quote admission attempts.
   // The entry decision and saved ledger are unchanged.
-  const denyEntry=(reason,hasSignal=true)=>{
+  const denyEntry=(reason,hasSignal=true,signalBook=book)=>{
    if(hasSignal){
     this.lastGate.set(coin,{at:now,reason});
-    recordV4QuoteGate(this.gateStats,coin,reason,now);
+    recordV4QuoteGate(this.gateStats,coin,reason,now,signalBook);
    }
    return {changed:false,reason};
   };
@@ -136,7 +140,7 @@ export class ActiveRegimeV4Paper{
       check.reason!=="ALREADY_IN_POSITION"){
     this.lastGate.set(coin,{at:now,reason:check.reason});
     if([-1,1].includes(side)&&!book.position)
-     recordV4QuoteGate(this.gateStats,coin,check.reason,now);
+     recordV4QuoteGate(this.gateStats,coin,check.reason,now,book);
    }
    return check;
   }
@@ -149,14 +153,14 @@ export class ActiveRegimeV4Paper{
     if([-1,1].includes(Number(current.pendingSignal))){
      const gate=v4PolicyEntryGate(Number(current.pendingSignal),
        current.pendingSignalPolicy);
-     if(!gate.allowed)return denyEntry(gate.reason);
+     if(!gate.allowed)return denyEntry(gate.reason,true,current);
     }
     const open=Object.values(d.books).map(b=>b?.position).filter(Boolean);
     if(open.length>=MAX_OPEN)
-     return denyEntry("V4_PORTFOLIO_POSITION_LIMIT",[-1,1].includes(Number(current.pendingSignal)));
+     return denyEntry("V4_PORTFOLIO_POSITION_LIMIT",[-1,1].includes(Number(current.pendingSignal)),current);
     const s=Number(current.pendingSignal);
     if(open.filter(p=>Number(p.side)===s).length>=MAX_SAME_SIDE)
-     return denyEntry("V4_SAME_SIDE_CONCENTRATION_LIMIT",[-1,1].includes(s));
+     return denyEntry("V4_SAME_SIDE_CONCENTRATION_LIMIT",[-1,1].includes(s),current);
    }
    const r=current.position?
     applySpotPaperExit(current,quote,costs,now,limits):

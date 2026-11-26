@@ -1,0 +1,125 @@
+{
+  "format": "railway-migration-inventory-v1",
+  "capturedDate": "2026-11-26",
+  "sourceProjectName": "basit-multicoin-research",
+  "sourceProjectId": "89f1536e-1477-4442-a21e-80984640ee95",
+  "sourceEnvironmentId": "90b95571-dde3-455f-a721-68137eadf4aa",
+  "sourceEnvironment": "production",
+  "sourcePrivateGitHubRepo": "mebasitt86-spec/basit-multicoin-research",
+  "baseMainCommitAtBackupStart": "9d2ccc17e0efabff02b92e903ebae7efbda3982a",
+  "latestKnownProductionCommit": "376c7ac358ebede013d33afa3c07031ae2fa413a",
+  "sourceCodeBackedUpInPrivateGitHubBranch": "backup/railway-full-source-20261126",
+  "liveVolumeFilesExported": false,
+  "secretValuesExported": false,
+  "services": [
+    {
+      "name": "paper-dashboard",
+      "id": "d47a81a5-bd7d-458f-9977-b86250baa3c1",
+      "kind": "github-node",
+      "source": "main: src/server.js",
+      "volumeId": "0b758e53-b2f0-48f8-87aa-9c508f0c89a1",
+      "volumeName": "paper-state",
+      "mountPath": "/data",
+      "environmentVariableNamesExcludingAutoRailway": [
+        "ADMIN_TOKEN",
+        "AUTO_PAPER_SCAN",
+        "AUTO_RESEARCH_ONCE",
+        "AUTO_SCAN_INTERVAL_MINUTES",
+        "DATA_DIR",
+        "NODE_ENV",
+        "PAPER_SPOT_INTRABAR_EXIT",
+        "PAPER_SPOT_QUOTE_ENTRIES",
+        "PAPER_SPOT_QUOTE_OBSERVER",
+        "SUI_FACTOR_CANARY_ENABLED"
+      ],
+      "runtime": "node / RAILPACK",
+      "variableValuesRedacted": true
+    },
+    {
+      "name": "paper-telegram-alerts",
+      "id": "2d48ccae-c593-4f4e-8b10-614d532faa16",
+      "kind": "railway-bun-function",
+      "source": "migration/railway-functions/paper-telegram-alerts.ts",
+      "volumeId": "6668cc4b-3264-4800-821f-46ee4e73dfbb",
+      "volumeName": "telegram-alert-dedup",
+      "mountPath": "/data",
+      "environmentVariableNamesExcludingAutoRailway": [
+        "PAPER_BACKEND_TOKEN",
+        "PAPER_BACKEND_URL",
+        "PORTAL_SNAPSHOT_URL",
+        "TELEGRAM_BOT_TOKEN",
+        "TELEGRAM_BRIDGE_SECRET",
+        "TELEGRAM_PAIR_CODE"
+      ],
+      "runtime": "bun 1.4.4",
+      "variableValuesRedacted": true
+    },
+    {
+      "name": "basit-login-dashboard",
+      "id": "0e5d1f89-47c6-442e-bf72-1427be7f4c6e",
+      "kind": "railway-bun-function",
+      "source": "migration/railway-functions/basit-login-dashboard.ts",
+      "volumeId": null,
+      "volumeName": null,
+      "mountPath": null,
+      "environmentVariableNamesExcludingAutoRailway": [
+        "AUTO_FIX_TON_ONCE",
+        "BACKEND_TOKEN",
+        "OLD_BOT_URL",
+        "PORTAL_CHART_SMOKE",
+        "PORTAL_HASH",
+        "PORTAL_SALT",
+        "PORTAL_SESSION_SECRET",
+        "PORTAL_TEST_PASSWORD",
+        "PORTAL_USER",
+        "QA_DESK_ONCE",
+        "QA_SCAN_ONCE",
+        "TELEGRAM_BRIDGE_SECRET"
+      ],
+      "runtime": "bun 1.4.4",
+      "variableValuesRedacted": true
+    },
+    {
+      "name": "basit-futures-research-lab",
+      "id": "7817168d-6848-4900-9534-dc1953083391",
+      "kind": "railway-bun-function",
+      "source": "migration/railway-functions/basit-futures-research-lab.ts",
+      "volumeId": "594bbcbb-0152-403c-b21a-3a190ae634f0",
+      "volumeName": "metals-paper-ledger",
+      "mountPath": "/data",
+      "environmentVariableNamesExcludingAutoRailway": [
+        "CHART_BACKEND_TOKEN",
+        "CHART_HASH",
+        "CHART_LOGIN_QA_PASSWORD",
+        "CHART_SALT",
+        "CHART_SESSION_SECRET",
+        "CHART_USER",
+        "METALS_MACRO_FALLBACK",
+        "METALS_RECENT_XAG",
+        "METALS_RECENT_XAU"
+      ],
+      "runtime": "bun 1.4.4",
+      "variableValuesRedacted": true
+    },
+    {
+      "name": "basit-btc-futures-v3-canary",
+      "id": "334efbd0-0f79-446b-9f03-3ce1d161e353",
+      "kind": "railway-bun-function",
+      "source": "migration/railway-functions/basit-btc-futures-v3-canary.ts",
+      "volumeId": "14f3c3e9-f598-41f7-a98d-bdd3b389417b",
+      "volumeName": "btc-forward-shadow-ledger",
+      "mountPath": "/data",
+      "environmentVariableNamesExcludingAutoRailway": [],
+      "runtime": "bun 1.4.4",
+      "variableValuesRedacted": true
+    }
+  ],
+  "safety": {
+    "noRealOrders": true,
+    "doNotDeleteOriginalVolumes": true,
+    "doNotRunTwoScannersOrTelegramNotifierInstances": true,
+    "avoidFreeTrialCycling": true,
+    "volumeDataMustBeExportedSeparately": true,
+    "configurationValuesNotInThisBackup": true
+  }
+}

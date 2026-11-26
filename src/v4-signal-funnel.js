@@ -57,6 +57,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   blockedSignalsWhilePositionOpen:0,blockedSignalsWithoutPosition:0,
   blockedSignalsOccupancyUnknown:0,
   distinctQuoteDeniedWindows24h:0,firstDenialByReason24h:{},
+  persistedUnfilledObservedFirstDenials:{},persistedUnfilledDenialUnknown:0,
   actionableSignals:0,unknownSignalPolicyCount:0};
  const coins={};
  for(const [coin,book] of Object.entries(books)){
@@ -69,6 +70,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
    byPolicy:{},blockedByPolicy:{},policyBlockedSignals:0,
    blockedSignalsWhilePositionOpen:0,blockedSignalsWithoutPosition:0,
    blockedSignalsOccupancyUnknown:0,
+   persistedUnfilledObservedFirstDenials:{},persistedUnfilledDenialUnknown:0,
    recentBlocked:[],recentSignals:[],recentUnfilled:[],lastRecordedEntryAt:null};
   for(const e of events){
    if(e.type==="CLOSED_BAR_SIGNAL"){
@@ -96,8 +98,23 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
      reason:e.reason??"UNKNOWN_GUARD",alreadyInPositionAtClose:occupied});
    }else if(e.type==="CLOSED_SIGNAL_UNFILLED"){
     counts.unfilled++;total.unfilled++;
+    const captured=e.denialEvidence==="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE"&&
+      typeof e.observedFirstDenialReason==="string"&&e.observedFirstDenialReason.length>0;
+    if(captured){
+     const reason=e.observedFirstDenialReason;
+     counts.persistedUnfilledObservedFirstDenials[reason]=
+      (counts.persistedUnfilledObservedFirstDenials[reason]??0)+1;
+     total.persistedUnfilledObservedFirstDenials[reason]=
+      (total.persistedUnfilledObservedFirstDenials[reason]??0)+1;
+    }else{
+     counts.persistedUnfilledDenialUnknown++;
+     total.persistedUnfilledDenialUnknown++;
+    }
     counts.recentUnfilled.push({at:e.time,side:e.side??null,
-     reason:e.reason??"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY"});
+     reason:e.reason??"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY",
+     firstObservedDenialReason:captured?e.observedFirstDenialReason:null,
+     firstObservedDenialAt:captured?e.observedFirstDenialAt:null,
+     denialEvidence:captured?"OBSERVED_FIRST_REJECTED_ENTRY_QUOTE":"NOT_CAPTURED"});
    }else if(e.type==="PAPER_ENTRY"){
     counts.paperEntries++;total.paperEntries++;counts.lastRecordedEntryAt=e.time;
    }else if(e.type==="PAPER_EXIT"){
@@ -142,6 +159,8 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
     signalsWithoutPositionAtClose:counts.signalsWithoutPositionAtClose,
     signalsOccupancyUnknown:counts.signalsOccupancyUnknown,
     unfilledWindows:counts.unfilled,
+    persistedUnfilledObservedFirstDenials:counts.persistedUnfilledObservedFirstDenials,
+    persistedUnfilledDenialUnknown:counts.persistedUnfilledDenialUnknown,
     savedEntries:counts.paperEntries,savedExits:counts.paperExits,byPolicy:counts.byPolicy},
    mostRecentBlockedPolicySignal:counts.recentBlocked.at(-1)??null,
    mostRecentUnfilled:counts.recentUnfilled.at(-1)??null,
@@ -156,7 +175,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   observationHours:24,total,coins,olderStrategiesIncluded:false,
   historicalBacktestSignalsIncluded:false,causalSavedEventsOnly:true,
   speculativeMissedTradeClaims:false,
-  warning:"Policy-blocked closed patterns are not executed or reversed. Distinct quote-denied windows count signals encountering at least one rejection, including those potentially filled later, NOT lost trades. Quote windows and attempts reset on service restart. Some historical guard exclusions predate this event capture. Event cap 800 and position history cap 300 limit the lookback."};
+  warning:"Policy-blocked closed patterns are not executed or reversed. Distinct quote-denied windows count signals encountering at least one rejection, including those potentially filled later, NOT lost trades. Quote windows and attempts reset on service restart; persisted unfilled first-denial reasons survive restarts but cannot prove that rejection was the only blocker. Unknown includes earlier unannotated events. Event cap 800 and position history cap 300 limit the lookback."};
 }
 export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null){
  if(!(gateStats instanceof Map)||typeof coin!=="string"||

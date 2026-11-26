@@ -50,6 +50,7 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     exitTime:eventTime,entryPrice:p.entry,exitPrice,qty:quantity,
     netPnl:pnl,reason,exitMode:p.exitMode??"fixed",exitFee,
     signalPolicy:p.signalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
+    experimentalPilot:p.experimentalPilot??null,
     // Observed exit does not prove the saved entry was quote-driven.
     entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?
       "OBSERVED_SPOT_BOOK":"LEGACY_OR_UNVERIFIED_ENTRY",

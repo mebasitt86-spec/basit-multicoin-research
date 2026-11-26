@@ -24,6 +24,9 @@ Verified source on 2026-11-26: private GitHub repository `mebasitt86-spec/basit-
    ADMIN_TOKEN=<generate a new unique secret at least 32 characters long>
    AUTO_PAPER_SCAN=false
    AUTO_RESEARCH_ONCE=false
+   GOLD_SWEEP_FORWARD_ENABLED=false
+   CHALLENGER_FORWARD_PAPER=false
+   SHORT_REGIME_FORWARD_CANARY=false
    AUTO_SCAN_INTERVAL_MINUTES=5
    PAPER_SPOT_QUOTE_OBSERVER=true
    PAPER_SPOT_INTRABAR_EXIT=true
@@ -31,7 +34,7 @@ Verified source on 2026-11-26: private GitHub repository `mebasitt86-spec/basit-
    SUI_FACTOR_CANARY_ENABLED=false
    ```
 
-   The `ADMIN_TOKEN` is a **new random 32+ character secret**; never use `admin123` and never commit it. A local token generator is `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Railway supplies `PORT` automatically. For the first validation run, `AUTO_PAPER_SCAN=false` intentionally prevents the new server from making new paper trades.
+   The `ADMIN_TOKEN` is a **new random 32+ character secret**; never use `admin123` and never commit it. A local token generator is `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Railway supplies `PORT` automatically. For the first validation run, `AUTO_PAPER_SCAN=false` together with `GOLD_SWEEP_FORWARD_ENABLED=false` prevents automatic V4 scanning and the separately enabled legacy gold-sweep forward worker. Those settings are for the smoke test, not a real trading signal proof. Keep optional legacy challengers off during the cutover.
 5. Generate a public HTTPS domain for the dashboard. The deploy health check is `GET /health`; it must return JSON `ok:true`, `paperOnly:true`, zero broker execution paths, and the quote observer status.
 6. Verify the terminal opens, signs in with the newly created admin token, displays **zero *newly initialized* history** (not the old system's totals), and fetches market candles. A signed-out page says **SIGN IN TO VIEW**, not zero.
 7. **Cutover:** once you have explicitly confirmed that the new deployment passes its Docker test suite, browser checks, quote freshness and initial empty ledger validation, enable `AUTO_PAPER_SCAN=true`. This starts the independent V4 28-coin forward paper scanner; it does **not** backfill fabricated historical fills. The old instance may still run independently, so avoid conflicting URLs and dual Telegram senders.

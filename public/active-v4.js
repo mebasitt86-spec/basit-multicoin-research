@@ -23,12 +23,45 @@ const model={selected:"BTC",tf:"30m",snapshot:null,coinHistory:null,chart:null,s
  seriesMarkers:null,priceLines:[],renderedAt:null,positionsFilter:"all",chartSeq:0,
  historySeq:0,loadingOverview:false,loadingChart:false};
 let authRequired=false;
+// Guest and expired-session screens must not show stale saved private data or
+// false "zero trades" counts. These are UI-only changes, never paper-ledger edits.
 function showSignIn(){
  authRequired=true;
+ model.chartSeq++;model.historySeq++;
+ model.snapshot=null;model.coinHistory=null;
+ if(model.series){
+  try{wipeLines();model.series.setData([]);model.seriesMarkers?.setMarkers?.([]);}catch{}
+ }
+ const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ for(const id of ["totalRealized","totalClosed","totalOpen","totalUnrealized",
+  "positionsCount","coinEquity","coinEstimatedEquity","coinRealized",
+  "coinUnrealized","coinClosed","coinEdge"])
+  put(id,"SIGN IN TO VIEW");
+ for(const id of ["totalRealized","totalUnrealized","coinRealized","coinUnrealized",
+  "coinEstimatedEquity"]){const el=$(id);if(el)el.className="";}
+ put("coinInitial","—");
+ put("openLimit","Private open-position count");
+ put("quoteCoverage","Paper positions and price marks require sign-in.");
+ put("lastUpdate","Sign in to load the saved V4 paper ledger.");
+ put("lastOhlc","Sign in to load protected market candles.");
+ put("chartTime","Chart data unavailable while signed out.");
+ put("liquidityInfo","Sign in to load liquidity estimates.");
+ put("selectedPosition","Sign in to view any saved position, stop, target and open PnL.");
+ put("setupState","Sign in to view saved V4 setups.");
+ put("v4PolicyAttribution","Sign in to view saved strategy performance.");
+ put("v4SignalFunnel","Sign in to view confirmed closed-bar signals and entry blockers.");
+ put("v4PositionIntegrity","Sign in to check saved position integrity and quote evidence.");
+ put("v4HistoricalResults","Sign in to load historical strategy research.");
+ const market=$("marketList");if(market)
+  market.innerHTML='<p class="empty">Sign in to see coin balances and open positions.</p>';
+ const cards=$("positionCards");if(cards)
+  cards.innerHTML='<p class="empty">Sign in to view saved V4 positions. An unknown count is not zero.</p>';
+ const history=$("coinHistory");if(history)
+  history.innerHTML='<tr><td colspan="7">Sign in to view saved V4 exits. No trade count is available while signed out.</td></tr>';
  const notice=$("v4AuthNotice");if(notice)notice.hidden=false;
- const state=$("serverStatus");if(state)state.textContent="SIGN-IN REQUIRED";
- const live=$("liveStatus");if(live)live.textContent="PLEASE SIGN IN";
- const error=$("chartError");if(error)error.textContent="";
+ put("serverStatus","SIGN-IN REQUIRED");
+ put("liveStatus","PLEASE SIGN IN");
+ put("chartError","Sign in to load protected chart and trading data.");
 }
 function clearSignIn(){
  authRequired=false;
@@ -165,7 +198,12 @@ function positionCard(c){
   (good?pnl(mark.netUnrealizedUSDT):'NOT PRICED')+'</strong></div></article>';
 }
 function renderPositions(){
- const s=model.snapshot;if(!s)return;
+ const s=model.snapshot;
+ if(!s){
+  const host=$("positionCards");
+  if(host)host.innerHTML='<p class="empty">Sign in to view saved V4 positions. Trade count is unknown.</p>';
+  return;
+ }
  const open=s.coins.filter(x=>x.open).filter(x=>
   model.positionsFilter==="all"||x.coin===model.selected);
  const h=$("positionCards");
@@ -328,6 +366,10 @@ function renderV4HistoricalAudit(){
   v5ResearchView(d.independentV5Research,model.selected);
 }
 async function loadV4HistoricalAudit(){
+ if(authRequired){
+  $("v4HistoricalResults").textContent="Sign in to view independent historical research.";
+  return;
+ }
  if(v4HistoricalBusy)return;
  if(v4HistoricalReport){renderV4HistoricalAudit();return;}
  v4HistoricalBusy=true;
@@ -345,8 +387,10 @@ async function loadV4HistoricalAudit(){
   v4HistoricalReport=d;
   renderV4HistoricalAudit();
  }catch(err){
-  $("v4HistoricalResults").innerHTML='<p class="v4-audit-warning">Historical risk audit unavailable: '+
-   e(err.message)+'. This is not evidence of positive performance.</p>';
+  $("v4HistoricalResults").innerHTML=authRequired?
+   '<p class="fine">Sign in to view independent historical research.</p>':
+   '<p class="v4-audit-warning">Historical risk audit unavailable: '+
+    e(err.message)+'. This is not evidence of positive performance.</p>';
  }finally{v4HistoricalBusy=false;}
 }
 
@@ -456,6 +500,7 @@ function renderV4PositionIntegrity(){
 }
 
 function render(){
+ if(authRequired){showSignIn();return;}
  renderSummary();renderMarkets();renderSelected();renderPositions();
  renderV4PolicyAttribution();
  renderV4SignalFunnel();
@@ -467,6 +512,7 @@ async function loadOverview(){
  model.loadingOverview=true;
  try{
   const s=await get("/api/paper/v4/overview");
+  if(authRequired)return; // Discard in-flight private response after session expiration.
   if(s.mode!=="ACTIVE_V4_ONLY_FORWARD_PAPER"||s.liveOrders!==false||
    s.oldDataVisible!==false||s.oldDataArchived!==true||
    !Array.isArray(s.coins)||s.coins.length!==28)
@@ -488,11 +534,15 @@ async function loadOverview(){
  }finally{model.loadingOverview=false;}
 }
 async function loadHistory(){
+ if(authRequired){
+  $("coinHistory").innerHTML='<tr><td colspan="7">Sign in to view saved V4 exits.</td></tr>';
+  return;
+ }
  const coin=model.selected,id=++model.historySeq;
  $("coinHistory").innerHTML='<tr><td colspan="7">Loading saved V4 records…</td></tr>';
  try{
   const d=await get("/api/paper/v4/coin-history?coin="+encodeURIComponent(coin));
-  if(id!==model.historySeq||coin!==model.selected)return;
+  if(authRequired||id!==model.historySeq||coin!==model.selected)return;
   if(d.mode!=="ACTIVE_V4_ONLY_SAVED_COIN_HISTORY"||d.coin!==coin||
    d.engine!=="regime_v4_forward"||d.oldRecordsIncluded!==false||
    d.historicalBacktestsIncluded!==false||!Array.isArray(d.trades))
@@ -540,13 +590,17 @@ function drawLine(price,label,color,dashed=true){
   axisLabelVisible:true,title:label}));
 }
 async function loadChart(force=false){
+ if(authRequired){
+  $("chartError").textContent="Sign in to load the protected chart.";
+  return;
+ }
  if(model.loadingChart&&!force)return;
  const coin=model.selected,tf=model.tf,seq=++model.chartSeq;
  model.loadingChart=true;
  try{
   const data=await get("/api/paper/v4/chart?coin="+encodeURIComponent(coin)+
    "&tf="+encodeURIComponent(tf)+"&bars=320");
-  if(seq!==model.chartSeq||coin!==model.selected||tf!==model.tf)return;
+  if(authRequired||seq!==model.chartSeq||coin!==model.selected||tf!==model.tf)return;
   if(data.mode!=="ACTIVE_V4_ONLY_SAVED_COIN_CHART"||
    data.coin!==coin||data.engine!=="regime_v4_forward"||
    data.oldRecordsIncluded!==false||!Array.isArray(data.candles)||
@@ -591,7 +645,9 @@ async function loadChart(force=false){
   $("chartError").textContent=data.unplacedMarkers?
    data.unplacedMarkers+" saved V4 markers fall outside these real candles; no artificial candles were created.":"";
  }catch(err){
-  if(seq===model.chartSeq)$("chartError").textContent=
+  if(authRequired){
+   $("chartError").textContent="Sign in to load protected chart and trading data.";
+  }else if(seq===model.chartSeq)$("chartError").textContent=
    "V4 chart unavailable: "+String(err?.message??err).slice(0,170);
  }finally{if(seq===model.chartSeq)model.loadingChart=false;}
 }

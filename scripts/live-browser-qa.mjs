@@ -52,6 +52,12 @@ for(const site of sites){
      // journal tabs, and guests must sign in before any private API request.
      row.mainLoginLinkVisible=await page.getByRole("link",{name:/Sign in to Trading OS/i}).isVisible().catch(()=>false);
      row.v4GuestNoticeVisible=await page.locator("#v4AuthNotice").isVisible().catch(()=>false);
+     row.signedOutOpenMetric=await page.locator("#totalOpen").innerText().catch(()=>"MISSING");
+     row.signedOutPositionMetric=await page.locator("#positionsCount").innerText().catch(()=>"MISSING");
+     row.signedOutPositionMessage=await page.locator("#positionCards").innerText().catch(()=>"MISSING");
+     row.signedOutHistoryMessage=await page.locator("#coinHistory").innerText().catch(()=>"MISSING");
+     row.mobileMediaQuery=await page.evaluate(()=>matchMedia("(max-width:760px)").matches);
+     row.horizontalOverflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
      row.authWarningVisible=await page.getByText(/Authorization required: enter ADMIN_TOKEN/i).isVisible().catch(()=>false);
      row.oldClassicTabsAbsent=(await page.getByRole("tab",{name:/Paper Journal|Live Monitor/i}).count())===0;
      row.advancedResearchCollapsed=await page.locator("details.access").count()===1&&
@@ -149,15 +155,31 @@ if(results.some(r=>!r.validDocument||r.errors.some(e=>e.type==="js")))
 for(const r of results.filter(x=>x.site==="paper")){
  if(!r.mainLoginLinkVisible||!r.v4GuestNoticeVisible||r.authWarningVisible||
    !r.oldClassicTabsAbsent||!r.advancedResearchCollapsed||
-   !r.v4PaperLabelVisible||r.guest401Responses!==0){
+   !r.v4PaperLabelVisible||r.guest401Responses!==0||
+   r.signedOutOpenMetric!=="SIGN IN TO VIEW"||
+   r.signedOutPositionMetric!=="SIGN IN TO VIEW"||
+   !/Sign in to view saved V4 positions/.test(r.signedOutPositionMessage)||
+   !/Sign in to view saved V4 exits/.test(r.signedOutHistoryMessage)){
    console.error("V4_PUBLIC_GUEST_UX_REGRESSION "+JSON.stringify({
     device:r.device,signIn:r.mainLoginLinkVisible,
     guestBanner:r.v4GuestNoticeVisible,
     tokenError:r.authWarningVisible,
     oldClassicTabsAbsent:r.oldClassicTabsAbsent,
     researchCollapsed:r.advancedResearchCollapsed,
-    guestUnauthorizedCalls:r.guest401Responses}));
+    guestUnauthorizedCalls:r.guest401Responses,
+    guestOpenMetric:r.signedOutOpenMetric,
+    guestPositionMetric:r.signedOutPositionMetric,
+    guestPositionMessage:r.signedOutPositionMessage,
+    guestHistoryMessage:r.signedOutHistoryMessage}));
    process.exitCode=1;
+ }
+}
+for(const r of results.filter(x=>x.site==="paper")){
+ if((r.device==="mobile"&&!r.mobileMediaQuery)||r.horizontalOverflow){
+  console.error("V4_RESPONSIVE_LAYOUT_REGRESSION "+JSON.stringify({
+   device:r.device,atMobileBreakpoint:r.mobileMediaQuery,
+   horizontalOverflow:r.horizontalOverflow}));
+  process.exitCode=1;
  }
 }
 for(const r of results.filter(x=>x.site==="paper")){

@@ -156,7 +156,7 @@ function renderSummary(){
   "TELEGRAM: NOT CONFIGURED · set bot token in Railway":
   !tg?.paired?
   "TELEGRAM: BOT CONFIGURED · pair with /start + Railway pair code":
-  "TELEGRAM: PAIRED · "+(tg.tradeAlertsSent??0)+" trade alerts · "+(tg.delivered??0)+" API deliveries"+
+  "TELEGRAM: PAIRED · V4 "+(tg.tradeAlertsSent??0)+" / V5 "+(tg.v5TradeAlertsSent??0)+" trade alerts · "+(tg.delivered??0)+" API deliveries"+
   (tg.lastError?" · LAST ERROR: "+String(tg.lastError).slice(0,80):"");
  const stamp=Date.parse(s.asOf),fresh=Date.now()-stamp<10000&&Date.now()>=stamp;
  $("liveStatus").textContent=fresh?"V4 CONNECTED":"SNAPSHOT STALE";

@@ -24,7 +24,7 @@ test("local token entry rejects weak keys, stores valid keys in tab, and clears 
   value:"",style:{},addEventListener(){},
   querySelectorAll(){return []}
  }]));
- let key=null;let fetchCalls=0;
+ let key=null;let fetchCalls=0;let lastAuth=null;
  const ctx=createContext({
   document:{getElementById:id=>nodes[id]??null,addEventListener(){},
    querySelectorAll:()=>[]},
@@ -33,7 +33,7 @@ test("local token entry rejects weak keys, stores valid keys in tab, and clears 
    setItem:(k,v)=>{if(k==="basitAdminToken")key=v;},
    removeItem:k=>{if(k==="basitAdminToken")key=null;}},
   window:{},setInterval(){},
-  fetch:()=>{fetchCalls++;return new Promise(()=>{});}
+  fetch:(url,options)=>{fetchCalls++;lastAuth=options?.headers?.Authorization;return new Promise(()=>{});}
  });
  runInContext(app,ctx);
  runInContext("showSignIn()",ctx);
@@ -50,7 +50,8 @@ test("local token entry rejects weak keys, stores valid keys in tab, and clears 
  assert.equal(key,strong);
  assert.equal(nodes.v4AuthNotice.hidden,true);
  assert.equal(nodes.logout.hidden,false);
- assert.equal(fetchCalls,0,"overview network request is asynchronous");
+ assert.equal(fetchCalls,1,"Only a valid key triggers a protected overview request");
+ assert.equal(lastAuth,"Bearer "+strong);
  runInContext("showSignIn()",ctx);
  assert.equal(key,null);
  assert.equal(nodes.v4AuthNotice.hidden,false);

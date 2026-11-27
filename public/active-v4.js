@@ -46,6 +46,7 @@ function showSignIn(){
  put("openLimit","Private open-position count");
  put("quoteCoverage","Paper positions and price marks require sign-in.");
  put("lastUpdate","Sign in to load the saved V4 paper ledger.");
+ put("v4TelegramStatus","TELEGRAM: Sign in to view delivery status.");
  put("lastOhlc","Sign in to load protected market candles.");
  put("chartTime","Chart data unavailable while signed out.");
  put("liquidityInfo","Sign in to load liquidity estimates.");
@@ -144,6 +145,13 @@ function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
+ const tg=s.telegramNotifications;
+ $("v4TelegramStatus").textContent=!tg?.configured?
+  "TELEGRAM: NOT CONFIGURED · set bot token in Railway":
+  !tg?.paired?
+  "TELEGRAM: BOT CONFIGURED · pair with /start + Railway pair code":
+  "TELEGRAM: PAIRED · "+(tg.delivered??0)+" successful API deliveries"+
+  (tg.lastError?" · LAST ERROR: "+String(tg.lastError).slice(0,80):"");
  const stamp=Date.parse(s.asOf),fresh=Date.now()-stamp<10000&&Date.now()>=stamp;
  $("liveStatus").textContent=fresh?"V4 CONNECTED":"SNAPSHOT STALE";
  $("liveStatus").style.color=fresh?"#46d9b4":"#ff897d";

@@ -12,6 +12,7 @@ import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
 import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-paper.js";
 import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
+import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
@@ -117,6 +118,15 @@ const v4Archive=V4_CUTOVER?
  await archivePriorPaperStrategies(process.env.DATA_DIR):null;
 const activeV4Paper=V4_CUTOVER?
  await new ActiveRegimeV4Paper(process.env.DATA_DIR).init():null;
+const v4Telegram=activeV4Paper?
+ await new V4TelegramPaperAlerts({
+  dir:process.env.DATA_DIR,
+  getSnapshot:()=>activeV4Paper.snapshot(),
+  getBooks:()=>activeV4Paper.state.books,
+  token:process.env.TELEGRAM_BOT_TOKEN,
+  pairCode:process.env.TELEGRAM_PAIR_CODE,
+  chatId:process.env.TELEGRAM_CHAT_ID
+ }).init():null;
 if(V4_CUTOVER)console.log("ACTIVE_V4_ARCHIVE_BOOT "+JSON.stringify(v4Archive));
 if(activeV4Paper)console.log("ACTIVE_V4_BOOT "+JSON.stringify({
  strategy:activeV4Paper.state.experiment,coins:ACTIVE_V4_COINS.length,
@@ -697,8 +707,12 @@ async function sweepSpotPaperExits(){
         if(!quote)continue;
         try{
           const result=await activeV4Paper.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
-          if(result.changed)console.log("ACTIVE_V4_FORWARD_PAPER_"+result.kind+" "+
-            JSON.stringify(result));
+          if(result.changed){
+            console.log("ACTIVE_V4_FORWARD_PAPER_"+result.kind+" "+JSON.stringify(result));
+            // Saved trade is already committed. Telegram failure never rolls
+            // back trading ledgers or triggers broker execution.
+            void v4Telegram?.tick();
+          }
         }catch(err){console.warn("ACTIVE_V4_QUOTE_WARNING "+coin+" "+
           String(err?.message??err).slice(0,165));}
       }
@@ -1056,6 +1070,8 @@ const server=http.createServer(async(req,res)=>{
       activeStrategy:V4_CUTOVER?"V4_REGIME_PULLBACK_SWEEP_30M":"LEGACY_RESEARCH",
       oldRecordsVisible:!V4_CUTOVER,oldStrategiesNewEntryAllowed:!V4_CUTOVER,
       archiveVerified:v4Archive?.archiveReady===true,
+      v4Telegram:v4Telegram?.health()??{
+       configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
       goldSweepForwardPaper:{
        enabled:goldForward.running&&!goldForward.disabled,
        historyReady:goldForward.bars.length>=80,
@@ -1088,8 +1104,9 @@ const server=http.createServer(async(req,res)=>{
     // any Original/Challenger trade or any historical backtest fill.
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/overview"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
-      return json(res,200,activeV4Paper.snapshot(Date.now(),
-        quoteObserver.quotes,DEFAULT_COSTS));
+      return json(res,200,{...activeV4Paper.snapshot(Date.now(),
+        quoteObserver.quotes,DEFAULT_COSTS),
+        telegramNotifications:v4Telegram?.health()??null});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1534,6 +1551,9 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error("Invalid PORT");
 const HOST=PROD?"0.0.0.0":"127.0.0.1";
 server.listen(PORT,HOST,()=>{
   console.log(`Basit Multi-Coin research server on ${HOST}:${PORT}; PAPER ONLY; coins=${COINS.length}`);
+  // One notifier, one persistent volume, one Railway service. Never import
+  // or notify from retired Original/Challenger or external Trading OS ledgers.
+  v4Telegram?.start();
   if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
     goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({
       enabled:goldForward.running,source:"BINANCE_XAU_FUTURES_CLOSED_30M_AND_LIVE_BID_ASK",

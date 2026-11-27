@@ -47,6 +47,10 @@ function showSignIn(){
  put("quoteCoverage","Paper positions and price marks require sign-in.");
  put("lastUpdate","Sign in to load the saved V4 paper ledger.");
  put("v4TelegramStatus","TELEGRAM: Sign in to view delivery status.");
+ put("bitgetMetalsStatus","Sign in to view independent market samples.");
+ const bitgetRows=$("bitgetMetalsRows");if(bitgetRows)bitgetRows.innerHTML='<tr><td colspan="5">Sign in to view Bitget samples.</td></tr>';
+ put("blockedOutcomeStatus","Sign in to view blocked-signal research.");
+ const blockedRows=$("blockedOutcomeRows");if(blockedRows)blockedRows.innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
  put("metalsArchiveStatus","Sign in to view historical research.");
  const archiveRows=$("metalsArchiveRows");if(archiveRows)archiveRows.innerHTML='<tr><td colspan="6">Sign in to view historical archive.</td></tr>';
  put("metalsDirectStatus","Sign in to view separate metals feed verification.");
@@ -154,6 +158,8 @@ function renderSummary(){
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderDirectMetalsResearch(s.metalsDirectResearch);
  renderMetalsArchiveResearch(s.metalsArchiveResearch);
+ renderBitgetMetalsResearch(s.bitgetMetalsResearch);
+ renderBlockedOutcomeResearch(s.blockedOutcomeResearch);
  const tg=s.telegramNotifications;
  $("v4TelegramStatus").textContent=!tg?.configured?
   "TELEGRAM: NOT CONFIGURED · set bot token in Railway":
@@ -327,6 +333,37 @@ function renderV4PolicyAttribution(){
   '. Invalid rows: '+report.invalidCount+
   ', unknown policy rows: '+report.unknownPolicyCount+
   '. Fees only shown when both entry/exit fields are recorded. No old strategy, historical backtest, or unverified quote mark is treated as a live fill.</p>';
+}
+function renderBitgetMetalsResearch(report){
+ const status=$("bitgetMetalsStatus"),rows=$("bitgetMetalsRows");if(!status||!rows)return;
+ if(authRequired||report?.mode!=="BITGET_METALS_PUBLIC_READ_ONLY"||report.venue!=="BITGET"||
+    report.paperEntriesEnabled!==false||report.realOrders!==false||!Array.isArray(report.rows)||report.rows.length!==2){
+  status.textContent=authRequired?"Sign in to view independent market samples.":"Awaiting independent Bitget feed.";
+  rows.innerHTML='<tr><td colspan="5">No verified samples.</td></tr>';return;}
+ const age=Date.now()-Date.parse(report.asOf),valid=age>=0&&age<180000;
+ status.textContent=valid?"BITGET · separate sampled market data · no trades":"STALE BITGET SAMPLE";
+ rows.innerHTML=report.rows.map(x=>{
+  const good=valid&&x.state==="SAMPLE_VERIFIED"&&x.venue==="BITGET";
+  return '<tr><td>'+e(x.symbol)+'</td><td>'+e(good?"SAMPLE VERIFIED":valid?x.error??x.state:"STALE")+
+   '</td><td>'+(good?px(x.bid)+' / '+px(x.ask):'UNAVAILABLE')+'</td><td>'+
+   (good?e(x.completedCandles):'—')+'</td><td>'+e(riya(x.checkedAt))+'</td></tr>';
+ }).join("");
+}
+function renderBlockedOutcomeResearch(report){
+ const status=$("blockedOutcomeStatus"),rows=$("blockedOutcomeRows");if(!status||!rows)return;
+ if(authRequired||report?.mode!=="V4_BLOCKED_LONG_COUNTERFACTUAL"||report.tradeLedgerModified!==false||
+    report.realOrders!==false||report.automaticPromotion!==false||!Array.isArray(report.coins)||!report.counts){
+  status.textContent=authRequired?"Sign in to view blocked-signal research.":"Awaiting counterfactual audit.";
+  rows.innerHTML='<tr><td colspan="6">No verified outcome comparison available.</td></tr>';return;}
+ const m=report.counts;
+ status.textContent=m.recorded+" recorded · "+m.compared+" fully compared · "+m.pending+
+  " waiting for 6 bars · "+m.unavailable+" unavailable · "+riya(report.asOf)+" · NOT proven profitable";
+ const fmt=n=>n==null?"NO SAMPLE":pnl(n);
+ const data=[{coin:"TOTAL (independent scenarios)",...m},...report.coins];
+ rows.innerHTML=data.map(x=>'<tr><td>'+e(x.coin)+(x.error?'<br><small>'+e(x.error)+'</small>':'')+'</td><td>'+
+  e(x.recorded)+'</td><td>'+e(x.compared)+' / '+e(x.pending)+'</td><td>'+e(fmt(x.followNetUSDT))+
+  '</td><td>'+e(fmt(x.reverseNetUSDT))+'</td><td>'+e(fmt(x.followStressNetUSDT))+
+  ' / '+e(fmt(x.reverseStressNetUSDT))+'</td></tr>').join("");
 }
 function renderMetalsArchiveResearch(report){
  const status=$("metalsArchiveStatus"),rows=$("metalsArchiveRows");if(!status||!rows)return;

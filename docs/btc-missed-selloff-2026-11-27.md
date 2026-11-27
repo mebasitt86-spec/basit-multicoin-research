@@ -42,3 +42,13 @@ To check whether flipping the disabled LONG strategies actually helps, replayed 
 | Reverse sweep LONG |7|3.202|18|.361|-7.226|
 
 UNI reversal 7 later samples PF 2.076 (stress 1.498); OP 1 winner, no losses; too small and selected after observing results. Do not activate. Do not loosen both guards or blindly reverse. No trade logic/ledger changes.
+
+## 15-minute aggressive-volume research (20:02 Riyadh)
+Added independent `src/flow-imbalance-research.js` with strict continuity/volume validation, completed bars only, two fixed profiles, next-open entry, stop-first and fee stress. Uses Binance Spot kline quote volume and taker-buy quote volume, NOT order book depth or liquidation data. No runtime entry integration.
+8,000 continuous 15m bars across BTC, ETH, SOL, UNI, NIGHT, NEAR, ICP, LTC; Nov 17 04:30 UTC to Nov 27 14:30 UTC exclusive; split Nov 24 11:30 UTC. Prior research overlaps this period; no pristine holdout claim. Fixed 30 bps and stressed 58 bps round-trip costs; one trade at a time per coin/profile; ATR stops, 2R targets, max 12 bars. Per-trade notional returns pooled for PF, not portfolio performance.
+| Profile | Early trades / PF | Later trades / PF | Stressed later PF |
+|---|---|---|---|
+| Flow continuation |101 / 0.632|39 / 0.550|0.324|
+| Failed-flow exhaustion |13 / 0.124|3 / 0.000|0.000|
+UNI continuation 6 later trades PF 4.465 (stress 2.767) vs 15 earlier PF 0.439. NIGHT 4 later PF 1.915 (stress 1.338) vs 18 earlier PF 0.938. Neither qualifies; small selected sample, earlier negative. All four new focused test callbacks passed independently. Keep execution unchanged.
+Railway currently uses repository Dockerfile, which already runs full npm test, node syntax checks and chart validation during build, BEFORE any data volume mount. This allows an independent build gate despite inaccessible GitHub Actions logs. Do not remove gate or replace the volume.

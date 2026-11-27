@@ -102,7 +102,7 @@ test("new trade sends one entry, one SL exit, persists successful keys across a 
   await env.notifier.tick();
   msgs=env.tg.calls.filter(c=>c.method==="sendMessage");
   assert.equal(msgs.length,3);assert.match(msgs.at(-1).data.text,/Reason: STOP/);
-  const restored=await env.create();
+  const restored=await env.create().init();
   assert.equal(restored.state.delivered,3);
   await restored.tick();
   assert.equal(env.tg.calls.filter(c=>c.method==="sendMessage").length,3);

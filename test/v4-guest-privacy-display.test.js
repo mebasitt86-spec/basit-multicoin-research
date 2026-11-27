@@ -45,7 +45,7 @@ test("real V4 guest renderer wipes a cached open trade and shows no false zero",
  const context=createContext({
   document:{getElementById:id=>nodes[id]??null,addEventListener(){},
    querySelectorAll:()=>[]},
-  location:{pathname:"/"},sessionStorage:{getItem:()=>null},
+  location:{pathname:"/"},sessionStorage:{getItem:()=>null,removeItem(){}},
   window:{},setInterval(){},fetch(){throw Error("Guest must not fetch private data");}
  });
  runInContext(app,context);

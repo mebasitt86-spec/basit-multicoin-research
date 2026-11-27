@@ -108,6 +108,9 @@ export class ActiveRegimeV4Paper{
     blockedLatestPolicy:signals.signals.at(-1)!==0&&
      effectiveSignals.at(-1)===0?signals.policies.at(-1):null,
     guard:v4PolicyEntryGuardStatus().version,
+    latestDecision:signals.latestDecision?{...signals.latestDecision,
+     policyAdmission:signals.latestDecision.side?v4PolicyEntryGate(signals.latestDecision.side,signals.latestDecision.policy):null,
+     effectiveSide:effectiveSignals.at(-1)}:null,
     newPaperHistoryOnly:true,brokerOrders:false};
   });
  }

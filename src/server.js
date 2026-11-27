@@ -13,6 +13,7 @@ import {advancePaper} from "./paper.js";
 import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-paper.js";
 import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
+import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
@@ -118,6 +119,15 @@ const v4Archive=V4_CUTOVER?
  await archivePriorPaperStrategies(process.env.DATA_DIR):null;
 const activeV4Paper=V4_CUTOVER?
  await new ActiveRegimeV4Paper(process.env.DATA_DIR).init():null;
+// Explicit opt-in, separate research only. A shadow-init fault must not stop V4.
+let v5Shadow=null,v5ShadowInitError=null;
+const V5_SHADOW_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&
+ PAPER_SPOT_INTRABAR_EXIT&&process.env.V5_FORWARD_SHADOW_ENABLED==="true";
+if(V5_SHADOW_ENABLED){
+ try{v5Shadow=await new V5ForwardShadow(process.env.DATA_DIR).init();}
+ catch(err){v5ShadowInitError=String(err?.message??err).slice(0,150);
+  console.warn("V5_SHADOW_INIT_WARNING "+v5ShadowInitError);}
+}
 const v4Telegram=activeV4Paper?
  await new V4TelegramPaperAlerts({
   dir:process.env.DATA_DIR,
@@ -717,6 +727,18 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,165));}
       }
     }
+    // V5 shadow is NOT a V4 position and never feeds the V4 notifier or totals.
+    if(v5Shadow){
+      for(const coin of V5_FORWARD_COINS){
+        const quote=quoteObserver.quotes.get(coin);
+        if(!quote)continue;
+        try{
+          const result=await v5Shadow.observedQuote(coin,quote);
+          if(result.changed)console.log("V5_SHADOW_PAPER_"+result.kind+" "+JSON.stringify(result));
+        }catch(err){console.warn("V5_SHADOW_QUOTE_WARNING "+coin+" "+
+          String(err?.message??err).slice(0,150));}
+      }
+    }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
     if(suiCanary){
       if(!V4_CUTOVER){
@@ -859,6 +881,26 @@ async function scanSelectiveV3Paper(update){
  }
  if(report.errors.length)console.warn("SELECTIVE_V3_SCAN_WARNINGS "+JSON.stringify(report.errors));
  return report;
+}
+let v5ScanBusy=false;
+async function scanV5Shadow(){
+ if(!v5Shadow||v5ScanBusy)return;
+ v5ScanBusy=true;
+ try{
+  for(const coin of V5_FORWARD_COINS){
+   if(!v5Shadow.needsScan(coin))continue;
+   try{
+    const last=v5Shadow.state.books[coin]?.lastProcessedTime;
+    const missed=last==null?0:Math.ceil((Date.now()-last)/3600000);
+    if(missed>5400)throw Error("V5 recovery gap exceeds safe bound");
+    const bars=await fetchCandles(coin,"1h",Math.max(500,Math.min(6000,missed+250)),{noCache:true});
+    const result=await v5Shadow.scan(coin,bars);
+    if(result.changed)console.log("V5_SHADOW_CANDLE "+JSON.stringify(result));
+   }catch(err){v5Shadow.errors[coin]=String(err?.message??err).slice(0,150);
+    console.warn("V5_SHADOW_SCAN_WARNING "+coin+" "+v5Shadow.errors[coin]);}
+  }
+  console.log("V5_SHADOW_HEALTH "+JSON.stringify(v5Shadow.snapshot()));
+ }finally{v5ScanBusy=false;}
 }
 let activeV4ScanBusy=false;
 async function scanActiveV4Paper(update=()=>{}){
@@ -1072,6 +1114,9 @@ const server=http.createServer(async(req,res)=>{
       archiveVerified:v4Archive?.archiveReady===true,
       v4Telegram:v4Telegram?.health()??{
        configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
+      v5Shadow:{enabled:!!v5Shadow,requested:V5_SHADOW_ENABLED,
+       initError:v5ShadowInitError,markets:V5_FORWARD_COINS.length,
+       researchOnly:true,realOrders:false},
       goldSweepForwardPaper:{
        enabled:goldForward.running&&!goldForward.disabled,
        historyReady:goldForward.bars.length>=80,
@@ -1106,7 +1151,8 @@ const server=http.createServer(async(req,res)=>{
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
-        telegramNotifications:v4Telegram?.health()??null});
+        telegramNotifications:v4Telegram?.health()??null,
+        v5ForwardResearch:v5Shadow?.snapshot()??null});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1590,6 +1636,12 @@ server.listen(PORT,HOST,()=>{
       setInterval(()=>{void scanActiveV4Paper().catch(err=>
         console.warn("ACTIVE_V4_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,160)));
       },150000).unref();
+    }
+    if(v5Shadow){
+      setTimeout(()=>void scanV5Shadow().catch(err=>
+       console.warn("V5_SHADOW_TIMER_WARNING "+String(err?.message??err).slice(0,150))),20000).unref();
+      setInterval(()=>void scanV5Shadow().catch(err=>
+       console.warn("V5_SHADOW_TIMER_WARNING "+String(err?.message??err).slice(0,150))),180000).unref();
     }
     setInterval(()=>{try{leadLagResearch.tick(quoteObserver.quotes,Date.now());}
       catch(e){console.warn("LEAD_LAG_OBSERVER_WARNING: "+String(e?.message||e).slice(0,130));}},1000).unref();

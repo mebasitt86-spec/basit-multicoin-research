@@ -1789,7 +1789,7 @@ server.listen(PORT,HOST,()=>{
       }
     }catch(e){console.warn("BTC_INTRABAR_OBSERVER_WARNING "+String(e?.message||e).slice(0,130));}},1000).unref();
     setInterval(persistBtcMomentum,60000).unref();
-    setInterval(()=>{const x=btcMomentumResearch.snapshot();console.log("BTC_INTRABAR_FORWARD_AUDIT "+JSON.stringify({mode:x.mode,signals:x.signals,active:x.active,resolved:x.resolved,unavailable:x.unavailable,directional:x.directionalResults,liveOrders:false,paperLedgerWrites:false}));},300000).unref();
+    setInterval(()=>{const x=btcMomentumResearch.snapshot();console.log("BTC_INTRABAR_FORWARD_AUDIT "+JSON.stringify({mode:x.mode,signals:x.signals,active:x.active,resolved:x.resolved,unavailable:x.unavailable,interrupted:x.interruptedObservations,pendingObservations:x.pendingObservations,observationCountsReconciled:x.observationCountsReconciled,feedWarmupSeconds:x.feedWarmupSeconds,lastTickAt:x.lastTickAt,directional:x.directionalResults,liveOrders:false,paperLedgerWrites:false}));},300000).unref();
     console.log("BTC_INTRABAR_SHADOW_READY 60s+300s momentum; 1/3/5/15 minute forward evidence; NO TRADE ACTIONS");
     const summarizeLeadLag=()=>{
       try{

@@ -47,6 +47,8 @@ function showSignIn(){
  put("quoteCoverage","Paper positions and price marks require sign-in.");
  put("lastUpdate","Sign in to load the saved V4 paper ledger.");
  put("v4TelegramStatus","TELEGRAM: Sign in to view delivery status.");
+ put("v5ForwardStatus","Sign in to view independent V5 forward results.");
+ const shadowRows=$("v5ForwardRows");if(shadowRows)shadowRows.innerHTML='<tr><td colspan="7">Sign in to view V5 research results.</td></tr>';
  put("lastOhlc","Sign in to load protected market candles.");
  put("chartTime","Chart data unavailable while signed out.");
  put("liquidityInfo","Sign in to load liquidity estimates.");
@@ -145,6 +147,7 @@ function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
+ renderV5ForwardResearch(s.v5ForwardResearch);
  const tg=s.telegramNotifications;
  $("v4TelegramStatus").textContent=!tg?.configured?
   "TELEGRAM: NOT CONFIGURED · set bot token in Railway":
@@ -319,6 +322,31 @@ function renderV4PolicyAttribution(){
   ', unknown policy rows: '+report.unknownPolicyCount+
   '. Fees only shown when both entry/exit fields are recorded. No old strategy, historical backtest, or unverified quote mark is treated as a live fill.</p>';
 }
+function renderV5ForwardResearch(report){
+ const status=$("v5ForwardStatus"),rows=$("v5ForwardRows");if(!status||!rows)return;
+ if(authRequired){status.textContent="Sign in to view independent V5 forward results.";
+  rows.innerHTML='<tr><td colspan="7">Sign in to view V5 research results.</td></tr>';return;}
+ if(report?.mode!=="V5_FOUR_COIN_FORWARD_SHADOW"||report.separateFromV4!==true||
+    report.historyImported!==false||report.autoPromoted!==false||report.realOrders!==false||
+    report.paperOnly!==true||!Array.isArray(report.coins)||report.coins.length!==4){
+  status.textContent="Independent V5 pilot not initialized or unavailable.";
+  rows.innerHTML='<tr><td colspan="7">No verified V5 forward data available.</td></tr>';return;}
+ status.textContent="Separate V5 only · "+report.initialized+"/4 initialized · "+
+  report.open+"/2 open · "+report.closed+" saved exits · "+pnl(report.netUSDT)+
+  " realized · NOT PROVEN PROFITABLE";
+ rows.innerHTML=report.coins.map(c=>{
+  const p=c.open,stats=c.closed?((c.profitFactor==null?"N/A":Number(c.profitFactor).toFixed(2))+
+   " / "+(c.winRatePct==null?"N/A":Number(c.winRatePct).toFixed(1)+"%")):"NO SAMPLE";
+  const state=c.error?"SCAN ERROR: "+c.error:p?p.side+" OPEN":c.pending?"PENDING "+(c.pending>0?"LONG":"SHORT"):c.initialized?"WAITING":"INITIALIZING";
+  const edge=c.closed?(c.expectancy==null?"N/A":pnl(c.expectancy))+" / "+
+   (c.drawdownPct==null?"N/A":Number(c.drawdownPct).toFixed(2)+"%"):"NO SAMPLE";
+  return '<tr><td>'+e(c.coin)+'</td><td>'+e(state)+(c.lastGate?'<br><small>'+e(c.lastGate)+'</small>':'')+
+   '</td><td>'+(p?px(p.entry)+' / '+px(p.stop)+' / '+px(p.target):'—')+'</td><td>'+
+   e(c.closed)+' / '+e(c.quoteExits)+(c.fallbackExits?' · '+e(c.fallbackExits)+' OHLC fallback':'')+
+   '</td><td class="'+signedClass(c.realizedNetUSDT)+'">'+pnl(c.realizedNetUSDT)+
+   '</td><td>'+e(stats)+'</td><td>'+e(edge)+'</td></tr>';
+ }).join("");
+}
 function v5ResearchView(report,coin){
  if(report?.mode!=="V5_1H_INDEPENDENT_HISTORICAL_RESEARCH"||
    report.provenProfitable!==false||
@@ -333,7 +361,7 @@ function v5ResearchView(report,coin){
  const attr=(phase,kind)=>report.directionEvidence?.[phase]?.[kind]?.netUSDT??null;
  const long="V5_1H_EXPANSION_LONG",short="V5_1H_EXPANSION_SHORT";
  return '<hr class="v5-separation"><h3 class="policy-coin-header">V5 alternative · 1H breakout · RESEARCH ONLY</h3>'+
-  '<p class="v4-audit-warning">This is a DIFFERENT, unqualified 1-hour breakout idea. Historical V5 has NO saved forward paper trades, NO account equity, and NO exchange fills. '+
+  '<p class="v4-audit-warning">This is the frozen historical report of a DIFFERENT, unqualified 1-hour breakout idea. This historical report contains NO saved forward paper trades, NO account equity, and NO exchange fills. Separate V5 forward results appear in their own panel. '+
   'Review was negative and 0 of 28 coins passed all predeclared qualification checks. '+
   'Later results favored SHORT trades; this may reflect one market regime. It is not the active strategy.</p>'+
   '<div class="v4-audit-kpis">'+

@@ -28,3 +28,8 @@ test("missing warmup and stale data are never counted as profitable or neutral s
  assert.throws(()=>auditBlockedCoin("BTC",{events:[event(200)]},bars.slice(0,-1),now),/STALE/);
  assert.equal(savedBlockedLongEvents({events:[{...event(200),time:"invalid"}]},now).length,0);
 });
+
+test("exact sixth closed candle completes the predeclared research horizon",()=>{
+ const r=auditBlockedCoin("BTC",{events:[event(213)]},bars,now);
+ assert.equal(r.rows[0].state,"COMPARED");
+});

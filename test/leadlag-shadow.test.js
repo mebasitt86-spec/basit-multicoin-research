@@ -143,3 +143,33 @@ test("legacy saved 5/10/30-second aggregate research is preserved without invent
  assert.equal(out.directionalResults.find(r=>r.coin==="ETH").directions[0].windows[0].samples,0);
  assert.equal(out.directionalSinceAt,null);
 });
+
+test("isolated BTC momentum uses confirmed 60s and 300s moves and future cost-aware observations",()=>{
+ const x=new SpotLeadLagResearch({coins:["BTC"],btcMomentum:true}),q=new Map();
+ for(let i=0;i<=1202;i++){
+  const at=START+i*1000;
+  const mid=i<300?100:i<360?99.4:i<480?98.8:98;
+  q.set("BTC",quote("BTC",mid,at));x.tick(q,at);
+  if(i===299)assert.equal(x.snapshot(at).signals,0);
+  if(i===300){assert.equal(x.snapshot(at).signals,1);assert.equal(x.snapshot(at).resolved,0);}
+  if(i===359)assert.equal(x.snapshot(at).resolved,0);
+ }
+ const s=x.snapshot(START+1202000);
+ assert.equal(s.signals,1);assert.equal(s.resolved,4);
+ assert.deepEqual(s.windowsSeconds,[60,180,300,900]);
+ assert.equal(s.directionalSignals.DOWN,1);
+ assert.ok(s.directionalResults[0].directions.find(d=>d.direction==="DOWN").windows[0].meanHypotheticalNetBps>0);
+ assert.equal(s.paperLedgerWrites,false);assert.equal(s.liveOrders,false);
+ const restored=new SpotLeadLagResearch({coins:["BTC"],btcMomentum:true});
+ assert.equal(restored.restore(x.serialize()),true);
+ assert.equal(restored.snapshot(START+1202000).resolved,4);
+ assert.equal(make().restore(x.serialize()),false,"research profiles cannot mix");
+});
+test("BTC momentum fails closed with stale feed or incomplete five-minute history",()=>{
+ const x=new SpotLeadLagResearch({coins:["BTC"],btcMomentum:true}),q=new Map();
+ for(let i=0;i<=400;i++){
+  const at=START+i*1000;
+  q.set("BTC",quote("BTC",i<300?100:99,at-(i===250?5000:0)));x.tick(q,at);
+ }
+ assert.equal(x.snapshot(START+400000).signals,0);
+});

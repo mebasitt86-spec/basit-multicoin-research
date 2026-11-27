@@ -254,6 +254,9 @@ export class V4TelegramPaperAlerts {
   if(this.inflight)return this.inflight;
   if(!this.token)return {disabled:true,reason:"TELEGRAM_BOT_TOKEN_MISSING"};
   this.inflight=(async()=>{
+   // Always yield once before work to avoid a synchronous early return
+   // leaving a permanently cached, completed in-flight promise.
+   await Promise.resolve();
    try{
     if(this.pairCode)await this.poll();
     if(!this.state.chatId)return {paired:false};

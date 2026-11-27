@@ -4,7 +4,7 @@ import {mkdtemp,rm,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {ACTIVE_V4_COINS} from "../src/active-regime-v4-paper.js";
-import {V4TelegramPaperAlerts,v4TelegramEvents,v5TelegramEvents,
+import {V4TelegramPaperAlerts,v4TelegramEvents,v5TelegramEvents,failedLongTelegramEvents,
  v4TelegramEntryText,v4TelegramExitText} from "../src/v4-telegram-paper-alerts.js";
 const when=Date.UTC(2026,10,27,10),t=()=>when;
 const base=()=>({mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
@@ -47,6 +47,7 @@ async function setup(options={}){
   pairCode:options.pairCode??"",chatId:options.chatId??"123456789",
   fetchImpl:tg.fetch,clock:options.clock??t,
   getV5Snapshot:options.getV5Snapshot??null,getV5Books:options.getV5Books??null,
+  getFailedLongSnapshot:options.getFailedLongSnapshot??null,getFailedLongBooks:options.getFailedLongBooks??null,
   statusIntervalMinutes:options.statusIntervalMinutes??0});
  const notifier=await create().init();
  return {dir,snapshot,books,tg,notifier,create,
@@ -281,5 +282,36 @@ test("V5 uses a separate namespace and counter, does not mix with V4 or historic
   await restored.tick();assert.equal(restored.health().v5TradeAlertsSent,2);
   assert.throws(()=>v5TelegramEvents({...v5,historyImported:true},books),/SOURCE_ISOLATION_FAILED/);
   assert.throws(()=>v5TelegramEvents({...v5,coins:v5.coins.slice(1)},books),/SOURCE_ISOLATION_FAILED/);
+ }finally{await env.cleanup();}
+});
+
+test("failed LONG pilot delivers distinct saved entry and exit with restart dedup",async()=>{
+ const p={mode:"FAILED_LONG_FOUR_COIN_FORWARD_PILOT",startedAt:new Date(when).toISOString(),
+  paperOnly:true,realOrders:false,historyImported:false,separateFromV4:true,autoPromoted:false,
+  coins:["SOL","NEAR","UNI","ICP"].map(coin=>({coin,open:null}))};
+ const books=Object.fromEntries(p.coins.map(x=>[x.coin,{trades:[]}]));
+ const env=await setup({getFailedLongSnapshot:()=>p,getFailedLongBooks:()=>books});
+ try{
+  await env.notifier.tick();
+  p.coins[0].open=opened;
+  books.SOL.position={signalPolicy:"FAILED_LONG_CONFIRMED_SHORT",riskBudgetUSDT:.5};
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().failedLongTradeAlertsSent,1);
+  assert.equal(env.notifier.health().tradeAlertsSent,0);
+  assert.equal(env.notifier.health().v5TradeAlertsSent,0);
+  assert.match(env.tg.calls.filter(c=>c.method==="sendMessage").at(-1).data.text,/FAILED LONG PAPER TRADE OPENED/);
+  p.coins[0].open=null;books.SOL.position=null;
+  books.SOL.trades.push({...closed,signalPolicy:"FAILED_LONG_CONFIRMED_SHORT"});
+  env.tg.results.push(false);
+  assert.equal((await env.notifier.tick()).ok,false);
+  assert.equal(env.notifier.health().failedLongTradeAlertsSent,1);
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().failedLongTradeAlertsSent,2);
+  assert.match(env.tg.calls.filter(c=>c.method==="sendMessage").at(-1).data.text,/FAILED LONG PAPER TRADE CLOSED/);
+  const restored=await env.create().init();await restored.tick();
+  assert.equal(restored.health().failedLongTradeAlertsSent,2);
+  assert.throws(()=>failedLongTelegramEvents({...p,historyImported:true},books),/SOURCE_ISOLATION/);
+  assert.throws(()=>failedLongTelegramEvents({...p,startedAt:new Date(when+2000).toISOString()},books),/INVALID_EXIT/);
+  assert.throws(()=>failedLongTelegramEvents({...p,coins:p.coins.slice(1)},books),/SOURCE_ISOLATION/);
  }finally{await env.cleanup();}
 });

@@ -119,6 +119,6 @@ export class V5ForwardShadow {
    initialized:coins.filter(c=>c.initialized).length,open:coins.filter(c=>c.open).length,
    closed:coins.reduce((a,c)=>a+c.closed,0),netUSDT:coins.reduce((a,c)=>a+c.realizedNetUSDT,0),
    maxOpen:2,riskPct:.12,maxExposurePct:6,
-   note:"Separate research pilot; four independent 1000 USDT virtual wallets; no V4 PnL or V4 Telegram mixing. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
+   note:"Separate research pilot; four independent 1000 USDT virtual wallets; no V4 PnL mixing; V5 Telegram alerts labeled and counted separately. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
  }
 }

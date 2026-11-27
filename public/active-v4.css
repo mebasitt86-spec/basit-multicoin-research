@@ -35,7 +35,7 @@
 .v4-audit-source{font-size:11px;color:#8dccf1}
 @media(max-width:760px){.v4-audit-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.v4-audit-kpis strong{font-size:12px}}
 
-/* Public guest is directed to Trading OS login, never to an API token error. */
+/* Standalone, secure guest auth: no dependency on an old external login portal. */
 [hidden]{display:none!important}
 .v4-guest-signin{border:1px solid #327f94;border-radius:12px;
  padding:18px 20px;background:#123447;display:flex;
@@ -48,6 +48,13 @@
  line-height:1.5;margin:6px 0}
 .v4-guest-signin .button{white-space:nowrap;text-align:center;
  text-decoration:none}
+.v4-local-signin{display:flex;align-items:stretch;flex-wrap:wrap;gap:9px;min-width:260px;max-width:420px;flex:1}
+.v4-local-signin label{font-size:11px;color:#b6d6e6;flex-basis:100%;font-weight:650}
+.v4-local-signin input{width:100%;min-width:0;flex:1 1 210px;padding:10px 12px;border-radius:8px;
+ background:#0b2435;border:1px solid #36748f;color:#effaff;font-size:13px}
+.v4-local-signin input:focus-visible{outline:2px solid #79dfe1;outline-offset:2px}
+.v4-local-signin .button{flex:0 0 auto;cursor:pointer}
+.v4-local-signin p{flex-basis:100%;margin:0;color:#ffd09b;font-size:11px}
 @media(max-width:760px){.v4-guest-signin{flex-direction:column;
  align-items:stretch;padding:15px}.v4-guest-signin .button{display:block}}
 

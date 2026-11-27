@@ -85,9 +85,12 @@ export class V5ForwardShadow {
     this.denials[coin]="V5_SHADOW_TWO_POSITION_LIMIT";
     return {changed:false,reason:this.denials[coin]};
    }
-   const result=current.position?applySpotPaperExit(current,quote,V5_BASE_COSTS,now,limits):
-    applySpotPaperEntry(current,quote,profile(coin),V5_BASE_COSTS,now,limits);
-   if(!result.changed)return result;
+   // The serialized write may wait behind a candle scan. Recheck the actual
+   // clock so an initially fresh quote cannot become a stale saved fill.
+   const commitAt=Math.max(now,this.clock());
+   const result=current.position?applySpotPaperExit(current,quote,V5_BASE_COSTS,commitAt,limits):
+    applySpotPaperEntry(current,quote,profile(coin),V5_BASE_COSTS,commitAt,limits);
+   if(!result.changed){this.denials[coin]=result.reason;return result;}
    d.books[coin]=result.book;delete this.denials[coin];
    return {changed:true,coin,kind:result.trade?"EXIT":"ENTRY",
     price:result.trade?.exitPrice??result.position?.entry,
@@ -107,6 +110,7 @@ export class V5ForwardShadow {
     fallbackExits:(b?.trades??[]).filter(t=>t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK").length,
     profitFactor:stats?.profitFactor??null,winRatePct:stats?.winRatePct??null,
     expectancy:stats?.expectancy??null,drawdownPct:stats?.maxClosedDrawdownPct??null,
+    lastExit:b?.trades?.length?b.trades.at(-1):null,
     error:this.errors[coin]??null,lastGate:this.denials[coin]??null};
   });
   return {mode:"V5_FOUR_COIN_FORWARD_SHADOW",startedAt:new Date(this.state.startedAt).toISOString(),

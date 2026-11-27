@@ -4,7 +4,7 @@ import {mkdtemp,rm,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {ACTIVE_V4_COINS} from "../src/active-regime-v4-paper.js";
-import {V4TelegramPaperAlerts,v4TelegramEvents,
+import {V4TelegramPaperAlerts,v4TelegramEvents,v5TelegramEvents,
  v4TelegramEntryText,v4TelegramExitText} from "../src/v4-telegram-paper-alerts.js";
 const when=Date.UTC(2026,10,27,10),t=()=>when;
 const base=()=>({mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
@@ -45,7 +45,9 @@ async function setup(options={}){
  const create=()=>new V4TelegramPaperAlerts({dir,getSnapshot:()=>snapshot,
   getBooks:()=>books,token:options.token??"12345678:AAThisIsAnExampleFakeBotTokenWithEnoughBytes",
   pairCode:options.pairCode??"",chatId:options.chatId??"123456789",
-  fetchImpl:tg.fetch,clock:t});
+  fetchImpl:tg.fetch,clock:options.clock??t,
+  getV5Snapshot:options.getV5Snapshot??null,getV5Books:options.getV5Books??null,
+  statusIntervalMinutes:options.statusIntervalMinutes??0});
  const notifier=await create().init();
  return {dir,snapshot,books,tg,notifier,create,
   cleanup:()=>rm(dir,{recursive:true,force:true})};
@@ -182,5 +184,102 @@ test("entry/exit never mutates the saved V4 ledger",async()=>{
   await env.notifier.tick();
   assert.equal(JSON.stringify(env.books),before);
   assert.equal(JSON.stringify(env.snapshot),snapBefore);
+ }finally{await env.cleanup();}
+});
+
+test("failed Telegram polling does not prevent saved trade delivery and recovers separately",async()=>{
+ const env=await setup({pairCode:"paired-code"});try{
+  await env.notifier.tick();
+  env.snapshot.coins[0].open=opened;
+  env.tg.results.push(false);
+  const result=await env.notifier.tick();
+  assert.equal(result.ok,false);
+  assert.match(env.notifier.health().lastPollError,/getUpdates_HTTP_502/);
+  assert.equal(env.notifier.health().pollFailures,1);
+  assert.equal(env.notifier.health().lastTradeError,null);
+  assert.equal(env.notifier.health().tradeAlertsSent,1);
+  assert.equal(env.tg.calls.filter(c=>c.method==="sendMessage").length,2);
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().lastError,null);
+  assert.equal(env.notifier.health().lastPollError,null);
+  assert.equal(env.notifier.health().tradeAlertsSent,1);
+ }finally{await env.cleanup();}
+});
+test("failed reply leaves the update offset retryable",async()=>{
+ const env=await setup({pairCode:"paired-code"});try{
+  await env.notifier.tick();
+  const update={update_id:19,message:{chat:{id:123456789,type:"private"},text:"/test"}};
+  env.tg.updates.push(update);
+  env.tg.results.push(true,false);
+  const failed=await env.notifier.tick();
+  assert.equal(failed.ok,false);
+  assert.equal(env.notifier.state.offset,0);
+  env.tg.updates.push(update); // Telegram retains unacknowledged updates
+  await env.notifier.tick();
+  assert.equal(env.notifier.state.offset,20);
+  assert.match(env.tg.calls.filter(c=>c.method==="sendMessage").at(-1).data.text,/TEST DELIVERED/);
+ }finally{await env.cleanup();}
+});
+test("initial welcome failure is retried without replaying baseline trades",async()=>{
+ const env=await setup();try{
+  env.snapshot.coins[0].open=opened;
+  env.tg.results.push(false);
+  assert.equal((await env.notifier.tick()).ok,false);
+  assert.equal(env.notifier.state.baseline,true);
+  assert.equal(env.notifier.state.firstConnectedSent,false);
+  await env.notifier.tick();
+  assert.equal(env.notifier.state.firstConnectedSent,true);
+  assert.equal(env.notifier.health().delivered,1);
+  assert.equal(env.notifier.health().tradeAlertsSent,0);
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().delivered,1);
+ }finally{await env.cleanup();}
+});
+test("hourly status is a real non-trade message, rate-limited and persisted across restart",async()=>{
+ let now=when;
+ const env=await setup({statusIntervalMinutes:60,clock:()=>now});try{
+  Object.assign(env.snapshot,{coinsInitialized:28,openPositions:0,
+   closedTradesRetained:0,allCoinIndependentRealizedNetUSDT:0,
+   forwardSignalFunnel:{total:{signals:0,policyBlockedSignals:6,paperEntries:0,paperExits:0,pending:0}}});
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().heartbeatCount,1);
+  assert.equal(env.notifier.health().tradeAlertsSent,0);
+  const status=env.tg.calls.filter(x=>x.method==="sendMessage").at(-1).data.text;
+  assert.match(status,/STATUS — NOT A TRADE/);
+  assert.match(status,/blocked: 6/);
+  assert.match(status,/no trade alert is expected/);
+  assert.doesNotMatch(status,/TRADE OPENED/);
+  const restored=await env.create().init();
+  now+=3599000;await restored.tick();
+  assert.equal(restored.health().heartbeatCount,1);
+  now+=1000;await restored.tick();
+  assert.equal(restored.health().heartbeatCount,2);
+  assert.equal(restored.health().tradeAlertsSent,0);
+ }finally{await env.cleanup();}
+});
+test("V5 uses a separate namespace and counter, does not mix with V4 or historical data",async()=>{
+ const v5={mode:"V5_FOUR_COIN_FORWARD_SHADOW",startedAt:new Date(when).toISOString(),
+  paperOnly:true,realOrders:false,historyImported:false,separateFromV4:true,autoPromoted:false,
+  coins:["BTC","ETC","FIL","SOL"].map(coin=>({coin,open:null}))};
+ const books=Object.fromEntries(v5.coins.map(x=>[x.coin,{trades:[]}]));
+ const env=await setup({getV5Snapshot:()=>v5,getV5Books:()=>books});try{
+  await env.notifier.tick();
+  v5.coins[0].open=opened;
+  books.BTC.position={signalPolicy:"V5_1H_EXPANSION_SHORT",riskBudgetUSDT:1.2};
+  env.snapshot.coins.find(x=>x.coin==="BTC").open=opened;
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().tradeAlertsSent,1);
+  assert.equal(env.notifier.health().v5TradeAlertsSent,1);
+  assert.match(env.tg.calls.filter(x=>x.method==="sendMessage").at(-1).data.text,/V5 PAPER TRADE OPENED/);
+  assert.match(env.tg.calls.filter(x=>x.method==="sendMessage").at(-1).data.text,/V5_1H_EXPANSION_SHORT/);
+  v5.coins[0].open=null;books.BTC.position=null;
+  books.BTC.trades.push({...closed,signalPolicy:"V5_1H_EXPANSION_SHORT"});
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().v5TradeAlertsSent,2);
+  assert.equal(env.notifier.health().tradeAlertsSent,1);
+  const restored=await env.create().init();
+  await restored.tick();assert.equal(restored.health().v5TradeAlertsSent,2);
+  assert.throws(()=>v5TelegramEvents({...v5,historyImported:true},books),/SOURCE_ISOLATION_FAILED/);
+  assert.throws(()=>v5TelegramEvents({...v5,coins:v5.coins.slice(1)},books),/SOURCE_ISOLATION_FAILED/);
  }finally{await env.cleanup();}
 });

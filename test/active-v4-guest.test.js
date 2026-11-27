@@ -5,10 +5,12 @@ const html=await readFile(new URL("../public/active-v4.html",import.meta.url),"u
 const css=await readFile(new URL("../public/active-v4.css",import.meta.url),"utf8");
 const app=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
 const qa=await readFile(new URL("../scripts/live-browser-qa.mjs",import.meta.url),"utf8");
-test("V4 direct guest sees portal Sign in without old strategy tabs or exposing a token",()=>{
+test("V4 direct guest sees safe standalone Railway login, never old portal or Classic tabs",()=>{
  assert.match(html,/id="v4AuthNotice"/);
- assert.match(html,/Sign in to Trading OS/);
- assert.match(html,/basit-login-dashboard-production\.up\.railway\.app/);
+ assert.match(html,/id="v4LocalSignIn"/);
+ assert.match(html,/id="v4LoginKey" type="password"/);
+ assert.match(html,/Unlock Trading Terminal/);
+ assert.doesNotMatch(html,/basit-login-dashboard-production/);
  assert.match(css,/\[hidden\]\{display:none!important\}/);
  assert.match(css,/\.v4-guest-signin/);
  assert.doesNotMatch(html,/data-tab="paper"|data-tab="profile"/);

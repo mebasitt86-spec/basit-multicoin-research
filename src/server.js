@@ -16,6 +16,8 @@ import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {probeDirectMetals} from "./metals-direct-probe.js";
 import {restoreMetalsArchive} from "./metals-public-archive.js";
+import {probeBitgetMetals} from "./bitget-metals-probe.js";
+import {auditBlockedCoin,savedBlockedLongEvents,summarizeBlockedAudit} from "./v4-blocked-outcome-audit.js";
 import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
@@ -891,6 +893,42 @@ async function scanSelectiveV3Paper(update){
 // This probe is intentionally not connected to any trading engine.
 const METALS_DIRECT_ENABLED=!!activeV4Paper&&process.env.METALS_DIRECT_READONLY_ENABLED==="true";
 let metalsDirect=null,metalsProbeBusy=false,metalsArchive=null,metalsArchiveBusy=false;
+let bitgetMetals=null,bitgetProbeBusy=false;
+async function refreshBitgetMetals(){
+ if(!METALS_DIRECT_ENABLED||bitgetProbeBusy)return;
+ bitgetProbeBusy=true;
+ try{
+  bitgetMetals=await probeBitgetMetals();
+  console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
+ }finally{bitgetProbeBusy=false;}
+}
+let blockedOutcomeAudit=null,blockedOutcomeBusy=false,lastBlockedOutcomeBoundary=null;
+async function refreshBlockedOutcomeAudit(){
+ if(!activeV4Paper||blockedOutcomeBusy)return;
+ const now=Date.now(),boundary=Math.floor(now/1800000)*1800000;
+ if(lastBlockedOutcomeBoundary===boundary)return;
+ blockedOutcomeBusy=true;
+ try{
+  const books=activeV4Paper.state.books;
+  const coins=ACTIVE_V4_COINS.filter(c=>savedBlockedLongEvents(books[c],now).length);
+  const results=[];
+  for(let i=0;i<coins.length;i+=4){
+   const chunk=await Promise.all(coins.slice(i,i+4).map(async coin=>{
+    try{
+     const bars=await fetchCandles(coin,"30m",500,{noCache:true,now});
+     return auditBlockedCoin(coin,books[coin],bars,now);
+    }catch(err){
+     return {coin,error:String(err?.message??err).slice(0,140),
+      rows:savedBlockedLongEvents(books[coin],now).map(e=>({at:e.time,state:"UNAVAILABLE"}))};
+    }
+   }));
+   results.push(...chunk);
+  }
+  blockedOutcomeAudit=summarizeBlockedAudit(results,now);
+  if(!results.some(r=>r.error))lastBlockedOutcomeBoundary=boundary;
+  console.log("V4_BLOCKED_OUTCOME_AUDIT "+JSON.stringify(blockedOutcomeAudit));
+ }finally{blockedOutcomeBusy=false;}
+}
 async function refreshMetalsArchive(){
  if(!METALS_DIRECT_ENABLED||metalsArchiveBusy)return;
  metalsArchiveBusy=true;
@@ -1159,6 +1197,11 @@ const server=http.createServer(async(req,res)=>{
       metalsDirect:{enabled:METALS_DIRECT_ENABLED,asOf:metalsDirect?.asOf??null,
        states:metalsDirect?.rows?.map(x=>({symbol:x.symbol,state:x.state,error:x.error??null}))??[],
        readOnly:true,realOrders:false},
+      bitgetMetals:{enabled:METALS_DIRECT_ENABLED,asOf:bitgetMetals?.asOf??null,
+       venue:"BITGET",states:bitgetMetals?.rows?.map(x=>({symbol:x.symbol,state:x.state,error:x.error??null}))??[],
+       paperEntriesEnabled:false,realOrders:false},
+      blockedOutcomeAudit:blockedOutcomeAudit?{asOf:blockedOutcomeAudit.asOf,counts:blockedOutcomeAudit.counts,
+       hypothetical:true,automaticPromotion:false}:null,
       metalsArchive:{enabled:METALS_DIRECT_ENABLED,busy:metalsArchiveBusy,
        asOf:metalsArchive?.asOf??null,rows:metalsArchive?.rows??[],
        historicalOnly:true,liveFeed:false,realOrders:false},
@@ -1205,7 +1248,8 @@ const server=http.createServer(async(req,res)=>{
         quoteObserver.quotes,DEFAULT_COSTS),
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot()??null,metalsDirectResearch:metalsDirect,
-        metalsArchiveResearch:metalsArchive});
+        metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
+        blockedOutcomeResearch:blockedOutcomeAudit});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1653,6 +1697,11 @@ server.listen(PORT,HOST,()=>{
   // One notifier, one persistent volume, one Railway service. Never import
   // or notify from retired Original/Challenger or external Trading OS ledgers.
   v4Telegram?.start();
+  if(activeV4Paper){
+   const auditRun=()=>void refreshBlockedOutcomeAudit().catch(err=>
+    console.warn("V4_BLOCKED_OUTCOME_WARNING "+String(err?.message??err).slice(0,150)));
+   setTimeout(auditRun,55000).unref();setInterval(auditRun,300000).unref();
+  }
   if(METALS_DIRECT_ENABLED){
    const run=()=>void refreshMetalsDirect().catch(err=>
     console.warn("METALS_DIRECT_WARNING "+String(err?.message??err).slice(0,150)));
@@ -1660,6 +1709,9 @@ server.listen(PORT,HOST,()=>{
    const archiveRun=()=>void refreshMetalsArchive().catch(err=>
     console.warn("METALS_ARCHIVE_WARNING "+String(err?.message??err).slice(0,150)));
    setTimeout(archiveRun,25000).unref();setInterval(archiveRun,21600000).unref();
+   const bitgetRun=()=>void refreshBitgetMetals().catch(err=>
+    console.warn("BITGET_METALS_WARNING "+String(err?.message??err).slice(0,150)));
+   setTimeout(bitgetRun,35000).unref();setInterval(bitgetRun,120000).unref();
   }
   if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
     goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({

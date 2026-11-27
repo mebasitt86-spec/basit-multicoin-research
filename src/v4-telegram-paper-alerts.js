@@ -212,11 +212,15 @@ export class V4TelegramPaperAlerts {
   const snap=this.getSnapshot(),f=snap?.forwardSignalFunnel?.total??{};
   const count=x=>Number.isFinite(x)?String(x):"UNAVAILABLE";
   const v5=this.getV5Snapshot?.();
+  const blocked=Object.entries(snap?.forwardSignalFunnel?.coins??{})
+   .filter(([,c])=>c.last24h?.policyBlockedSignals>0)
+   .map(([coin,c])=>coin+" ("+c.last24h.policyBlockedSignals+")").join(", ");
   return ["📡 "+label,
    "V4 markets initialized: "+count(snap?.coinsInitialized)+" / 28",
    "V4 open / closed: "+count(snap?.openPositions)+" / "+count(snap?.closedTradesRetained),
    "V4 realized net: "+num(snap?.allCoinIndependentRealizedNetUSDT,4)+" USDT",
    "Last 24h V4 allowed signals: "+count(f.signals)+" | blocked: "+count(f.policyBlockedSignals),
+   ...(blocked?["Policy-blocked markets: "+blocked]:[]),
    "Saved entries / exits: "+count(f.paperEntries)+" / "+count(f.paperExits),
    "Pending quote entries: "+count(f.pending),
    v5?.mode==="V5_FOUR_COIN_FORWARD_SHADOW"?

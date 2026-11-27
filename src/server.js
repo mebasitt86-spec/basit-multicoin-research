@@ -15,6 +15,7 @@ import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {probeDirectMetals} from "./metals-direct-probe.js";
+import {restoreMetalsArchive} from "./metals-public-archive.js";
 import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
@@ -889,7 +890,15 @@ async function scanSelectiveV3Paper(update){
 }
 // This probe is intentionally not connected to any trading engine.
 const METALS_DIRECT_ENABLED=!!activeV4Paper&&process.env.METALS_DIRECT_READONLY_ENABLED==="true";
-let metalsDirect=null,metalsProbeBusy=false;
+let metalsDirect=null,metalsProbeBusy=false,metalsArchive=null,metalsArchiveBusy=false;
+async function refreshMetalsArchive(){
+ if(!METALS_DIRECT_ENABLED||metalsArchiveBusy)return;
+ metalsArchiveBusy=true;
+ try{
+  metalsArchive=await restoreMetalsArchive({dir:process.env.DATA_DIR,days:7});
+  console.log("METALS_PUBLIC_ARCHIVE "+JSON.stringify(metalsArchive));
+ }finally{metalsArchiveBusy=false;}
+}
 async function refreshMetalsDirect(){
  if(!METALS_DIRECT_ENABLED||metalsProbeBusy)return;
  metalsProbeBusy=true;
@@ -1150,6 +1159,9 @@ const server=http.createServer(async(req,res)=>{
       metalsDirect:{enabled:METALS_DIRECT_ENABLED,asOf:metalsDirect?.asOf??null,
        states:metalsDirect?.rows?.map(x=>({symbol:x.symbol,state:x.state,error:x.error??null}))??[],
        readOnly:true,realOrders:false},
+      metalsArchive:{enabled:METALS_DIRECT_ENABLED,busy:metalsArchiveBusy,
+       asOf:metalsArchive?.asOf??null,rows:metalsArchive?.rows??[],
+       historicalOnly:true,liveFeed:false,realOrders:false},
       v4Coverage:activeV4Paper?candleCoverage(ACTIVE_V4_COINS,activeV4Paper.state.books,
        "30m",Date.now(),quoteObserver.quotes):null,
       v5Coverage:v5Shadow?candleCoverage(V5_FORWARD_COINS,v5Shadow.state.books,
@@ -1192,7 +1204,8 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
         telegramNotifications:v4Telegram?.health()??null,
-        v5ForwardResearch:v5Shadow?.snapshot()??null,metalsDirectResearch:metalsDirect});
+        v5ForwardResearch:v5Shadow?.snapshot()??null,metalsDirectResearch:metalsDirect,
+        metalsArchiveResearch:metalsArchive});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1644,6 +1657,9 @@ server.listen(PORT,HOST,()=>{
    const run=()=>void refreshMetalsDirect().catch(err=>
     console.warn("METALS_DIRECT_WARNING "+String(err?.message??err).slice(0,150)));
    setTimeout(run,18000).unref();setInterval(run,120000).unref();
+   const archiveRun=()=>void refreshMetalsArchive().catch(err=>
+    console.warn("METALS_ARCHIVE_WARNING "+String(err?.message??err).slice(0,150)));
+   setTimeout(archiveRun,25000).unref();setInterval(archiveRun,21600000).unref();
   }
   if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
     goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({

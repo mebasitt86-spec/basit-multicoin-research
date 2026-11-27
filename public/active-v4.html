@@ -28,15 +28,20 @@
    </div>
   </header>
   <section id="v4AuthNotice" class="v4-guest-signin" aria-label="V4 sign in" aria-live="polite" hidden>
-   <div><small>ACCOUNT ACCESS REQUIRED</small>
-    <strong>Sign in to see your new V4 paper positions, history, and capital.</strong>
-    <p>Trade data is protected. Sign in with your Trading OS account, then open the Trading Terminal. This page does not need a separate research token after portal sign-in.</p>
+   <div><small>SECURE LOCAL ACCESS</small>
+    <strong>Unlock this V4 Trading Terminal to see saved positions, history and capital.</strong>
+    <p>This fresh Railway installation is independent of the retired Trading OS login service. Enter this service's securely generated <code>ADMIN_TOKEN</code> from Railway Variables. The key remains in this browser tab and is never placed in a URL.</p>
    </div>
-   <a class="button primary" href="https://basit-login-dashboard-production.up.railway.app/" rel="noopener noreferrer">Sign in to Trading OS</a>
+   <form id="v4LocalSignIn" class="v4-local-signin" autocomplete="off">
+    <label for="v4LoginKey">Administrator access key</label>
+    <input id="v4LoginKey" type="password" autocomplete="off" spellcheck="false" required minlength="32" placeholder="Enter secure Railway key" aria-describedby="v4LoginError">
+    <button type="submit" class="button primary">Unlock Trading Terminal</button>
+    <p id="v4LoginError" role="status" aria-live="polite"></p>
+   </form>
   </section>
   <section class="intro"><strong>Fresh V4 history begins here.</strong>
-   Old ORIGINAL, Challenger, V3 and 4H trade records are archived and deliberately hidden.
-   Nothing has been reset or deleted. V4 paper performance starts independently at 1,000 USDT per coin. Account values require sign-in.</section>
+   Previous ORIGINAL, Challenger, V3 and 4H trades are never included in this V4 terminal.
+   On a newly created volume, no old trades or positions are imported. V4 paper performance starts independently at 1,000 USDT per coin. Account values require sign-in.</section>
   <section class="metrics">
    <article><small>V4 total realized PnL</small><strong id="totalRealized">—</strong><span>Sum of separate coin paper ledgers, not one combined wallet</span></article>
    <article><small>V4 saved closed trades</small><strong id="totalClosed">—</strong><span>Forward simulated exits only</span></article>
@@ -124,8 +129,8 @@
     </section>
    </aside>
   </section>
-  <details class="access"><summary>Direct research API connection</summary>
-   <p>On the signed-in Trading OS, no separate token is needed. For direct server research access only, use your existing administrator token.</p>
+  <details class="access"><summary>Alternative: direct research API connection</summary>
+   <p>This terminal authenticates to its own Railway service with the same administrator key. Use the secure sign-in form above, or connect to the API here.</p>
    <label>Administrator token <input id="adminToken" type="password" autocomplete="off" spellcheck="false"></label>
    <button id="connectApi" class="button outline" type="button">Connect</button></details>
   <footer><span id="lastUpdate">Awaiting V4 paper snapshot</span><span>Archived old data is never included in active V4 chart, trade list or profit totals. This strategy has no proven forward profitability.</span></footer>

@@ -14,6 +14,7 @@ import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-pa
 import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
+import {FailedLongForwardPilot,FAILED_LONG_PILOT_COINS} from "./failed-long-forward-pilot.js";
 import {probeDirectMetals} from "./metals-direct-probe.js";
 import {restoreMetalsArchive} from "./metals-public-archive.js";
 import {probeBitgetMetals} from "./bitget-metals-probe.js";
@@ -132,6 +133,11 @@ if(V5_SHADOW_ENABLED){
  try{v5Shadow=await new V5ForwardShadow(process.env.DATA_DIR).init();}
  catch(err){v5ShadowInitError=String(err?.message??err).slice(0,150);
   console.warn("V5_SHADOW_INIT_WARNING "+v5ShadowInitError);}
+}
+let failedLongPilot=null,failedLongInitError=null;
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){
+ try{failedLongPilot=await new FailedLongForwardPilot(process.env.DATA_DIR).init();}
+ catch(err){failedLongInitError=String(err?.message??err).slice(0,150);console.warn("FAILED_LONG_PILOT_INIT_WARNING "+failedLongInitError);}
 }
 const v4Telegram=activeV4Paper?
  await new V4TelegramPaperAlerts({
@@ -765,6 +771,12 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,150));}
       }
     }
+    if(failedLongPilot)for(const coin of FAILED_LONG_PILOT_COINS){
+      const q=quoteObserver.quotes.get(coin);if(!q)continue;
+      try{const result=await failedLongPilot.observedQuote(coin,q);
+       if(result.changed)console.log("FAILED_LONG_PILOT_PAPER_"+result.kind+" "+JSON.stringify(result));
+      }catch(err){console.warn("FAILED_LONG_PILOT_QUOTE_WARNING "+coin+" "+String(err?.message??err).slice(0,150));}
+    }
     // Third, independent research-only forward ledger for the SUI 4h candidate.
     if(suiCanary){
       if(!V4_CUTOVER){
@@ -986,6 +998,22 @@ async function scanV5Shadow(){
   console.log("V5_CANDLE_COVERAGE "+JSON.stringify(candleCoverage(V5_FORWARD_COINS,
    v5Shadow.state.books,"1h",Date.now(),quoteObserver.quotes,v5Shadow.errors)));
  }finally{v5ScanBusy=false;}
+}
+let failedLongBusy=false;
+async function scanFailedLongPilot(){
+ if(!failedLongPilot||failedLongBusy)return;failedLongBusy=true;
+ try{for(const coin of FAILED_LONG_PILOT_COINS){
+  if(!failedLongPilot.needsScan(coin))continue;
+  try{const now=Date.now(),last=failedLongPilot.state.books[coin]?.lastProcessedTime;
+   const missed=last==null?0:Math.ceil((now-last)/1800000);
+   if(missed>5400)throw Error("PILOT_RECOVERY_GAP");
+   const bars=await fetchCandles(coin,"30m",Math.max(500,Math.min(6000,missed+250)),{noCache:true,now});
+   assertLatestClosedBars(bars,"30m",now);
+   const r=await failedLongPilot.scan(coin,bars);if(r.changed)console.log("FAILED_LONG_PILOT_CANDLE "+JSON.stringify(r));
+  }catch(err){failedLongPilot.errors[coin]=String(err?.message??err).slice(0,150);}
+ }
+ console.log("FAILED_LONG_PILOT_HEALTH "+JSON.stringify(failedLongPilot.snapshot()));
+ }finally{failedLongBusy=false;}
 }
 let activeV4ScanBusy=false;
 async function scanActiveV4Paper(update=()=>{}){
@@ -1266,7 +1294,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
         telegramNotifications:v4Telegram?.health()??null,
-        v5ForwardResearch:v5Shadow?.snapshot()??null,metalsDirectResearch:metalsDirect,
+        v5ForwardResearch:v5Shadow?.snapshot()??null,failedLongPilot:failedLongPilot?.snapshot()??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
         blockedOutcomeResearch:blockedOutcomeAudit});
     }
@@ -1778,6 +1806,8 @@ server.listen(PORT,HOST,()=>{
       setInterval(()=>void scanV5Shadow().catch(err=>
        console.warn("V5_SHADOW_TIMER_WARNING "+String(err?.message??err).slice(0,150))),180000).unref();
     }
+    if(failedLongPilot){setTimeout(()=>void scanFailedLongPilot().catch(console.warn),22000).unref();
+      setInterval(()=>void scanFailedLongPilot().catch(console.warn),90000).unref();}
     setInterval(()=>{try{leadLagResearch.tick(quoteObserver.quotes,Date.now());}
       catch(e){console.warn("LEAD_LAG_OBSERVER_WARNING: "+String(e?.message||e).slice(0,130));}},1000).unref();
     setInterval(persistLeadLag,60000).unref();

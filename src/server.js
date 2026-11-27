@@ -434,6 +434,24 @@ console.log("DEDICATED_PAPER_SPOT_ROUTE_AUDIT "+JSON.stringify({
   archivedOriginalSuiUnchanged:true,autoPromote:false,liveOrders:false
 }));
 const leadLagResearch=new SpotLeadLagResearch({coins:quoteObserver.coins,leader:"BTC"});
+const btcMomentumResearch=new SpotLeadLagResearch({coins:["BTC"],leader:"BTC",btcMomentum:true});
+const btcMomentumPath=join(process.env.DATA_DIR??join(ROOT,"data"),"btc-intrabar-shadow.json");
+try{
+ const saved=JSON.parse(await readFile(btcMomentumPath,"utf8"));
+ if(!btcMomentumResearch.restore(saved))console.warn("BTC_INTRABAR_RESTORE_WARNING invalid research snapshot");
+}catch(e){if(e.code!=="ENOENT")console.warn("BTC_INTRABAR_RESTORE_WARNING "+String(e?.message||e).slice(0,100));}
+let btcMomentumSaveBusy=false;
+async function persistBtcMomentum(){
+ if(!btcMomentumResearch.dirty||btcMomentumSaveBusy)return;
+ btcMomentumSaveBusy=true;
+ try{
+  const name=btcMomentumPath+"."+randomUUID()+".tmp";
+  const snapshot=JSON.stringify(btcMomentumResearch.serialize());
+  btcMomentumResearch.dirty=false;
+  await writeFile(name,snapshot,{mode:0o600});await rename(name,btcMomentumPath);
+ }catch(e){btcMomentumResearch.dirty=true;console.warn("BTC_INTRABAR_PERSIST_WARNING "+String(e?.message||e).slice(0,130));}
+ finally{btcMomentumSaveBusy=false;}
+}
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
 try{
@@ -1472,6 +1490,8 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,suiCanary?.snapshot(Date.now(),quoteObserver.quotes.get("SUI"),DEFAULT_COSTS)??{enabled:false,mode:"INDEPENDENT_SUI_PAPER_CANARY_DISABLED"});
     if(req.method==="GET"&&url.pathname==="/api/paper/portfolio-observability")
       return json(res,200,paperPortfolioSnapshot(visibleBaseline()));
+    if(req.method==="GET"&&url.pathname==="/api/research/btc-intrabar")
+      return json(res,200,btcMomentumResearch.snapshot());
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
       return json(res,200,leadLagResearch.snapshot());
     if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
@@ -1759,6 +1779,18 @@ server.listen(PORT,HOST,()=>{
     setInterval(()=>{try{leadLagResearch.tick(quoteObserver.quotes,Date.now());}
       catch(e){console.warn("LEAD_LAG_OBSERVER_WARNING: "+String(e?.message||e).slice(0,130));}},1000).unref();
     setInterval(persistLeadLag,60000).unref();
+    setInterval(()=>{try{
+      const prior=btcMomentumResearch.signals;
+      btcMomentumResearch.tick(quoteObserver.quotes,Date.now());
+      if(btcMomentumResearch.signals>prior){
+        const ev=btcMomentumResearch.pending.at(-1);
+        console.log("BTC_INTRABAR_SHADOW_SIGNAL "+JSON.stringify({at:new Date(ev.at).toISOString(),direction:ev.side===1?"UP":"DOWN",move60sBps:ev.movement,move300sBps:ev.movement5,entryQuote:ev.open.get("BTC"),researchOnly:true,paperOrders:false}));
+        void persistBtcMomentum();
+      }
+    }catch(e){console.warn("BTC_INTRABAR_OBSERVER_WARNING "+String(e?.message||e).slice(0,130));}},1000).unref();
+    setInterval(persistBtcMomentum,60000).unref();
+    setInterval(()=>{const x=btcMomentumResearch.snapshot();console.log("BTC_INTRABAR_FORWARD_AUDIT "+JSON.stringify({mode:x.mode,signals:x.signals,active:x.active,resolved:x.resolved,unavailable:x.unavailable,directional:x.directionalResults,liveOrders:false,paperLedgerWrites:false}));},300000).unref();
+    console.log("BTC_INTRABAR_SHADOW_READY 60s+300s momentum; 1/3/5/15 minute forward evidence; NO TRADE ACTIONS");
     const summarizeLeadLag=()=>{
       try{
         const study=leadLagResearch.snapshot(),observations=study.results.flatMap(r=>

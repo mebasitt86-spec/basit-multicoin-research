@@ -53,7 +53,7 @@ export function auditBlockedCoin(coin,book,bars,now){
   if(i==null||i<160||!Number.isFinite(vol[i])||vol[i]<=0)
    return {...base,state:"MISSING_CANDLE_OR_WARMUP"};
   if(at+HORIZON*STEP>now)return {...base,state:"AWAITING_6_COMPLETE_BARS"};
-  if(bars.length<i+1+HORIZON+1||bars[i+1]?.time!==at||
+  if(bars.length<i+1+HORIZON||bars[i+1]?.time!==at||
    bars[i+HORIZON]?.time+STEP!==at+HORIZON*STEP)
    return {...base,state:"MISSING_CANDLE_OR_WARMUP"};
   const follow=scenario(bars,i+1,vol[i],1,false),

@@ -146,6 +146,8 @@ const v4Telegram=activeV4Paper?
   getBooks:()=>activeV4Paper.state.books,
   getV5Snapshot:()=>v5Shadow?.snapshot()??null,
   getV5Books:()=>v5Shadow?.state.books??null,
+  getFailedLongSnapshot:()=>failedLongPilot?.snapshot()??null,
+  getFailedLongBooks:()=>failedLongPilot?.state.books??null,
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
   pairCode:process.env.TELEGRAM_PAIR_CODE,
@@ -774,7 +776,7 @@ async function sweepSpotPaperExits(){
     if(failedLongPilot)for(const coin of FAILED_LONG_PILOT_COINS){
       const q=quoteObserver.quotes.get(coin);if(!q)continue;
       try{const result=await failedLongPilot.observedQuote(coin,q);
-       if(result.changed)console.log("FAILED_LONG_PILOT_PAPER_"+result.kind+" "+JSON.stringify(result));
+       if(result.changed){console.log("FAILED_LONG_PILOT_PAPER_"+result.kind+" "+JSON.stringify(result));void v4Telegram?.tick();}
       }catch(err){console.warn("FAILED_LONG_PILOT_QUOTE_WARNING "+coin+" "+String(err?.message??err).slice(0,150));}
     }
     // Third, independent research-only forward ledger for the SUI 4h candidate.

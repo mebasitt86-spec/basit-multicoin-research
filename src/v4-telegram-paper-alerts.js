@@ -12,7 +12,7 @@ const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
  seen:{},lastScanAt:null,delivered:0,tradeAlertsSent:0,lastDeliveryAt:null,lastPollAt:null,
  lastError:null,firstConnectedSent:false,baselineAt:null,
  lastPollError:null,pollFailures:0,lastTradeError:null,
- v5TradeAlertsSent:0,lastHeartbeatAt:null,heartbeatCount:0});
+ v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,lastHeartbeatAt:null,heartbeatCount:0});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
 const iso=x=>epoch(x)===null?"UNRECORDED":new Date(epoch(x)).toLocaleString(
@@ -33,6 +33,7 @@ export function v4TelegramEntryText(coin,p,engine="V4"){
   "Saved risk budget: "+num(p.riskBudgetUSDT,4)+" USDT",
   "Opened: "+iso(p.enteredAt),
   engine==="V5"?"INDEPENDENT V5 RESEARCH · NOT V4 PNL":
+   engine==="FAILED LONG"?"INDEPENDENT FAILED LONG EXPERIMENT · NOT V4/V5 PNL":
    p.experimentalPilot?.id?"Experimental third SHORT slot at half risk":"Standard V4 paper entry",
   "NEW "+engine+" LEDGER ONLY · NOT A REAL EXCHANGE ORDER"].join("\n");
 }
@@ -81,6 +82,26 @@ export function v5TelegramEvents(snapshot,books,seen={}){
   policy:books[row.coin]?.position?.signalPolicy??row.open.policy,
   riskBudgetUSDT:books[row.coin]?.position?.riskBudgetUSDT??null}:null}));
  return savedEvents(rows,books,seen,snapshot.startedAt,"V5");
+}
+export function failedLongTelegramEvents(snapshot,books,seen={}){
+ if(snapshot?.mode!=="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"||snapshot.paperOnly!==true||
+    snapshot.realOrders!==false||snapshot.separateFromV4!==true||snapshot.historyImported!==false||
+    snapshot.autoPromoted!==false||!Array.isArray(snapshot.coins)||snapshot.coins.length!==4||
+    snapshot.coins.map(x=>x.coin).sort().join(",")!=="ICP,NEAR,SOL,UNI"||
+    epoch(snapshot.startedAt)===null||!books)
+  throw Error("FAILED_LONG_TELEGRAM_SOURCE_ISOLATION_FAILED");
+ const start=epoch(snapshot.startedAt);
+ const rows=snapshot.coins.map(row=>{
+  const p=books[row.coin]?.position;
+  if(row.open&&(!p||p.signalPolicy!=="FAILED_LONG_CONFIRMED_SHORT"||
+    row.open.side!=="SHORT"||!(epoch(row.open.enteredAt)>=start)))
+   throw Error("FAILED_LONG_TELEGRAM_INVALID_POSITION");
+  if((books[row.coin]?.trades??[]).some(t=>t.signalPolicy!=="FAILED_LONG_CONFIRMED_SHORT"||
+    t.side!=="SHORT"||!(epoch(t.entryTime)>=start)))
+   throw Error("FAILED_LONG_TELEGRAM_INVALID_EXIT");
+  return {...row,open:row.open?{...row.open,policy:p.signalPolicy,riskBudgetUSDT:p.riskBudgetUSDT}:null};
+ });
+ return savedEvents(rows,books,seen,snapshot.startedAt,"FAILED LONG");
 }
 function savedEvents(rows,books,seen,recoverySince,engine){
  const previous=epoch(recoverySince),out=[],baselines=[],coins=new Set();
@@ -134,11 +155,13 @@ function savedEvents(rows,books,seen,recoverySince,engine){
 
 export class V4TelegramPaperAlerts {
  constructor({dir,getSnapshot,getBooks,getV5Snapshot=null,getV5Books=null,
+   getFailedLongSnapshot=null,getFailedLongBooks=null,
    token="",pairCode="",chatId="",statusIntervalMinutes=0,
    fetchImpl=fetch,clock=Date.now}){
   this.dir=resolve(dir);this.file=join(this.dir,NOTIFIER_FILE);
   this.getSnapshot=getSnapshot;this.getBooks=getBooks;
   this.getV5Snapshot=getV5Snapshot;this.getV5Books=getV5Books;
+  this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;
   const minutes=Number(statusIntervalMinutes);
   this.statusIntervalMs=Number.isFinite(minutes)&&minutes>=30&&minutes<=1440?minutes*60000:0;
   this.token=String(token??"").trim();
@@ -177,7 +200,7 @@ export class V4TelegramPaperAlerts {
     !!this.state.lastDeliveryAt&&!this.state.lastTradeError,
    pollHealthy:!this.state.lastPollError, pollFailures:this.state.pollFailures,
    lastPollError:this.state.lastPollError,lastTradeError:this.state.lastTradeError,
-   v5TradeAlertsSent:this.state.v5TradeAlertsSent,
+   v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,
    statusIntervalMinutes:this.statusIntervalMs/60000,
    lastHeartbeatAt:this.state.lastHeartbeatAt,heartbeatCount:this.state.heartbeatCount,
    baselineEstablished:this.state.baseline===true,
@@ -211,7 +234,7 @@ export class V4TelegramPaperAlerts {
  statusMessage(label="V4 + V5 PAPER SYSTEM STATUS"){
   const snap=this.getSnapshot(),f=snap?.forwardSignalFunnel?.total??{};
   const count=x=>Number.isFinite(x)?String(x):"UNAVAILABLE";
-  const v5=this.getV5Snapshot?.();
+  const v5=this.getV5Snapshot?.(),pilot=this.getFailedLongSnapshot?.();
   const blocked=Object.entries(snap?.forwardSignalFunnel?.coins??{})
    .filter(([,c])=>c.last24h?.policyBlockedSignals>0)
    .map(([coin,c])=>coin+" ("+c.last24h.policyBlockedSignals+")").join(", ");
@@ -226,7 +249,8 @@ export class V4TelegramPaperAlerts {
    v5?.mode==="V5_FOUR_COIN_FORWARD_SHADOW"?
     "V5 RESEARCH (separate): "+count(v5.initialized)+"/4 initialized, "+count(v5.open)+" open, "+count(v5.closed)+" closed, "+num(v5.netUSDT,4)+" USDT realized":
     "V5 research: unavailable or disabled",
-   "Telegram V4 / V5 trade alerts: "+this.state.tradeAlertsSent+" / "+this.state.v5TradeAlertsSent,
+   pilot?.mode==="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"?"FAILED LONG EXPERIMENT: "+count(pilot.initialized)+"/4 initialized, "+count(pilot.open)+" open, "+count(pilot.closed)+" closed, "+num(pilot.netUSDT,4)+" USDT realized":"Failed LONG pilot unavailable or disabled",
+   "Telegram V4 / V5 / FAILED LONG trade alerts: "+this.state.tradeAlertsSent+" / "+this.state.v5TradeAlertsSent+" / "+this.state.failedLongTradeAlertsSent,
    "Telegram polling: "+(this.state.lastPollError?"TEMPORARY ERROR":"OK"),
    snap?.openPositions===0&&f.paperEntries===0?"No saved V4 entries in the last 24 hours; no trade alert is expected.":"Only saved paper fills generate trade alerts.",
    "Status notification, NOT a trade. No broker orders.",
@@ -266,9 +290,11 @@ export class V4TelegramPaperAlerts {
    await this.send(event.message);
    this.state.seen[event.key]=true;
    if(engine==="V4")this.state.tradeAlertsSent++;
-   else this.state.v5TradeAlertsSent++;
+   else if(engine==="V5")this.state.v5TradeAlertsSent++;
+   else if(engine==="FAILED LONG")this.state.failedLongTradeAlertsSent++;
+   else throw Error("UNKNOWN_TELEGRAM_ENGINE");
    await this.save();
-   console.log(engine+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
+   console.log(engine.replaceAll(" ","_")+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
     coin:event.coin,kind:event.kind,at:new Date(event.at).toISOString(),
     deliveredAt:this.state.lastDeliveryAt,paperOnly:true}));
    sent++;
@@ -301,6 +327,11 @@ export class V4TelegramPaperAlerts {
   const {events}=v5TelegramEvents(s,this.getV5Books?.(),this.state.seen);
   return {events:await this.deliverEvents(events,"V5")};
  }
+ async scanFailedLong(){
+  const s=this.getFailedLongSnapshot?.();if(!s)return {events:0,disabled:true};
+  const {events}=failedLongTelegramEvents(s,this.getFailedLongBooks?.(),this.state.seen);
+  return {events:await this.deliverEvents(events,"FAILED LONG")};
+ }
  async heartbeat(){
   if(!this.statusIntervalMs)return false;
   const last=epoch(this.state.lastHeartbeatAt),now=this.clock();
@@ -330,6 +361,7 @@ export class V4TelegramPaperAlerts {
      const deliveryErrors=[];
      try{result=await this.scan();}catch(err){deliveryErrors.push("V4: "+redact(err?.message));}
      try{await this.scanV5();}catch(err){deliveryErrors.push("V5: "+redact(err?.message));}
+     try{await this.scanFailedLong();}catch(err){deliveryErrors.push("FAILED LONG: "+redact(err?.message));}
      this.state.lastTradeError=deliveryErrors.length?deliveryErrors.join("; "):null;
      errors.push(...deliveryErrors);
      if(!deliveryErrors.length)try{await this.heartbeat();}

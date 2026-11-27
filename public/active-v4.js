@@ -47,6 +47,8 @@ function showSignIn(){
  put("quoteCoverage","Paper positions and price marks require sign-in.");
  put("lastUpdate","Sign in to load the saved V4 paper ledger.");
  put("v4TelegramStatus","TELEGRAM: Sign in to view delivery status.");
+ put("metalsDirectStatus","Sign in to view separate metals feed verification.");
+ const metalRows=$("metalsDirectRows");if(metalRows)metalRows.innerHTML='<tr><td colspan="5">Sign in to view metals feed checks.</td></tr>';
  put("v5ForwardStatus","Sign in to view independent V5 forward results.");
  const shadowRows=$("v5ForwardRows");if(shadowRows)shadowRows.innerHTML='<tr><td colspan="7">Sign in to view V5 research results.</td></tr>';
  put("lastOhlc","Sign in to load protected market candles.");
@@ -148,6 +150,7 @@ function renderSummary(){
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
  renderV5ForwardResearch(s.v5ForwardResearch);
+ renderDirectMetalsResearch(s.metalsDirectResearch);
  const tg=s.telegramNotifications;
  $("v4TelegramStatus").textContent=!tg?.configured?
   "TELEGRAM: NOT CONFIGURED · set bot token in Railway":
@@ -321,6 +324,21 @@ function renderV4PolicyAttribution(){
   '. Invalid rows: '+report.invalidCount+
   ', unknown policy rows: '+report.unknownPolicyCount+
   '. Fees only shown when both entry/exit fields are recorded. No old strategy, historical backtest, or unverified quote mark is treated as a live fill.</p>';
+}
+function renderDirectMetalsResearch(report){
+ const status=$("metalsDirectStatus"),rows=$("metalsDirectRows");if(!status||!rows)return;
+ if(authRequired||report?.mode!=="DIRECT_BINANCE_FUTURES_READ_ONLY"||report.realOrders!==false||
+    report.tradeLedgerAvailable!==false||!Array.isArray(report.rows)||report.rows.length!==2){
+  status.textContent=authRequired?"Sign in to view separate metals feed verification.":"No verified direct metals sample yet.";
+  rows.innerHTML='<tr><td colspan="5">Metals trade ledger unavailable; no zero balances assumed.</td></tr>';return;}
+ const age=Date.now()-Date.parse(report.asOf),valid=age>=0&&age<180000;
+ status.textContent=valid?"Separate sampled market data only · not a trade feed":"STALE SAMPLE · no prices displayed";
+ rows.innerHTML=report.rows.map(x=>{
+  const good=valid&&x.state==="FEED_VERIFIED";
+  return '<tr><td>'+e(x.symbol)+'</td><td>'+e(good?"SAMPLE VERIFIED":valid?x.error??x.state:"STALE")+
+   '</td><td>'+(good?px(x.bid)+' / '+px(x.ask):'UNAVAILABLE')+'</td><td>'+
+   (good?px(x.mark):'UNAVAILABLE')+'</td><td>'+e(riya(x.checkedAt))+'</td></tr>';
+ }).join("");
 }
 function renderV5ForwardResearch(report){
  const status=$("v5ForwardStatus"),rows=$("v5ForwardRows");if(!status||!rows)return;

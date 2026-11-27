@@ -49,7 +49,9 @@ test("bounded historical chart requests include the requested endTime and do not
  const seen=[];
  const fakeFetch=async url=>{
   seen.push(url.toString());
-  const last=Number(new URL(url).searchParams.get("endTime")??(origin+120*step));
+  // Binance returns UTC-aligned candle opens, even for an intra-bar endTime.
+  const requested=Number(new URL(url).searchParams.get("endTime")??(origin+120*step));
+  const last=Math.floor(requested/step)*step;
   const rows=Array.from({length:100},(_,i)=>[
    last-100*step+i*step,1,1.1,.9,1.04,100
   ]);

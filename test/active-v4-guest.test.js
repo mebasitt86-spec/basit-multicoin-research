@@ -23,7 +23,7 @@ test("V4 guest never attempts protected chart/history requests before signing in
  assert.match(app,/if\(authRequired\|\|err\?\.noRetry\)throw err/);
  assert.match(app,/if\(force&&!authRequired&&model\.snapshot\)/);
  assert.match(app,/setInterval\(\(\)=>\{if\(!document\.hidden&&!authRequired\)void loadOverview\(\);\},4000\)/);
- assert.match(app,/setInterval\(\(\)=>\{if\(!document\.hidden&&!authRequired\)void loadChart\(\);\},16000\)/);
+ assert.match(app,/setInterval\(\(\)=>\{if\(!document\.hidden&&!authRequired\)void loadChart\(\);\},5000\)/);
  assert.match(app,/clearSignIn\(\)/);
 });
 test("public visual QA targets new V4 sign-in and empty chart shell, not retired Classic UI",()=>{

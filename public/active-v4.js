@@ -47,6 +47,8 @@ function showSignIn(){
  put("quoteCoverage","Paper positions and price marks require sign-in.");
  put("lastUpdate","Sign in to load the saved V4 paper ledger.");
  put("v4TelegramStatus","TELEGRAM: Sign in to view delivery status.");
+ put("metalsArchiveStatus","Sign in to view historical research.");
+ const archiveRows=$("metalsArchiveRows");if(archiveRows)archiveRows.innerHTML='<tr><td colspan="6">Sign in to view historical archive.</td></tr>';
  put("metalsDirectStatus","Sign in to view separate metals feed verification.");
  const metalRows=$("metalsDirectRows");if(metalRows)metalRows.innerHTML='<tr><td colspan="5">Sign in to view metals feed checks.</td></tr>';
  put("v5ForwardStatus","Sign in to view independent V5 forward results.");
@@ -151,6 +153,7 @@ function renderSummary(){
  $("serverStatus").textContent="V4 ONLINE";
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderDirectMetalsResearch(s.metalsDirectResearch);
+ renderMetalsArchiveResearch(s.metalsArchiveResearch);
  const tg=s.telegramNotifications;
  $("v4TelegramStatus").textContent=!tg?.configured?
   "TELEGRAM: NOT CONFIGURED · set bot token in Railway":
@@ -324,6 +327,20 @@ function renderV4PolicyAttribution(){
   '. Invalid rows: '+report.invalidCount+
   ', unknown policy rows: '+report.unknownPolicyCount+
   '. Fees only shown when both entry/exit fields are recorded. No old strategy, historical backtest, or unverified quote mark is treated as a live fill.</p>';
+}
+function renderMetalsArchiveResearch(report){
+ const status=$("metalsArchiveStatus"),rows=$("metalsArchiveRows");if(!status||!rows)return;
+ if(authRequired||report?.mode!=="METALS_PUBLIC_ARCHIVE_RESEARCH"||
+  report.historicalOnly!==true||report.liveFeed!==false||report.paperEntriesEnabled!==false||
+  report.realOrders!==false||!Array.isArray(report.rows)||report.rows.length!==2){
+  status.textContent=authRequired?"Sign in to view historical research.":"Historical archive not yet available.";
+  rows.innerHTML='<tr><td colspan="6">Awaiting validated historical files.</td></tr>';return;}
+ status.textContent="Historical candles only · never executable quotes · checked "+riya(report.asOf);
+ rows.innerHTML=report.rows.map(x=>'<tr><td>'+e(x.symbol)+'<br><small>'+e(x.strategy)+' · '+e(x.timeframe)+'</small></td><td>'+
+  e(x.state)+'<br><small>'+e(x.verifiedDays)+' / '+e(x.requestedDays)+' days'+(x.errors?.length?' · '+e(x.errors.length)+' missing/invalid':'')+'</small></td><td>'+
+  e(x.contiguousCandles)+'</td><td>'+(x.historicalClose==null?'UNAVAILABLE':px(x.historicalClose))+
+  '</td><td>'+e(x.lastClosedAt?riya(x.lastClosedAt):'UNAVAILABLE')+'</td><td>'+
+  e(x.state==="HISTORICAL_RESEARCH_READY"?(x.historicalSignal?.side??"NONE"):"UNAVAILABLE")+'</td></tr>').join("");
 }
 function renderDirectMetalsResearch(report){
  const status=$("metalsDirectStatus"),rows=$("metalsDirectRows");if(!status||!rows)return;

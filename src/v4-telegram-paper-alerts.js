@@ -9,7 +9,7 @@ import {randomUUID} from "node:crypto";
 
 const NOTIFIER_FILE="v4-telegram-notifier-state.json";
 const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
- seen:{},lastScanAt:null,delivered:0,lastDeliveryAt:null,lastPollAt:null,
+ seen:{},lastScanAt:null,delivered:0,tradeAlertsSent:0,lastDeliveryAt:null,lastPollAt:null,
  lastError:null,firstConnectedSent:false});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
@@ -151,9 +151,11 @@ export class V4TelegramPaperAlerts {
  }
  health(){
   return {configured:!!this.token,configuredForPairing:!!this.token&&!!this.pairCode,
-   paired:!!this.state.chatId,ready:!!this.token&&!!this.state.chatId,
+   paired:!!this.state.chatId,ready:!!this.token&&!!this.state.chatId&&
+    !!this.state.lastDeliveryAt,
    baselineEstablished:this.state.baseline===true,
-   delivered:this.state.delivered,lastDeliveryAt:this.state.lastDeliveryAt,
+   delivered:this.state.delivered,tradeAlertsSent:this.state.tradeAlertsSent,
+   lastDeliveryAt:this.state.lastDeliveryAt,
    lastPollAt:this.state.lastPollAt,lastScanAt:this.state.lastScanAt,
    lastError:this.state.lastError,paperOnly:true,ordersEnabled:false,
    persistentDedup:true,oldStrategyRecordsIncluded:false,
@@ -240,6 +242,7 @@ export class V4TelegramPaperAlerts {
    // Never mark as delivered before Telegram acknowledges the send.
    await this.send(event.message);
    this.state.seen[event.key]=true;
+   this.state.tradeAlertsSent++;
    await this.save();
    sent++;
   }

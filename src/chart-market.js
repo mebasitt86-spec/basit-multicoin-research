@@ -17,7 +17,7 @@ export function parseChartBars(rows,timeframe,now=Date.now()){
  return rows.map((raw,i)=>{
   const values=Array.isArray(raw)?raw:[raw.time,raw.open,raw.high,raw.low,raw.close,raw.volume];
   const [t,o,h,l,c,v]=values.map(Number);
-  if(!Number.isSafeInteger(t)||t<=prev||t<=0||!Number.isFinite(o)||!Number.isFinite(h)||
+  if(!Number.isSafeInteger(t)||t<=prev||t<=0||t%interval!==0||t>Math.floor(now/interval)*interval||!Number.isFinite(o)||!Number.isFinite(h)||
     !Number.isFinite(l)||!Number.isFinite(c)||!Number.isFinite(v)||
     !(o>0&&l>0&&h>=Math.max(o,c,l)&&l<=Math.min(o,c,h)&&v>=0))
    throw Error("Malformed or unordered exchange OHLC at "+i);
@@ -47,9 +47,26 @@ export async function fetchChartCandles(coin,timeframe,bars=400,opts={}){
  try{response=await (opts.fetcher??fetch)(url,{signal:controller.signal,
    headers:{Accept:"application/json"}});}finally{clearTimeout(timeout);}
  if(!response.ok)throw Error("Binance OHLC HTTP "+response.status+" for "+coin+"/"+timeframe);
- const data=parseChartBars(await response.json(),timeframe,now);
+ const data=parseChartBars(await response.json(),timeframe,opts.now??Date.now());
  cache.set(key,{stamp:now,data});
  if(cache.size>120)cache.delete(cache.keys().next().value);
  return data;
 }
 export const chartTimeframes=Object.freeze([...TF]);
+
+ // Report whether Spot chart prices actually cover the current exchange-time window.
+ // Never substitute a futures mark, quote midpoint or invented candle.
+export function spotChartProvenance(coin,timeframe,bars,now=Date.now(),historical=false){
+ validateChartQuery(coin,timeframe,100);
+ const interval=duration[timeframe],currentOpen=Math.floor(now/interval)*interval;
+ const last=bars.at(-1),closed=[...bars].reverse().find(b=>b.time+interval<=now);
+ if(!last||last.time>currentOpen)throw Error("Invalid Spot chart time");
+ const state=historical?"HISTORICAL":last.time===currentOpen?"CURRENT_PROVISIONAL":
+  last.time===currentOpen-interval?"LATEST_CLOSED_ONLY":"STALE";
+ return {venue:"BINANCE",marketType:"SPOT",symbol:coin+"USDT",
+  source:"BINANCE_SPOT_PUBLIC_OHLC",timeframe,checkedAt:new Date(now).toISOString(),
+  lastOpenAt:new Date(last.time).toISOString(),
+  latestClosedAt:closed?new Date(closed.time+interval).toISOString():null,
+  expectedClosedAt:new Date(currentOpen).toISOString(),state,
+  liveExecution:false,usesFutures:false};
+}

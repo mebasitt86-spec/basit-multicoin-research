@@ -57,18 +57,17 @@ export class ActiveRegimeV4Paper{
    throw Error("V4 saved ledger incompatible; no reset or history import");}
   this.state=data;await this.#save();return this;
  }
- async #save(){
+ async #save(state=this.state){
   const name=join(this.dir,".active-v4-"+randomUUID()+".tmp");
-  await writeFile(name,JSON.stringify(this.state),{mode:0o600});
+  await writeFile(name,JSON.stringify(state),{mode:0o600});
   await rename(name,this.file);
  }
  async #edit(change){
   const job=this.queue.then(async()=>{
    const draft=structuredClone(this.state),r=change(draft);
    if(r?.changed!==true)return r;
-   const before=this.state;this.state=draft;
-   try{await this.#save();}catch(e){this.state=before;throw e;}
-   return r;
+   // Readers (including the notifier) see only durable saved state.
+   await this.#save(draft);this.state=draft;return r;
   });this.queue=job.catch(()=>{});return job;
  }
  needsScan(coin,now=Date.now()){

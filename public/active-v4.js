@@ -671,7 +671,7 @@ async function loadOverview(){
   model.snapshot=s;
   if(!s.coins.some(x=>x.coin===model.selected))model.selected=s.coins[0].coin;
   render();
-  $("chartError").textContent="";
+  if($("chartError").textContent.startsWith("V4 paper snapshot unavailable:"))$("chartError").textContent="";
   if(before!==null&&before!==coinRow()?.closed)void loadHistory();
  }catch(err){
   if(authRequired){showSignIn();return;}

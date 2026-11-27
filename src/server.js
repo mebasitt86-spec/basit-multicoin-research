@@ -969,6 +969,10 @@ async function scanActiveV4Paper(update=()=>{}){
         markStatus:x.markStatus,markedPnlUSDT:x.modeledUnrealizedUSDT}))};
   summary.last24hPolicyBlockedClosedSignals=funnel.total.policyBlockedSignals;
   summary.last24hBlockedSignalPolicies=funnel.total.blockedByPolicy;
+  summary.last24hBlockedMarkets=Object.entries(funnel.coins)
+   .filter(([,c])=>c.last24h.policyBlockedSignals>0)
+   .map(([coin,c])=>({coin,count:c.last24h.policyBlockedSignals,
+    latest:c.mostRecentBlockedPolicySignal}));
   summary.last24hDistinctQuoteDeniedWindowsSinceRestart=funnel.total.distinctQuoteDeniedWindows24h;
   summary.last24hFirstQuoteDenialReasons=funnel.total.firstDenialByReason24h;
   summary.last24hActualSavedClosedSignals=funnel.total.signals;

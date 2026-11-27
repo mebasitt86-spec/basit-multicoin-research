@@ -21,7 +21,7 @@ const validQuote=(snap,mark)=>{
 };
 const model={selected:"BTC",tf:"30m",snapshot:null,coinHistory:null,chart:null,series:null,
  seriesMarkers:null,priceLines:[],renderedAt:null,positionsFilter:"all",chartSeq:0,
- historySeq:0,loadingOverview:false,loadingChart:false};
+ historySeq:0,loadingOverview:false,loadingChart:false,chartKey:null};
 let authRequired=false;
 // Guest and expired-session screens must not show stale saved private data or
 // false "zero trades" counts. These are UI-only changes, never paper-ledger edits.
@@ -31,7 +31,7 @@ function showSignIn(){
  if(!portal)sessionStorage.removeItem("basitAdminToken");
  $("logout").hidden=true;
  model.chartSeq++;model.historySeq++;
- model.snapshot=null;model.coinHistory=null;
+ model.snapshot=null;model.coinHistory=null;model.chartKey=null;
  if(model.series){
   try{wipeLines();model.series.setData([]);model.seriesMarkers?.setMarkers?.([]);}catch{}
  }
@@ -130,7 +130,8 @@ function coinRow(){return model.snapshot?.coins?.find(x=>x.coin===model.selected
 function selectCoin(coin){
  if(!model.snapshot?.coins?.some(x=>x.coin===coin))return;
  model.selected=coin;
- $("symbolTitle").textContent=coin;$("chartTitle").textContent=coin+"USDT chart";
+ $("symbolTitle").textContent=coin;$("chartTitle").textContent=coin+"USDT · Spot";
+ const spotLink=$("binanceSpotChartLink");if(spotLink)spotLink.href="https://www.binance.com/en/trade/"+encodeURIComponent(coin)+"_USDT?type=spot";
  $("coinHeading").textContent=coin+" · new V4 paper";
  render();
  void Promise.all([loadChart(true),loadHistory()]);
@@ -747,18 +748,34 @@ async function loadChart(force=false){
  if(model.loadingChart&&!force)return;
  const coin=model.selected,tf=model.tf,seq=++model.chartSeq;
  model.loadingChart=true;
+ const key=coin+"|"+tf;
+ if(model.chartKey!==key){
+  if(model.series){wipeLines();model.series.setData([]);model.seriesMarkers?.setMarkers?.([]);}
+  $("lastOhlc").textContent="Loading "+coin+"USDT Spot "+tf+" candles…";
+  $("chartTime").textContent="Awaiting verified Binance Spot response";
+ }
  try{
   const data=await get("/api/paper/v4/chart?coin="+encodeURIComponent(coin)+
    "&tf="+encodeURIComponent(tf)+"&bars=320");
   if(authRequired||seq!==model.chartSeq||coin!==model.selected||tf!==model.tf)return;
   if(data.mode!=="ACTIVE_V4_ONLY_SAVED_COIN_CHART"||
-   data.coin!==coin||data.engine!=="regime_v4_forward"||
+   data.coin!==coin||data.timeframe!==tf||data.engine!=="regime_v4_forward"||
+   data.source!=="BINANCE_SPOT_PUBLIC_OHLC"||data.market?.venue!=="BINANCE"||
+   data.market?.marketType!=="SPOT"||data.market?.symbol!==coin+"USDT"||
+   data.market?.timeframe!==tf||data.market?.usesFutures!==false||
    data.oldRecordsIncluded!==false||!Array.isArray(data.candles)||
    !Array.isArray(data.markers)||!Array.isArray(data.positions))
-   throw Error("Old strategy chart data was rejected");
+   throw Error("Wrong market, timeframe or old strategy chart data was rejected");
   ensureChart();
-  const candles=data.candles.filter(c=>Number.isFinite(c.open)&&Number.isFinite(c.time));
+  const candles=data.candles;
+  if(!candles.length||candles.some(c=>![c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)))throw Error("Invalid Spot candles");
+  const reset=model.chartKey!==key;
+  const visible=!reset?model.chart.timeScale().getVisibleRange?.():null;
+  const price=candles.at(-1).close;
+  const precision=price<.00001?10:price<.001?8:price<1?6:price<100?4:2;
+  model.series.applyOptions({priceFormat:{type:"price",precision,minMove:10**(-precision)}});
   model.series.setData(candles);
+  model.chartKey=key;
   if(window.LightweightCharts.createSeriesMarkers){
    const markers=data.markers.map(m=>({
     time:m.time,position:m.position,shape:m.shape,
@@ -789,16 +806,18 @@ async function loadChart(force=false){
    "O "+px(last.open)+" · H "+px(last.high)+" · L "+px(last.low)+
    " · C "+px(last.close)+(last.provisional?" · CURRENT BAR (CHANGING)":" · CLOSED"):
    "No Binance candles";
-  $("chartTime").textContent="Chart "+tf+" · "+candles.length+
-   " real bars · "+data.markers.length+" V4 saved annotations";
-  model.chart.timeScale().fitContent();
+  $("chartTime").textContent="BINANCE SPOT · "+tf+" · "+data.market.state.replaceAll("_"," ")+" · checked "+riya(data.market.checkedAt)+" Riyadh · "+data.markers.length+" saved annotations";
+  if(reset)model.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,candles.length-105),to:candles.length+5});
+  else if(visible&&visible.to<candles.at(-1).time-60)model.chart.timeScale().setVisibleRange(visible);
   $("chartError").textContent=data.unplacedMarkers?
    data.unplacedMarkers+" saved V4 markers fall outside these real candles; no artificial candles were created.":"";
  }catch(err){
   if(authRequired){
    $("chartError").textContent="Sign in to load protected chart and trading data.";
-  }else if(seq===model.chartSeq)$("chartError").textContent=
-   "V4 chart unavailable: "+String(err?.message??err).slice(0,170);
+  }else if(seq===model.chartSeq){
+   $("chartError").textContent="V4 Spot chart unavailable: "+String(err?.message??err).slice(0,170);
+   $("chartTime").textContent="STALE / NOT VERIFIED — no new Spot candles";
+  }
  }finally{if(seq===model.chartSeq)model.loadingChart=false;}
 }
 async function updateAll(force=false){
@@ -859,7 +878,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   showSignIn();
  else void updateAll(true);
  setInterval(()=>{if(!document.hidden&&!authRequired)void loadOverview();},4000);
- setInterval(()=>{if(!document.hidden&&!authRequired)void loadChart();},16000);
+ setInterval(()=>{if(!document.hidden&&!authRequired)void loadChart();},5000);
  document.addEventListener("visibilitychange",()=>{
   if(document.hidden)return;
   render();

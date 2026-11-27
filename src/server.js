@@ -134,6 +134,9 @@ const v4Telegram=activeV4Paper?
   dir:process.env.DATA_DIR,
   getSnapshot:()=>activeV4Paper.snapshot(),
   getBooks:()=>activeV4Paper.state.books,
+  getV5Snapshot:()=>v5Shadow?.snapshot()??null,
+  getV5Books:()=>v5Shadow?.state.books??null,
+  statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
   pairCode:process.env.TELEGRAM_PAIR_CODE,
   chatId:process.env.TELEGRAM_CHAT_ID
@@ -735,7 +738,7 @@ async function sweepSpotPaperExits(){
         if(!quote)continue;
         try{
           const result=await v5Shadow.observedQuote(coin,quote);
-          if(result.changed)console.log("V5_SHADOW_PAPER_"+result.kind+" "+JSON.stringify(result));
+          if(result.changed){console.log("V5_SHADOW_PAPER_"+result.kind+" "+JSON.stringify(result));void v4Telegram?.tick();}
         }catch(err){console.warn("V5_SHADOW_QUOTE_WARNING "+coin+" "+
           String(err?.message??err).slice(0,150));}
       }
@@ -907,7 +910,7 @@ async function scanV5Shadow(){
     if(missed>5400)throw Error("V5 recovery gap exceeds safe bound");
     const bars=await fetchCandles(coin,"1h",Math.max(500,Math.min(6000,missed+250)),{noCache:true});
     const result=await v5Shadow.scan(coin,bars);
-    if(result.changed)console.log("V5_SHADOW_CANDLE "+JSON.stringify(result));
+    if(result.changed){console.log("V5_SHADOW_CANDLE "+JSON.stringify(result));void v4Telegram?.tick();}
    }catch(err){v5Shadow.errors[coin]=String(err?.message??err).slice(0,150);
     console.warn("V5_SHADOW_SCAN_WARNING "+coin+" "+v5Shadow.errors[coin]);}
   }

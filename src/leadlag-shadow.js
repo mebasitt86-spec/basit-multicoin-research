@@ -20,7 +20,12 @@ function completeTrade(side,opening,closing){
  return {gross:round(signedGross,6),net:round(executableNet,6)};
 }
 export class SpotLeadLagResearch{
- constructor({coins=[],leader="BTC"}={}){
+ constructor({coins=[],leader="BTC",btcMomentum=false}={}){
+  this.btcMomentum=btcMomentum===true;
+  this.horizons=this.btcMomentum?Object.freeze([60000,180000,300000,900000]):LEAD_LAG_HORIZONS_MS;
+  this.lookback=this.btcMomentum?60000:LOOKBACK_MS;
+  this.threshold=this.btcMomentum?30:MIN_LEADER_MOVE_BPS;
+  this.cooldown=this.btcMomentum?900000:COOLDOWN_MS;
   this.leader=leader;
   this.coins=[...new Set(coins.filter(c=>typeof c==="string"&&/^[A-Z0-9]{2,16}$/.test(c)))];
   this.samples=[];this.pending=[];this.aggregates={};this.directionalAggregates={};this.directionalStartedAt=null;
@@ -28,10 +33,10 @@ export class SpotLeadLagResearch{
   this.signals=0;this.resolved=0;this.unavailable=0;this.ticks=0;this.lastTickAt=null;this.dirty=false;
  }
  restore(raw){
-  if(!raw||raw.version!==1||!raw.aggregates||typeof raw.aggregates!=="object")return false;
+  if(!raw||raw.version!==1||Boolean(raw.btcMomentum)!==this.btcMomentum||!raw.aggregates||typeof raw.aggregates!=="object")return false;
   const safe={};
   for(const [key,a] of Object.entries(raw.aggregates)){
-   if(!/^\d{4}-\d{2}-\d{2}\|[A-Z0-9]{2,16}\|(5000|10000|30000)$/.test(key))continue;
+   if(!/^\d{4}-\d{2}-\d{2}\|[A-Z0-9]{2,16}\|(5000|10000|30000|60000|180000|300000|900000)$/.test(key))continue;
    if(!a||!Number.isSafeInteger(a.n)||a.n<0||a.n>2000000)continue;
    if(![a.gross,a.net,a.netSq,a.wins].every(Number.isFinite))continue;
    safe[key]={n:a.n,gross:a.gross,net:a.net,netSq:a.netSq,wins:a.wins};
@@ -39,7 +44,7 @@ export class SpotLeadLagResearch{
   this.aggregates=safe;
   const directed={};
   for(const [key,a] of Object.entries(raw.directionalAggregates??{})){
-   if(!/^\d{4}-\d{2}-\d{2}\|[A-Z0-9]{2,16}\|(5000|10000|30000)\|(UP|DOWN)$/.test(key))continue;
+   if(!/^\d{4}-\d{2}-\d{2}\|[A-Z0-9]{2,16}\|(5000|10000|30000|60000|180000|300000|900000)\|(UP|DOWN)$/.test(key))continue;
    if(!a||!Number.isSafeInteger(a.n)||a.n<0||a.n>2000000)continue;
    if(![a.gross,a.net,a.netSq,a.wins].every(Number.isFinite))continue;
    directed[key]={n:a.n,gross:a.gross,net:a.net,netSq:a.netSq,wins:a.wins};
@@ -54,12 +59,12 @@ export class SpotLeadLagResearch{
   this.signals=Number.isSafeInteger(raw.signals)&&raw.signals>=0?raw.signals:0;
   this.resolved=Number.isSafeInteger(raw.resolved)&&raw.resolved>=0?raw.resolved:0;
   this.unavailable=Number.isSafeInteger(raw.unavailable)&&raw.unavailable>=0?raw.unavailable:0;
-  this.lastSignalAt=null;this.samples=[];this.pending=[];this.dirty=false;
+  this.lastSignalAt=this.btcMomentum&&Number.isSafeInteger(raw.lastSignalAt)?raw.lastSignalAt:null;this.samples=[];this.pending=[];this.dirty=false;
   return true;
  }
  serialize(){
-  return {version:1,source:"BINANCE_SPOT_BOOK_TICKER_LOCAL_RECEIPT_TIME",
-    signals:this.signals,resolved:this.resolved,unavailable:this.unavailable,
+  return {version:1,btcMomentum:this.btcMomentum,source:"BINANCE_SPOT_BOOK_TICKER_LOCAL_RECEIPT_TIME",
+    signals:this.signals,resolved:this.resolved,unavailable:this.unavailable,lastSignalAt:this.lastSignalAt,
     aggregates:this.aggregates,directionalAggregates:this.directionalAggregates,
     directionalSignals:this.directionalSignals,directionalStartedAt:this.directionalStartedAt,
     recent:this.recent.slice(-80)};
@@ -84,7 +89,7 @@ export class SpotLeadLagResearch{
   this.ticks++;this.lastTickAt=now;
   const keep=[];
   for(const ev of this.pending){
-   for(const h of LEAD_LAG_HORIZONS_MS){
+   for(const h of this.horizons){
     if(ev.done.has(h)||now<ev.at+h)continue;
     const target=ev.at+h,deadline=target+1800;
     ev.matched??=new Map();
@@ -106,10 +111,10 @@ export class SpotLeadLagResearch{
      ev.done.add(h);
     }
    }
-   if(ev.done.size!==LEAD_LAG_HORIZONS_MS.length)keep.push(ev);
+   if(ev.done.size!==this.horizons.length)keep.push(ev);
    else{
     this.recent.push({at:new Date(ev.at).toISOString(),leader:this.leader,side:ev.side===1?"UP":"DOWN",
-      leaderPrevious5sMoveBps:round(ev.movement),comparisons:ev.comparisons,examples:ev.example});
+      ...(this.btcMomentum?{leaderPrevious60sMoveBps:round(ev.movement),leaderPrevious300sMoveBps:round(ev.movement5)}:{leaderPrevious5sMoveBps:round(ev.movement)}),comparisons:ev.comparisons,examples:ev.example});
     this.recent=this.recent.slice(-80);this.dirty=true;
    }
   }
@@ -117,19 +122,29 @@ export class SpotLeadLagResearch{
   const leader=quotes.get(this.leader);
   if(!valid(leader,now)){this.samples=[];return;}
   this.samples.push({at:now,receivedAt:leader.receivedAt,mid:middle(leader)});
-  this.samples=this.samples.filter(s=>now-s.at<=LOOKBACK_MS+1600);
-  const prev=this.samples.find(s=>Math.abs(now-LOOKBACK_MS-s.at)<=850);
-  if(!prev||now-prev.receivedAt>LOOKBACK_MS+1800)return;
+  this.samples=this.samples.filter(s=>now-s.at<=(this.btcMomentum?300000:this.lookback)+1600);
+  const prev=this.samples.find(s=>Math.abs(now-this.lookback-s.at)<=850);
+  if(!prev||now-prev.receivedAt>this.lookback+1800)return;
   const movement=(middle(leader)/prev.mid-1)*10000;
-  if(Math.abs(movement)<MIN_LEADER_MOVE_BPS||
-    this.lastSignalAt!==null&&now-this.lastSignalAt<COOLDOWN_MS)return;
+  let movement5=null;
+  if(this.btcMomentum){
+   const prev5=this.samples.find(s=>Math.abs(now-300000-s.at)<=850);
+   if(!prev5||now-prev5.receivedAt>301800)return;
+   movement5=(middle(leader)/prev5.mid-1)*10000;
+   if(Math.abs(movement5)<50||Math.sign(movement5)!==Math.sign(movement))return;
+   // Reject long sampling gaps: do not infer momentum across disconnects.
+   const window=this.samples.filter(s=>s.at>=prev5.at);
+   if(window.some((s,i)=>i>0&&s.at-window[i-1].at>2500))return;
+  }
+  if(Math.abs(movement)<this.threshold||
+    this.lastSignalAt!==null&&now-this.lastSignalAt<this.cooldown)return;
   const open=new Map();
   for(const coin of this.coins){
    const q=quotes.get(coin);
    if(valid(q,now))open.set(coin,{bid:q.bid,ask:q.ask,receivedAt:q.receivedAt});
   }
-  if(open.size<2)return;
-  const ev={at:now,side:Math.sign(movement),movement,open,done:new Set(),comparisons:0,example:[]};
+  if(open.size<(this.btcMomentum?1:2)||this.btcMomentum&&!open.has(this.leader))return;
+  const ev={at:now,side:Math.sign(movement),movement,movement5,open,done:new Set(),comparisons:0,example:[]};
   this.pending.push(ev);this.lastSignalAt=now;this.signals++;this.dirty=true;
   const direction=ev.side===1?"UP":"DOWN";
   this.directionalSignals[direction]++;
@@ -144,7 +159,7 @@ export class SpotLeadLagResearch{
    t.n+=a.n;t.gross+=a.gross;t.net+=a.net;t.netSq+=a.netSq;t.wins+=a.wins;table[k]=t;
   }
   const results=this.coins.map(coin=>({
-   coin,windows:LEAD_LAG_HORIZONS_MS.map(h=>{
+   coin,windows:this.horizons.map(h=>{
     const a=table[coin+"|"+h]??{n:0,gross:0,net:0,netSq:0,wins:0};
     const mean=a.n?a.net/a.n:null;
     const variance=a.n>1?Math.max(0,(a.netSq-a.net*a.net/a.n)/(a.n-1)):null;
@@ -166,7 +181,7 @@ export class SpotLeadLagResearch{
   }
   const directionalResults=this.coins.map(coin=>({
    coin,directions:["UP","DOWN"].map(direction=>({
-    direction,windows:LEAD_LAG_HORIZONS_MS.map(h=>{
+    direction,windows:this.horizons.map(h=>{
      const a=directedTable[coin+"|"+h+"|"+direction]??{n:0,gross:0,net:0,netSq:0,wins:0};
      const mean=a.n?a.net/a.n:null;
      const variance=a.n>1?Math.max(0,(a.netSq-a.net*a.net/a.n)/(a.n-1)):null;
@@ -179,11 +194,12 @@ export class SpotLeadLagResearch{
     })
    }))
   }));
-  return {mode:"READ_ONLY_FORWARD_SPOT_LEAD_LAG_RESEARCH",
+  return {mode:this.btcMomentum?"READ_ONLY_FORWARD_BTC_INTRABAR_MOMENTUM":"READ_ONLY_FORWARD_SPOT_LEAD_LAG_RESEARCH",
    liveOrders:false,paperLedgerWrites:false,leveragedTrading:false,source:"Binance Spot best bid/ask; LOCAL receipt time, not exchange timestamp",
-   leader:this.leader,leaderMoveThresholdBps:MIN_LEADER_MOVE_BPS,leaderLookbackSeconds:5,
-   cooldownSeconds:60,quoteMaxAgeMs:MAX_AGE_MS,
-   windowsSeconds:LEAD_LAG_HORIZONS_MS.map(x=>x/1000),
+   leader:this.leader,leaderMoveThresholdBps:this.threshold,leaderLookbackSeconds:this.lookback/1000,
+   ...(this.btcMomentum?{confirmationLookbackSeconds:300,confirmationThresholdBps:50}:{}),
+   cooldownSeconds:this.cooldown/1000,quoteMaxAgeMs:MAX_AGE_MS,
+   windowsSeconds:this.horizons.map(x=>x/1000),
    hypotheticalFeeBpsPerSide:FEE_BPS_PER_SIDE,hypotheticalSlippageBpsPerSide:SLIPPAGE_BPS_PER_SIDE,
    samplesPersistedSeparately:true,signals:this.signals,resolved:this.resolved,unavailable:this.unavailable,
    active:this.pending.length,lastTickAt:this.lastTickAt,results,

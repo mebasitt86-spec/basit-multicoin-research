@@ -37,7 +37,7 @@ import {portfolioRiskRadar} from "./portfolio-risk-radar.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow} from "./rest-quote-shadow.js";
-import {fetchChartCandles,validateChartQuery} from "./chart-market.js";
+import {fetchChartCandles,validateChartQuery,spotChartProvenance} from "./chart-market.js";
 import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartIndependentSelectiveV3} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
 import {buildCoinHistory} from "./coin-terminal-history.js";
@@ -1311,11 +1311,12 @@ const server=http.createServer(async(req,res)=>{
         before<Date.UTC(2020,0,1)||before>Date.now()+60000))
         return json(res,400,{error:"Invalid chart history range"});
       const candles=await fetchChartCandles(coin,timeframe,barsCount,
-        before===null?{}:{endTime:before});
+        before===null?{noCache:true}:{endTime:before});
+      const market=spotChartProvenance(coin,timeframe,candles,Date.now(),before!==null);
       const raw=chartTradingData(coin,timeframe,candles,
         activeV4Paper.state.books[coin]??null,null,"baseline");
       const rename=v=>({...v,engine:"regime_v4_forward"});
-      return json(res,200,{...raw,mode:"ACTIVE_V4_ONLY_SAVED_COIN_CHART",
+      return json(res,200,{...raw,market,mode:"ACTIVE_V4_ONLY_SAVED_COIN_CHART",
        engine:"regime_v4_forward",activeStrategy:"V4_REGIME_PULLBACK_OR_SWEEP_30M",
        paperOnly:true,liveOrders:false,oldRecordsIncluded:false,
        trades:raw.trades.map(rename),positions:raw.positions.map(rename),

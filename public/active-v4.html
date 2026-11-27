@@ -52,8 +52,10 @@
    <div class="chart-column">
     <div class="panel chart-panel">
      <div class="panel-header"><div><small>BINANCE SPOT · REAL CANDLES</small>
-      <h2 id="chartTitle">BTCUSDT chart</h2></div>
+      <h2 id="chartTitle">BTCUSDT · Spot</h2></div>
       <div class="timeframes" role="group" aria-label="Chart candle timeframe">
+       <button type="button" data-tf="1m">1m</button>
+       <button type="button" data-tf="5m">5m</button>
        <button type="button" data-tf="15m">15m</button>
        <button type="button" data-tf="30m" class="selected">30m</button>
        <button type="button" data-tf="1h">1h</button>
@@ -61,6 +63,7 @@
       </div></div>
      <div class="chart-info"><span id="lastOhlc">Loading real Binance candles…</span>
       <span id="chartTime">—</span></div>
+     <p class="fine"><a id="binanceSpotChartLink" href="https://www.binance.com/en/trade/BTC_USDT?type=spot" target="_blank" rel="noopener noreferrer">Compare with Binance Spot chart</a> · Chart refreshes every 5 seconds; V4 signals still use completed 30m Spot candles. No Futures prices used for crypto signals.</p>
      <div class="liquidity-info"><b>Liquidity swing map</b> <span id="liquidityInfo">Waiting for 20 closed candles</span></div>
      <div id="candleChart" role="img" aria-label="Interactive TradingView candlestick chart with V4 saved entry, exit, stop and liquidity swing levels"></div>
      <div class="legend"><span><i class="up"></i> V4 BUY</span><span><i class="down"></i> V4 SELL</span>

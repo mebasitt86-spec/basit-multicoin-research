@@ -173,3 +173,39 @@ test("BTC momentum fails closed with stale feed or incomplete five-minute histor
  }
  assert.equal(x.snapshot(START+400000).signals,0);
 });
+
+test("BTC intrabar interrupted horizons reconcile without synthetic observations",()=>{
+ const x=new SpotLeadLagResearch({coins:["BTC"],btcMomentum:true}),q=new Map();
+ for(let i=0;i<=360;i++){
+  const at=START+i*1000;
+  q.set("BTC",quote("BTC",i<300?100:99,at));x.tick(q,at);
+ }
+ assert.equal(x.snapshot(START+360000).resolved,1);
+ assert.equal(x.snapshot(START+360000).pendingObservations,3);
+ assert.equal(x.snapshot(START+360000).observationCountsReconciled,true);
+ const y=new SpotLeadLagResearch({coins:["BTC"],btcMomentum:true});
+ assert.equal(y.restore(x.serialize()),true);
+ assert.equal(y.snapshot(START+361000).interruptedObservations,3);
+ assert.equal(y.snapshot(START+361000).pendingObservations,0);
+ assert.equal(y.snapshot(START+361000).observationCountsReconciled,true);
+ assert.equal(y.dirty,true);
+ const z=new SpotLeadLagResearch({coins:["BTC"],btcMomentum:true});
+ z.restore(y.serialize());
+ assert.equal(z.snapshot(START+362000).interruptedObservations,3);
+ assert.equal(z.snapshot(START+362000).observationCountsReconciled,true);
+});
+test("BTC intrabar rebound and missing future book do not become profitable fills",()=>{
+ const x=new SpotLeadLagResearch({coins:["BTC"],btcMomentum:true}),q=new Map();
+ for(let i=0;i<=1203;i++){
+  const at=START+i*1000;
+  if(i<480||i>482)q.set("BTC",quote("BTC",i<300?100:i<360?99:101,at));
+  else q.delete("BTC");
+  x.tick(q,at);
+ }
+ const s=x.snapshot(START+1203000);
+ assert.equal(s.signals,1);
+ assert.equal(s.resolved,3);
+ assert.equal(s.unavailable,1);
+ assert.equal(s.observationCountsReconciled,true);
+ assert.ok(s.directionalResults[0].directions.find(d=>d.direction==="DOWN").windows[0].meanHypotheticalNetBps<0);
+});

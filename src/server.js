@@ -1009,6 +1009,7 @@ async function scanActiveV4Paper(update=()=>{}){
     assertLatestClosedBars(bars,"30m",requestAt);
     const result=await activeV4Paper.scan(coin,bars,DEFAULT_COSTS,Date.now());
     if(result.changed){summary.scanned++;
+      if(result.latestDecision)console.log("ACTIVE_V4_CANDLE_DECISION "+JSON.stringify({coin,processed:result.processed,...result.latestDecision,pending:result.pending,readOnly:true}));
       if(result.pending)console.log("ACTIVE_V4_CLOSED_SIGNAL "+JSON.stringify(result));}
     else summary.upToDate++;
    }catch(err){

@@ -55,6 +55,8 @@ function showSignIn(){
  const archiveRows=$("metalsArchiveRows");if(archiveRows)archiveRows.innerHTML='<tr><td colspan="6">Sign in to view historical archive.</td></tr>';
  put("metalsDirectStatus","Sign in to view separate metals feed verification.");
  const metalRows=$("metalsDirectRows");if(metalRows)metalRows.innerHTML='<tr><td colspan="5">Sign in to view metals feed checks.</td></tr>';
+ put("failedLongPilotStatus","Sign in to view pilot.");
+ const pilotRows=$("failedLongPilotRows");if(pilotRows)pilotRows.innerHTML='<tr><td colspan="5">Sign in to view pilot.</td></tr>';
  put("v5ForwardStatus","Sign in to view independent V5 forward results.");
  const shadowRows=$("v5ForwardRows");if(shadowRows)shadowRows.innerHTML='<tr><td colspan="7">Sign in to view V5 research results.</td></tr>';
  put("lastOhlc","Sign in to load protected market candles.");
@@ -152,11 +154,21 @@ function renderMarkets(){
  host.querySelectorAll("button[data-coin]").forEach(b=>
   b.addEventListener("click",()=>selectCoin(b.dataset.coin)));
 }
+function renderFailedLongPilot(p,error){
+ const status=$("failedLongPilotStatus"),rows=$("failedLongPilotRows");if(!status||!rows)return;
+ if(p?.mode!=="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"||p.paperOnly!==true||p.realOrders!==false||p.separateFromV4!==true){
+  status.textContent="Pilot unavailable"+(error?": "+String(error):"");rows.innerHTML='<tr><td colspan="5">No verified pilot data.</td></tr>';return;
+ }
+ status.textContent="EXPERIMENT ONLY · "+p.initialized+"/4 initialized · "+p.open+" open · "+p.closed+" closed · "+pnl(p.netUSDT);
+ rows.innerHTML=p.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.error??(c.open?c.open.side+" OPEN":c.pending?"PENDING SHORT":c.initialized?"SCANNING":"WARMUP"))+'</td><td>'+
+  (c.open?px(c.open.entry)+" / "+px(c.open.stop)+" / "+px(c.open.target):"—")+'</td><td>'+e(c.closed)+'</td><td>'+e(pnl(c.realizedNetUSDT))+'</td></tr>').join("");
+}
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
  renderV5ForwardResearch(s.v5ForwardResearch);
+ renderFailedLongPilot(s.failedLongPilot,s.failedLongInitError);
  renderDirectMetalsResearch(s.metalsDirectResearch);
  renderMetalsArchiveResearch(s.metalsArchiveResearch);
  renderBitgetMetalsResearch(s.bitgetMetalsResearch);

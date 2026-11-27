@@ -26,3 +26,19 @@ No qualifying strategy. Holdout short-only breakout PF 1.145 at optimistic 10bps
 
 ## Observability patch
 Add latestDecision to V4 raw signals and log new candle decisions in server. No trading rules changed. Independent exact-source JS comparison across 831 BTC 30m historical prefix windows: original outputs identical after excluding the new diagnostic field; 44 raw signals, 494 no setups, 293 volatility/volume rejections. Fourteen focused test callbacks passed in independent JS harness. Full GitHub Actions suite not verified: earlier workflows failed with empty steps and 404 BlobNotFound logs. Deployment requires full tests and runtime checks.
+
+## No-trades follow-up at 16:26 UTC
+V4 28/28 current, zero admitted signals, entries, exits, open positions; 16 policy blocks (13 trend LONG, 3 sweep LONG). V5 four markets, zero entries/pending/positions. Telegram polling warning "fetch failed" at 16:18 UTC; no evidence of a missed actual trade message. Other Railway account inaccessible (viewer/member role denied).
+The live blocked-signal audit at 16:04 UTC had 8 matured of 16 recorded events. Follow -4.000052 USDT, reverse +2.251179, stressed reverse +1.487347. Small, overlapping sample; not portfolio PnL.
+
+To check whether flipping the disabled LONG strategies actually helps, replayed exact current raw V4 signal function and six-bar counterfactual sizing/exit function using 1,000 continuous Binance Spot 30m bars each for SOL/NIGHT/NEAR/UNI/PEPE/LTC/DOT/ICP/OP (9,000 total), ending at 2026-11-27 10:30 UTC, before today's logged blocks. Chronological split Nov 20 00:00 UTC; six-bar outcome must stay within segment. Development n=38, later segment n=67. Selection of coins is based on today's blocks; later segment may overlap earlier research, so NOT pristine out-of-sample validation. Next-open modeled prices, cost-aware size, 1.7 ATR stop, 3.1 ATR target, stop-first, independent overlapping samples (not actual portfolio PnL). Base 36 bps and stress 58 bps approximately round trip (fee and slippage/spread).
+| Variant | Development N | Development PF | Later N | Later PF | Later net USDT |
+|---|---:|---:|---:|---:|---:|
+| Follow all LONG |38|.329|67|.824|-4.698|
+| Reverse all |38|1.124|67|.518|-14.861|
+| Reverse all stressed |38|.849|67|.391|-21.533|
+| Reverse only bearish 55/144 EMA alignment |2|no losses|5|.303|-2.658|
+| Reverse trend LONG |31|.863|49|.609|-7.635|
+| Reverse sweep LONG |7|3.202|18|.361|-7.226|
+
+UNI reversal 7 later samples PF 2.076 (stress 1.498); OP 1 winner, no losses; too small and selected after observing results. Do not activate. Do not loosen both guards or blindly reverse. No trade logic/ledger changes.

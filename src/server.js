@@ -15,6 +15,7 @@ import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {probeDirectMetals} from "./metals-direct-probe.js";
+import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
@@ -908,13 +909,17 @@ async function scanV5Shadow(){
     const last=v5Shadow.state.books[coin]?.lastProcessedTime;
     const missed=last==null?0:Math.ceil((Date.now()-last)/3600000);
     if(missed>5400)throw Error("V5 recovery gap exceeds safe bound");
-    const bars=await fetchCandles(coin,"1h",Math.max(500,Math.min(6000,missed+250)),{noCache:true});
+    const requestAt=Date.now();
+    const bars=await fetchCandles(coin,"1h",Math.max(500,Math.min(6000,missed+250)),{noCache:true,now:requestAt});
+    assertLatestClosedBars(bars,"1h",requestAt);
     const result=await v5Shadow.scan(coin,bars);
     if(result.changed){console.log("V5_SHADOW_CANDLE "+JSON.stringify(result));void v4Telegram?.tick();}
    }catch(err){v5Shadow.errors[coin]=String(err?.message??err).slice(0,150);
     console.warn("V5_SHADOW_SCAN_WARNING "+coin+" "+v5Shadow.errors[coin]);}
   }
   console.log("V5_SHADOW_HEALTH "+JSON.stringify(v5Shadow.snapshot()));
+  console.log("V5_CANDLE_COVERAGE "+JSON.stringify(candleCoverage(V5_FORWARD_COINS,
+   v5Shadow.state.books,"1h",Date.now(),quoteObserver.quotes,v5Shadow.errors)));
  }finally{v5ScanBusy=false;}
 }
 let activeV4ScanBusy=false;
@@ -933,8 +938,10 @@ async function scanActiveV4Paper(update=()=>{}){
     const last=activeV4Paper.state.books[coin]?.lastProcessedTime;
     const missed=last==null?0:Math.ceil((Date.now()-last)/1800000);
     if(missed>5900)throw Error("V4 candle gap exceeds safe 5900-bar recovery");
+    const requestAt=Date.now();
     const bars=await fetchCandles(coin,"30m",
-      Math.max(500,Math.min(6000,missed+165)),{noCache:true});
+      Math.max(500,Math.min(6000,missed+165)),{noCache:true,now:requestAt});
+    assertLatestClosedBars(bars,"30m",requestAt);
     const result=await activeV4Paper.scan(coin,bars,DEFAULT_COSTS,Date.now());
     if(result.changed){summary.scanned++;
       if(result.pending)console.log("ACTIVE_V4_CLOSED_SIGNAL "+JSON.stringify(result));}
@@ -951,6 +958,13 @@ async function scanActiveV4Paper(update=()=>{}){
   const auditSnapshot=activeV4Paper.snapshot(Date.now(),quoteObserver.quotes,
     DEFAULT_COSTS);
   const funnel=auditSnapshot.forwardSignalFunnel;
+  const coverage=candleCoverage(ACTIVE_V4_COINS,activeV4Paper.state.books,
+   "30m",Date.now(),quoteObserver.quotes,Object.fromEntries(summary.errors.map(e=>[e.coin,e.error])));
+  summary.candleCoverage={current:coverage.current,lagging:coverage.lagging,
+   invalid:coverage.invalid,uninitialized:coverage.uninitialized};
+  // A "no change" response can never disguise a missing latest candle.
+  summary.upToDate=Math.max(0,coverage.current-summary.scanned);
+  console.log("V4_CANDLE_COVERAGE "+JSON.stringify(coverage));
   const integrity=auditSnapshot.positionIntegrity;
   summary.v4ThirdSweepShortPilot=auditSnapshot.experimentalSweepShortSlot;
   summary.openV4PositionIntegrity={
@@ -1136,6 +1150,10 @@ const server=http.createServer(async(req,res)=>{
       metalsDirect:{enabled:METALS_DIRECT_ENABLED,asOf:metalsDirect?.asOf??null,
        states:metalsDirect?.rows?.map(x=>({symbol:x.symbol,state:x.state,error:x.error??null}))??[],
        readOnly:true,realOrders:false},
+      v4Coverage:activeV4Paper?candleCoverage(ACTIVE_V4_COINS,activeV4Paper.state.books,
+       "30m",Date.now(),quoteObserver.quotes):null,
+      v5Coverage:v5Shadow?candleCoverage(V5_FORWARD_COINS,v5Shadow.state.books,
+       "1h",Date.now(),quoteObserver.quotes,v5Shadow.errors):null,
       v5Shadow:{enabled:!!v5Shadow,requested:V5_SHADOW_ENABLED,
        initError:v5ShadowInitError,markets:V5_FORWARD_COINS.length,
        researchOnly:true,realOrders:false},

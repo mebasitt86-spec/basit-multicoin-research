@@ -27,6 +27,9 @@ let authRequired=false;
 // false "zero trades" counts. These are UI-only changes, never paper-ledger edits.
 function showSignIn(){
  authRequired=true;
+ // Never retain a rejected key; keep all private balances and markers hidden.
+ if(!portal)sessionStorage.removeItem("basitAdminToken");
+ $("logout").hidden=true;
  model.chartSeq++;model.historySeq++;
  model.snapshot=null;model.coinHistory=null;
  if(model.series){
@@ -66,6 +69,20 @@ function showSignIn(){
 function clearSignIn(){
  authRequired=false;
  const notice=$("v4AuthNotice");if(notice)notice.hidden=true;
+ const hint=$("v4LoginError");if(hint)hint.textContent="";
+}
+function connectV4LocalKey(raw){
+ const token=String(raw??"").trim();
+ if(portal||token.length<32){
+  const hint=$("v4LoginError");if(hint)hint.textContent=
+   "Enter the complete administrator access key (at least 32 characters).";
+  return false;
+ }
+ sessionStorage.setItem("basitAdminToken",token);
+ clearSignIn();
+ $("logout").hidden=false;
+ void updateAll(true);
+ return true;
 }
 async function get(path){
  if(authRequired)throw Error("SIGN_IN_REQUIRED");
@@ -80,6 +97,8 @@ async function get(path){
    const v=await r.json();
    if(r.status===401||r.status===403){
     showSignIn();
+    const hint=$("v4LoginError");if(hint)hint.textContent=
+     "Access key not accepted. Verify this service's ADMIN_TOKEN in Railway.";
     throw Error("SIGN_IN_REQUIRED");
    }
    if(!r.ok){
@@ -715,13 +734,17 @@ document.addEventListener("DOMContentLoaded",()=>{
  });
  $("refreshHistory").addEventListener("click",()=>void loadHistory());
  $("logout").addEventListener("click",()=>void logout());
+ $("v4LocalSignIn")?.addEventListener("submit",event=>{
+  event.preventDefault();
+  const token=$("v4LoginKey").value;
+  $("v4LoginKey").value="";
+  connectV4LocalKey(token);
+ });
  $("connectApi").addEventListener("click",()=>{
-  const token=$("adminToken").value.trim();
-  if(token)sessionStorage.setItem("basitAdminToken",token);
+  const token=$("adminToken").value;
   $("adminToken").value="";
-  if(!token&&!portal){showSignIn();return;}
-  clearSignIn();
-  void updateAll(true);
+  if(portal){clearSignIn();void updateAll(true);return;}
+  connectV4LocalKey(token);
  });
  $("logout").hidden=!portal&&!sessionStorage.getItem("basitAdminToken");
  if(!portal&&!sessionStorage.getItem("basitAdminToken"))

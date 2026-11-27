@@ -98,7 +98,7 @@ test("new trade sends one entry, one SL exit, persists successful keys across a 
   assert.equal(msgs.length,1);assert.match(msgs[0].data.text,/TRADE OPENED/);
   await env.notifier.tick();
   assert.equal(env.tg.calls.filter(c=>c.method==="sendMessage").length,2);
-  env.snapshot.coins[0].open=null;env.books.LINK.trades.push(closed);
+  env.snapshot.coins[0].open=null;env.books[env.snapshot.coins[0].coin].trades.push(closed);
   await env.notifier.tick();
   msgs=env.tg.calls.filter(c=>c.method==="sendMessage");
   assert.equal(msgs.length,3);assert.match(msgs.at(-1).data.text,/Reason: STOP/);

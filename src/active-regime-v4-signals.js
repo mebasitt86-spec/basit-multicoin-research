@@ -9,6 +9,7 @@ export function activeRegimeV4Signals(bars){
  const closes=bars.map(b=>b.close),fast=ema(closes,21),
   trend=ema(closes,55),anchor=ema(closes,144),
   oscillator=rsi(closes,14),vol=atr(bars,14);
+ let latestDecision=null;
  const signals=Array(bars.length).fill(0),
   policies=Array(bars.length).fill(""),
   reasons={warmup:0,trendPullback:0,sweepReject:0,volatility:0,quality:0,noSetup:0};
@@ -17,11 +18,15 @@ export function activeRegimeV4Signals(bars){
   // the next bar must independently provide a fresh tradable bid/ask to enter.
   if(i<160||![fast[i],fast[i-1],trend[i],trend[i-3],anchor[i],
     anchor[i-3],oscillator[i],vol[i]].every(Number.isFinite)||
-    !(vol[i]>0&&bars[i].close>0)){reasons.warmup++;continue;}
+    !(vol[i]>0&&bars[i].close>0)){reasons.warmup++;if(i===bars.length-1)latestDecision={time:bars[i]?.time??null,reason:"WARMUP",side:0,policy:null};continue;}
   const b=bars[i],p=bars[i-1],a=vol[i],v=a/b.close,
    range=b.high-b.low,
    volumeMedian=median(bars.slice(i-20,i).map(x=>x.volume));
-  if(v<.001||v>.055||range>2.65*a||b.volume<volumeMedian*.75){
+  const flags={atrTooLow:v<.001,atrTooHigh:v>.055,rangeTooLarge:range>2.65*a,volumeTooLow:b.volume<volumeMedian*.75};
+  const decision=i===bars.length-1?{time:b.time,reason:null,side:0,policy:null,atrPct:v*100,rangeAtr:range/a,rsi:oscillator[i],volumeVsMedian:volumeMedian>0?b.volume/volumeMedian:null,flags}:null;
+  if(decision)latestDecision=decision;
+  if(flags.atrTooLow||flags.atrTooHigh||flags.rangeTooLarge||flags.volumeTooLow){
+   if(decision)decision.reason="VOLATILITY_OR_VOLUME_GATE";
    reasons.volatility++;continue;
   }
   const alignedLong=fast[i]>trend[i]&&trend[i]>anchor[i]&&
@@ -37,6 +42,7 @@ export function activeRegimeV4Signals(bars){
    p.high>=fast[i-1]-.22*a&&p.close<=trend[i-1]+.38*a&&
    b.close<p.low-.02*a&&b.close<b.open&&
    oscillator[i]>=30&&oscillator[i]<=51;
+  if(decision)Object.assign(decision,{alignedLong,alignedShort,closeNearFast,pullbackLong,pullbackShort});
   let side=0,policy="";
   if(pullbackLong){side=1;policy="V4_TREND_RECLAIM_LONG";reasons.trendPullback++;}
   else if(pullbackShort){side=-1;policy="V4_TREND_RECLAIM_SHORT";reasons.trendPullback++;}
@@ -54,15 +60,17 @@ export function activeRegimeV4Signals(bars){
      b.close<high-.08*a&&b.close<b.open&&
      (b.high-b.close)/Math.max(range,1e-14)>=.67&&
      oscillator[i]>=41&&oscillator[i]<=65;
+   if(decision)Object.assign(decision,{uncertainTrend,reclaimLong,reclaimShort});
    if(reclaimLong){side=1;policy="V4_SWEEP_RECLAIM_LONG";reasons.sweepReject++;}
    else if(reclaimShort){side=-1;policy="V4_SWEEP_RECLAIM_SHORT";reasons.sweepReject++;}
   }
-  if(!side){reasons.noSetup++;continue;}
+  if(!side){if(decision)decision.reason="NO_TREND_RECLAIM_OR_SWEEP_SETUP";reasons.noSetup++;continue;}
+  if(decision)Object.assign(decision,{reason:"RAW_SIGNAL",side,policy});
   // Preserve all origin evidence in the saved pendingSignalPolicy.
   // A liquidity proxy is not an observed order book.
   signals[i]=side;policies[i]=policy;
  }
- return {signals,policies,atr:vol,reasons,model:POLICY,
+ return {signals,policies,atr:vol,reasons,latestDecision,model:POLICY,
   usesOnlyCompletedBars:true,liquidityIsOHLCProxy:true,
   noLookahead:true,profitabilityProven:false};
 }

@@ -11,7 +11,7 @@ async function get(path,params,fetcher){
  if(j?.code!=="00000"||!Array.isArray(j.data))throw Error("BITGET_API_RESPONSE_UNAVAILABLE");
  return j;
 }
-export async function probeBitgetMetals({fetcher=fetch,clock=Date.now}={}){
+export async function probeBitgetMetals({fetcher=fetch,clock=Date.now,onValidatedBars=null}={}){
  const rows=await Promise.all(Object.entries(profiles).map(async([symbol,p])=>{
   try{
    const args={category:CATEGORY,symbol};
@@ -30,6 +30,7 @@ export async function probeBitgetMetals({fetcher=fetch,clock=Date.now}={}){
       (i>0&&b.t-bars[i-1].t!==p.step)))throw Error("BITGET_CANDLE_HISTORY_INCOMPLETE");
    const last=bars.at(-1),expected=Math.floor(now/p.step)*p.step-p.step;
    if(last.t!==expected)throw Error("BITGET_LATEST_CLOSED_CANDLE_MISSING");
+   if(typeof onValidatedBars==="function")onValidatedBars(symbol,bars.map(x=>({time:x.t,open:x.o,high:x.h,low:x.l,close:x.c,volume:x.v})),now);
    const bid=+row.bid1Price,ask=+row.ask1Price;
    return {symbol,venue:"BITGET",timeframe:p.tf,state:"SAMPLE_VERIFIED",
     bid,ask,mark:+row.markPrice,bidQty:+row.bid1Size,askQty:+row.ask1Size,

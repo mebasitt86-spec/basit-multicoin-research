@@ -37,7 +37,7 @@ import {buildPaperSystemAudit} from "./portfolio-supervision.js";
 import {portfolioRiskRadar} from "./portfolio-risk-radar.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
-import {RestQuoteShadow} from "./rest-quote-shadow.js";
+import {RestQuoteShadow,activeQuoteWatch} from "./rest-quote-shadow.js";
 import {fetchChartCandles,validateChartQuery,spotChartProvenance} from "./chart-market.js";
 import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartIndependentSelectiveV3} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
@@ -1867,12 +1867,10 @@ server.listen(PORT,HOST,()=>{
     }
     const probeRestShadow=async()=>{
       try{
-        const watch=new Set();
-        for(const [coin,b] of Object.entries(store.state.paper??{}))
-          if((b?.position||b?.pendingSignal)&&quoteObserver.coins.includes(coin))watch.add(coin);
-        for(const [coin,x] of Object.entries(challengers.state.coins??{}))
-          if((x?.book?.position||x?.book?.pendingSignal)&&quoteObserver.coins.includes(coin))watch.add(coin);
-        await restQuoteShadow.sweep([...watch],quoteObserver.quotes);
+        const watch=activeQuoteWatch({subscribed:quoteObserver.coins,cutover:V4_CUTOVER,
+          books:[activeV4Paper?.state?.books,v5Shadow?.state?.books,failedLongPilot?.state?.books],
+          legacyBooks:[store.state.paper,Object.fromEntries(Object.entries(challengers.state.coins??{}).map(([coin,x])=>[coin,x?.book]))]});
+        await restQuoteShadow.sweep(watch,quoteObserver.quotes);
       }catch(e){console.warn("REST_QUOTE_SHADOW_WARNING "+String(e?.message||e).slice(0,140));}
     };
     const logRestShadow=()=>{

@@ -1096,6 +1096,8 @@ async function scanActiveV4Paper(update=()=>{}){
   summary.last24hActualSavedExits=funnel.total.paperExits;
   summary.last24hSignalWindowsUnfilled=funnel.total.unfilled;
   summary.last24hUnfilledFirstQuoteDenials=funnel.total.persistedUnfilledObservedFirstDenials;
+  summary.last24hUnfilledAnyObservedDenials=funnel.total.persistedUnfilledObservedAnyDenials;
+  summary.last24hUnfilledWithoutWindowReasonCounts=funnel.total.persistedUnfilledFullWindowUnknown;
   summary.last24hUnfilledMissingDenialEvidence=funnel.total.persistedUnfilledDenialUnknown;
   summary.currentPendingSignals=funnel.total.pending;
   summary.freshSpotQuoteMarkets=funnel.total.freshSpotQuotes;

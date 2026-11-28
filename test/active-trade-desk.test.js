@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {activeTradeDesk} from "../src/active-trade-desk.js";
+import {activeTradeDesk,deskIndicativeMark} from "../src/active-trade-desk.js";
 import {readFile} from "node:fs/promises";
 const now=Date.UTC(2026,10,28,17);
 const p={side:-1,entry:100,qty:.5,stop:104,target:93,entryTime:now-60000,entryFee:.05,riskBudgetUSDT:2,signalPolicy:"V4_TREND_RECLAIM_SHORT"};
@@ -35,4 +35,25 @@ test("protected route and local follow controls exist, and no live orders are ro
  assert.match(js,/localStorage.setItem\(FOLLOW_KEY/);
  assert.match(js,/authRequired\|\|seq!==deskSeq/);
  assert.doesNotMatch(js,/placeOrder|createOrder/);
+});
+
+test("display-only mark remains available after strict expiry and expires at bounded age",()=>{
+ const old={...q,receivedAt:now-4000};
+ const d=activeTradeDesk({V4:{books:{UNI:b},costs}},new Map([["UNI",old]]),now);
+ assert.equal(d.open[0].mark.markStatus,"STALE_QUOTE");
+ assert.equal(d.engines[0].unrealizedNetUSDT,null);
+ assert.equal(d.open[0].displayMark.displayOnly,true);
+ assert.equal(d.open[0].displayMark.executionEligible,false);
+ assert.equal(d.open[0].displayMark.ageMs,4000);
+ assert.ok(d.open[0].displayMark.netUnrealizedUSDT>0);
+ assert.equal(deskIndicativeMark("UNI",p,{...q,receivedAt:now-15001},null,costs,now),null);
+});
+test("display chooses newest same-symbol observation and flags wide spread and shallow depth",()=>{
+ const rest={...q,bid:97,ask:98,askQty:.01,receivedAt:now-50};
+ const m=deskIndicativeMark("UNI",p,q,rest,costs,now);
+ assert.equal(m.source,"SPOT_REST_SAMPLE");assert.equal(m.wideSpread,true);assert.equal(m.depthInsufficient,true);
+ const expected=p.qty*(p.entry-rest.ask*1.0005)-p.entryFee-p.qty*rest.ask*1.0005*.001;
+ assert.ok(Math.abs(m.netUnrealizedUSDT-expected)<1e-10);
+ assert.equal(deskIndicativeMark("UNI",p,null,{...rest,coin:"BTC"},costs,now),null);
+ assert.equal(deskIndicativeMark("UNI",p,null,{...rest,receivedAt:now+1},costs,now),null);
 });

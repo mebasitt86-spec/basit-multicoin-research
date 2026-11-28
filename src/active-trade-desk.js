@@ -2,13 +2,33 @@
 // User watchlist is browser-local; no order routing, live-trade recommendations,
 // historical imports, or changes to saved trades.
 import {selectiveV3Mark} from "./selective-v3-mark.js";
+import {validCosts} from "./backtest.js";
 const ENGINES=["V4","V5","FAILED LONG"];
 const timestamp=v=>typeof v==="number"?v:typeof v==="string"&&v.trim()?Date.parse(v):NaN;
 const positive=v=>typeof v==="number"&&Number.isFinite(v)&&v>0;
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
 const safe=(v)=>finite(v)?v:null;
 const tradeId=(engine,coin,side,t)=>[engine,coin,side,t].join("|");
-export function activeTradeDesk(groups,quotes,now=Date.now()){
+// Display only: use a bounded recent observation, even when too old or wide
+// for the strict execution gate. Never inject REST quotes into trading engines.
+export function deskIndicativeMark(coin,p,ws,rest,costs,now){
+ const maxAgeMs=15000;
+ const valid=q=>q?.coin===coin&&q.symbol===coin+"USDT"&&positive(q.bid)&&positive(q.ask)&&q.ask>=q.bid&&
+  Number.isSafeInteger(q.receivedAt)&&now>=q.receivedAt&&now-q.receivedAt<=maxAgeMs;
+ const candidates=[{q:ws,source:"SPOT_WEBSOCKET"},{q:rest,source:"SPOT_REST_SAMPLE"}].filter(x=>valid(x.q)).sort((a,b)=>b.q.receivedAt-a.q.receivedAt);
+ const x=candidates[0];
+ if(!x||![-1,1].includes(p?.side)||!positive(p.entry)||!positive(p.qty)||!finite(p.entryFee)||p.entryFee<0)return null;
+ const q=x.q,c=validCosts(costs),side=p.side,price=side===1?q.bid:q.ask,depth=side===1?q.bidQty:q.askQty;
+ const exit=price*(1-side*c.slippageBps/10000),exitFee=p.qty*exit*c.feeBps/10000;
+ const gross=side*p.qty*(exit-p.entry),net=gross-p.entryFee-exitFee;
+ if(!positive(exit)||!finite(net))return null;
+ const spread=10000*(q.ask-q.bid)/((q.ask+q.bid)/2);
+ return {source:x.source,observedAt:new Date(q.receivedAt).toISOString(),ageMs:now-q.receivedAt,maxAgeMs,
+  observedSidePrice:price,indicativeExitPrice:exit,grossPnlUSDT:gross,netUnrealizedUSDT:net,
+  entryFeeUSDT:p.entryFee,estimatedExitFeeUSDT:exitFee,returnOnNotionalPct:100*net/(p.qty*p.entry),
+  wideSpread:spread>15,depthInsufficient:!finite(depth)||depth<p.qty,spreadBps:spread,displayOnly:true,executionEligible:false};
+}
+export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
  const open=[],closed=[],engines=[],invalid=[];
  for(const engine of ENGINES){
   const group=groups?.[engine];
@@ -26,7 +46,7 @@ export function activeTradeDesk(groups,quotes,now=Date.now()){
      open.push({id:tradeId(engine,coin,side,t),engine,coin,side,entryAt:new Date(t).toISOString(),
       timeframe:b.timeframe,policy:p.signalPolicy??null,entry:p.entry,qty:p.qty,notional:p.qty*p.entry,
       stop:p.stop,target:p.target,riskBudgetUSDT:safe(p.riskBudgetUSDT),entryFee:safe(p.entryFee),
-      mark,experimental:!!p.experimentalPilot||engine!=="V4"});
+      mark,displayMark:deskIndicativeMark(coin,p,quotes?.get?.(coin),restQuotes?.get?.(coin),group.costs,now),experimental:!!p.experimentalPilot||engine!=="V4"});
      stats.open++;
      if(mark.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&finite(mark.netUnrealizedUSDT))stats.markedOpen++;
     }

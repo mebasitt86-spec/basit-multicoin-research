@@ -39,22 +39,27 @@ function renderDesk(){
  const d=deskData,host=$("deskRows");if(!host)return;
  const filter=$("deskEngine").value,search=$("deskSearch").value.trim().toUpperCase();
  const match=r=>(filter==="all"||r.engine===filter)&&(!search||(r.coin+"USDT").includes(search));
- const priced=r=>validQuote(d,r.mark);
- const currentPnL=r=>priced(r)?r.mark.netUnrealizedUSDT:null;
+ const display=r=>{
+  const m=r.displayMark,age=Date.now()-Date.parse(m?.observedAt??"");
+  return m?.displayOnly===true&&m.executionEligible===false&&Number.isFinite(m.netUnrealizedUSDT)&&Number.isFinite(age)&&age>=0&&age<=15000?{...m,age}:null;
+ };
+ const priced=r=>!!display(r);
+ const currentPnL=r=>display(r)?.netUnrealizedUSDT??null;
+ const deskPnl=v=>Number.isFinite(v)?(v>0?"+":"")+f(v,4)+" USDT":"UNAVAILABLE";
  $("deskOpenCount").textContent=d.open.length;$("deskClosedCount").textContent=d.closed.length;
  $("deskUpdated").textContent="Saved "+riya(d.asOf)+(Date.now()-Date.parse(d.asOf)>10000?" · STALE":"");
  $("deskEngineTotals").innerHTML=d.engines.map(g=>{
   const positions=d.open.filter(r=>r.engine===g.engine);
   const allMarked=positions.every(priced),v=allMarked?positions.reduce((a,r)=>a+currentPnL(r),0):null;
-  return '<div><small>'+e(g.engine)+'</small><strong class="'+signedClass(g.realizedNetUSDT)+'">'+(g.available?pnl(g.realizedNetUSDT):"UNAVAILABLE")+'</strong><small>Retained realized · '+g.closed+' closed / '+g.open+' open</small><span class="'+signedClass(v)+'">Open net: '+(g.available?pnl(v):"UNAVAILABLE")+'</span></div>';
+  return '<div><small>'+e(g.engine)+'</small><strong class="'+signedClass(g.realizedNetUSDT)+'">'+(g.available?pnl(g.realizedNetUSDT):"UNAVAILABLE")+'</strong><small>Retained realized · '+g.closed+' closed / '+g.open+' open</small><span class="'+signedClass(v)+'">Open net: '+(g.available?deskPnl(v):"UNAVAILABLE")+'</span></div>';
  }).join("");
  const rows=(deskTab==="open"?d.open:deskTab==="closed"?d.closed:[...d.open,...d.closed].filter(r=>deskFollows.has(r.id))).filter(match);
  const format=(label,value)=>'<div><small>'+label+'</small><b>'+value+'</b></div>';
  const card=r=>{
-  const isOpen=!r.exitAt,v=isOpen?currentPnL(r):r.netPnl,follow=deskFollows.has(r.id);
-  return '<article class="desk-trade"><div class="desk-trade-head"><div><button type="button" class="desk-symbol" data-desk-coin="'+e(r.coin)+'">'+e(r.coin)+'USDT</button> <span class="'+(r.side==="SHORT"?"negative":"positive")+'">'+e(r.side)+'</span> <span class="desk-engine">'+e(r.engine)+'</span><small>'+e(r.timeframe)+' · '+e(riya(r.entryAt))+(r.experimental?' · EXPERIMENT':'')+'</small></div><div class="desk-net"><strong class="'+signedClass(v)+'">'+pnl(v)+'</strong><small>'+(isOpen?"Unrealized":"Realized")+'</small></div></div>'+
-   '<div class="desk-levels">'+format("Entry",px(r.entry))+format(isOpen?"Est. exit price":"Exit",isOpen?(priced(r)?px(r.mark.indicativeExitPrice):"—"):px(r.exit))+format("Stop loss",px(r.stop))+format("Take profit",px(r.target))+format("Qty",px(r.qty))+format(isOpen?"Notional":"Closed",isOpen?f(r.notional,2)+" USDT":e(riya(r.exitAt)))+'</div>'+
-   '<div class="desk-trade-foot"><small>'+e(isOpen?(priced(r)?"Fresh Spot estimate":r.mark?.markStatus??"NO QUOTE"):r.reason+" · "+r.executionSource)+'</small><button type="button" class="button desk-follow '+(follow?"selected":"")+'" data-desk-follow="'+e(r.id)+'" aria-pressed="'+follow+'">'+(follow?"★ Following":"☆ Follow for testing")+'</button></div><small class="desk-policy">'+e(r.policy??"Unknown policy")+'</small></article>';
+  const isOpen=!r.exitAt,v=isOpen?currentPnL(r):r.netPnl,follow=deskFollows.has(r.id),m=isOpen?display(r):null;
+  return '<article class="desk-trade"><div class="desk-trade-head"><div><button type="button" class="desk-symbol" data-desk-coin="'+e(r.coin)+'">'+e(r.coin)+'USDT</button> <span class="'+(r.side==="SHORT"?"negative":"positive")+'">'+e(r.side)+'</span> <span class="desk-engine">'+e(r.engine)+'</span><small>'+e(r.timeframe)+' · '+e(riya(r.entryAt))+(r.experimental?' · EXPERIMENT':' · PRIMARY PAPER TEST')+'</small></div><div class="desk-net"><strong class="'+signedClass(v)+'">'+deskPnl(v)+'</strong><small>'+(isOpen?(m?f(m.returnOnNotionalPct,2)+"% on notional · indicative":"Unrealized unavailable"):"Realized")+'</small></div></div>'+
+   '<div class="desk-levels">'+format("Entry",px(r.entry))+format(isOpen?"Est. exit price":"Exit",isOpen?(m?px(m.indicativeExitPrice):"—"):px(r.exit))+format("Stop loss",px(r.stop))+format("Take profit",px(r.target))+format("Qty",px(r.qty))+format(isOpen?"Notional":"Closed",isOpen?f(r.notional,2)+" USDT":e(riya(r.exitAt)))+'</div>'+
+   '<div class="desk-trade-foot"><small>'+e(isOpen?(m?("Indicative "+(m.source==="SPOT_REST_SAMPLE"?"REST":"Spot stream")+" · "+f(m.age/1000,1)+"s old"+(m.wideSpread?" · WIDE SPREAD":"")+(m.depthInsufficient?" · LOW DEPTH":"")):"No recent valid quote"):r.reason+" · "+r.executionSource)+'</small><button type="button" class="button desk-follow '+(follow?"selected":"")+'" data-desk-follow="'+e(r.id)+'" aria-pressed="'+follow+'">'+(follow?"★ Following":"☆ Follow for testing")+'</button></div><small class="desk-policy">'+e(r.policy??"Unknown policy")+'</small></article>';
  };
  host.innerHTML=(d.invalidCount?'<p class="error">Some invalid saved rows were excluded: '+d.invalidCount+'</p>':'')+(rows.length?rows.map(card).join(""):'<p class="empty">'+(deskTab==="watch"?"No matching followed trades. Use the star on a saved position or exit.":deskTab==="open"?"No matching open paper positions.":"No matching saved closed trades.")+'</p>');
  if(deskTab==="watch"){
@@ -980,6 +985,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   showSignIn();
  else void updateAll(true);
  setInterval(()=>{if(!document.hidden&&!authRequired)void loadOverview();},4000);
+ setInterval(()=>{if(!document.hidden&&!authRequired&&deskData)renderDesk();},1000);
  setInterval(()=>{if(!document.hidden&&!authRequired)void loadChart();},5000);
  document.addEventListener("visibilitychange",()=>{
   if(document.hidden)return;

@@ -1332,7 +1332,7 @@ const server=http.createServer(async(req,res)=>{
        V4:{books:activeV4Paper.state.books,costs:DEFAULT_COSTS},
        V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},
        "FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS}
-      },quoteObserver.quotes,Date.now()));
+      },quoteObserver.quotes,Date.now(),restQuoteShadow.latest));
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

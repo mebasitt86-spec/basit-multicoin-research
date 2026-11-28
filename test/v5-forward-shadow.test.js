@@ -109,3 +109,22 @@ test("V5 invalid persisted identity fails closed without reset",async()=>{
   assert.match(await readFile(file,"utf8"),/WRONG/);
  }finally{await cleanup();}
 });
+
+test("V5 open marks use actual fresh same-symbol ask and never mark stale quote as zero",async()=>{
+ const {p,clock,set,cleanup}=await setup();
+ try{
+  await p.scan("BTC",bars(base));set(base+H);
+  await p.scan("BTC",bars(clock()));
+  assert.equal((await p.observedQuote("BTC",q("BTC",clock()))).kind,"ENTRY");
+  const before=JSON.stringify(p.state),quote=q("BTC",clock(),98.99,99);
+  const report=p.snapshot(clock(),new Map([["BTC",quote]]));
+  assert.equal(report.markedOpen,1);assert.equal(report.unpricedOpen,0);
+  assert.ok(report.unrealizedNetUSDT>0);
+  assert.equal(report.coins.find(c=>c.coin==="BTC").mark.markStatus,"FRESH_EXECUTABLE_SIDE_ESTIMATE");
+  const stale=p.snapshot(clock()+2000,new Map([["BTC",quote]]));
+  assert.equal(stale.unpricedOpen,1);assert.equal(stale.unrealizedNetUSDT,null);
+  assert.equal(stale.coins.find(c=>c.coin==="BTC").mark.markStatus,"STALE_QUOTE");
+  assert.equal(p.snapshot().unrealizedNetUSDT,null);
+  assert.equal(JSON.stringify(p.state),before);
+ }finally{await cleanup();}
+});

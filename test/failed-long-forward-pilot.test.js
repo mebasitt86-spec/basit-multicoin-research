@@ -109,3 +109,17 @@ test("Failed LONG invalid persisted identity fails closed without reset",async()
   assert.match(await readFile(file,"utf8"),/WRONG/);
  }finally{await cleanup();}
 });
+
+test("failed LONG marks stay independent and missing quote leaves open PnL unavailable",async()=>{
+ const {p,clock,set,cleanup}=await setup();
+ try{
+  await p.scan("SOL",bars(base));set(base+H);await p.scan("SOL",bars(clock()));
+  assert.equal((await p.observedQuote("SOL",q("SOL",clock()))).kind,"ENTRY");
+  const prior=JSON.stringify(p.state),good=q("SOL",clock(),98.99,99);
+  const r=p.snapshot(clock(),new Map([["SOL",good]]));
+  assert.equal(r.markedOpen,1);assert.equal(r.unpricedOpen,0);assert.ok(r.unrealizedNetUSDT>0);
+  assert.equal(p.snapshot(clock(),new Map([["SOL",q("UNI",clock())]])).unrealizedNetUSDT,null);
+  assert.equal(p.snapshot(clock()+1501,new Map([["SOL",good]])).unpricedOpen,1);
+  assert.equal(JSON.stringify(p.state),prior);
+ }finally{await cleanup();}
+});

@@ -9,6 +9,7 @@ import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {summarizePaperBook} from "./paper-performance.js";
+import {selectiveV3Mark} from "./selective-v3-mark.js";
 
 export const FAILED_LONG_PILOT_COINS=Object.freeze(["SOL","NEAR","UNI","ICP"]);
 const STEP=1800000,ID="FAILED_LONG_30M_FOUR_COIN_PILOT_20261128";
@@ -98,13 +99,14 @@ export class FailedLongForwardPilot {
     researchOnly:true,realOrders:false};
   });
  }
- snapshot(){
+ snapshot(now=this.clock(),quotes=null){
   const coins=FAILED_LONG_PILOT_COINS.map(coin=>{
    const b=this.state.books[coin],p=b?.position,stats=summarizePaperBook(b,profile(coin));
    return {coin,initialized:!!b,lastClosedAt:b?new Date(b.lastProcessedTime).toISOString():null,
     pending:b?.pendingSignal??0,policy:b?.pendingSignalPolicy??null,
     open:p?{side:p.side===1?"LONG":"SHORT",entry:p.entry,stop:p.stop,target:p.target,qty:p.qty,
       enteredAt:new Date(p.entryTime).toISOString()}:null,
+    mark:p?selectiveV3Mark(coin,p,quotes?.get?.(coin),FAILED_LONG_COSTS,now):null,
     realizedNetUSDT:b?b.realizedEquity-b.capital:0,closed:b?.trades?.length??0,
     quoteExits:(b?.trades??[]).filter(t=>t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length,
     fallbackExits:(b?.trades??[]).filter(t=>t.executionSource==="CLOSED_SPOT_OHLC_FALLBACK").length,
@@ -118,6 +120,10 @@ export class FailedLongForwardPilot {
    separateFromV4:true,historyImported:false,coins,
    initialized:coins.filter(c=>c.initialized).length,open:coins.filter(c=>c.open).length,
    closed:coins.reduce((a,c)=>a+c.closed,0),netUSDT:coins.reduce((a,c)=>a+c.realizedNetUSDT,0),
+   asOf:new Date(now).toISOString(),
+   markedOpen:coins.filter(c=>c.open&&c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,
+   unpricedOpen:coins.filter(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,
+   unrealizedNetUSDT:coins.some(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE")?null:coins.reduce((a,c)=>a+(c.mark?.netUnrealizedUSDT??0),0),
    maxOpen:2,riskPct:.05,maxExposurePct:2,
    note:"Unqualified, separate confirmed failed-LONG SHORT research pilot; four independent 1000 USDT virtual wallets. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled. No automatic promotion."};
  }

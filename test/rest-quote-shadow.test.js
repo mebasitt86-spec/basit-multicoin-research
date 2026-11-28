@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseRestBookTicker,RestQuoteShadow} from "../src/rest-quote-shadow.js";
+import {parseRestBookTicker,RestQuoteShadow,activeQuoteWatch} from "../src/rest-quote-shadow.js";
 const now=Date.UTC(2026,10,13,9,0,0);
 function valid(coin="BTC"){return {symbol:coin+"USDT",bidPrice:"100",
  bidQty:"20",askPrice:"100.01",askQty:"30"};}
@@ -69,4 +69,15 @@ test("REST quote freshness expires instead of remaining permanently true after a
  t+=1500;assert.equal(study.report(t).rows[0].freshRestNow,true);
  t+=1;assert.equal(study.report(t).rows[0].freshRestNow,false);
  assert.equal(study.report(t).rows[0].restAgeMs,1501);
+});
+
+test("active quote watch prioritizes open positions, deduplicates and excludes retired engines after V4 cutover",()=>{
+ const args={subscribed:["BTC","ETH","SOL","UNI","ICP","FIL"],books:[
+  {BTC:{pendingSignal:-1},ETH:{position:{side:1}},SOL:{pendingSignal:0}},
+  {BTC:{position:{side:-1}},UNI:{pendingSignal:1},XAU:{position:{side:1}}},
+  {ICP:{pendingSignal:-1},UNI:{pendingSignal:1}}
+ ],legacyBooks:[{FIL:{position:{side:1}},SOL:{pendingSignal:1}}],cutover:true};
+ assert.deepEqual(activeQuoteWatch(args),["ETH","BTC","UNI","ICP"]);
+ assert.deepEqual(activeQuoteWatch({...args,cutover:false}),["ETH","BTC","FIL","UNI","ICP","SOL"]);
+ assert.deepEqual(activeQuoteWatch({subscribed:["BTC"],books:[null,{BTC:{pendingSignal:"-1"}}]}),[]);
 });

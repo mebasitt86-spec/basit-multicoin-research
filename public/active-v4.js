@@ -136,6 +136,8 @@ function showSignIn(){
  const metalRows=$("metalsDirectRows");if(metalRows)metalRows.innerHTML='<tr><td colspan="5">Sign in to view metals feed checks.</td></tr>';
  put("failedLongPilotStatus","Sign in to view pilot.");
  const pilotRows=$("failedLongPilotRows");if(pilotRows)pilotRows.innerHTML='<tr><td colspan="5">Sign in to view pilot.</td></tr>';
+ put("expansionStatus","Sign in to view");
+ const expansionRows=$("expansionRows");if(expansionRows)expansionRows.innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
  put("v5ForwardStatus","Sign in to view independent V5 forward results.");
  const shadowRows=$("v5ForwardRows");if(shadowRows)shadowRows.innerHTML='<tr><td colspan="7">Sign in to view V5 research results.</td></tr>';
  put("lastOhlc","Sign in to load protected market candles.");
@@ -256,10 +258,18 @@ function renderUnfilledShortResearch(a){
  host.innerHTML='<p class="fine">Recorded '+e(c.recorded)+' · compared '+e(c.compared)+' · pending '+e(c.pending)+' · unavailable '+e(c.unavailable)+' · hypothetical base '+e(pnl(c.base.netUSDT))+' · stressed '+e(pnl(c.stress.netUSDT))+'</p>'+
  Object.entries(a.byFirstDenial).map(([k,v])=>'<p class="fine">'+e(k)+' · '+e(v.compared)+' compared · base '+e(pnl(v.base.netUSDT))+' · stress '+e(pnl(v.stress.netUSDT))+'</p>').join("");
 }
+function renderExpansion(r,error){
+ const status=$("expansionStatus"),rows=$("expansionRows");if(!status||!rows)return;
+ if(!r||r.mode!=="EXPANSION_SIGNAL_RESEARCH_ONLY"||r.paperEntriesCreated!==false||r.realOrders!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified research snapshot.</td></tr>';return;}
+ status.textContent=r.current+"/"+r.profiles+" profiles current · "+r.additionalCoins+" new markets · "+r.signals+" forward signals";
+ const results=x=>x&&Number.isFinite(x.net)?e(x.n)+" / "+e(pnl(x.net))+" · "+e(x.rejected)+" rejected":"—";
+ rows.innerHTML=r.rows.map(c=>'<tr><td><b>'+e(c.coin)+'USDT</b> · '+e(c.tf)+' · '+e(c.model)+'</td><td>'+e(c.state)+' · '+e(riya(c.lastClosedAt))+(c.error?'<br><small>'+e(c.error)+'</small>':'')+'</td><td>'+e(c.signals??"—")+'</td><td>'+e(c.pending?"YES":"—")+'</td><td>'+results(c.base)+'</td><td>'+results(c.stress)+'</td><td>'+e(c.missedWindows??"—")+' / '+e(c.skippedBusy??"—")+'</td></tr>').join("");
+}
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
+ renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderFailedLongPilot(s.failedLongPilot,s.failedLongInitError);
  renderDirectMetalsResearch(s.metalsDirectResearch);

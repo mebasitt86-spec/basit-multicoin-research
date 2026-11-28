@@ -595,6 +595,7 @@ function renderV4SignalFunnel(){
      ' · already had an open position (not a new entry)':
      c.latestSignal.alreadyInPositionAtClose===null?' · occupancy unknown':''):
     'NONE IN RETAINED LAST 24H')+'</p>'+
+  (c.mostRecentUnfilled?.observedWindowDenialCounts?'<p class="funnel-meta">Observed rejection attempts in this window: '+Object.entries(c.mostRecentUnfilled.observedWindowDenialCounts).map(([k,v])=>e(k)+' ('+count(v)+')').join(', ')+' · last: '+e(c.mostRecentUnfilled.lastObservedDenialReason)+'</p>':'')+
   '<p class="funnel-meta">Last meaningful quote gate: '+
    (c.lastMeaningfulQuoteGate?e(c.lastMeaningfulQuoteGate.reason)+' · '+
     e(riya(c.lastMeaningfulQuoteGate.at)):'NO ADMISSION FAILURE OBSERVED')+'</p>'+
@@ -611,6 +612,9 @@ function renderV4SignalFunnel(){
       e(k)+' ('+count(v)+')').join(', '):'NONE')+
    ' · expired windows without captured denial: '+
    count(total.persistedUnfilledDenialUnknown)+'</p>'+
+  '<p class="funnel-meta">Expired windows by ANY observed blocker (overlapping counts, not missed trades): '+
+   (Object.keys(total.persistedUnfilledObservedAnyDenials??{}).length?Object.entries(total.persistedUnfilledObservedAnyDenials).map(([k,v])=>e(k)+' ('+count(v)+')').join(', '):'NONE CAPTURED')+
+   ' · older or incomplete evidence: '+count(total.persistedUnfilledFullWindowUnknown)+'</p>'+
   '<p class="funnel-meta">Latest selected-coin expired signal: '+
    (c.mostRecentUnfilled?
      e(riya(c.mostRecentUnfilled.at))+' · '+

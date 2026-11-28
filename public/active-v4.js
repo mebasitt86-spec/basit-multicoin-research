@@ -200,7 +200,7 @@ function renderSummary(){
   " · "+s.maxSameSidePositions+" same side normally"+
   (s.experimentalSweepShortSlot?.paperOnly&&
    s.experimentalSweepShortSlot?.profitabilityProven===false?
-   " · third sweep SHORT pilot at 0.075% risk"+
+   " · shared third trend/sweep SHORT pilot at 0.075% risk"+
    " · "+(s.experimentalSweepShortSlot.observedForward?.savedClosed??0)+" closed pilot trades":"");
  const open=s.coins.filter(x=>x.open);
  const priced=open.filter(x=>validQuote(s,x.mark));

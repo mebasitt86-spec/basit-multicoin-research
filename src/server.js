@@ -1065,6 +1065,7 @@ async function scanActiveV4Paper(update=()=>{}){
   console.log("V4_CANDLE_COVERAGE "+JSON.stringify(coverage));
   const integrity=auditSnapshot.positionIntegrity;
   summary.v4ThirdSweepShortPilot=auditSnapshot.experimentalSweepShortSlot;
+  summary.v4ThirdTrendShortPilot=auditSnapshot.experimentalTrendShortSlot;
   summary.openV4PositionIntegrity={
     open:integrity.total.open,validated:integrity.total.validatedOpen,
     invalid:integrity.total.invalidOpen,

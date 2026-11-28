@@ -18,7 +18,7 @@ import {v4AnnotateUnfilledFirstDenial} from "./v4-unfilled-denial-evidence.js";
 import {auditV4PortfolioPositions} from "./v4-position-integrity.js";
 import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_NORMAL_MAX_SAME_SIDE,V4_MAX_TOTAL,V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,
- V4_SWEEP_SHORT_PILOT_ID,V4_SWEEP_SHORT_PILOT_RISK_PCT,
+ V4_SWEEP_SHORT_PILOT_ID,V4_TREND_SHORT_PILOT_ID,V4_SWEEP_SHORT_PILOT_RISK_PCT,
  V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
  V4_STANDARD_MIN_NET_REFERENCE_R} from "./v4-portfolio-entry-slots.js";
@@ -185,7 +185,7 @@ export class ActiveRegimeV4Paper{
    if(committedSlot?.pilot&&r.position){
     // Only a fresh, cost-qualified observed quote can save a pilot entry.
     // Add explicit attribution; never change any existing saved trade.
-    const pilot={id:V4_SWEEP_SHORT_PILOT_ID,
+    const pilot={id:committedSlot.reason,
      riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,
      maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
      minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
@@ -229,6 +229,8 @@ export class ActiveRegimeV4Paper{
   const pilotOpen=ACTIVE_V4_COINS.filter(c=>
    this.state?.books?.[c]?.position?.experimentalPilot?.id===
     V4_SWEEP_SHORT_PILOT_ID).length;
+  const trendPilotTrades=ACTIVE_V4_COINS.flatMap(c=>(this.state?.books?.[c]?.trades??[]).filter(t=>t?.experimentalPilot?.id===V4_TREND_SHORT_PILOT_ID));
+  const trendPilotOpen=ACTIVE_V4_COINS.filter(c=>this.state?.books?.[c]?.position?.experimentalPilot?.id===V4_TREND_SHORT_PILOT_ID).length;
   const marksByCoin={};
   const coins=ACTIVE_V4_COINS.map(coin=>{
    const b=this.state?.books?.[coin],p=this.state?.profiles?.[coin];
@@ -279,6 +281,7 @@ export class ActiveRegimeV4Paper{
    allCoinIndependentRealizedNetUSDT:Math.round(realizedNet*10000)/10000,
    openPositionsMarked:marked,maxConcurrentPositions:V4_MAX_TOTAL,
    maxSameSidePositions:V4_NORMAL_MAX_SAME_SIDE,
+   experimentalTrendShortSlot:{policy:"V4_TREND_RECLAIM_SHORT",thirdSameSideLimit:V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,sharesThirdSlotWithSweep:true,riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,version:V4_TREND_SHORT_PILOT_ID,existingPositionsUnaffected:true,paperOnly:true,profitabilityProven:false,observedForward:{savedOpen:trendPilotOpen,savedClosed:trendPilotTrades.length,realizedNetUSDT:Math.round(trendPilotTrades.reduce((a,t)=>a+Number(t.netPnl??0),0)*10000)/10000,quoteObservedExits:trendPilotTrades.filter(t=>t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length}},
    experimentalSweepShortSlot:{
     policy:"V4_SWEEP_RECLAIM_SHORT",thirdSameSideLimit:V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,
     riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,

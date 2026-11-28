@@ -23,10 +23,63 @@ const model={selected:"BTC",tf:"30m",snapshot:null,coinHistory:null,chart:null,s
  seriesMarkers:null,priceLines:[],renderedAt:null,positionsFilter:"all",chartSeq:0,
  historySeq:0,loadingOverview:false,loadingChart:false,chartKey:null};
 let authRequired=false;
+let deskData=null,deskTab="open",deskBusy=false,deskSeq=0;
+const FOLLOW_KEY="basit-active-paper-follow-ids-v1";
+function readFollows(){try{const a=JSON.parse(localStorage.getItem(FOLLOW_KEY)||"[]");return new Set(Array.isArray(a)?a.filter(v=>typeof v==="string"&&v.length<180).slice(-500):[]);}catch{return new Set();}}
+let deskFollows=readFollows();
+function clearDesk(){
+ deskSeq++;deskData=null;
+ for(const id of ["deskOpenCount","deskClosedCount"])if($(id))$(id).textContent="—";
+ if($("deskEngineTotals"))$("deskEngineTotals").textContent="";
+ if($("deskUpdated"))$("deskUpdated").textContent="Sign in to view";
+ if($("deskRows"))$("deskRows").innerHTML='<p class="empty">Sign in to view saved positions and exits.</p>';
+}
+function renderDesk(){
+ if(authRequired||!deskData)return;
+ const d=deskData,host=$("deskRows");if(!host)return;
+ const filter=$("deskEngine").value,search=$("deskSearch").value.trim().toUpperCase();
+ const match=r=>(filter==="all"||r.engine===filter)&&(!search||(r.coin+"USDT").includes(search));
+ const priced=r=>validQuote(d,r.mark);
+ const currentPnL=r=>priced(r)?r.mark.netUnrealizedUSDT:null;
+ $("deskOpenCount").textContent=d.open.length;$("deskClosedCount").textContent=d.closed.length;
+ $("deskUpdated").textContent="Saved "+riya(d.asOf)+(Date.now()-Date.parse(d.asOf)>10000?" · STALE":"");
+ $("deskEngineTotals").innerHTML=d.engines.map(g=>{
+  const positions=d.open.filter(r=>r.engine===g.engine);
+  const allMarked=positions.every(priced),v=allMarked?positions.reduce((a,r)=>a+currentPnL(r),0):null;
+  return '<div><small>'+e(g.engine)+'</small><strong class="'+signedClass(g.realizedNetUSDT)+'">'+(g.available?pnl(g.realizedNetUSDT):"UNAVAILABLE")+'</strong><small>Retained realized · '+g.closed+' closed / '+g.open+' open</small><span class="'+signedClass(v)+'">Open net: '+(g.available?pnl(v):"UNAVAILABLE")+'</span></div>';
+ }).join("");
+ const rows=(deskTab==="open"?d.open:deskTab==="closed"?d.closed:[...d.open,...d.closed].filter(r=>deskFollows.has(r.id))).filter(match);
+ const format=(label,value)=>'<div><small>'+label+'</small><b>'+value+'</b></div>';
+ const card=r=>{
+  const isOpen=!r.exitAt,v=isOpen?currentPnL(r):r.netPnl,follow=deskFollows.has(r.id);
+  return '<article class="desk-trade"><div class="desk-trade-head"><div><button type="button" class="desk-symbol" data-desk-coin="'+e(r.coin)+'">'+e(r.coin)+'USDT</button> <span class="'+(r.side==="SHORT"?"negative":"positive")+'">'+e(r.side)+'</span> <span class="desk-engine">'+e(r.engine)+'</span><small>'+e(r.timeframe)+' · '+e(riya(r.entryAt))+(r.experimental?' · EXPERIMENT':'')+'</small></div><div class="desk-net"><strong class="'+signedClass(v)+'">'+pnl(v)+'</strong><small>'+(isOpen?"Unrealized":"Realized")+'</small></div></div>'+
+   '<div class="desk-levels">'+format("Entry",px(r.entry))+format(isOpen?"Est. exit price":"Exit",isOpen?(priced(r)?px(r.mark.indicativeExitPrice):"—"):px(r.exit))+format("Stop loss",px(r.stop))+format("Take profit",px(r.target))+format("Qty",px(r.qty))+format(isOpen?"Notional":"Closed",isOpen?f(r.notional,2)+" USDT":e(riya(r.exitAt)))+'</div>'+
+   '<div class="desk-trade-foot"><small>'+e(isOpen?(priced(r)?"Fresh Spot estimate":r.mark?.markStatus??"NO QUOTE"):r.reason+" · "+r.executionSource)+'</small><button type="button" class="button desk-follow '+(follow?"selected":"")+'" data-desk-follow="'+e(r.id)+'" aria-pressed="'+follow+'">'+(follow?"★ Following":"☆ Follow for testing")+'</button></div><small class="desk-policy">'+e(r.policy??"Unknown policy")+'</small></article>';
+ };
+ host.innerHTML=(d.invalidCount?'<p class="error">Some invalid saved rows were excluded: '+d.invalidCount+'</p>':'')+(rows.length?rows.map(card).join(""):'<p class="empty">'+(deskTab==="watch"?"No matching followed trades. Use the star on a saved position or exit.":deskTab==="open"?"No matching open paper positions.":"No matching saved closed trades.")+'</p>');
+ if(deskTab==="watch"){
+  const retained=new Set([...d.open,...d.closed].map(r=>r.id));
+  const missing=[...deskFollows].filter(x=>!retained.has(x)).length;
+  if(missing)host.insertAdjacentHTML("beforeend",'<p class="fine">'+missing+' followed IDs are not in retained history; no result inferred.</p>');
+ }
+}
+async function loadDesk(){
+ if(authRequired||deskBusy)return;
+ deskBusy=true;const seq=++deskSeq;
+ try{
+  const d=await get("/api/paper/active-trade-desk");
+  if(authRequired||seq!==deskSeq)return;
+  if(d.mode!=="ACTIVE_PAPER_TRADE_DESK"||d.paperOnly!==true||d.realOrders!==false||d.historyImported!==false||!Array.isArray(d.open)||!Array.isArray(d.closed)||!Array.isArray(d.engines))throw Error("Unverified trade desk");
+  deskData=d;renderDesk();
+ }catch(err){if(!authRequired&&seq===deskSeq){if(deskData)renderDesk();$("deskUpdated").textContent="Data unavailable · retrying";}}
+ finally{deskBusy=false;}
+}
+
 // Guest and expired-session screens must not show stale saved private data or
 // false "zero trades" counts. These are UI-only changes, never paper-ledger edits.
 function showSignIn(){
  authRequired=true;
+ clearDesk();
  // Never retain a rejected key; keep all private balances and markers hidden.
  if(!portal)sessionStorage.removeItem("basitAdminToken");
  $("logout").hidden=true;
@@ -701,6 +754,7 @@ async function loadOverview(){
   if(model.snapshot&&Date.parse(s.asOf)<Date.parse(model.snapshot.asOf))return;
   const before=coinRow()?.closed??null;
   model.snapshot=s;
+  void loadDesk();
   if(!s.coins.some(x=>x.coin===model.selected))model.selected=s.coins[0].coin;
   render();
   if($("chartError").textContent.startsWith("V4 paper snapshot unavailable:"))$("chartError").textContent="";
@@ -869,6 +923,22 @@ async function logout(){
  }else{sessionStorage.removeItem("basitAdminToken");location.reload();}
 }
 document.addEventListener("DOMContentLoaded",()=>{
+ for(const b of document.querySelectorAll("[data-desk-tab]"))b.addEventListener("click",()=>{
+  deskTab=b.dataset.deskTab;for(const x of document.querySelectorAll("[data-desk-tab]"))x.classList.toggle("selected",x===b);renderDesk();
+ });
+ $("deskEngine")?.addEventListener("change",renderDesk);
+ $("deskSearch")?.addEventListener("input",renderDesk);
+ $("deskRows")?.addEventListener("click",event=>{
+  if(authRequired||!deskData)return;
+  const b=event.target.closest("[data-desk-follow],[data-desk-coin]");if(!b)return;
+  if(b.dataset.deskCoin){selectCoin(b.dataset.deskCoin);$("candleChart")?.scrollIntoView({behavior:"smooth",block:"center"});return;}
+  const id=b.dataset.deskFollow;
+  if(![...deskData.open,...deskData.closed].some(r=>r.id===id))return;
+  if(deskFollows.has(id))deskFollows.delete(id);else deskFollows.add(id);
+  try{localStorage.setItem(FOLLOW_KEY,JSON.stringify([...deskFollows].slice(-500)));}catch{}
+  renderDesk();
+ });
+
  $("marketSearch").addEventListener("input",renderMarkets);
  $("v4HistoricalAudit")?.addEventListener("toggle",()=>{
   if($("v4HistoricalAudit").open)void loadV4HistoricalAudit();

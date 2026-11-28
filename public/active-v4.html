@@ -42,14 +42,9 @@
   <section class="intro"><strong>Fresh V4 history begins here.</strong>
    Previous ORIGINAL, Challenger, V3 and 4H trades are never included in this V4 terminal.
    On a newly created volume, no old trades or positions are imported. V4 paper performance starts independently at 1,000 USDT per coin. Account values require sign-in.</section>
-  <section class="metrics">
-   <article><small>V4 total realized PnL</small><strong id="totalRealized">—</strong><span>Sum of separate coin paper ledgers, not one combined wallet</span></article>
-   <article><small>V4 saved closed trades</small><strong id="totalClosed">—</strong><span>Forward simulated exits only</span></article>
-   <article><small>V4 open trades</small><strong id="totalOpen">—</strong><span id="openLimit">Up to 4 paper positions</span></article>
-   <article><small>Indicative quote PnL</small><strong id="totalUnrealized">NOT PRICED</strong><span id="quoteCoverage">Valid bid/ask needed; stale marks excluded</span></article>
-  </section>
   <section class="panel exchange-desk" aria-label="Active paper trading desk">
    <div class="panel-header"><div><small>ALL ACTIVE PAPER ENGINES · BINANCE SPOT</small><h2>Positions &amp; trade history</h2></div><span id="deskUpdated" class="connection">Sign in to view</span></div>
+   <div id="deskAllTotals" class="desk-all-totals"><p class="empty">Sign in to view totals.</p></div>
    <div id="deskEngineTotals" class="desk-engine-totals"></div>
    <div class="desk-toolbar">
     <div class="desk-tabs" role="group" aria-label="Trade view">
@@ -63,6 +58,14 @@
    <div id="deskRows" class="desk-rows"><p class="empty">Sign in to view saved positions and exits.</p></div>
    <p class="fine">★ Follow saves a personal observation marker on this browser, including after a trade closes. It is not a recommendation, order or copy-trading connection. These prices are Binance Spot paper estimates, not WEEX futures prices. Compare contract, fees, spread and leverage independently; no real account is connected.</p>
   </section>
+  <details class="desk-legacy-metrics"><summary>V4 detailed execution metrics</summary>
+  <section class="metrics">
+   <article><small>V4 ledger · realized PnL</small><strong id="totalRealized">—</strong><span>Sum of separate coin paper ledgers, not one combined wallet</span></article>
+   <article><small>V4 saved closed trades</small><strong id="totalClosed">—</strong><span>Forward simulated exits only</span></article>
+   <article><small>V4 open trades</small><strong id="totalOpen">—</strong><span id="openLimit">Up to 4 paper positions</span></article>
+   <article><small>V4 strict quote PnL</small><strong id="totalUnrealized">NOT PRICED</strong><span id="quoteCoverage">Valid bid/ask needed; stale marks excluded</span></article>
+  </section>
+  </details>
   <section class="work">
    <div class="chart-column">
     <div class="panel chart-panel">

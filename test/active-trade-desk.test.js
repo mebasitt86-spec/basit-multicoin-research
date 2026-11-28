@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {activeTradeDesk,deskIndicativeMark} from "../src/active-trade-desk.js";
+import {activeTradeDesk,deskIndicativeMark,deskLiveCoverage} from "../src/active-trade-desk.js";
 import {readFile} from "node:fs/promises";
 const now=Date.UTC(2026,10,28,17);
 const p={side:-1,entry:100,qty:.5,stop:104,target:93,entryTime:now-60000,entryFee:.05,riskBudgetUSDT:2,signalPolicy:"V4_TREND_RECLAIM_SHORT"};
@@ -103,4 +103,16 @@ test("open cards show actual observed side price separately from estimated exit 
  assert.ok(js.includes("Est. exit incl. slippage")&&js.includes("px(m.indicativeExitPrice)"));
  assert.ok(js.includes('r.side==="SHORT"?"Spot ask":"Spot bid"'));
  assert.ok(js.includes("No recent valid quote"));
+});
+
+test("runtime desk audit uses indicative valuations without pretending strict marks are fresh",()=>{
+ const groups={V4:{books:{UNI:{...b,capital:1000,realizedEquity:1003}},costs},V5:{books:{},costs},"FAILED LONG":{books:{},costs}};
+ const before=JSON.stringify(groups),ws=new Map([["UNI",{...q,receivedAt:now-4000}]]);
+ const r=deskLiveCoverage(activeTradeDesk(groups,ws,now));
+ assert.equal(r.open,1);assert.equal(r.displayMarked,1);assert.equal(r.strictMarked,0);
+ assert.equal(r.realized,3);assert.ok(r.unrealized>0);assert.ok(Math.abs(r.combined-(3+r.unrealized))<1e-10);
+ assert.equal(r.rows[0].currentPrice,q.ask);assert.equal(r.rows[0].strictStatus,"STALE_QUOTE");
+ assert.equal(r.realOrders,false);assert.equal(JSON.stringify(groups),before);
+ const stale=deskLiveCoverage(activeTradeDesk(groups,new Map(),now));
+ assert.equal(stale.displayMarked,0);assert.equal(stale.unrealized,null);assert.equal(stale.combined,null);
 });

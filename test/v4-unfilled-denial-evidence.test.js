@@ -96,3 +96,30 @@ test("capture is wired only into new saved closed-bar scans; no strategy or orde
  assert.match(server,/summary\.last24hUnfilledFirstQuoteDenials=/);
  assert.doesNotMatch(engine,/broker\.placeOrder|exchange\.createOrder/);
 });
+
+test("expired window preserves all observed blockers, counts attempts separately and excludes post-expiry",()=>{
+ const stats=new Map(),t=signal+ms+1000;
+ recordV4QuoteGate(stats,"LINK","NO_FRESH_SPOT_QUOTE",t,before);
+ recordV4QuoteGate(stats,"LINK","NET_REFERENCE_REWARD_BELOW_STOP_RISK",t+100,before);
+ recordV4QuoteGate(stats,"LINK","NET_REFERENCE_REWARD_BELOW_STOP_RISK",t+200,before);
+ recordV4QuoteGate(stats,"LINK","SIGNAL_EXPIRED",signal+2*ms,before);
+ const after=finished();
+ v4AnnotateUnfilledFirstDenial(after,before,stats.get("LINK"));
+ const e=after.events[0];
+ assert.deepEqual(e.observedWindowDenialCounts,{NO_FRESH_SPOT_QUOTE:1,NET_REFERENCE_REWARD_BELOW_STOP_RISK:2});
+ assert.equal(e.observedFirstDenialReason,"NO_FRESH_SPOT_QUOTE");
+ assert.equal(e.observedLastDenialReason,"NET_REFERENCE_REWARD_BELOW_STOP_RISK");
+ const report=v4SignalFunnel({LINK:after},new Map(),null,signal+2*ms);
+ assert.deepEqual(report.total.persistedUnfilledObservedAnyDenials,{NO_FRESH_SPOT_QUOTE:1,NET_REFERENCE_REWARD_BELOW_STOP_RISK:1});
+ assert.equal(report.total.persistedUnfilledFullWindowUnknown,0);
+ assert.equal(report.total.unfilled,1);
+});
+test("older first-only records are not given invented full-window evidence",()=>{
+ const after=finished(),g=windowReason("NO_FRESH_SPOT_QUOTE");
+ delete g.windows[0].reasonCounts;delete g.windows[0].lastAt;
+ v4AnnotateUnfilledFirstDenial(after,before,g);
+ const r=v4SignalFunnel({LINK:after},new Map(),null,signal+2*ms);
+ assert.equal(r.total.persistedUnfilledFullWindowUnknown,1);
+ assert.deepEqual(r.total.persistedUnfilledObservedAnyDenials,{});
+ assert.equal(r.total.persistedUnfilledObservedFirstDenials.NO_FRESH_SPOT_QUOTE,1);
+});

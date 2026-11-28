@@ -29,6 +29,14 @@ export function v4AnnotateUnfilledFirstDenial(nextBook,previousBook,gateState){
    e.denialEvidence="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE";
    e.observedFirstDenialReason=candidate.firstReason;
    e.observedFirstDenialAt=iso(candidate.firstAt);
+   // New windows retain all observed reasons; older first-only evidence
+   // stays first-only. This is not proof of continuous quote coverage.
+   const reasons=Object.entries(candidate.reasonCounts??{}).filter(([k,n])=>typeof k==="string"&&Number.isSafeInteger(n)&&n>0);
+   if(reasons.length&&Number.isSafeInteger(candidate.lastAt)&&candidate.lastAt>=candidate.firstAt&&candidate.lastAt<signalTime+2*TF_MS){
+    e.observedWindowDenialCounts=Object.fromEntries(reasons);
+    e.observedLastDenialReason=candidate.lastReason;
+    e.observedLastDenialAt=iso(candidate.lastAt);
+   }
   }else{
    e.denialEvidence="NOT_CAPTURED";
    // A missing in-memory denial after a service restart is NOT proof of

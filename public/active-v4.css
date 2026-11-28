@@ -107,3 +107,19 @@
 .desk-follow{white-space:normal;font-size:11px;padding:8px}.desk-follow.selected{color:#f2ce75;border-color:#9a7941;background:#30291b}
 .desk-policy{margin-top:7px;overflow-wrap:anywhere}
 @media(max-width:760px){.desk-engine-totals{grid-template-columns:1fr}.desk-engine-totals>div{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}.desk-engine-totals strong{margin:0;text-align:right}.desk-engine-totals span{text-align:right}.desk-toolbar input,.desk-toolbar select{max-width:none;flex:1}.desk-tabs{width:100%}.desk-tabs button{font-size:11px;padding:8px 7px}.desk-rows{max-height:690px;grid-template-columns:1fr}.desk-trade{padding:11px}}
+
+/* Live account summary remains above the chart and trade history. */
+.desk-all-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:13px 0}
+.desk-kpi{border:1px solid var(--line);background:#0c1c27;border-radius:8px;padding:11px;min-width:0}
+.desk-kpi small{display:block;font-size:10px;color:var(--muted);line-height:1.4}
+.desk-kpi strong{display:block;font-size:17px;margin:6px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.desk-engine-totals{grid-template-columns:1fr;gap:8px}
+.desk-engine-card{border:1px solid var(--line);background:#0c1c27;padding:10px;border-radius:9px;min-width:0}
+.desk-engine-heading{display:flex;justify-content:space-between;gap:7px;align-items:center;margin-bottom:8px}
+.desk-engine-heading b{font-size:13px}.desk-engine-heading small{font-size:10px;color:var(--muted)}
+.desk-engine-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.desk-engine-kpis .desk-kpi{background:#122432;padding:8px}
+.desk-engine-kpis .desk-kpi strong{font-size:14px}
+.desk-legacy-metrics{margin:10px 0 14px;color:var(--muted);font-size:11px}
+.desk-legacy-metrics summary{cursor:pointer;margin-bottom:10px}
+@media(max-width:760px){.desk-all-totals{gap:5px}.desk-kpi{padding:8px}.desk-kpi strong{font-size:13px}.desk-kpi small{font-size:9px}.desk-engine-kpis .desk-kpi strong{font-size:12px}.desk-engine-heading{flex-wrap:wrap}}

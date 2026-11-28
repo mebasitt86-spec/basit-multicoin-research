@@ -71,8 +71,9 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
   }
   const rows=open.filter(x=>x.engine===engine);
   if(stats.available)stats.unrealizedNetUSDT=stats.open===stats.markedOpen?rows.reduce((a,x)=>a+x.mark.netUnrealizedUSDT,0):null;
+  stats.invalidRows=invalid.filter(x=>x.engine===engine).length;
   stats.displayMarkedOpen=rows.filter(x=>x.displayMark!==null).length;
-  stats.indicativeUnrealizedNetUSDT=stats.available&&stats.displayMarkedOpen===stats.open?rows.reduce((a,x)=>a+x.displayMark.netUnrealizedUSDT,0):null;
+  stats.indicativeUnrealizedNetUSDT=stats.available&&!stats.invalidRows&&stats.displayMarkedOpen===stats.open?rows.reduce((a,x)=>a+x.displayMark.netUnrealizedUSDT,0):null;
   stats.indicativeCombinedNetUSDT=finite(stats.ledgerRealizedNetUSDT)&&finite(stats.indicativeUnrealizedNetUSDT)?stats.ledgerRealizedNetUSDT+stats.indicativeUnrealizedNetUSDT:null;
   engines.push(stats);
  }
@@ -80,5 +81,6 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
  closed.sort((a,b)=>b.exitAt.localeCompare(a.exitAt));
  return {mode:"ACTIVE_PAPER_TRADE_DESK",paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
   open,closed,engines,invalidCount:invalid.length,retainedHistoryOnly:true,
+  historyRevision:JSON.stringify(engines.map(g=>[g.engine,g.available,g.closed,g.realizedNetUSDT,closed.find(x=>x.engine===g.engine)?.id??null])),
   note:"Independent simulated ledgers. No recommendation or WEEX execution; compare the actual exchange contract, quote, fees, leverage and risk separately. No proof of profitability."};
 }

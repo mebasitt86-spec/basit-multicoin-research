@@ -21,7 +21,7 @@ import {probeBitgetMetals} from "./bitget-metals-probe.js";
 import {auditBlockedCoin,savedBlockedLongEvents,summarizeBlockedAudit,savedUnfilledShortEvents,auditUnfilledShortCoin,summarizeUnfilledShortAudit} from "./v4-blocked-outcome-audit.js";
 import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
-import {activeTradeDesk} from "./active-trade-desk.js";
+import {activeTradeDesk,deskLiveCoverage} from "./active-trade-desk.js";
 import {ExpansionObserver} from "./expansion-observer.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
@@ -1953,6 +1953,18 @@ server.listen(PORT,HOST,()=>{
         }).slice(0,3700));
       }catch(e){console.warn("REST_QUOTE_SHADOW_LOG_WARNING "+String(e?.message||e).slice(0,120));}
     };
+    // Use the same display valuation as the authenticated trade desk, not strict execution marks.
+    const logDeskCoverage=()=>{
+      if(!activeV4Paper)return;
+      try{
+        const d=activeTradeDesk({V4:{books:activeV4Paper.state.books,costs:DEFAULT_COSTS},
+          V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},
+          "FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS}},
+          quoteObserver.quotes,Date.now(),restQuoteShadow.latest);
+        console.log("DESK_LIVE_DISPLAY_AUDIT "+JSON.stringify(deskLiveCoverage(d)));
+      }catch(e){console.warn("DESK_LIVE_DISPLAY_WARNING "+String(e?.message??e).slice(0,120));}
+    };
+    setTimeout(logDeskCoverage,22000).unref();setInterval(logDeskCoverage,60000).unref();
     setTimeout(probeRestShadow,6000).unref();
     setInterval(probeRestShadow,5000).unref();
     setTimeout(logRestShadow,18000).unref();

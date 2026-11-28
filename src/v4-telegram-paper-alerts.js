@@ -250,6 +250,7 @@ export class V4TelegramPaperAlerts {
     "V5 RESEARCH (separate): "+count(v5.initialized)+"/4 initialized, "+count(v5.open)+" open, "+count(v5.closed)+" closed, "+num(v5.netUSDT,4)+" USDT realized":
     "V5 research: unavailable or disabled",
    pilot?.mode==="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"?"FAILED LONG EXPERIMENT: "+count(pilot.initialized)+"/4 initialized, "+count(pilot.open)+" open, "+count(pilot.closed)+" closed, "+num(pilot.netUSDT,4)+" USDT realized":"Failed LONG pilot unavailable or disabled",
+   ...[["V5",v5],["FAILED LONG",pilot]].filter(([,r])=>r?.open>0).map(([name,r])=>name+" open net: "+(Number.isFinite(r.unrealizedNetUSDT)?num(r.unrealizedNetUSDT,4)+" USDT":"UNAVAILABLE ("+count(r.unpricedOpen)+" unpriced)")),
    "Telegram V4 / V5 / FAILED LONG trade alerts: "+this.state.tradeAlertsSent+" / "+this.state.v5TradeAlertsSent+" / "+this.state.failedLongTradeAlertsSent,
    "Telegram polling: "+(this.state.lastPollError?"TEMPORARY ERROR":"OK"),
    snap?.openPositions===0&&f.paperEntries===0?"No saved V4 entries in the last 24 hours; no trade alert is expected.":"Only saved paper fills generate trade alerts.",

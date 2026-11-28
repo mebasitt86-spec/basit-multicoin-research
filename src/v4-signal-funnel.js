@@ -57,7 +57,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   blockedSignalsWhilePositionOpen:0,blockedSignalsWithoutPosition:0,
   blockedSignalsOccupancyUnknown:0,
   distinctQuoteDeniedWindows24h:0,firstDenialByReason24h:{},
-  persistedUnfilledObservedFirstDenials:{},persistedUnfilledDenialUnknown:0,
+  persistedUnfilledObservedFirstDenials:{},persistedUnfilledObservedAnyDenials:{},persistedUnfilledFullWindowUnknown:0,persistedUnfilledDenialUnknown:0,
   actionableSignals:0,unknownSignalPolicyCount:0};
  const coins={};
  for(const [coin,book] of Object.entries(books)){
@@ -70,7 +70,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
    byPolicy:{},blockedByPolicy:{},policyBlockedSignals:0,
    blockedSignalsWhilePositionOpen:0,blockedSignalsWithoutPosition:0,
    blockedSignalsOccupancyUnknown:0,
-   persistedUnfilledObservedFirstDenials:{},persistedUnfilledDenialUnknown:0,
+   persistedUnfilledObservedFirstDenials:{},persistedUnfilledObservedAnyDenials:{},persistedUnfilledFullWindowUnknown:0,persistedUnfilledDenialUnknown:0,
    recentBlocked:[],recentSignals:[],recentUnfilled:[],lastRecordedEntryAt:null};
   for(const e of events){
    if(e.type==="CLOSED_BAR_SIGNAL"){
@@ -110,7 +110,15 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
      counts.persistedUnfilledDenialUnknown++;
      total.persistedUnfilledDenialUnknown++;
     }
+    const observed=e.observedWindowDenialCounts;
+    const reasons=observed&&typeof observed==="object"?Object.keys(observed).filter(k=>Number.isSafeInteger(observed[k])&&observed[k]>0):[];
+    if(reasons.length){for(const reason of reasons){
+      counts.persistedUnfilledObservedAnyDenials[reason]=(counts.persistedUnfilledObservedAnyDenials[reason]??0)+1;
+      total.persistedUnfilledObservedAnyDenials[reason]=(total.persistedUnfilledObservedAnyDenials[reason]??0)+1;
+    }}else{counts.persistedUnfilledFullWindowUnknown++;total.persistedUnfilledFullWindowUnknown++;}
     counts.recentUnfilled.push({at:e.time,side:e.side??null,
+     observedWindowDenialCounts:reasons.length?observed:null,
+     lastObservedDenialReason:e.observedLastDenialReason??null,
      reason:e.reason??"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY",
      firstObservedDenialReason:captured?e.observedFirstDenialReason:null,
      firstObservedDenialAt:captured?e.observedFirstDenialAt:null,
@@ -160,6 +168,8 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
     signalsOccupancyUnknown:counts.signalsOccupancyUnknown,
     unfilledWindows:counts.unfilled,
     persistedUnfilledObservedFirstDenials:counts.persistedUnfilledObservedFirstDenials,
+    persistedUnfilledObservedAnyDenials:counts.persistedUnfilledObservedAnyDenials,
+    persistedUnfilledFullWindowUnknown:counts.persistedUnfilledFullWindowUnknown,
     persistedUnfilledDenialUnknown:counts.persistedUnfilledDenialUnknown,
     savedEntries:counts.paperEntries,savedExits:counts.paperExits,byPolicy:counts.byPolicy},
    mostRecentBlockedPolicySignal:counts.recentBlocked.at(-1)??null,
@@ -199,8 +209,14 @@ export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null
     windowAge>=1800000&&windowAge<3600000&&
     policy.startsWith("V4_")){
   const key=[signalTime,side,policy].join("|");
-  if(!windows.some(w=>w.key===key))
-   windows.push({key,firstAt:now,firstReason:reason});
+  const ix=windows.findIndex(w=>w.key===key);
+  if(ix<0)windows.push({key,firstAt:now,firstReason:reason,lastAt:now,lastReason:reason,reasonCounts:{[reason]:1}});
+  else{
+   const w=windows[ix],prior=w.reasonCounts??{[w.firstReason]:1};
+   const newest=now>=(w.lastAt??w.firstAt);
+   windows[ix]={...w,lastAt:newest?now:(w.lastAt??w.firstAt),lastReason:newest?reason:(w.lastReason??w.firstReason),
+    reasonCounts:{...prior,[reason]:(prior[reason]??0)+1}};
+  }
  }
  // 30m candles imply at most ~48 unique keys per coin per day.
  // Hard bound prevents unbounded growth if upstream state becomes malformed.

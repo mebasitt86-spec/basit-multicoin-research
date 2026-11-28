@@ -95,7 +95,7 @@ export class ExpansionObserver{
    const due=EXPANSION_PROFILES.filter(p=>next.rows[p.id].lastClosedAt!==expected(p,now));
    if(!due.length)return;
    for(let i=0;i<due.length;i+=3)await Promise.all(due.slice(i,i+3).map(async p=>{
-    try{const bars=await fetchExpansionBars(p,now,this.fetcher);advanceExpansion(p,next.rows[p.id],bars,now);delete this.errors[p.id];}
+    try{const bars=await fetchExpansionBars(p,now,this.fetcher),row=structuredClone(next.rows[p.id]);advanceExpansion(p,row,bars,now);next.rows[p.id]=row;delete this.errors[p.id];}
     catch(e){this.errors[p.id]=String(e?.message??e).slice(0,120);}
    }));
    const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;

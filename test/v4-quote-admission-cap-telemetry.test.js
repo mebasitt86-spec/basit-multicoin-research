@@ -18,7 +18,7 @@ const make=(otherPositions=[])=>{
 const quote={coin:"LINK",symbol:"LINKUSDT",bid:10,ask:10.01,
  bidQty:100,askQty:100,spreadBps:10,receivedAt:stamp};
 test("V4 same-side exposure cap is recorded as a REAL quote-denial reason without trading",async()=>{
- const p=make([["BTC",-1],["ETH",-1]]);
+ const p=make([["BTC",-1],["ETH",-1],["SOL",-1]]);
  const before=JSON.stringify(p.state);
  const r=await p.observedQuote("LINK",quote,{},stamp);
  assert.equal(r.changed,false);

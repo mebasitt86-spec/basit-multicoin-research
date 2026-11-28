@@ -23,17 +23,17 @@ const model={selected:"BTC",tf:"30m",snapshot:null,coinHistory:null,chart:null,s
  seriesMarkers:null,priceLines:[],renderedAt:null,positionsFilter:"all",chartSeq:0,
  historySeq:0,loadingOverview:false,loadingChart:false,chartKey:null};
 let authRequired=false;
-let deskData=null,deskTab="open",deskBusy=false,deskSeq=0,deskHistoryAt=0,deskReceipt=0,deskRequestMs=0,deskError=false;
+let deskData=null,deskTab="open",deskBusy=false,deskSeq=0,deskHistoryAt=0,deskReceipt=0,deskRequestMs=0,deskError=false,deskMarkup=null;
 const FOLLOW_KEY="basit-active-paper-follow-ids-v1";
 function readFollows(){try{const a=JSON.parse(localStorage.getItem(FOLLOW_KEY)||"[]");return new Set(Array.isArray(a)?a.filter(v=>typeof v==="string"&&v.length<180).slice(-500):[]);}catch{return new Set();}}
 let deskFollows=readFollows();
 function clearDesk(){
- deskSeq++;deskData=null;deskHistoryAt=0;deskReceipt=0;deskRequestMs=0;deskError=false;
+ deskSeq++;deskData=null;deskHistoryAt=0;deskReceipt=0;deskRequestMs=0;deskError=false;deskMarkup=null;
  if($("deskAllTotals"))$("deskAllTotals").innerHTML='<p class="empty">Sign in to view totals.</p>';
  for(const id of ["deskOpenCount","deskClosedCount"])if($(id))$(id).textContent="—";
  if($("deskEngineTotals"))$("deskEngineTotals").textContent="";
  if($("deskUpdated"))$("deskUpdated").textContent="Sign in to view";
- if($("deskRows")){$("deskRows").dataset.rendered="";$("deskRows").innerHTML='<p class="empty">Sign in to view saved positions and exits.</p>';}
+ if($("deskRows")){$("deskRows").innerHTML='<p class="empty">Sign in to view saved positions and exits.</p>';}
 }
 function renderDesk(){
  if(authRequired||!deskData)return;
@@ -70,7 +70,7 @@ function renderDesk(){
    '<div class="desk-trade-foot"><small>'+e(isOpen?(m?("Indicative "+(m.source==="SPOT_REST_SAMPLE"?"REST":"Spot stream")+" · "+f(m.age/1000,1)+"s old"+(m.wideSpread?" · WIDE SPREAD":"")+(m.depthInsufficient?" · LOW DEPTH":"")):"No recent valid quote"):r.reason+" · "+r.executionSource)+'</small><button type="button" class="button desk-follow '+(follow?"selected":"")+'" data-desk-follow="'+e(r.id)+'" aria-pressed="'+follow+'">'+(follow?"★ Following":"☆ Follow for testing")+'</button></div><small class="desk-policy">'+e(r.policy??"Unknown policy")+'</small></article>';
  };
  const markup=(d.invalidCount?'<p class="error">Some invalid saved rows were excluded: '+d.invalidCount+'</p>':'')+(rows.length?rows.map(card).join(""):'<p class="empty">'+(deskTab==="watch"?"No matching followed trades. Use the star on a saved position or exit.":deskTab==="open"?"No matching open paper positions.":"No matching saved closed trades.")+'</p>');
- if(host.dataset.rendered!==markup){host.innerHTML=markup;host.dataset.rendered=markup;}
+ if(deskMarkup!==markup){host.innerHTML=markup;deskMarkup=markup;}
  if(deskTab==="watch"){
   const retained=new Set([...d.open,...d.closed].map(r=>r.id));
   const missing=[...deskFollows].filter(x=>!retained.has(x)).length;

@@ -22,6 +22,7 @@ import {auditBlockedCoin,savedBlockedLongEvents,summarizeBlockedAudit,savedUnfil
 import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {activeTradeDesk} from "./active-trade-desk.js";
+import {ExpansionObserver} from "./expansion-observer.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -139,6 +140,11 @@ let failedLongPilot=null,failedLongInitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){
  try{failedLongPilot=await new FailedLongForwardPilot(process.env.DATA_DIR).init();}
  catch(err){failedLongInitError=String(err?.message??err).slice(0,150);console.warn("FAILED_LONG_PILOT_INIT_WARNING "+failedLongInitError);}
+}
+let expansionObserver=null,expansionInitError=null;
+if(activeV4Paper){
+ try{expansionObserver=await new ExpansionObserver(process.env.DATA_DIR).init();}
+ catch(err){expansionInitError=String(err?.message??err).slice(0,150);console.warn("EXPANSION_INIT_WARNING "+expansionInitError);}
 }
 const v4Telegram=activeV4Paper?
  await new V4TelegramPaperAlerts({
@@ -1247,6 +1253,7 @@ const server=http.createServer(async(req,res)=>{
       activeStrategy:V4_CUTOVER?"V4_REGIME_PULLBACK_SWEEP_30M":"LEGACY_RESEARCH",
       oldRecordsVisible:!V4_CUTOVER,oldStrategiesNewEntryAllowed:!V4_CUTOVER,
       archiveVerified:v4Archive?.archiveReady===true,
+      expansionResearch:expansionObserver?(()=>{const r=expansionObserver.report();return {mode:r.mode,asOf:r.asOf,additionalCoins:r.additionalCoins,profiles:r.profiles,current:r.current,errors:r.errors,signals:r.signals,realOrders:false,paperEntriesCreated:false};})():{enabled:false,initError:expansionInitError},
       v4Telegram:v4Telegram?.health()??{
        configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
       metalsDirect:{enabled:METALS_DIRECT_ENABLED,asOf:metalsDirect?.asOf??null,
@@ -1304,7 +1311,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1769,6 +1776,7 @@ server.listen(PORT,HOST,()=>{
    const auditRun=()=>void refreshBlockedOutcomeAudit().catch(err=>
     console.warn("V4_BLOCKED_OUTCOME_WARNING "+String(err?.message??err).slice(0,150)));
    setTimeout(auditRun,55000).unref();setInterval(auditRun,300000).unref();
+   if(expansionObserver){const expansionRun=()=>void expansionObserver.scan().then(()=>{const r=expansionObserver.report();console.log("EXPANSION_RESEARCH_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("EXPANSION_SCAN_WARNING "+String(err?.message??err).slice(0,150)));setTimeout(expansionRun,75000).unref();setInterval(expansionRun,90000).unref();}
   }
   if(METALS_DIRECT_ENABLED){
    const run=()=>void refreshMetalsDirect().catch(err=>

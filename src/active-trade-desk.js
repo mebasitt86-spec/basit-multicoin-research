@@ -84,3 +84,19 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
   historyRevision:JSON.stringify(engines.map(g=>[g.engine,g.available,g.closed,g.realizedNetUSDT,closed.find(x=>x.engine===g.engine)?.id??null])),
   note:"Independent simulated ledgers. No recommendation or WEEX execution; compare the actual exchange contract, quote, fees, leverage and risk separately. No proof of profitability."};
 }
+
+// Use the exact same desk valuation path as the authenticated dashboard.
+// Bounded aggregate counters, no new orders, no book mutation.
+export function deskLiveCoverage(d){
+ const rows=d.open.map(r=>({engine:r.engine,coin:r.coin,side:r.side,entry:r.entry,stop:r.stop,target:r.target,
+  currentPrice:r.displayMark?.observedSidePrice??null,displayAgeMs:r.displayMark?.ageMs??null,
+  displaySource:r.displayMark?.source??null,netUnrealizedUSDT:r.displayMark?.netUnrealizedUSDT??null,
+  strictStatus:r.mark?.markStatus??"UNKNOWN",wideSpread:r.displayMark?.wideSpread??null}));
+ const engines=d.engines.map(g=>({engine:g.engine,available:g.available,open:g.open,closed:g.closed,
+  realized:g.invalidRows?null:g.ledgerRealizedNetUSDT,unrealized:g.indicativeUnrealizedNetUSDT,
+  combined:g.indicativeCombinedNetUSDT,displayMarked:g.displayMarkedOpen,strictMarked:g.markedOpen,invalid:g.invalidRows}));
+ const sum=k=>engines.every(x=>x.available&&!x.invalid&&finite(x[k]))?engines.reduce((a,x)=>a+x[k],0):null;
+ return {mode:"DESK_LIVE_DISPLAY_AUDIT",asOf:d.asOf,open:rows.length,displayMarked:rows.filter(x=>finite(x.currentPrice)&&finite(x.netUnrealizedUSDT)).length,
+ strictMarked:engines.reduce((a,x)=>a+x.strictMarked,0),invalid:d.invalidCount,
+ realized:sum("realized"),unrealized:sum("unrealized"),combined:sum("combined"),engines,rows,displayOnly:true,realOrders:false};
+}

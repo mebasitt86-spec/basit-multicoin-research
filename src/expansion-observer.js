@@ -56,7 +56,7 @@ function account(s,x){
  if(x.state!=="RESOLVED")return;
  s.n++;s.net+=x.net;if(x.net>0){s.wins++;s.gain+=x.net;}else if(x.net<0){s.losses++;s.loss-=x.net;}
 }
-export function advanceExpansion(p,row,bars,now,signalModel=null){
+export function advanceExpansion(p,row,bars,now,signalModel=null,contextAt=null){
  validateExpansionBars(p,bars,now);
  const latest=bars.at(-1).time;
  if(row.lastClosedAt===null){row.lastClosedAt=latest;return;} // baseline, never backfill
@@ -75,10 +75,24 @@ export function advanceExpansion(p,row,bars,now,signalModel=null){
  if(side!==-1||typeof policy!=="string"||!policy||!finite(a)||a<=0)return;
  row.signals++;
  if(row.pending){row.skippedBusy++;return;}
- row.pending={signalAt:latest,observedAt:now,policy,atr:a,base:null,stress:null};
+ const context=typeof contextAt==="function"?contextAt(p.coin+"USDT",latest+p.step):null;
+ row.pending={signalAt:latest,observedAt:now,policy,atr:a,base:null,stress:null,context};
+}
+// Retained outcomes only; no retrospective joining or strategy promotion.
+export function summarizeContextOutcomes(recent){
+ const rows=Array.isArray(recent)?recent:[],cohorts={};let matched=0,missing=0;
+ for(const x of rows){
+  const c=x.context,cutoff=Date.parse(c?.cutoff??""),at=Date.parse(c?.at??"");
+  if(!c||c.state!=="CURRENT"||!Number.isFinite(cutoff)||!Number.isFinite(at)||at>cutoff||cutoff-at>330000||cutoff>x.observedAt){missing++;continue;}
+  matched++;
+  const key=(c.fundingRatePct<0?"NEG_FUNDING":c.fundingRatePct>0?"POS_FUNDING":"ZERO_FUNDING")+" / "+c.interpretation;
+  const v=cohorts[key]??{n:0,baseN:0,baseNet:0,stressN:0,stressNet:0};
+  v.n++;for(const k of ["base","stress"])if(x[k]?.state==="RESOLVED"&&Number.isFinite(x[k].net)){v[k+"N"]++;v[k+"Net"]+=x[k].net;}cohorts[key]=v;
+ }
+ return {retained:rows.length,matched,missing,cohorts,qualified:false};
 }
 export class ExpansionObserver{
- constructor(dir,{clock=Date.now,fetcher=fetch}={}){this.dir=dir;this.file=join(dir,"expansion-observer-v1.json");this.clock=clock;this.fetcher=fetcher;this.state=null;this.busy=false;this.errors={};}
+ constructor(dir,{clock=Date.now,fetcher=fetch,contextAt=null}={}){this.dir=dir;this.file=join(dir,"expansion-observer-v1.json");this.clock=clock;this.fetcher=fetcher;this.contextAt=contextAt;this.state=null;this.busy=false;this.errors={};}
  async init(){
   await mkdir(this.dir,{recursive:true});
   let data;try{data=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;}
@@ -95,14 +109,14 @@ export class ExpansionObserver{
    const due=EXPANSION_PROFILES.filter(p=>next.rows[p.id].lastClosedAt!==expected(p,now));
    if(!due.length)return;
    for(let i=0;i<due.length;i+=3)await Promise.all(due.slice(i,i+3).map(async p=>{
-    try{const bars=await fetchExpansionBars(p,now,this.fetcher),row=structuredClone(next.rows[p.id]);advanceExpansion(p,row,bars,now);next.rows[p.id]=row;delete this.errors[p.id];}
+    try{const bars=await fetchExpansionBars(p,now,this.fetcher),row=structuredClone(next.rows[p.id]);advanceExpansion(p,row,bars,now,null,this.contextAt);next.rows[p.id]=row;delete this.errors[p.id];}
     catch(e){this.errors[p.id]=String(e?.message??e).slice(0,120);}
    }));
    const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;
   }finally{this.busy=false;}
  }
  report(now=this.clock()){
-  const rows=EXPANSION_PROFILES.map(p=>{const r=this.state?.rows[p.id];return {coin:p.coin,tf:p.tf,model:p.model,id:p.id,state:this.errors[p.id]?"ERROR":r?.lastClosedAt===expected(p,now)?"CURRENT":r?.lastClosedAt!=null?"LAGGING":"INITIALIZING",error:this.errors[p.id]??null,lastClosedAt:r?.lastClosedAt==null?null:new Date(r.lastClosedAt+p.step).toISOString(),signals:r?.signals??null,skippedBusy:r?.skippedBusy??null,missedWindows:r?.missedWindows??null,pending:r?.pending??null,base:r?.base??null,stress:r?.stress??null,unavailable:r?.unavailable??null};});
+  const rows=EXPANSION_PROFILES.map(p=>{const r=this.state?.rows[p.id];return {coin:p.coin,tf:p.tf,model:p.model,id:p.id,state:this.errors[p.id]?"ERROR":r?.lastClosedAt===expected(p,now)?"CURRENT":r?.lastClosedAt!=null?"LAGGING":"INITIALIZING",error:this.errors[p.id]??null,lastClosedAt:r?.lastClosedAt==null?null:new Date(r.lastClosedAt+p.step).toISOString(),signals:r?.signals??null,skippedBusy:r?.skippedBusy??null,missedWindows:r?.missedWindows??null,pending:r?.pending??null,base:r?.base??null,stress:r?.stress??null,unavailable:r?.unavailable??null,contextOutcomes:summarizeContextOutcomes(r?.recent)};});
   return {mode:"EXPANSION_SIGNAL_RESEARCH_ONLY",asOf:new Date(now).toISOString(),startedAt:this.state?.startedAt??null,additionalCoins:EXPANSION_COINS.length,profiles:rows.length,current:rows.filter(r=>r.state==="CURRENT").length,errors:rows.filter(r=>r.state==="ERROR").length,signals:rows.reduce((a,r)=>a+(r.signals??0),0),rows,realOrders:false,paperEntriesCreated:false,qualified:false,automaticPromotion:false,warning:"Prospective closed-candle hypothetical observations only, separate from V4/V5 PnL. Fixed $1000 reference, 0.05% risk, 2% notional cap, 36/58 bps modeled round trip costs, no funding or depth."};
  }
 }

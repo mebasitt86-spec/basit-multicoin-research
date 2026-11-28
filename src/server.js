@@ -26,6 +26,7 @@ import {ExpansionObserver} from "./expansion-observer.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
 import {DerivativeContext} from "./derivative-context.js";
+import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -146,13 +147,20 @@ if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){
 }
 let expansionObserver=null,expansionInitError=null;
 if(activeV4Paper){
- try{expansionObserver=await new ExpansionObserver(process.env.DATA_DIR).init();}
+ try{expansionObserver=await new ExpansionObserver(process.env.DATA_DIR,{contextAt:(symbol,cutoff)=>derivativeContext?.contextAt(symbol,cutoff)??null}).init();}
  catch(err){expansionInitError=String(err?.message??err).slice(0,150);console.warn("EXPANSION_INIT_WARNING "+expansionInitError);}
 }
 let derivativeContext=null,derivativeContextInitError=null;
 if(activeV4Paper){
  try{derivativeContext=await new DerivativeContext(process.env.DATA_DIR).init();}
  catch(err){derivativeContextInitError=String(err?.message??err).slice(0,120);console.warn("DERIVATIVE_CONTEXT_INIT_WARNING "+derivativeContextInitError);}
+}
+let dailyMacro=null,dailyMacroBusy=false;
+async function refreshDailyMacro(){
+ if(!activeV4Paper||dailyMacroBusy)return;
+ dailyMacroBusy=true;
+ try{dailyMacro=await readDailyMacro();console.log("DAILY_MACRO_CONTEXT "+JSON.stringify(dailyMacro));}
+ finally{dailyMacroBusy=false;}
 }
 const v4Telegram=activeV4Paper?
  await new V4TelegramPaperAlerts({
@@ -1283,6 +1291,7 @@ const server=http.createServer(async(req,res)=>{
       activeStrategy:V4_CUTOVER?"V4_REGIME_PULLBACK_SWEEP_30M":"LEGACY_RESEARCH",
       oldRecordsVisible:!V4_CUTOVER,oldStrategiesNewEntryAllowed:!V4_CUTOVER,
       archiveVerified:v4Archive?.archiveReady===true,
+      dailyMacro:dailyMacro?{asOf:dailyMacro.asOf,yieldStatus:dailyMacro.yieldDaily.status,dollarStatus:dailyMacro.dollar.status,intradaySynchronized:false}:null,
       derivativeContext:derivativeContext?(()=>{const r=derivativeContext.report();return {mode:r.mode,asOf:r.asOf,symbols:r.symbols,current:r.current,with15m:r.with15m,error:r.error,realOrders:false};})():{enabled:false,initError:derivativeContextInitError},
       expansionResearch:expansionObserver?(()=>{const r=expansionObserver.report();return {mode:r.mode,asOf:r.asOf,additionalCoins:r.additionalCoins,profiles:r.profiles,current:r.current,errors:r.errors,signals:r.signals,realOrders:false,paperEntriesCreated:false};})():{enabled:false,initError:expansionInitError},
       v4Telegram:v4Telegram?.health()??{
@@ -1342,7 +1351,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1809,6 +1818,7 @@ server.listen(PORT,HOST,()=>{
    setTimeout(auditRun,55000).unref();setInterval(auditRun,300000).unref();
    const correlationRun=()=>void refreshActiveCorrelation().catch(err=>console.warn("ACTIVE_CORRELATION_WARNING "+String(err?.message??err).slice(0,120)));
    setTimeout(correlationRun,65000).unref();setInterval(correlationRun,120000).unref();
+   const macroRun=()=>void refreshDailyMacro().catch(err=>console.warn("DAILY_MACRO_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(macroRun,110000).unref();setInterval(macroRun,3600000).unref();
    if(derivativeContext){const run=()=>void derivativeContext.scan().then(()=>console.log("DERIVATIVE_CONTEXT_HEALTH "+JSON.stringify(derivativeContext.report()))).catch(err=>console.warn("DERIVATIVE_CONTEXT_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,95000).unref();setInterval(run,300000).unref();}
    if(expansionObserver){const expansionRun=()=>void expansionObserver.scan().then(()=>{const r=expansionObserver.report();console.log("EXPANSION_RESEARCH_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("EXPANSION_SCAN_WARNING "+String(err?.message??err).slice(0,150)));setTimeout(expansionRun,75000).unref();setInterval(expansionRun,90000).unref();}
   }

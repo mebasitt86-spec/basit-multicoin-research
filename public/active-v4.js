@@ -136,6 +136,7 @@ function showSignIn(){
  const metalRows=$("metalsDirectRows");if(metalRows)metalRows.innerHTML='<tr><td colspan="5">Sign in to view metals feed checks.</td></tr>';
  put("failedLongPilotStatus","Sign in to view pilot.");
  const pilotRows=$("failedLongPilotRows");if(pilotRows)pilotRows.innerHTML='<tr><td colspan="5">Sign in to view pilot.</td></tr>';
+ put("dailyMacroStatus","Sign in to view");put("dailyMacroRows","Sign in to view.");if($("contextOutcomeRows"))$("contextOutcomeRows").innerHTML='<tr><td colspan="5">Sign in to view.</td></tr>';
  put("derivativeStatus","Sign in to view");if($("derivativeRows"))$("derivativeRows").innerHTML='<tr><td colspan="7">Sign in to view.</td></tr>';
  put("correlationStatus","Sign in to view");put("metalResearchStatus","Sign in to view");put("correlationSummary","Sign in to view risk context.");
  for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
@@ -261,6 +262,19 @@ function renderUnfilledShortResearch(a){
  host.innerHTML='<p class="fine">Recorded '+e(c.recorded)+' · compared '+e(c.compared)+' · pending '+e(c.pending)+' · unavailable '+e(c.unavailable)+' · hypothetical base '+e(pnl(c.base.netUSDT))+' · stressed '+e(pnl(c.stress.netUSDT))+'</p>'+
  Object.entries(a.byFirstDenial).map(([k,v])=>'<p class="fine">'+e(k)+' · '+e(v.compared)+' compared · base '+e(pnl(v.base.netUSDT))+' · stress '+e(pnl(v.stress.netUSDT))+'</p>').join("");
 }
+function renderMacroAndContext(m,expansion){
+ const status=$("dailyMacroStatus"),rows=$("dailyMacroRows"),out=$("contextOutcomeRows");if(!status||!rows||!out)return;
+ const valid=m?.mode==="PUBLISHED_DAILY_MACRO_CONTEXT_ONLY"&&m.realOrders===false&&m.intradaySynchronized===false;
+ status.textContent=valid?"Daily reference · not live":"Initializing / unavailable";
+ const format=(label,x,unit)=>'<p><b>'+e(label)+'</b> · '+(Number.isFinite(x?.value)?f(x.value,4)+e(unit):"UNAVAILABLE")+' · '+e(x?.observationDate??"No observation")+' · '+e(x?.status??"UNKNOWN")+'</p>';
+ rows.innerHTML=valid?format("US10Y",m.yieldDaily,"%")+format("Fed broad dollar index (not DXY)",m.dollar,"")+'<p>DXY · No verified live feed</p>':'<p>No verified daily reference.</p>';
+ const profiles=expansion?.mode==="EXPANSION_SIGNAL_RESEARCH_ONLY"&&Array.isArray(expansion.rows)?expansion.rows:[];
+ const entries=profiles.filter(x=>x.contextOutcomes?.retained>0).flatMap(x=>{
+  const v=x.contextOutcomes,p=e(x.id),coverage=e(v.matched+"/"+v.retained),cohorts=Object.entries(v.cohorts??{});
+  return cohorts.length?cohorts.map(([k,c])=>'<tr><td>'+p+'</td><td>'+coverage+'</td><td>'+e(k)+'</td><td>'+e(pnl(c.baseNet))+' / '+e(c.baseN)+'</td><td>'+e(pnl(c.stressNet))+' / '+e(c.stressN)+'</td></tr>'):['<tr><td>'+p+'</td><td>'+coverage+'</td><td>NO MATCHED CONTEXT</td><td>—</td><td>—</td></tr>'];
+ });
+ out.innerHTML=entries.length?entries.join(""):'<tr><td colspan="5">No completed prospective candidate outcomes yet.</td></tr>';
+}
 function renderDerivativeContext(r,error){
  const status=$("derivativeStatus"),rows=$("derivativeRows");if(!status||!rows)return;
  if(r?.mode!=="BITGET_DERIVATIVES_CONTEXT_ONLY"||r.realOrders!==false||r.canChangeRisk!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified snapshot.</td></tr>';return;}
@@ -297,6 +311,7 @@ function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
+ renderMacroAndContext(s.dailyMacro,s.expansionResearch);
  renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);

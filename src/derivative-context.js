@@ -10,7 +10,7 @@ export function parseDerivativeTicker(row,symbol,now){
  if(row?.symbol!==symbol||row.category!=="USDT-FUTURES")return null;
  const at=num(row.ts),mark=num(row.markPrice),index=num(row.indexPrice),funding=num(row.fundingRate),oi=num(row.openInterest);
  if(!Number.isSafeInteger(at)||at>now+1000||now-at>30000||!(mark>0&&index>0)||funding===null||Math.abs(funding)>1||!(oi>0))return null;
- return {at,mark,index,funding,oi};
+ return {at,mark,index,funding,oi,receivedAt:now};
 }
 export function contextRow(symbol,history,now){
  const x=history.at(-1);
@@ -53,6 +53,11 @@ export class DerivativeContext{
    const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);
    this.state=next;this.errors=errors;this.error=null;
   }catch(e){this.error=String(e?.message??e).slice(0,100);throw e;}finally{this.busy=false;}
+ }
+ contextAt(symbol,cutoff){
+  if(!CONTEXT_SYMBOLS.includes(symbol)||!Number.isSafeInteger(cutoff))return null;
+  const h=(this.state?.rows?.[symbol]??[]).filter(x=>Number.isSafeInteger(x.receivedAt)&&x.receivedAt<=cutoff&&x.at<=cutoff);
+  const r=contextRow(symbol,h,cutoff);return r.state==="CURRENT"?{...r,cutoff:new Date(cutoff).toISOString()}:null;
  }
  report(now=this.clock()){
   const rows=CONTEXT_SYMBOLS.map(s=>{const r=contextRow(s,this.state?.rows?.[s]??[],now);return this.errors[s]?{...r,state:"UNAVAILABLE",error:this.errors[s]}:r;});

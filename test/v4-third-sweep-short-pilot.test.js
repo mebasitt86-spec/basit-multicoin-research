@@ -4,7 +4,7 @@ import {mkdtemp,readFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
- V4_SWEEP_SHORT_PILOT_ID,V4_SWEEP_SHORT_PILOT_POLICY,
+ V4_SWEEP_SHORT_PILOT_ID,V4_TREND_SHORT_PILOT_ID,V4_SWEEP_SHORT_PILOT_POLICY,
  V4_SWEEP_SHORT_PILOT_RISK_PCT,V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R} from "../src/v4-portfolio-entry-slots.js";
 import {ActiveRegimeV4Paper} from "../src/active-regime-v4-paper.js";
@@ -41,13 +41,16 @@ async function harness(){
  p.state.books.ETH=existingShort("ETH");
  return {dir,p};
 }
-test("third short slot is sweep-only, half-risk, never a LONG or fourth short",()=>{
+test("third short slot is trend or sweep only, half-risk, never a LONG or fourth short",()=>{
  const normal=v4PortfolioEntrySlot([short()],book());
  assert.equal(normal.allowed,true);assert.equal(normal.pilot,false);
  const pilot=v4PortfolioEntrySlot(two,book());
  assert.equal(pilot.allowed,true);assert.equal(pilot.pilot,true);
  assert.equal(pilot.reason,V4_SWEEP_SHORT_PILOT_ID);
- assert.equal(v4PortfolioEntrySlot(two,book("V4_TREND_RECLAIM_SHORT")).allowed,false);
+ const trend=v4PortfolioEntrySlot(two,book("V4_TREND_RECLAIM_SHORT"));
+ assert.equal(trend.allowed,true);assert.equal(trend.reason,V4_TREND_SHORT_PILOT_ID);
+ assert.equal(v4PortfolioEntrySlot(two,book("UNKNOWN")).allowed,false);
+ assert.equal(v4PortfolioEntrySlot([...two,short()],book("V4_TREND_RECLAIM_SHORT")).allowed,false);
  assert.equal(v4PortfolioEntrySlot([...two,short()],book()).allowed,false);
  assert.equal(v4PortfolioEntrySlot([short(),short(),{side:1},{side:1}],book()).allowed,false);
  // Portfolio slot alone does not decide the direction-policy guard.
@@ -95,13 +98,13 @@ test("third sweep short truly saves a fresh, fee-aware half-risk PAPER entry wit
   assert.equal(snap.experimentalSweepShortSlot.profitabilityProven,false);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
-test("third short still cannot open a TREND short or a fourth total position",async()=>{
+test("unknown third SHORT and fourth total position remain blocked",async()=>{
  const {dir,p}=await harness();
  try{
-  p.state.books.LINK=book("V4_TREND_RECLAIM_SHORT");
+  p.state.books.LINK=book("UNKNOWN");
   let r=await p.observedQuote("LINK",quote,{},now);
   assert.equal(r.changed,false);
-  assert.equal(r.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
+  assert.equal(r.reason,v4PolicyEntryGate(-1,"UNKNOWN").reason);
   assert.equal(p.state.books.LINK.position,null);
   p.state.books.LINK=book();
   p.state.books.SOL={coin:"SOL",position:{side:1}};
@@ -154,5 +157,24 @@ test("existing SHORT stop still exits even when all four slots are occupied",asy
   assert.equal(r.side,"SHORT");
   assert.equal(p.state.books.LINK.position,null);
   assert.equal(p.state.books.LINK.trades.at(-1).reason,"STOP");
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("third trend SHORT saves separate half-risk attribution, existing positions unchanged, no fourth SHORT",async()=>{
+ const {dir,p}=await harness();
+ try{
+  p.state.books.LINK=book("V4_TREND_RECLAIM_SHORT");
+  const btc=JSON.stringify(p.state.books.BTC),eth=JSON.stringify(p.state.books.ETH);
+  const result=await p.observedQuote("LINK",quote,{},now);
+  assert.equal(result.changed,true);assert.equal(result.experimentalPilot.id,V4_TREND_SHORT_PILOT_ID);
+  assert.equal(p.state.books.LINK.position.riskBudgetUSDT,.75);
+  assert.ok(p.state.books.LINK.position.qty*p.state.books.LINK.position.entry<=25);
+  assert.equal(p.state.books.LINK.position.defensiveMinimumNetReferenceR,1.45);
+  assert.equal(JSON.stringify(p.state.books.BTC),btc);assert.equal(JSON.stringify(p.state.books.ETH),eth);
+  const snap=p.snapshot(now);assert.equal(snap.experimentalTrendShortSlot.observedForward.savedOpen,1);
+  assert.equal(snap.experimentalSweepShortSlot.observedForward.savedOpen,0);
+  p.state.books.SOL={...book("V4_TREND_RECLAIM_SHORT"),coin:"SOL"};
+  const fourth=await p.observedQuote("SOL",{...quote,coin:"SOL",symbol:"SOLUSDT"},{},now);
+  assert.equal(fourth.changed,false);assert.equal(fourth.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
  }finally{await rm(dir,{recursive:true,force:true});}
 });

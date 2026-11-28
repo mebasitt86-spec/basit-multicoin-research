@@ -136,6 +136,8 @@ function showSignIn(){
  const metalRows=$("metalsDirectRows");if(metalRows)metalRows.innerHTML='<tr><td colspan="5">Sign in to view metals feed checks.</td></tr>';
  put("failedLongPilotStatus","Sign in to view pilot.");
  const pilotRows=$("failedLongPilotRows");if(pilotRows)pilotRows.innerHTML='<tr><td colspan="5">Sign in to view pilot.</td></tr>';
+ put("correlationStatus","Sign in to view");put("metalResearchStatus","Sign in to view");put("correlationSummary","Sign in to view risk context.");
+ for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
  put("expansionStatus","Sign in to view");
  const expansionRows=$("expansionRows");if(expansionRows)expansionRows.innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
  put("v5ForwardStatus","Sign in to view independent V5 forward results.");
@@ -258,6 +260,21 @@ function renderUnfilledShortResearch(a){
  host.innerHTML='<p class="fine">Recorded '+e(c.recorded)+' · compared '+e(c.compared)+' · pending '+e(c.pending)+' · unavailable '+e(c.unavailable)+' · hypothetical base '+e(pnl(c.base.netUSDT))+' · stressed '+e(pnl(c.stress.netUSDT))+'</p>'+
  Object.entries(a.byFirstDenial).map(([k,v])=>'<p class="fine">'+e(k)+' · '+e(v.compared)+' compared · base '+e(pnl(v.base.netUSDT))+' · stress '+e(pnl(v.stress.netUSDT))+'</p>').join("");
 }
+function renderNewResearch(c,m,error){
+ const cs=$("correlationStatus"),cr=$("correlationRows"),cp=$("correlationPairs"),sum=$("correlationSummary");
+ const fmt=v=>Number.isFinite(v)?f(v,3):"UNAVAILABLE";
+ if(cs&&cr&&cp&&sum){
+  if(c?.mode!=="ACTIVE_PAPER_CORRELATION_READ_ONLY"||c.realOrders!==false||c.canChangeRisk!==false){cs.textContent="Unavailable";cr.innerHTML='<tr><td colspan="4">No verified snapshot.</td></tr>';cp.innerHTML=cr.innerHTML;sum.textContent="No verified risk context.";}
+  else{cs.textContent=c.pricedCorrelation+"/"+c.open+" positions with BTC correlation";
+   sum.textContent=c.long+" LONG / "+c.short+" SHORT · gross notional "+f(c.grossNotional,2)+" USDT · "+c.pairsWithHighConcentration+" highly correlated direction-adjusted pairs · 48 matched 30m returns · "+(c.invalidOrMissingEngines?"INCOMPLETE ENGINE COVERAGE · ":"")+"independent wallets, not one account";
+   cr.innerHTML=c.rows.length?c.rows.map(x=>'<tr><td>'+e(x.engine+" / "+x.coin)+'</td><td>'+e(x.side)+'</td><td>'+f(x.notional,2)+'</td><td>'+fmt(x.btcCorrelation)+'</td></tr>').join(""):'<tr><td colspan="4">No verified open positions.</td></tr>';
+   cp.innerHTML=c.pairs.length?c.pairs.map(x=>'<tr><td>'+e(x.a+" + "+x.b)+'</td><td>'+fmt(x.returnCorrelation)+'</td><td>'+fmt(x.directionAdjustedCorrelation)+'</td><td>'+e(x.highConcentration?"HIGH":x.directionAdjustedCorrelation==null?"UNAVAILABLE":"BELOW THRESHOLD")+'</td></tr>').join(""):'<tr><td colspan="4">No position pairs.</td></tr>';}
+ }
+ const ms=$("metalResearchStatus"),mr=$("metalResearchRows");if(!ms||!mr)return;
+ if(m?.mode!=="BITGET_METALS_FORWARD_RESEARCH_ONLY"||m.paperEntriesCreated!==false||m.realOrders!==false){ms.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";mr.innerHTML='<tr><td colspan="6">No verified snapshot.</td></tr>';return;}
+ ms.textContent=m.rows.filter(x=>x.state==="CURRENT").length+"/"+m.rows.length+" current · research only";
+ mr.innerHTML=m.rows.map(x=>'<tr><td>'+e(x.symbol+" · "+x.timeframe+" · "+x.policy)+'</td><td>'+e(x.state)+(x.error?' · '+e(x.error):'')+'</td><td>'+e(x.signals??"—")+' / '+e(x.pending?"YES":"—")+'</td><td>'+e(x.resolved??"—")+'</td><td>'+e(pnl(x.baseNet))+'</td><td>'+e(pnl(x.stressNet))+'</td></tr>').join("");
+}
 function renderExpansion(r,error){
  const status=$("expansionStatus"),rows=$("expansionRows");if(!status||!rows)return;
  if(!r||r.mode!=="EXPANSION_SIGNAL_RESEARCH_ONLY"||r.paperEntriesCreated!==false||r.realOrders!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified research snapshot.</td></tr>';return;}
@@ -269,6 +286,7 @@ function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
+ renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderFailedLongPilot(s.failedLongPilot,s.failedLongInitError);

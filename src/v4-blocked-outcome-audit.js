@@ -22,7 +22,7 @@ export function savedBlockedLongEvents(book,now){
   seen.add(key);return true;
  });
 }
-function scenario(bars,entryIdx,signalAtr,side,stress){
+export function scenario(bars,entryIdx,signalAtr,side,stress){
  const p=BLOCKED_AUDIT_SPEC,fee=p.baseFeeBps/10000,
  slip=(stress?p.stressSlippageBps+p.stressHalfSpreadBps:p.baseSlippageBps+p.baseHalfSpreadBps)/10000;
  const open=bars[entryIdx].open,entry=open*(1+side*slip),distance=p.stopAtr*signalAtr;
@@ -84,4 +84,50 @@ export function summarizeBlockedAudit(results,asOf){
   profitabilityProven:false,counts:metrics(all),coins:results.map(x=>({
    coin:x.coin,...metrics(x.rows),error:x.error??null})),
   note:"Independent hypothetical six-bar comparisons on saved blocked LONG events. Equal sample, next-open OHLC model, stop-first, estimated round-trip costs, no observed bid/ask or depth, overlapping setups, not portfolio PnL. Not equivalent to V4's full holding period."};
+}
+
+ // Independent outcome study of actually expired, eligible SHORT windows.
+ // First observed denial is not necessarily the only cause. These are
+ // counterfactual OHLC outcomes, NOT executable fills or portfolio PnL.
+export function savedUnfilledShortEvents(book,now){
+ const seen=new Set();
+ return (book?.events??[]).filter(e=>{
+  const t=Date.parse(e?.signalCandleAt),closed=t+STEP,key=t+"|"+e?.signalPolicy;
+  if(e?.type!=="CLOSED_SIGNAL_UNFILLED"||e.side!=="SHORT"||
+   !["V4_TREND_RECLAIM_SHORT","V4_SWEEP_RECLAIM_SHORT"].includes(e.signalPolicy)||
+   !Number.isSafeInteger(t)||t%STEP!==0||closed<now-LOOKBACK||closed+STEP>now||seen.has(key))return false;
+  seen.add(key);return true;
+ });
+}
+export function auditUnfilledShortCoin(coin,book,bars,now){
+ validateCandles(bars,"30m");
+ if(bars.at(-1)?.time!==Math.floor(now/STEP)*STEP-STEP)throw Error("UNFILLED_AUDIT_STALE_CANDLES");
+ const vol=atr(bars,14),index=new Map(bars.map((b,i)=>[b.time,i]));
+ const rows=savedUnfilledShortEvents(book,now).map(e=>{
+  const t=Date.parse(e.signalCandleAt),at=t+STEP,i=index.get(t);
+  const base={coin,at:new Date(at).toISOString(),policy:e.signalPolicy,
+   firstDenial:e.denialEvidence==="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE"&&typeof e.observedFirstDenialReason==="string"?e.observedFirstDenialReason:"UNKNOWN"};
+  if(i==null||i<160||!(vol[i]>0))return {...base,state:"UNAVAILABLE"};
+  if(at+HORIZON*STEP>now)return {...base,state:"PENDING"};
+  if(bars.length<i+1+HORIZON||bars[i+1]?.time!==at||bars[i+HORIZON]?.time+STEP!==at+HORIZON*STEP)
+   return {...base,state:"UNAVAILABLE"};
+  const normal=scenario(bars,i+1,vol[i],-1,false),stress=scenario(bars,i+1,vol[i],-1,true);
+  return normal&&stress?{...base,state:"COMPARED",normal,stress}:{...base,state:"UNAVAILABLE"};
+ });
+ return {coin,rows};
+}
+export function summarizeUnfilledShortAudit(results,now){
+ const all=results.flatMap(r=>r.rows),summarize=rows=>{
+  const valid=rows.filter(r=>r.state==="COMPARED");
+  const stat=k=>{const p=valid.map(r=>r[k].pnlUSDT),w=p.filter(x=>x>0).reduce((a,b)=>a+b,0),l=-p.filter(x=>x<0).reduce((a,b)=>a+b,0);
+   return {netUSDT:p.length?round(w-l):null,wins:p.filter(x=>x>0).length,losses:p.filter(x=>x<0).length,profitFactor:l>0?round(w/l):null};};
+  return {recorded:rows.length,compared:valid.length,pending:rows.filter(r=>r.state==="PENDING").length,
+   unavailable:rows.filter(r=>!["COMPARED","PENDING"].includes(r.state)).length,base:stat("normal"),stress:stat("stress")};
+ };
+ return {mode:"V4_EXPIRED_SHORT_COUNTERFACTUAL",asOf:new Date(now).toISOString(),
+  paperOnly:true,realOrders:false,tradeLedgerModified:false,qualifiedForTrading:false,
+  horizonBars:HORIZON,counts:summarize(all),
+  byFirstDenial:Object.fromEntries([...new Set(all.map(r=>r.firstDenial??"UNKNOWN"))].map(k=>[k,summarize(all.filter(r=>(r.firstDenial??"UNKNOWN")===k))])),
+  coins:results.map(r=>({coin:r.coin,...summarize(r.rows),error:r.error??null})),
+  rows:all.slice(-100),note:"Saved expired SHORT windows only. Hypothetical next-open six-bar Spot model, stop first, modeled fees/spread/slippage; not actual trades, not portfolio capacity simulation, no evidence that rejected quotes were executable. No automatic gate changes."};
 }

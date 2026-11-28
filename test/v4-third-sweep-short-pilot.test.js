@@ -9,6 +9,7 @@ import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R} from "../src/v4-portfolio-entry-slots.js";
 import {ActiveRegimeV4Paper} from "../src/active-regime-v4-paper.js";
 import {applySpotPaperEntry} from "../src/spot-paper-entry.js";
+import {advancePaper} from "../src/paper.js";
 import {v4PolicyEntryGate} from "../src/v4-entry-policy.js";
 const now=Date.UTC(2026,10,26,16,0);
 const short=()=>({side:-1});
@@ -176,5 +177,31 @@ test("third trend SHORT saves separate half-risk attribution, existing positions
   p.state.books.SOL={...book("V4_TREND_RECLAIM_SHORT"),coin:"SOL"};
   const fourth=await p.observedQuote("SOL",{...quote,coin:"SOL",symbol:"SOLUSDT"},{},now);
   assert.equal(fourth.changed,false);assert.equal(fourth.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("closed Spot candle fallback preserves distinct third-slot pilot attribution and original ledger",async()=>{
+ const {dir,p}=await harness();
+ try{
+  p.state.books.LINK=book("V4_TREND_RECLAIM_SHORT");
+  const entered=await p.observedQuote("LINK",quote,{},now);
+  assert.equal(entered.changed,true);
+  const saved=p.state.books.LINK,original=JSON.stringify(saved),pos=saved.position;
+  const step=1800000,bars=Array.from({length:250},(_,i)=>({time:now+(i-249)*step,open:10,high:10.1,low:9.9,close:10,volume:100}));
+  bars.at(-1).high=pos.stop+.1;
+  const out=advancePaper(saved,bars,p.state.profiles.LINK,{},{
+    quoteDrivenEntries:true,signals:bars.map(()=>0),signalPolicies:bars.map(()=> "")});
+  assert.equal(out.book.position,null);
+  const trade=out.book.trades.at(-1);
+  assert.equal(trade.executionSource,"CLOSED_SPOT_OHLC_FALLBACK");
+  assert.match(trade.reason,/STOP/);
+  assert.equal(trade.experimentalPilot.id,V4_TREND_SHORT_PILOT_ID);
+  assert.deepEqual(trade.experimentalPilot,pos.experimentalPilot);
+  assert.equal(JSON.stringify(saved),original);
+  p.state.books.LINK=out.book;
+  const summary=p.snapshot(now+step);
+  assert.equal(summary.experimentalTrendShortSlot.observedForward.savedClosed,1);
+  assert.equal(summary.experimentalTrendShortSlot.observedForward.quoteObservedExits,0);
+  assert.equal(summary.experimentalSweepShortSlot.observedForward.savedClosed,0);
  }finally{await rm(dir,{recursive:true,force:true});}
 });

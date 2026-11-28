@@ -155,6 +155,13 @@ function renderMarkets(){
  host.querySelectorAll("button[data-coin]").forEach(b=>
   b.addEventListener("click",()=>selectCoin(b.dataset.coin)));
 }
+function pilotOpenMark(c){
+ if(!c.open)return "";
+ const m=c.mark;
+ return m?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(m.netUnrealizedUSDT)?
+  '<br><small class="'+signedClass(m.netUnrealizedUSDT)+'">Open net '+e(pnl(m.netUnrealizedUSDT))+'</small>':
+  '<br><small>Open PnL unavailable · '+e(m?.markStatus??"NO_QUOTE")+'</small>';
+}
 function renderFailedLongPilot(p,error){
  const status=$("failedLongPilotStatus"),rows=$("failedLongPilotRows");if(!status||!rows)return;
  if(p?.mode!=="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"||p.paperOnly!==true||p.realOrders!==false||p.separateFromV4!==true){
@@ -162,7 +169,7 @@ function renderFailedLongPilot(p,error){
  }
  status.textContent="EXPERIMENT ONLY · "+p.initialized+"/4 initialized · "+p.open+" open · "+p.closed+" closed · "+pnl(p.netUSDT);
  rows.innerHTML=p.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.error??(c.open?c.open.side+" OPEN":c.pending?"PENDING SHORT":c.initialized?"SCANNING":"WARMUP"))+'</td><td>'+
-  (c.open?px(c.open.entry)+" / "+px(c.open.stop)+" / "+px(c.open.target):"—")+'</td><td>'+e(c.closed)+'</td><td>'+e(pnl(c.realizedNetUSDT))+'</td></tr>').join("");
+  (c.open?px(c.open.entry)+" / "+px(c.open.stop)+" / "+px(c.open.target):"—")+'</td><td>'+e(c.closed)+'</td><td>'+e(pnl(c.realizedNetUSDT))+pilotOpenMark(c)+'</td></tr>').join("");
 }
 function renderUnfilledShortResearch(a){
  const host=$("unfilledShortResearch");if(!host)return;
@@ -427,7 +434,7 @@ function renderV5ForwardResearch(report){
   rows.innerHTML='<tr><td colspan="7">No verified V5 forward data available.</td></tr>';return;}
  status.textContent="Separate V5 only · "+report.initialized+"/4 initialized · "+
   report.open+"/2 open · "+report.closed+" saved exits · "+pnl(report.netUSDT)+
-  " realized · NOT PROVEN PROFITABLE";
+  " realized · open net "+(Number.isFinite(report.unrealizedNetUSDT)?pnl(report.unrealizedNetUSDT):"UNAVAILABLE ("+report.unpricedOpen+" unpriced)")+" · NOT PROVEN PROFITABLE";
  rows.innerHTML=report.coins.map(c=>{
   const p=c.open,stats=c.closed?((c.profitFactor==null?"N/A":Number(c.profitFactor).toFixed(2))+
    " / "+(c.winRatePct==null?"N/A":Number(c.winRatePct).toFixed(1)+"%")):"NO SAMPLE";
@@ -437,7 +444,7 @@ function renderV5ForwardResearch(report){
   return '<tr><td>'+e(c.coin)+'</td><td>'+e(state)+(c.lastGate?'<br><small>'+e(c.lastGate)+'</small>':'')+
    '</td><td>'+(p?px(p.entry)+' / '+px(p.stop)+' / '+px(p.target):'—')+'</td><td>'+
    e(c.closed)+' / '+e(c.quoteExits)+(c.fallbackExits?' · '+e(c.fallbackExits)+' OHLC fallback':'')+
-   '</td><td class="'+signedClass(c.realizedNetUSDT)+'">'+pnl(c.realizedNetUSDT)+
+   '</td><td class="'+signedClass(c.realizedNetUSDT)+'">'+pnl(c.realizedNetUSDT)+pilotOpenMark(c)+
    '</td><td>'+e(stats)+'</td><td>'+e(edge)+'</td></tr>';
  }).join("");
 }

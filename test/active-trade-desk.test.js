@@ -90,3 +90,17 @@ test("trade desk front end parses and refreshes compact live data with all three
  assert.ok(js.includes('deskRequestMs=deskReceipt-requestAt'));
  assert.ok(server.includes('historyIncluded:false')&&server.includes('historyIncluded:true'));
 });
+
+test("open cards show actual observed side price separately from estimated exit with slippage",async()=>{
+ const long={...p,side:1},short={...p,side:-1};
+ const l=deskIndicativeMark("UNI",long,q,null,costs,now),s=deskIndicativeMark("UNI",short,q,null,costs,now);
+ assert.equal(l.observedSidePrice,q.bid);
+ assert.equal(s.observedSidePrice,q.ask);
+ assert.notEqual(l.observedSidePrice,l.indicativeExitPrice);
+ assert.notEqual(s.observedSidePrice,s.indicativeExitPrice);
+ const js=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
+ assert.ok(js.includes("Current price · ")&&js.includes("px(m.observedSidePrice)"));
+ assert.ok(js.includes("Est. exit incl. slippage")&&js.includes("px(m.indicativeExitPrice)"));
+ assert.ok(js.includes('r.side==="SHORT"?"Spot ask":"Spot bid"'));
+ assert.ok(js.includes("No recent valid quote"));
+});

@@ -21,15 +21,16 @@ export class RestQuoteShadow{
   this.attempts=0;this.successes=0;this.failures=0;this.rateLimitEvents=0;
   this.pausedUntil=0;this.active=false;this.lastError=null;
  }
- async sweep(coins,websocketQuotes){
+ async sweep(coins,websocketQuotes,{openCoins=[]}={}){
   const at=this.clock();
   if(this.active||at<this.pausedUntil)return {requested:0,reason:this.active?"BUSY":"COOLDOWN"};
   const unique=[...new Set(coins)].filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
+  const priority=new Set(openCoins);
   const candidates=unique.filter(c=>{
    const q=websocketQuotes?.get?.(c),last=this.lastAttempts.get(c)??-Infinity;
-   return (!q||!Number.isSafeInteger(q.receivedAt)||at-q.receivedAt>this.staleAfterMs)&&
-     at-last>=this.minIntervalMs;
-  }).slice(0,this.maxPerSweep);
+   const interval=priority.has(c)?4000:this.minIntervalMs;
+   return (!q||!Number.isSafeInteger(q.receivedAt)||at-q.receivedAt>this.staleAfterMs||q.receivedAt>at)&&at-last>=interval;
+  }).sort((a,b)=>Number(priority.has(b))-Number(priority.has(a))||(this.lastAttempts.get(a)??-1)-(this.lastAttempts.get(b)??-1)).slice(0,this.maxPerSweep);
   if(!candidates.length)return {requested:0,reason:"NO_STALE_ELIGIBLE_SYMBOLS"};
   this.active=true;if(!this.startedAt)this.startedAt=new Date(at).toISOString();
   const results=[];
@@ -42,7 +43,6 @@ export class RestQuoteShadow{
      try{
       res=await this.fetcher(URL+"?symbol="+coin+"USDT",
        {headers:{"Accept":"application/json"},signal:controller.signal});
-     }finally{clearTimeout(timeout);}
      if(res.status===429||res.status===418){
        this.rateLimitEvents++;this.pausedUntil=this.clock()+60000;
        throw Error("BINANCE_REST_RATE_LIMIT_"+res.status);
@@ -60,6 +60,7 @@ export class RestQuoteShadow{
       streamQuoteAgeMs:age(old,quote.receivedAt),
       midDifferenceFromLastStreamBps:deltaBps});
      this.successes++;results.push({coin,ok:true,restLatencyMs:quote.receivedAt-start,deltaBps});
+     }finally{clearTimeout(timeout);}
     }catch(err){this.failures++;this.lastError=String(err?.message||err).slice(0,120);
       results.push({coin,ok:false,error:this.lastError});}
    }));

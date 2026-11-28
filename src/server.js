@@ -144,9 +144,9 @@ const v4Telegram=activeV4Paper?
   dir:process.env.DATA_DIR,
   getSnapshot:()=>activeV4Paper.snapshot(),
   getBooks:()=>activeV4Paper.state.books,
-  getV5Snapshot:()=>v5Shadow?.snapshot()??null,
+  getV5Snapshot:()=>v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,
   getV5Books:()=>v5Shadow?.state.books??null,
-  getFailedLongSnapshot:()=>failedLongPilot?.snapshot()??null,
+  getFailedLongSnapshot:()=>failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,
   getFailedLongBooks:()=>failedLongPilot?.state.books??null,
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
@@ -998,7 +998,7 @@ async function scanV5Shadow(){
    }catch(err){v5Shadow.errors[coin]=String(err?.message??err).slice(0,150);
     console.warn("V5_SHADOW_SCAN_WARNING "+coin+" "+v5Shadow.errors[coin]);}
   }
-  console.log("V5_SHADOW_HEALTH "+JSON.stringify(v5Shadow.snapshot()));
+  console.log("V5_SHADOW_HEALTH "+JSON.stringify(v5Shadow.snapshot(Date.now(),quoteObserver.quotes)));
   console.log("V5_CANDLE_COVERAGE "+JSON.stringify(candleCoverage(V5_FORWARD_COINS,
    v5Shadow.state.books,"1h",Date.now(),quoteObserver.quotes,v5Shadow.errors)));
  }finally{v5ScanBusy=false;}
@@ -1016,7 +1016,7 @@ async function scanFailedLongPilot(){
    const r=await failedLongPilot.scan(coin,bars);if(r.changed)console.log("FAILED_LONG_PILOT_CANDLE "+JSON.stringify(r));
   }catch(err){failedLongPilot.errors[coin]=String(err?.message??err).slice(0,150);}
  }
- console.log("FAILED_LONG_PILOT_HEALTH "+JSON.stringify(failedLongPilot.snapshot()));
+ console.log("FAILED_LONG_PILOT_HEALTH "+JSON.stringify(failedLongPilot.snapshot(Date.now(),quoteObserver.quotes)));
  }finally{failedLongBusy=false;}
 }
 let activeV4ScanBusy=false;
@@ -1301,7 +1301,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
         telegramNotifications:v4Telegram?.health()??null,
-        v5ForwardResearch:v5Shadow?.snapshot()??null,failedLongPilot:failedLongPilot?.snapshot()??null,failedLongInitError,metalsDirectResearch:metalsDirect,
+        v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
         blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit});
     }

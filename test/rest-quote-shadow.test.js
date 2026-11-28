@@ -81,3 +81,17 @@ test("active quote watch prioritizes open positions, deduplicates and excludes r
  assert.deepEqual(activeQuoteWatch({...args,cutover:false}),["ETH","BTC","FIL","UNI","ICP","SOL"]);
  assert.deepEqual(activeQuoteWatch({subscribed:["BTC"],books:[null,{BTC:{pendingSignal:"-1"}}]}),[]);
 });
+
+test("open positions get faster bounded REST refresh while pending markets remain throttled",async()=>{
+ let t=now;const requests=[];
+ const s=new RestQuoteShadow({clock:()=>t,maxPerSweep:2,fetcher:async url=>{const coin=new URL(url).searchParams.get("symbol").slice(0,-4);requests.push(coin);return {ok:true,status:200,json:async()=>valid(coin)};}});
+ const ws=new Map(),opts={openCoins:["UNI"]};
+ await s.sweep(["BTC","FIL","UNI"],ws,opts);
+ assert.equal(requests[0],"UNI");
+ t+=5000;await s.sweep(["BTC","FIL","UNI"],ws,opts);
+ assert.deepEqual(requests,["UNI","BTC","UNI","FIL"]);
+ t+=1000;assert.equal((await s.sweep(["BTC","FIL","UNI"],ws,opts)).requested,0);
+ t+=4000;await s.sweep(["BTC","FIL","UNI"],ws,opts);
+ assert.deepEqual(requests.slice(-2),["UNI","BTC"]);
+ assert.equal(ws.size,0);
+});

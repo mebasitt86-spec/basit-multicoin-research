@@ -23,12 +23,12 @@ const model={selected:"BTC",tf:"30m",snapshot:null,coinHistory:null,chart:null,s
  seriesMarkers:null,priceLines:[],renderedAt:null,positionsFilter:"all",chartSeq:0,
  historySeq:0,loadingOverview:false,loadingChart:false,chartKey:null};
 let authRequired=false;
-let deskData=null,deskTab="open",deskBusy=false,deskSeq=0,deskHistoryAt=0;
+let deskData=null,deskTab="open",deskBusy=false,deskSeq=0,deskHistoryAt=0,deskReceipt=0,deskRequestMs=0,deskError=false;
 const FOLLOW_KEY="basit-active-paper-follow-ids-v1";
 function readFollows(){try{const a=JSON.parse(localStorage.getItem(FOLLOW_KEY)||"[]");return new Set(Array.isArray(a)?a.filter(v=>typeof v==="string"&&v.length<180).slice(-500):[]);}catch{return new Set();}}
 let deskFollows=readFollows();
 function clearDesk(){
- deskSeq++;deskData=null;deskHistoryAt=0;
+ deskSeq++;deskData=null;deskHistoryAt=0;deskReceipt=0;deskRequestMs=0;deskError=false;
  if($("deskAllTotals"))$("deskAllTotals").innerHTML='<p class="empty">Sign in to view totals.</p>';
  for(const id of ["deskOpenCount","deskClosedCount"])if($(id))$(id).textContent="—";
  if($("deskEngineTotals"))$("deskEngineTotals").textContent="";
@@ -41,15 +41,15 @@ function renderDesk(){
  const filter=$("deskEngine").value,search=$("deskSearch").value.trim().toUpperCase();
  const match=r=>(filter==="all"||r.engine===filter)&&(!search||(r.coin+"USDT").includes(search));
  const display=r=>{
-  const m=r.displayMark,age=Date.now()-Date.parse(m?.observedAt??"");
+  const m=r.displayMark,age=Number.isFinite(m?.ageMs)?m.ageMs+deskRequestMs+Math.max(0,performance.now()-deskReceipt):NaN;
   return m?.displayOnly===true&&m.executionEligible===false&&Number.isFinite(m.netUnrealizedUSDT)&&Number.isFinite(age)&&age>=0&&age<=15000?{...m,age}:null;
  };
  const priced=r=>!!display(r);
  const currentPnL=r=>display(r)?.netUnrealizedUSDT??null;
  const deskPnl=v=>Number.isFinite(v)?(v>0?"+":"")+f(v,4)+" USDT":"UNAVAILABLE";
  $("deskOpenCount").textContent=d.open.length;$("deskClosedCount").textContent=d.closed.length;
- const snapshotAge=Date.now()-Date.parse(d.asOf),snapshotFresh=Number.isFinite(snapshotAge)&&snapshotAge>=0&&snapshotAge<=10000;
- $("deskUpdated").textContent=(snapshotFresh?"● LIVE":"STALE")+" · "+new Date(d.asOf).toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh",hour12:false})+" Riyadh";
+ const snapshotAge=deskRequestMs+Math.max(0,performance.now()-deskReceipt),snapshotFresh=Number.isFinite(snapshotAge)&&snapshotAge<=10000;
+ $("deskUpdated").textContent=(deskError?"RECONNECTING":snapshotFresh?"● LIVE · 1s refresh":"STALE")+" · "+new Date(d.asOf).toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh",hour12:false})+" Riyadh";
  const stats=d.engines.map(g=>{
   const positions=d.open.filter(r=>r.engine===g.engine);
   const marked=positions.filter(priced).length;
@@ -82,9 +82,10 @@ async function loadDesk(){
  deskBusy=true;const seq=++deskSeq;
  try{
   const full=!deskData||Date.now()-deskHistoryAt>=15000;
+  let requestAt=performance.now();
   let d=await get("/api/paper/active-trade-desk"+(full?"":"?live=1"));
   if(!full&&d.historyRevision!==deskData?.historyRevision){
-   d=await get("/api/paper/active-trade-desk");
+   requestAt=performance.now();d=await get("/api/paper/active-trade-desk");
   }
   if(authRequired||seq!==deskSeq)return;
   if(d.mode!=="ACTIVE_PAPER_TRADE_DESK"||d.paperOnly!==true||d.realOrders!==false||d.historyImported!==false||!Array.isArray(d.open)||!Array.isArray(d.engines)||typeof d.historyRevision!=="string")throw Error("Unverified trade desk");
@@ -92,8 +93,9 @@ async function loadDesk(){
   else if(d.historyIncluded===false&&deskData&&d.historyRevision===deskData.historyRevision){d={...d,closed:deskData.closed};}
   else throw Error("Unverified closed history");
   if(deskData&&Date.parse(d.asOf)<Date.parse(deskData.asOf))return;
+  deskReceipt=performance.now();deskRequestMs=deskReceipt-requestAt;deskError=false;
   deskData=d;renderDesk();
- }catch(err){if(!authRequired&&seq===deskSeq){if(deskData)renderDesk();$("deskUpdated").textContent="Data unavailable · retrying";}}
+ }catch(err){if(!authRequired&&seq===deskSeq){deskError=true;if(deskData)renderDesk();else $("deskUpdated").textContent="Data unavailable · retrying";}}
  finally{deskBusy=false;}
 }
 

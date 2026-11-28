@@ -85,3 +85,17 @@ export class RestQuoteShadow{
    rows,warning:"Independent REST observations are not used for paper fills or trading until freshness, request limits and price discrepancies have been evaluated."};
  }
 }
+
+ // Prioritize currently open positions over pending signals. In V4 cutover
+ // only current independent engines are watched, never retired paper books.
+export function activeQuoteWatch({subscribed=[],books=[],legacyBooks=[],cutover=false}={}){
+ const allowed=new Set(subscribed),positions=new Set(),pending=new Set();
+ for(const group of [...books,...(cutover?[]:legacyBooks)]){
+  for(const [coin,b] of Object.entries(group??{})){
+   if(!allowed.has(coin))continue;
+   if(b?.position)positions.add(coin);
+   else if(b?.pendingSignal===1||b?.pendingSignal===-1)pending.add(coin);
+  }
+ }
+ return [...positions,...[...pending].filter(c=>!positions.has(c))];
+}

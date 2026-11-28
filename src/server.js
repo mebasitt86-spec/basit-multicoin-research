@@ -18,7 +18,7 @@ import {FailedLongForwardPilot,FAILED_LONG_PILOT_COINS} from "./failed-long-forw
 import {probeDirectMetals} from "./metals-direct-probe.js";
 import {restoreMetalsArchive} from "./metals-public-archive.js";
 import {probeBitgetMetals} from "./bitget-metals-probe.js";
-import {auditBlockedCoin,savedBlockedLongEvents,summarizeBlockedAudit} from "./v4-blocked-outcome-audit.js";
+import {auditBlockedCoin,savedBlockedLongEvents,summarizeBlockedAudit,savedUnfilledShortEvents,auditUnfilledShortCoin,summarizeUnfilledShortAudit} from "./v4-blocked-outcome-audit.js";
 import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
@@ -934,7 +934,7 @@ async function refreshBitgetMetals(){
   console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
  }finally{bitgetProbeBusy=false;}
 }
-let blockedOutcomeAudit=null,blockedOutcomeBusy=false,lastBlockedOutcomeBoundary=null;
+let blockedOutcomeAudit=null,unfilledShortAudit=null,blockedOutcomeBusy=false,lastBlockedOutcomeBoundary=null;
 async function refreshBlockedOutcomeAudit(){
  if(!activeV4Paper||blockedOutcomeBusy)return;
  const now=Date.now(),boundary=Math.floor(now/1800000)*1800000;
@@ -942,22 +942,24 @@ async function refreshBlockedOutcomeAudit(){
  blockedOutcomeBusy=true;
  try{
   const books=activeV4Paper.state.books;
-  const coins=ACTIVE_V4_COINS.filter(c=>savedBlockedLongEvents(books[c],now).length);
+  const coins=ACTIVE_V4_COINS.filter(c=>savedBlockedLongEvents(books[c],now).length||savedUnfilledShortEvents(books[c],now).length);
   const results=[];
   for(let i=0;i<coins.length;i+=4){
    const chunk=await Promise.all(coins.slice(i,i+4).map(async coin=>{
     try{
      const bars=await fetchCandles(coin,"30m",500,{noCache:true,now});
-     return auditBlockedCoin(coin,books[coin],bars,now);
+     return {blocked:auditBlockedCoin(coin,books[coin],bars,now),unfilled:auditUnfilledShortCoin(coin,books[coin],bars,now)};
     }catch(err){
-     return {coin,error:String(err?.message??err).slice(0,140),
-      rows:savedBlockedLongEvents(books[coin],now).map(e=>({at:e.time,state:"UNAVAILABLE"}))};
+     const error=String(err?.message??err).slice(0,140);
+     return {blocked:{coin,error,rows:savedBlockedLongEvents(books[coin],now).map(e=>({at:e.time,state:"UNAVAILABLE"}))},unfilled:{coin,error,rows:savedUnfilledShortEvents(books[coin],now).map(e=>({coin,at:e.signalCandleAt,state:"UNAVAILABLE",firstDenial:e.denialEvidence==="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE"?e.observedFirstDenialReason:"UNKNOWN"}))}};
     }
    }));
    results.push(...chunk);
   }
-  blockedOutcomeAudit=summarizeBlockedAudit(results,now);
-  if(!results.some(r=>r.error))lastBlockedOutcomeBoundary=boundary;
+  blockedOutcomeAudit=summarizeBlockedAudit(results.map(r=>r.blocked),now);
+  unfilledShortAudit=summarizeUnfilledShortAudit(results.map(r=>r.unfilled),now);
+  if(!results.some(r=>r.blocked.error||r.unfilled.error))lastBlockedOutcomeBoundary=boundary;
+  console.log("V4_UNFILLED_SHORT_AUDIT "+JSON.stringify(unfilledShortAudit));
   console.log("V4_BLOCKED_OUTCOME_AUDIT "+JSON.stringify(blockedOutcomeAudit));
  }finally{blockedOutcomeBusy=false;}
 }
@@ -1298,7 +1300,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot()??null,failedLongPilot:failedLongPilot?.snapshot()??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

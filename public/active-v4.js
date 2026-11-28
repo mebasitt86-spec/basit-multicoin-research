@@ -23,16 +23,17 @@ const model={selected:"BTC",tf:"30m",snapshot:null,coinHistory:null,chart:null,s
  seriesMarkers:null,priceLines:[],renderedAt:null,positionsFilter:"all",chartSeq:0,
  historySeq:0,loadingOverview:false,loadingChart:false,chartKey:null};
 let authRequired=false;
-let deskData=null,deskTab="open",deskBusy=false,deskSeq=0;
+let deskData=null,deskTab="open",deskBusy=false,deskSeq=0,deskHistoryAt=0,deskReceipt=0,deskRequestMs=0,deskError=false;
 const FOLLOW_KEY="basit-active-paper-follow-ids-v1";
 function readFollows(){try{const a=JSON.parse(localStorage.getItem(FOLLOW_KEY)||"[]");return new Set(Array.isArray(a)?a.filter(v=>typeof v==="string"&&v.length<180).slice(-500):[]);}catch{return new Set();}}
 let deskFollows=readFollows();
 function clearDesk(){
- deskSeq++;deskData=null;
+ deskSeq++;deskData=null;deskHistoryAt=0;deskReceipt=0;deskRequestMs=0;deskError=false;
+ if($("deskAllTotals"))$("deskAllTotals").innerHTML='<p class="empty">Sign in to view totals.</p>';
  for(const id of ["deskOpenCount","deskClosedCount"])if($(id))$(id).textContent="—";
  if($("deskEngineTotals"))$("deskEngineTotals").textContent="";
  if($("deskUpdated"))$("deskUpdated").textContent="Sign in to view";
- if($("deskRows"))$("deskRows").innerHTML='<p class="empty">Sign in to view saved positions and exits.</p>';
+ if($("deskRows")){$("deskRows").dataset.rendered="";$("deskRows").innerHTML='<p class="empty">Sign in to view saved positions and exits.</p>';}
 }
 function renderDesk(){
  if(authRequired||!deskData)return;
@@ -40,19 +41,26 @@ function renderDesk(){
  const filter=$("deskEngine").value,search=$("deskSearch").value.trim().toUpperCase();
  const match=r=>(filter==="all"||r.engine===filter)&&(!search||(r.coin+"USDT").includes(search));
  const display=r=>{
-  const m=r.displayMark,age=Date.now()-Date.parse(m?.observedAt??"");
+  const m=r.displayMark,age=Number.isFinite(m?.ageMs)?m.ageMs+deskRequestMs+Math.max(0,performance.now()-deskReceipt):NaN;
   return m?.displayOnly===true&&m.executionEligible===false&&Number.isFinite(m.netUnrealizedUSDT)&&Number.isFinite(age)&&age>=0&&age<=15000?{...m,age}:null;
  };
  const priced=r=>!!display(r);
  const currentPnL=r=>display(r)?.netUnrealizedUSDT??null;
  const deskPnl=v=>Number.isFinite(v)?(v>0?"+":"")+f(v,4)+" USDT":"UNAVAILABLE";
  $("deskOpenCount").textContent=d.open.length;$("deskClosedCount").textContent=d.closed.length;
- $("deskUpdated").textContent="Saved "+riya(d.asOf)+(Date.now()-Date.parse(d.asOf)>10000?" · STALE":"");
- $("deskEngineTotals").innerHTML=d.engines.map(g=>{
+ const snapshotAge=deskRequestMs+Math.max(0,performance.now()-deskReceipt),snapshotFresh=Number.isFinite(snapshotAge)&&snapshotAge<=10000;
+ $("deskUpdated").textContent=(deskError?"RECONNECTING":snapshotFresh?"● LIVE · 1s refresh":"STALE")+" · "+new Date(d.asOf).toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh",hour12:false})+" Riyadh";
+ const stats=d.engines.map(g=>{
   const positions=d.open.filter(r=>r.engine===g.engine);
-  const allMarked=positions.every(priced),v=allMarked?positions.reduce((a,r)=>a+currentPnL(r),0):null;
-  return '<div><small>'+e(g.engine)+'</small><strong class="'+signedClass(g.realizedNetUSDT)+'">'+(g.available?pnl(g.realizedNetUSDT):"UNAVAILABLE")+'</strong><small>Retained realized · '+g.closed+' closed / '+g.open+' open</small><span class="'+signedClass(v)+'">Open net: '+(g.available?deskPnl(v):"UNAVAILABLE")+'</span></div>';
- }).join("");
+  const marked=positions.filter(priced).length;
+  const v=g.available&&!g.invalidRows&&snapshotFresh&&marked===positions.length?positions.reduce((a,r)=>a+currentPnL(r),0):null;
+  const realized=g.available&&Number.isFinite(g.ledgerRealizedNetUSDT)?g.ledgerRealizedNetUSDT:null;
+  return {...g,marked,v,realized,combined:Number.isFinite(realized)&&Number.isFinite(v)?realized+v:null};
+ });
+ const metric=(label,value,detail="")=>'<div class="desk-kpi"><small>'+e(label)+'</small><strong class="'+signedClass(value)+'">'+deskPnl(value)+'</strong><small>'+e(detail)+'</small></div>';
+ const active=stats.filter(g=>g.available),sum=k=>active.length===stats.length&&active.every(g=>Number.isFinite(g[k]))?active.reduce((a,g)=>a+g[k],0):null;
+ $("deskAllTotals").innerHTML=metric("TOTAL REALIZED",sum("realized"),"All independent active ledgers")+metric("TOTAL UNREALIZED",sum("v"),stats.reduce((a,g)=>a+g.marked,0)+"/"+d.open.length+" open positions priced")+metric("TOTAL NET PNL",sum("combined"),"Realized + unrealized · not one wallet");
+ $("deskEngineTotals").innerHTML=stats.map(g=>'<section class="desk-engine-card"><div class="desk-engine-heading"><b>'+e(g.engine)+'</b><small>'+e(g.engine==="V4"?"PRIMARY PAPER TEST":"EXPERIMENT")+' · '+(g.available?g.open+' open / '+g.closed+' closed':"UNAVAILABLE")+'</small></div><div class="desk-engine-kpis">'+metric("Realized",g.realized)+metric("Unrealized",g.v,g.marked+"/"+g.open+" priced")+metric("Total net",g.combined)+'</div></section>').join("");
  const rows=(deskTab==="open"?d.open:deskTab==="closed"?d.closed:[...d.open,...d.closed].filter(r=>deskFollows.has(r.id))).filter(match);
  const format=(label,value)=>'<div><small>'+label+'</small><b>'+value+'</b></div>';
  const card=r=>{
@@ -61,22 +69,33 @@ function renderDesk(){
    '<div class="desk-levels">'+format("Entry",px(r.entry))+format(isOpen?"Est. exit price":"Exit",isOpen?(m?px(m.indicativeExitPrice):"—"):px(r.exit))+format("Stop loss",px(r.stop))+format("Take profit",px(r.target))+format("Qty",px(r.qty))+format(isOpen?"Notional":"Closed",isOpen?f(r.notional,2)+" USDT":e(riya(r.exitAt)))+'</div>'+
    '<div class="desk-trade-foot"><small>'+e(isOpen?(m?("Indicative "+(m.source==="SPOT_REST_SAMPLE"?"REST":"Spot stream")+" · "+f(m.age/1000,1)+"s old"+(m.wideSpread?" · WIDE SPREAD":"")+(m.depthInsufficient?" · LOW DEPTH":"")):"No recent valid quote"):r.reason+" · "+r.executionSource)+'</small><button type="button" class="button desk-follow '+(follow?"selected":"")+'" data-desk-follow="'+e(r.id)+'" aria-pressed="'+follow+'">'+(follow?"★ Following":"☆ Follow for testing")+'</button></div><small class="desk-policy">'+e(r.policy??"Unknown policy")+'</small></article>';
  };
- host.innerHTML=(d.invalidCount?'<p class="error">Some invalid saved rows were excluded: '+d.invalidCount+'</p>':'')+(rows.length?rows.map(card).join(""):'<p class="empty">'+(deskTab==="watch"?"No matching followed trades. Use the star on a saved position or exit.":deskTab==="open"?"No matching open paper positions.":"No matching saved closed trades.")+'</p>');
+ const markup=(d.invalidCount?'<p class="error">Some invalid saved rows were excluded: '+d.invalidCount+'</p>':'')+(rows.length?rows.map(card).join(""):'<p class="empty">'+(deskTab==="watch"?"No matching followed trades. Use the star on a saved position or exit.":deskTab==="open"?"No matching open paper positions.":"No matching saved closed trades.")+'</p>');
+ if(host.dataset.rendered!==markup){host.innerHTML=markup;host.dataset.rendered=markup;}
  if(deskTab==="watch"){
   const retained=new Set([...d.open,...d.closed].map(r=>r.id));
   const missing=[...deskFollows].filter(x=>!retained.has(x)).length;
-  if(missing)host.insertAdjacentHTML("beforeend",'<p class="fine">'+missing+' followed IDs are not in retained history; no result inferred.</p>');
+  if(missing&&!host.querySelector(".desk-retained-note"))host.insertAdjacentHTML("beforeend",'<p class="fine desk-retained-note">'+missing+' followed IDs are not in retained history; no result inferred.</p>');
  }
 }
 async function loadDesk(){
  if(authRequired||deskBusy)return;
  deskBusy=true;const seq=++deskSeq;
  try{
-  const d=await get("/api/paper/active-trade-desk");
+  const full=!deskData||Date.now()-deskHistoryAt>=15000;
+  let requestAt=performance.now();
+  let d=await get("/api/paper/active-trade-desk"+(full?"":"?live=1"));
+  if(!full&&d.historyRevision!==deskData?.historyRevision){
+   requestAt=performance.now();d=await get("/api/paper/active-trade-desk");
+  }
   if(authRequired||seq!==deskSeq)return;
-  if(d.mode!=="ACTIVE_PAPER_TRADE_DESK"||d.paperOnly!==true||d.realOrders!==false||d.historyImported!==false||!Array.isArray(d.open)||!Array.isArray(d.closed)||!Array.isArray(d.engines))throw Error("Unverified trade desk");
+  if(d.mode!=="ACTIVE_PAPER_TRADE_DESK"||d.paperOnly!==true||d.realOrders!==false||d.historyImported!==false||!Array.isArray(d.open)||!Array.isArray(d.engines)||typeof d.historyRevision!=="string")throw Error("Unverified trade desk");
+  if(d.historyIncluded===true&&Array.isArray(d.closed)){deskHistoryAt=Date.now();}
+  else if(d.historyIncluded===false&&deskData&&d.historyRevision===deskData.historyRevision){d={...d,closed:deskData.closed};}
+  else throw Error("Unverified closed history");
+  if(deskData&&Date.parse(d.asOf)<Date.parse(deskData.asOf))return;
+  deskReceipt=performance.now();deskRequestMs=deskReceipt-requestAt;deskError=false;
   deskData=d;renderDesk();
- }catch(err){if(!authRequired&&seq===deskSeq){if(deskData)renderDesk();$("deskUpdated").textContent="Data unavailable · retrying";}}
+ }catch(err){if(!authRequired&&seq===deskSeq){deskError=true;if(deskData)renderDesk();else $("deskUpdated").textContent="Data unavailable · retrying";}}
  finally{deskBusy=false;}
 }
 
@@ -985,7 +1004,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   showSignIn();
  else void updateAll(true);
  setInterval(()=>{if(!document.hidden&&!authRequired)void loadOverview();},4000);
- setInterval(()=>{if(!document.hidden&&!authRequired&&deskData)renderDesk();},1000);
+ setInterval(()=>{if(!document.hidden&&!authRequired){if(deskData)renderDesk();void loadDesk();}},1000);
  setInterval(()=>{if(!document.hidden&&!authRequired)void loadChart();},5000);
  document.addEventListener("visibilitychange",()=>{
   if(document.hidden)return;

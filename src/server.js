@@ -1328,11 +1328,13 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/active-trade-desk"){
       if(!activeV4Paper)return json(res,503,{error:"Active V4 ledger unavailable"});
-      return json(res,200,activeTradeDesk({
+      const desk=activeTradeDesk({
        V4:{books:activeV4Paper.state.books,costs:DEFAULT_COSTS},
        V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},
        "FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS}
-      },quoteObserver.quotes,Date.now(),restQuoteShadow.latest));
+      },quoteObserver.quotes,Date.now(),restQuoteShadow.latest);
+      if(url.searchParams.get("live")==="1"){const {closed,...live}=desk;return json(res,200,{...live,historyIncluded:false});}
+      return json(res,200,{...desk,historyIncluded:true});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

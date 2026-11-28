@@ -57,3 +57,36 @@ test("display chooses newest same-symbol observation and flags wide spread and s
  assert.equal(deskIndicativeMark("UNI",p,null,{...rest,coin:"BTC"},costs,now),null);
  assert.equal(deskIndicativeMark("UNI",p,null,{...rest,receivedAt:now+1},costs,now),null);
 });
+
+test("ledger realized totals are independent of retained history; combined totals require every open mark",()=>{
+ const v4={...b,capital:1000,realizedEquity:1003.3273};
+ const v5={...b,capital:1000,realizedEquity:1000,timeframe:"1h"};
+ const groups={V4:{books:{UNI:v4},costs},V5:{books:{UNI:v5},costs},"FAILED LONG":{books:{},costs}};
+ const d=activeTradeDesk(groups,new Map([["UNI",q]]),now);
+ const a=d.engines[0],v=d.engines[1];
+ assert.ok(Math.abs(a.ledgerRealizedNetUSDT-3.3273)<1e-10);
+ assert.equal(a.realizedNetUSDT,0);assert.equal(v.ledgerRealizedNetUSDT,0);
+ assert.ok(Math.abs(a.indicativeCombinedNetUSDT-(3.3273+a.indicativeUnrealizedNetUSDT))<1e-10);
+ assert.equal(v.indicativeCombinedNetUSDT,v.indicativeUnrealizedNetUSDT);
+ const missing=activeTradeDesk(groups,new Map(),now);
+ assert.equal(missing.engines[0].indicativeUnrealizedNetUSDT,null);
+ assert.equal(missing.engines[0].indicativeCombinedNetUSDT,null);
+ assert.equal(missing.historyRevision,d.historyRevision);
+ const closed={...v4,position:null,trades:[{side:"SHORT",entryTime:new Date(p.entryTime).toISOString(),exitTime:new Date(now).toISOString(),entryPrice:100,exitPrice:98,qty:.5,netPnl:.9}]};
+ const changed=activeTradeDesk({...groups,V4:{books:{UNI:closed},costs}},new Map(),now);
+ assert.notEqual(changed.historyRevision,d.historyRevision);
+ assert.equal(changed.engines[0].indicativeUnrealizedNetUSDT,0);
+});
+test("trade desk front end parses and refreshes compact live data with all three PnL labels",async()=>{
+ const js=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
+ const html=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8");
+ const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+ assert.doesNotThrow(()=>new Function(js));
+ assert.match(html,/id="deskAllTotals"/);
+ assert.ok(html.indexOf('id="deskAllTotals"')<html.indexOf('id="candleChart"'));
+ for(const label of ["TOTAL REALIZED","TOTAL UNREALIZED","TOTAL NET PNL"])assert.ok(js.includes(label));
+ assert.ok(js.includes('historyIncluded===false')&&js.includes('historyRevision===deskData.historyRevision'));
+ assert.ok(js.includes('void loadDesk();}},1000)'));
+ assert.ok(js.includes('deskRequestMs=deskReceipt-requestAt'));
+ assert.ok(server.includes('historyIncluded:false')&&server.includes('historyIncluded:true'));
+});

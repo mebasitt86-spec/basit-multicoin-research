@@ -32,11 +32,15 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
  const open=[],closed=[],engines=[],invalid=[];
  for(const engine of ENGINES){
   const group=groups?.[engine];
-  const stats={engine,available:!!group?.books,open:0,closed:0,realizedNetUSDT:group?.books?0:null,markedOpen:0,unrealizedNetUSDT:group?.books?0:null,wins:0,losses:0};
+  const stats={engine,available:!!group?.books,open:0,closed:0,realizedNetUSDT:group?.books?0:null,ledgerRealizedNetUSDT:group?.books?0:null,markedOpen:0,unrealizedNetUSDT:group?.books?0:null,wins:0,losses:0};
   const seen=new Set();
   for(const [coin,b] of Object.entries(group?.books??{})){
    if(!b)continue;
    if(!/^[A-Z0-9]{2,16}$/.test(coin)||b.coin!==coin){invalid.push({engine,coin,reason:"BOOK_IDENTITY"});continue;}
+   if(finite(stats.ledgerRealizedNetUSDT)){
+    if(finite(b.realizedEquity)&&positive(b.capital))stats.ledgerRealizedNetUSDT+=b.realizedEquity-b.capital;
+    else stats.ledgerRealizedNetUSDT=null;
+   }
    const p=b.position,t=timestamp(p?.entryTime),side=p?.side===1?"LONG":p?.side===-1?"SHORT":null;
    if(p){
     if(!side||!Number.isSafeInteger(t)||t<=0||t>now||![p.entry,p.qty,p.stop,p.target].every(positive)){
@@ -67,6 +71,9 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
   }
   const rows=open.filter(x=>x.engine===engine);
   if(stats.available)stats.unrealizedNetUSDT=stats.open===stats.markedOpen?rows.reduce((a,x)=>a+x.mark.netUnrealizedUSDT,0):null;
+  stats.displayMarkedOpen=rows.filter(x=>x.displayMark!==null).length;
+  stats.indicativeUnrealizedNetUSDT=stats.available&&stats.displayMarkedOpen===stats.open?rows.reduce((a,x)=>a+x.displayMark.netUnrealizedUSDT,0):null;
+  stats.indicativeCombinedNetUSDT=finite(stats.ledgerRealizedNetUSDT)&&finite(stats.indicativeUnrealizedNetUSDT)?stats.ledgerRealizedNetUSDT+stats.indicativeUnrealizedNetUSDT:null;
   engines.push(stats);
  }
  open.sort((a,b)=>b.entryAt.localeCompare(a.entryAt));

@@ -50,6 +50,7 @@ function showSignIn(){
  put("bitgetMetalsStatus","Sign in to view independent market samples.");
  const bitgetRows=$("bitgetMetalsRows");if(bitgetRows)bitgetRows.innerHTML='<tr><td colspan="5">Sign in to view Bitget samples.</td></tr>';
  put("blockedOutcomeStatus","Sign in to view blocked-signal research.");
+ put("unfilledShortResearch","Sign in to view expired SHORT research.");
  const blockedRows=$("blockedOutcomeRows");if(blockedRows)blockedRows.innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
  put("metalsArchiveStatus","Sign in to view historical research.");
  const archiveRows=$("metalsArchiveRows");if(archiveRows)archiveRows.innerHTML='<tr><td colspan="6">Sign in to view historical archive.</td></tr>';
@@ -163,6 +164,13 @@ function renderFailedLongPilot(p,error){
  rows.innerHTML=p.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.error??(c.open?c.open.side+" OPEN":c.pending?"PENDING SHORT":c.initialized?"SCANNING":"WARMUP"))+'</td><td>'+
   (c.open?px(c.open.entry)+" / "+px(c.open.stop)+" / "+px(c.open.target):"—")+'</td><td>'+e(c.closed)+'</td><td>'+e(pnl(c.realizedNetUSDT))+'</td></tr>').join("");
 }
+function renderUnfilledShortResearch(a){
+ const host=$("unfilledShortResearch");if(!host)return;
+ if(a?.mode!=="V4_EXPIRED_SHORT_COUNTERFACTUAL"||a.paperOnly!==true||a.tradeLedgerModified!==false){host.textContent="Expired SHORT outcome evidence not available.";return;}
+ const c=a.counts;
+ host.innerHTML='<p class="fine">Recorded '+e(c.recorded)+' · compared '+e(c.compared)+' · pending '+e(c.pending)+' · unavailable '+e(c.unavailable)+' · hypothetical base '+e(pnl(c.base.netUSDT))+' · stressed '+e(pnl(c.stress.netUSDT))+'</p>'+
+ Object.entries(a.byFirstDenial).map(([k,v])=>'<p class="fine">'+e(k)+' · '+e(v.compared)+' compared · base '+e(pnl(v.base.netUSDT))+' · stress '+e(pnl(v.stress.netUSDT))+'</p>').join("");
+}
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
@@ -173,6 +181,7 @@ function renderSummary(){
  renderMetalsArchiveResearch(s.metalsArchiveResearch);
  renderBitgetMetalsResearch(s.bitgetMetalsResearch);
  renderBlockedOutcomeResearch(s.blockedOutcomeResearch);
+ renderUnfilledShortResearch(s.unfilledShortResearch);
  const tg=s.telegramNotifications;
  $("v4TelegramStatus").textContent=!tg?.configured?
   "TELEGRAM: NOT CONFIGURED · set bot token in Railway":

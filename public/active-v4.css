@@ -123,3 +123,9 @@
 .desk-legacy-metrics{margin:10px 0 14px;color:var(--muted);font-size:11px}
 .desk-legacy-metrics summary{cursor:pointer;margin-bottom:10px}
 @media(max-width:760px){.desk-all-totals{gap:5px}.desk-kpi{padding:8px}.desk-kpi strong{font-size:13px}.desk-kpi small{font-size:9px}.desk-engine-kpis .desk-kpi strong{font-size:12px}.desk-engine-heading{flex-wrap:wrap}}
+
+/* Actual observed market price, distinct from the modeled exit. */
+.desk-current-price{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:12px;padding:10px;background:#122432;border:1px solid #2b485a;border-radius:8px}
+.desk-current-price small{font-size:11px;color:var(--muted)}
+.desk-current-price strong{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.desk-current-price small:last-child{flex-basis:100%;font-size:10px}

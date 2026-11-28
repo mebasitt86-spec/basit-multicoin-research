@@ -136,6 +136,7 @@ function showSignIn(){
  const metalRows=$("metalsDirectRows");if(metalRows)metalRows.innerHTML='<tr><td colspan="5">Sign in to view metals feed checks.</td></tr>';
  put("failedLongPilotStatus","Sign in to view pilot.");
  const pilotRows=$("failedLongPilotRows");if(pilotRows)pilotRows.innerHTML='<tr><td colspan="5">Sign in to view pilot.</td></tr>';
+ put("derivativeStatus","Sign in to view");if($("derivativeRows"))$("derivativeRows").innerHTML='<tr><td colspan="7">Sign in to view.</td></tr>';
  put("correlationStatus","Sign in to view");put("metalResearchStatus","Sign in to view");put("correlationSummary","Sign in to view risk context.");
  for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
  put("expansionStatus","Sign in to view");
@@ -260,6 +261,16 @@ function renderUnfilledShortResearch(a){
  host.innerHTML='<p class="fine">Recorded '+e(c.recorded)+' · compared '+e(c.compared)+' · pending '+e(c.pending)+' · unavailable '+e(c.unavailable)+' · hypothetical base '+e(pnl(c.base.netUSDT))+' · stressed '+e(pnl(c.stress.netUSDT))+'</p>'+
  Object.entries(a.byFirstDenial).map(([k,v])=>'<p class="fine">'+e(k)+' · '+e(v.compared)+' compared · base '+e(pnl(v.base.netUSDT))+' · stress '+e(pnl(v.stress.netUSDT))+'</p>').join("");
 }
+function renderDerivativeContext(r,error){
+ const status=$("derivativeStatus"),rows=$("derivativeRows");if(!status||!rows)return;
+ if(r?.mode!=="BITGET_DERIVATIVES_CONTEXT_ONLY"||r.realOrders!==false||r.canChangeRisk!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified snapshot.</td></tr>';return;}
+ status.textContent=r.current+"/"+r.symbols+" current · "+r.with15m+" with 15m comparison"+(r.error?" · ERROR":"");
+ const pct=(v,d=3)=>Number.isFinite(v)?f(v,d)+"%":"—";
+ rows.innerHTML=r.rows.map(x=>{
+ const fresh=x.state==="CURRENT";
+ return '<tr><td><b>'+e(x.symbol)+'</b><br><small>'+e(x.state)+(fresh?' · '+e(riya(x.at)):x.error?' · '+e(x.error):'')+'</small></td><td>'+ (fresh?pct(x.fundingRatePct,4):"—")+'</td><td>'+(fresh?f(x.openInterestProviderUnits,3):"—")+'</td><td>'+(fresh?f(x.basisBps,2)+" bps":"—")+'</td><td>'+(fresh?pct(x.oiChange15mPct):"—")+'</td><td>'+(fresh?pct(x.priceChange15mPct):"—")+'</td><td>'+e(fresh?x.interpretation:"UNAVAILABLE")+'</td></tr>';
+ }).join("");
+}
 function renderNewResearch(c,m,error){
  const cs=$("correlationStatus"),cr=$("correlationRows"),cp=$("correlationPairs"),sum=$("correlationSummary");
  const fmt=v=>Number.isFinite(v)?f(v,3):"UNAVAILABLE";
@@ -286,6 +297,7 @@ function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
+ renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);

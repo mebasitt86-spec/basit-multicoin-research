@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {activeTradeDesk} from "../src/active-trade-desk.js";
+import {readFile} from "node:fs/promises";
+const now=Date.UTC(2026,10,28,17);
+const p={side:-1,entry:100,qty:.5,stop:104,target:93,entryTime:now-60000,entryFee:.05,riskBudgetUSDT:2,signalPolicy:"V4_TREND_RECLAIM_SHORT"};
+const q={coin:"UNI",symbol:"UNIUSDT",bid:97.99,ask:98,bidQty:2,askQty:2,spreadBps:1,receivedAt:now-100};
+const b={coin:"UNI",timeframe:"30m",position:p,trades:[]};
+const costs={feeBps:10,slippageBps:5};
+test("desk separates same coin across engines and preserves exact identity from open to closed",()=>{
+ const groups={V4:{books:{UNI:b},costs},V5:{books:{UNI:{...b,timeframe:"1h"}},costs}};
+ const before=JSON.stringify(groups);
+ const d=activeTradeDesk(groups,new Map([["UNI",q]]),now);
+ assert.equal(d.open.length,2);assert.notEqual(d.open[0].id,d.open[1].id);
+ assert.equal(d.engines[0].markedOpen,1);assert.ok(d.engines[0].unrealizedNetUSDT>0);
+ assert.equal(d.engines[2].available,false);assert.equal(d.engines[2].realizedNetUSDT,null);
+ assert.equal(JSON.stringify(groups),before);
+ const trade={side:"SHORT",entryTime:new Date(p.entryTime).toISOString(),exitTime:new Date(now).toISOString(),entryPrice:p.entry,exitPrice:98,qty:p.qty,netPnl:.9,reason:"TARGET",savedStopAtExit:p.stop,savedTargetAtExit:p.target};
+ const next=activeTradeDesk({V4:{books:{UNI:{...b,position:null,trades:[trade]}},costs}},new Map(),now);
+ assert.equal(next.closed[0].id,d.open.find(x=>x.engine==="V4").id);
+ assert.equal(next.engines[0].realizedNetUSDT,.9);
+});
+test("stale marks, invalid exits and duplicate rows never manufacture positive or zero PnL",()=>{
+ const t={side:"SHORT",entryTime:new Date(p.entryTime-60000).toISOString(),exitTime:new Date(now-10000).toISOString(),entryPrice:100,exitPrice:101,qty:.5,netPnl:-.6};
+ const d=activeTradeDesk({V4:{books:{UNI:{...b,trades:[t,t,{...t,netPnl:null}]}},costs}},new Map([["UNI",{...q,receivedAt:now-2000}]]),now);
+ assert.equal(d.closed.length,1);assert.equal(d.invalidCount,2);
+ assert.equal(d.engines[0].unrealizedNetUSDT,null);
+ assert.equal(d.engines[0].realizedNetUSDT,-.6);
+ assert.equal(d.open[0].mark.markStatus,"STALE_QUOTE");
+});
+test("protected route and local follow controls exist, and no live orders are routed",async()=>{
+ const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8"),html=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8"),js=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
+ assert.ok(server.indexOf('if(!authorized(req))')<server.indexOf('url.pathname==="/api/paper/active-trade-desk"'));
+ for(const tab of ["open","closed","watch"])assert.ok(html.includes('data-desk-tab="'+tab+'"'));
+ assert.match(js,/localStorage.setItem\(FOLLOW_KEY/);
+ assert.match(js,/authRequired\|\|seq!==deskSeq/);
+ assert.doesNotMatch(js,/placeOrder|createOrder/);
+});

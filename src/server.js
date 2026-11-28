@@ -21,6 +21,7 @@ import {probeBitgetMetals} from "./bitget-metals-probe.js";
 import {auditBlockedCoin,savedBlockedLongEvents,summarizeBlockedAudit,savedUnfilledShortEvents,auditUnfilledShortCoin,summarizeUnfilledShortAudit} from "./v4-blocked-outcome-audit.js";
 import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
+import {activeTradeDesk} from "./active-trade-desk.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -1324,6 +1325,14 @@ const server=http.createServer(async(req,res)=>{
         candidate.provenProfitable!==false||candidate.autoPromoted!==false)
         return json(res,503,{error:"V5 independent research failed source validation"});
       return json(res,200,{...audit,independentV5Research:candidate});
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/active-trade-desk"){
+      if(!activeV4Paper)return json(res,503,{error:"Active V4 ledger unavailable"});
+      return json(res,200,activeTradeDesk({
+       V4:{books:activeV4Paper.state.books,costs:DEFAULT_COSTS},
+       V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},
+       "FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS}
+      },quoteObserver.quotes,Date.now()));
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/coin-history"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

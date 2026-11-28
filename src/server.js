@@ -1935,7 +1935,8 @@ server.listen(PORT,HOST,()=>{
         const watch=activeQuoteWatch({subscribed:quoteObserver.coins,cutover:V4_CUTOVER,
           books:[activeV4Paper?.state?.books,v5Shadow?.state?.books,failedLongPilot?.state?.books],
           legacyBooks:[store.state.paper,Object.fromEntries(Object.entries(challengers.state.coins??{}).map(([coin,x])=>[coin,x?.book]))]});
-        await restQuoteShadow.sweep(watch,quoteObserver.quotes);
+        const openCoins=activeQuoteWatch({subscribed:quoteObserver.coins,cutover:V4_CUTOVER,books:[activeV4Paper?.state?.books,v5Shadow?.state?.books,failedLongPilot?.state?.books].map(group=>Object.fromEntries(Object.entries(group??{}).filter(([,b])=>b?.position))),legacyBooks:[]});
+        await restQuoteShadow.sweep(watch,quoteObserver.quotes,{openCoins});
       }catch(e){console.warn("REST_QUOTE_SHADOW_WARNING "+String(e?.message||e).slice(0,140));}
     };
     const logRestShadow=()=>{
@@ -1953,7 +1954,7 @@ server.listen(PORT,HOST,()=>{
       }catch(e){console.warn("REST_QUOTE_SHADOW_LOG_WARNING "+String(e?.message||e).slice(0,120));}
     };
     setTimeout(probeRestShadow,6000).unref();
-    setInterval(probeRestShadow,10000).unref();
+    setInterval(probeRestShadow,5000).unref();
     setTimeout(logRestShadow,18000).unref();
     setInterval(logRestShadow,300000).unref();
     const printQuoteHealth=()=>{

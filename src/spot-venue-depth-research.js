@@ -62,3 +62,43 @@ export async function compareSpotVenues({coins=COINS,venues=VENUES,fetcher=fetch
  }
  return {mode:"SPOT_LIQUIDITY_RESEARCH_ONLY",asOf:new Date(clock()).toISOString(),rows,realOrders:false,paperEntriesCreated:false,warning:"Public spot depth snapshots, not fills or verified short borrow. Fees assumed, not account-specific. Per-venue quantity uses its own midpoint. No futures, funding, routing, or profit inference."};
 }
+
+// Bounded public market observations only. One coin per tick; no account credentials,
+// execution routes, ledger mutation, or cross-venue stop/entry substitution.
+export class SpotVenueObserver{
+ constructor({clock=Date.now,fetcher=fetch,intervalMs=15000}={}){
+  if(!Number.isFinite(intervalMs)||intervalMs<15000)throw Error("INVALID_SCAN_INTERVAL");
+  this.clock=clock;this.fetcher=fetcher;this.intervalMs=intervalMs;this.nextAt=0;this.index=0;this.busy=false;
+  this.rows=new Map();this.pause=new Map();this.failures=new Map();this.sweeps=0;
+ }
+ async scan(){
+  const now=this.clock();
+  if(this.busy||now<this.nextAt)return false;
+  this.busy=true;this.nextAt=now+this.intervalMs;
+  const coin=COINS[this.index++%COINS.length];
+  try{
+   const venues=VENUES.filter(v=>(this.pause.get(v)??0)<=now);
+   if(!venues.length)return false;
+   const r=await compareSpotVenues({coins:[coin],venues,fetcher:this.fetcher,clock:this.clock});
+   for(const x of r.rows){
+    this.rows.set(coin+":"+x.venue,{...x,observedAt:new Date(this.clock()).toISOString()});
+    if(x.error){
+     const n=(this.failures.get(x.venue)??0)+1;this.failures.set(x.venue,n);
+     if(x.error==="HTTP_429"||x.error==="HTTP_418"||x.error==="HTTP_403"||n>=3)
+      this.pause.set(x.venue,this.clock()+Math.min(900000,60000*2**Math.min(n-1,4)));
+    }else{this.failures.set(x.venue,0);this.pause.delete(x.venue);}
+   }
+   this.sweeps++;return true;
+  }finally{this.busy=false;}
+ }
+ report(){
+  const now=this.clock(),rows=[...this.rows.values()].map(x=>({...x,sampleAgeMs:now-Date.parse(x.observedAt),
+   // An earlier fresh snapshot is evidence at sampling time, not a live quote.
+   liveExecutable:false}));
+  return {mode:"SPOT_VENUE_OBSERVER_RESEARCH_ONLY",asOf:new Date(now).toISOString(),
+   sweeps:this.sweeps,coverage:rows.length,expected:COINS.length*VENUES.length,
+   venueCooldowns:VENUES.filter(v=>(this.pause.get(v)??0)>now).map(venue=>({venue,until:new Date(this.pause.get(venue)).toISOString()})),
+   rows,realOrders:false,paperEntriesCreated:false,automaticRouting:false,
+   warning:"Historical snapshots at observation time; not live executable quotes, short borrow, futures, actual fills or account-specific fees."};
+ }
+}

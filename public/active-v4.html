@@ -58,6 +58,13 @@
    <div id="deskRows" class="desk-rows"><p class="empty">Sign in to view saved positions and exits.</p></div>
    <p class="fine">★ Follow saves a personal observation marker on this browser, including after a trade closes. It is not a recommendation, order or copy-trading connection. These prices are Binance Spot paper estimates, not WEEX futures prices. Compare contract, fees, spread and leverage independently; no real account is connected.</p>
   </section>
+  <section class="panel exchange-desk" aria-label="Independent Bitget gold paper account">
+   <div class="panel-header"><div><small>BITGET · INDEPENDENT PAPER PILOT</small><h2>XAUUSDT · Gold trading account</h2></div><span id="goldPaperStatus" class="connection">Sign in to view</span></div>
+   <div id="goldPaperTotals" class="desk-all-totals"><p class="empty">Sign in to view gold balances.</p></div>
+   <h3>Open position</h3><div id="goldPaperOpen" class="desk-rows"><p class="empty">Sign in to view.</p></div>
+   <h3>Closed trades · latest 50</h3><div class="history-wrap"><table><thead><tr><th>Side / strategy</th><th>Entry</th><th>Exit</th><th>SL / TP</th><th>Net PnL</th><th>Exit time / reason</th></tr></thead><tbody id="goldPaperClosed"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div>
+   <p id="goldPaperDecision" class="fine">Sign in to view signal decision.</p><p class="fine">Independent 1,000 USDT reference wallet. Sampled Bitget bid/ask, not continuous executable fills; stops may be missed between quotes. No real orders or automatic promotion. Not included in Binance Spot totals above.</p>
+  </section>
   <details class="desk-legacy-metrics"><summary>V4 detailed execution metrics</summary>
   <section class="metrics">
    <article><small>V4 ledger · realized PnL</small><strong id="totalRealized">—</strong><span>Sum of separate coin paper ledgers, not one combined wallet</span></article>
@@ -68,7 +75,7 @@
   </details>
   <details class="panel research-panel expansion-panel">
    <summary><strong>Expanded market scanner · forward research</strong> <span id="expansionStatus">Sign in to view</span></summary>
-   <p class="fine">14 additional Spot markets, plus TAO/FET 1h and UNI/FIL/AAVE/ICP 15m experiments. These are observed closed-candle SHORT signals and hypothetical cost-adjusted outcomes, not open trades, alerts or recommendations. No automatic promotion.</p>
+   <p class="fine">14 additional Spot markets, plus TAO/FET 1h and UNI/FIL/AAVE/ICP 15m experiments. NIGHT and LTC also have independent 30m LONG research. These are observed closed-candle signals and hypothetical cost-adjusted outcomes, not open trades, alerts or recommendations. No automatic promotion.</p>
    <div class="history-wrap"><table><thead><tr><th>Market / timeframe</th><th>State / last close</th><th>Signals</th><th>Pending</th><th>Normal outcomes / net</th><th>Higher-cost outcomes / net</th><th>Missed / busy</th></tr></thead><tbody id="expansionRows"><tr><td colspan="7">Sign in to view research.</td></tr></tbody></table></div>
   </details>
   <details class="panel research-panel">
@@ -172,7 +179,7 @@
      <div class="history-wrap"><table><thead><tr><th>Market</th><th>Feed status</th><th>Sampled bid / ask</th><th>Mark</th><th>Checked (Riyadh)</th></tr></thead>
      <tbody id="metalsDirectRows"><tr><td colspan="5">Sign in to view metals feed checks.</td></tr></tbody></table></div>
      <div class="panel-header"><div><small>INDEPENDENT EXCHANGE · NOT BINANCE</small><h2>Bitget metals feed</h2></div></div>
-     <p class="fine">Read-only periodic samples from separate Bitget contracts. Never substituted for Binance execution prices. No metals entries are enabled.</p>
+     <p class="fine">Read-only periodic samples from separate Bitget contracts. Never substituted for Binance execution prices. This feed is read-only; the independent gold paper account is displayed separately above.</p>
      <div id="bitgetMetalsStatus" class="fine" aria-live="polite">Sign in to view independent market samples.</div>
      <div class="history-wrap"><table><thead><tr><th>Market</th><th>Status</th><th>Sampled bid / ask</th><th>Completed candles</th><th>Checked (Riyadh)</th></tr></thead>
      <tbody id="bitgetMetalsRows"><tr><td colspan="5">Sign in to view Bitget samples.</td></tr></tbody></table></div>

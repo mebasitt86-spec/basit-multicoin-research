@@ -23,6 +23,7 @@ import {assertLatestClosedBars,candleCoverage} from "./candle-coverage.js";
 import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {activeTradeDesk,deskLiveCoverage} from "./active-trade-desk.js";
 import {ExpansionObserver} from "./expansion-observer.js";
+import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
 import {BitgetGoldPaper} from "./bitget-gold-paper.js";
@@ -151,6 +152,8 @@ if(activeV4Paper){
  try{expansionObserver=await new ExpansionObserver(process.env.DATA_DIR,{contextAt:(symbol,cutoff)=>derivativeContext?.contextAt(symbol,cutoff)??null}).init();}
  catch(err){expansionInitError=String(err?.message??err).slice(0,150);console.warn("EXPANSION_INIT_WARNING "+expansionInitError);}
 }
+let v7Research=null,v7InitError=null;
+if(activeV4Paper){try{v7Research=await new V7AdaptiveResearch(process.env.DATA_DIR).init();}catch(err){v7InitError=String(err?.message??err).slice(0,120);console.warn("V7_INIT_WARNING "+v7InitError);}}
 let derivativeContext=null,derivativeContextInitError=null;
 if(activeV4Paper){
  try{derivativeContext=await new DerivativeContext(process.env.DATA_DIR).init();}
@@ -1364,7 +1367,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:goldQuoteStats,bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:goldQuoteStats,bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1833,6 +1836,7 @@ server.listen(PORT,HOST,()=>{
    setTimeout(correlationRun,65000).unref();setInterval(correlationRun,120000).unref();
    const macroRun=()=>void refreshDailyMacro().catch(err=>console.warn("DAILY_MACRO_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(macroRun,110000).unref();setInterval(macroRun,3600000).unref();
    if(derivativeContext){const run=()=>void derivativeContext.scan().then(()=>console.log("DERIVATIVE_CONTEXT_HEALTH "+JSON.stringify(derivativeContext.report()))).catch(err=>console.warn("DERIVATIVE_CONTEXT_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,95000).unref();setInterval(run,300000).unref();}
+   if(v7Research){const run=()=>void v7Research.scan().then(()=>{const r=v7Research.report();console.log("V7_ADAPTIVE_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("V7_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,85000).unref();setInterval(run,60000).unref();}
    if(expansionObserver){const expansionRun=()=>void expansionObserver.scan().then(()=>{const r=expansionObserver.report();console.log("EXPANSION_RESEARCH_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("EXPANSION_SCAN_WARNING "+String(err?.message??err).slice(0,150)));setTimeout(expansionRun,75000).unref();setInterval(expansionRun,90000).unref();}
   }
   if(METALS_DIRECT_ENABLED){

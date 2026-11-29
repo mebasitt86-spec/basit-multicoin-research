@@ -144,7 +144,7 @@ function showSignIn(){
  put("derivativeStatus","Sign in to view");if($("derivativeRows"))$("derivativeRows").innerHTML='<tr><td colspan="7">Sign in to view.</td></tr>';
  put("correlationStatus","Sign in to view");put("metalResearchStatus","Sign in to view");put("correlationSummary","Sign in to view risk context.");
  for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
- put("v7Status","Sign in to view");if($("v7Rows"))$("v7Rows").innerHTML='<tr><td colspan="7">Sign in to view V7.</td></tr>';
+ put("v7Status","Sign in to view");if($("v7Rows"))$("v7Rows").innerHTML='<tr><td colspan="9">Sign in to view V7.</td></tr>';
  put("expansionStatus","Sign in to view");
  const expansionRows=$("expansionRows");if(expansionRows)expansionRows.innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
  put("v5ForwardStatus","Sign in to view independent V5 forward results.");
@@ -327,15 +327,15 @@ function renderGoldPaper(g,health,error){
  const p=g.position,side=p?.side===1?"LONG":"SHORT";
  open.innerHTML=p?'<article class="desk-trade"><div class="desk-trade-head"><div><b>XAUUSDT · '+e(side)+'</b><small>'+e(p.policy)+'</small></div><strong class="'+signedClass(unrealized)+'">'+e(pnl(unrealized))+'</strong></div><div class="desk-levels">'+[["Entry",px(p.entry)],["Current "+(p.side===1?"bid":"ask"),fresh?px(p.side===1?g.bid:g.ask):"UNAVAILABLE"],["Stop loss",px(p.stop)],["Take profit",px(p.target)],["Qty",f(p.qty,6)],["Entry time",riya(p.entryAt)]].map(([k,v])=>'<div><small>'+e(k)+'</small><b>'+e(v)+'</b></div>').join("")+'</div></article>':'<p class="empty">No open gold paper position.</p>';
  closed.innerHTML=g.trades.length?g.trades.slice(-50).reverse().map(t=>'<tr><td>'+e((t.side===1?"LONG":"SHORT")+" · "+t.policy)+'</td><td>'+e(px(t.entry))+'</td><td>'+e(px(t.exit))+'</td><td>'+e(px(t.stop)+" / "+px(t.target))+'</td><td class="'+signedClass(t.net)+'">'+e(pnl(t.net))+'</td><td>'+e(riya(t.exitAt)+" · "+t.reason)+'</td></tr>').join(""):'<tr><td colspan="6">No closed gold paper trades.</td></tr>';
- const last=g.decisions?.at(-1);decision.textContent=g.signals+" signals · "+g.trades.length+" closed · "+(last?last.reason+" · "+riya(last.at):"Waiting for first scan")+" · ticker samples "+(health?.samples??0)+" / errors "+(health?.errors??0);
+ const last=g.decisions?.at(-1);decision.textContent=g.signals+" signals · "+g.trades.length+" closed · "+(last?last.reason+" · "+riya(last.at):"Waiting for first scan")+" · ticker samples "+(health?.samples??0)+" REST / "+(health?.streamSamples??0)+" stream · "+(health?.stream?.fresh?"STREAM FRESH":"REST FALLBACK")+" / errors "+(health?.errors??0);
 }
 function renderV7(r,error){
  const status=$("v7Status"),rows=$("v7Rows");if(!status||!rows)return;
- if(authRequired||r?.mode!=="V7_ADAPTIVE_RESEARCH_ONLY"||r.paperEntriesCreated!==false||r.realOrders!==false||r.automaticPromotion!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified research.</td></tr>';return;}
+ if(authRequired||r?.mode!=="V7_ADAPTIVE_RESEARCH_ONLY"||r.paperEntriesCreated!==false||r.realOrders!==false||r.automaticPromotion!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="9">No verified research.</td></tr>';return;}
  const matched=r.rows.reduce((n,c)=>n+(c.cohorts??[]).reduce((a,x)=>a+x.matched,0),0);
  status.textContent=r.current+"/"+r.markets+" current · "+r.signals+" signals · "+matched+" matched outcomes · UNQUALIFIED";
  const metric=(a,b,k,fmt)=>e(fmt(a?.[k]))+" / "+e(fmt(b?.[k]));
- rows.innerHTML=r.rows.flatMap(c=>(c.cohorts??[]).map(x=>'<tr><td><b>'+e(c.coin)+'USDT</b> · '+e(c.regime)+'<br><small>'+e(c.state)+(c.error?' · '+e(c.error):'')+'</small></td><td>'+e(x.policy)+'</td><td>'+e(x.matched)+' / '+e(x.rejected)+(c.pending?.policy===x.policy?' · pending':'')+'</td><td>'+metric(x.fixed,x.trailing,"net",pnl)+'</td><td>'+metric(x.stressFixed,x.stressTrailing,"net",pnl)+'</td><td>'+metric(x.fixed,x.trailing,"profitFactor",v=>f(v,2))+'</td><td>'+metric(x.fixed,x.trailing,"maxDrawdown",pnl)+'</td></tr>')).join("");
+ rows.innerHTML=r.rows.flatMap(c=>(c.cohorts??[]).map(x=>'<tr><td><b>'+e(c.coin)+'USDT</b> · '+e(c.regime)+'<br><small>'+e(c.state)+(c.error?' · '+e(c.error):'')+'</small></td><td>'+e(x.policy)+'</td><td>'+e(x.matched)+' / '+e(x.rejected)+(c.pending?.policy===x.policy?' · pending':'')+'</td><td>'+metric(x.fixed,x.trailing,"net",pnl)+'</td><td>'+metric(x.stressFixed,x.stressTrailing,"net",pnl)+'</td><td>'+metric(x.fixed,x.trailing,"profitFactor",v=>f(v,2))+'</td><td>'+metric(x.fixed,x.trailing,"maxDrawdown",pnl)+'</td><td>'+e(x.partialMatched??0)+' · '+metric(x.partialFixed,x.partial,"net",pnl)+'</td><td>'+metric(x.stressPartialFixed,x.stressPartial,"net",pnl)+'</td></tr>')).join("");
 }
 function renderSummary(){
  const s=model.snapshot;if(!s)return;

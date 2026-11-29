@@ -42,3 +42,24 @@ test("V7 terminal labels research and clears private results at sign-in",async()
  const html=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8"),js=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
  assert.ok(html.includes('id="v7Rows"'));assert.match(html,/not V4\/V5 PnL/);assert.ok(js.includes('renderV7(s.v7Research,s.v7InitError)'));assert.ok(js.includes('put("v7Status","Sign in to view")'));
 });
+
+test("partial exit uses one entry fee and two proportional exit fees, then cost breakeven",()=>{
+ const p={side:1,atr:4,signalAt:now-step},b=bars(now+2*step);
+ b.at(-2).high=108;b.at(-2).close=107;
+ assert.equal(compareV7Exit(p,b.slice(0,-1),false,"PARTIAL").state,"PENDING");
+ b.at(-1).open=107;b.at(-1).high=108;b.at(-1).low=99;b.at(-1).close=100;
+ const x=compareV7Exit(p,b,false,"PARTIAL");
+ assert.equal(x.state,"RESOLVED");assert.equal(x.reason,"STOP");assert.ok(x.net>0);
+ const fixed=compareV7Exit(p,b,false,false);assert.equal(fixed.state,"PENDING");
+});
+test("new partial cohort migrates without resetting earlier V7 metrics",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v7-migrate-"));try{
+ const {writeFile}=await import("node:fs/promises"),v=await new V7AdaptiveResearch(dir).init();
+ const c=v.state.rows.BTC.cohorts.TREND_PULLBACK;c.matched=1;
+ for(const k of ["fixed","trailing","stressFixed","stressTrailing"]){c[k].n=1;c[k].wins=1;c[k].net=.1;c[k].gain=.1;}
+ for(const r of Object.values(v.state.rows))for(const c of Object.values(r.cohorts))for(const k of ["partialMatched","partialFixed","partial","stressPartialFixed","stressPartial"])delete c[k];
+ await writeFile(join(dir,"v7-adaptive-research-v1.json"),JSON.stringify(v.state));
+ const restored=await new V7AdaptiveResearch(dir).init();const x=restored.state.rows.BTC.cohorts.TREND_PULLBACK;
+ assert.equal(x.matched,1);assert.equal(x.fixed.net,.1);assert.equal(x.partialMatched,0);assert.equal(x.partial.n,0);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

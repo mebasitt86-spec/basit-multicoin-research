@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {COINS,VENUES,normalizeSpotBook,assessSpotBook,compareSpotVenues} from "../src/spot-venue-depth-research.js";
+import {COINS,VENUES,normalizeSpotBook,assessSpotBook,compareSpotVenues,SpotVenueObserver} from "../src/spot-venue-depth-research.js";
 const now=Date.UTC(2026,10,29,12),bids=[["99","0.2"],["98","2"]],asks=[["101","0.1"],["102","2"]];
 const fixture=(venue,coin)=>venue==="BINANCE"?{bids,asks}:venue==="BITGET"?{code:"00000",data:{bids,asks,ts:String(now)}}:venue==="BYBIT"?{retCode:0,result:{s:coin+"USDT",b:bids,a:asks,ts:now}}:{code:"0",data:[{bids,asks,ts:String(now)}]};
 test("four public spot formats preserve comparable bid and ask depth",()=>{
@@ -43,4 +43,29 @@ test("only fixed public GET routes, and one provider failure does not block peer
  assert.equal(r.rows.filter(x=>x.depthComplete).length,3);
  assert.equal(r.realOrders,false);assert.equal(r.paperEntriesCreated,false);
  assert.equal(COINS.length,4);
+});
+
+test("rotating observer bounds requests, exposes sample age and handles provider cooldown",async()=>{
+ let t=now,requests=0;
+ const observer=new SpotVenueObserver({clock:()=>t,fetcher:async url=>{
+ requests++;
+ if(url.hostname==="api.bybit.com")return {ok:false,status:429};
+ const venue=url.hostname==="data-api.binance.vision"?"BINANCE":url.hostname==="api.bitget.com"?"BITGET":"OKX";
+ const coin=url.searchParams.get("symbol")?.slice(0,-4)??url.searchParams.get("instId").split("-")[0];
+ return {ok:true,json:async()=>fixture(venue,coin)};
+ }});
+ assert.equal(await observer.scan(),true);assert.equal(requests,4);
+ assert.equal(await observer.scan(),false);
+ t+=15000;assert.equal(await observer.scan(),true);assert.equal(requests,7);
+ const r=observer.report();assert.equal(r.coverage,7);assert.equal(r.expected,16);
+ assert.equal(r.venueCooldowns[0].venue,"BYBIT");
+ assert.equal(r.rows.find(x=>x.coin==="LINK").sampleAgeMs,15000);
+ assert.ok(r.rows.every(x=>x.liveExecutable===false));
+ assert.equal(r.automaticRouting,false);assert.equal(r.paperEntriesCreated,false);
+});
+test("venue observer forbids too-fast interval and concurrent scans",async()=>{
+ assert.throws(()=>new SpotVenueObserver({intervalMs:1000}),/INVALID_SCAN_INTERVAL/);
+ let release;const gate=new Promise(r=>release=r);
+ const o=new SpotVenueObserver({clock:()=>now,fetcher:async()=>{await gate;return {ok:false,status:503}}});
+ const first=o.scan();assert.equal(await o.scan(),false);release();await first;assert.equal(o.report().sweeps,1);
 });

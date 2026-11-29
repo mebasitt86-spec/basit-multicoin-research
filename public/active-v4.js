@@ -144,7 +144,8 @@ function showSignIn(){
  put("derivativeStatus","Sign in to view");if($("derivativeRows"))$("derivativeRows").innerHTML='<tr><td colspan="7">Sign in to view.</td></tr>';
  put("correlationStatus","Sign in to view");put("metalResearchStatus","Sign in to view");put("correlationSummary","Sign in to view risk context.");
  for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
- put("venueStatus","Sign in to view");if($("venueRows"))$("venueRows").innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
+ if($("venueEvidenceRows"))$("venueEvidenceRows").innerHTML='<tr><td colspan="5">Sign in to view research.</td></tr>';
+  put("venueStatus","Sign in to view");if($("venueRows"))$("venueRows").innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
   put("fastStatus","Sign in to view");if($("fastRows"))$("fastRows").innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
  put("v7Status","Sign in to view");if($("v7Rows"))$("v7Rows").innerHTML='<tr><td colspan="9">Sign in to view V7.</td></tr>';
  put("expansionStatus","Sign in to view");
@@ -346,10 +347,12 @@ function renderFast(r,error){
  rows.innerHTML=r.rows.flatMap(x=>(x.cohorts??[]).map(c=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.tf)+' · '+e(x.venue)+'</td><td>'+e(c.policy)+'</td><td>'+e(x.windows)+' / '+e(x.gates?.NO_SETUP??0)+'</td><td>'+e(c.signals)+' / '+e(c.rejected)+' / '+e(c.busy)+'</td><td>'+e(c.base.n)+' / '+e(pnl(c.base.net))+'</td><td>'+e(pnl(c.stress.net))+' / '+e(pnl(c.stress.drawdown))+'</td><td>'+e(x.state)+(c.pending?' · PENDING':'')+(x.error?' · '+e(x.error):'')+'</td></tr>')).join("");
 }
 function renderSpotVenues(r){
- const status=$("venueStatus"),rows=$("venueRows");if(!status||!rows)return;
+ const status=$("venueStatus"),rows=$("venueRows"),ev=$("venueEvidenceRows");if(!status||!rows)return;
+ if(ev)ev.innerHTML='<tr><td colspan="5">No verified paired evidence.</td></tr>';
  if(authRequired||r?.mode!=="SPOT_VENUE_OBSERVER_RESEARCH_ONLY"||r.realOrders!==false||r.automaticRouting!==false||!Array.isArray(r.rows)){status.textContent="Initializing";rows.innerHTML='<tr><td colspan="6">No verified research.</td></tr>';return;}
  status.textContent=r.coverage+"/"+r.expected+" observed · "+r.rows.filter(x=>!x.error).length+" valid snapshots · "+(r.venueCooldowns?.length??0)+" provider cooldowns";
  const fmt=(v,n=2)=>Number.isFinite(v)?f(v,n):"—";
+ const p=r.pairedEvidence;if(ev&&p?.mode==="PAIRED_SPOT_COST_RESEARCH_ONLY"&&p.automaticRouting===false&&p.qualified===false&&Array.isArray(p.rows)){ev.innerHTML=p.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(x.matched+" / "+x.excluded)+'</td><td>'+e(fmt(x.meanSavingBps))+'</td><td>'+e(fmt(x.meanStressSavingBps))+'</td><td>'+e(x.cheaper+" / "+x.cheaperStress)+'</td></tr>').join("");}
  rows.innerHTML=r.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(Number.isFinite(x.bid)?px(x.bid)+" / "+px(x.ask):"—")+'</td><td>'+e(fmt(x.spreadBps))+'</td><td>'+e(fmt(x.bidTopUSDT)+" / "+fmt(x.askTopUSDT))+'</td><td>'+e(fmt(x.modeledImmediateRoundTripBps))+'</td><td>'+e(fmt(x.sampleAgeMs/1000,1)+"s · "+(x.error??x.freshness??"UNKNOWN")+(x.depthComplete===false?" · INSUFFICIENT DEPTH":""))+'</td></tr>').join("")||'<tr><td colspan="6">Waiting for first samples.</td></tr>';
 }
 function renderSummary(){

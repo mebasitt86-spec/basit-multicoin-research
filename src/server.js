@@ -25,6 +25,7 @@ import {activeTradeDesk,deskLiveCoverage} from "./active-trade-desk.js";
 import {ExpansionObserver} from "./expansion-observer.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
+import {BitgetGoldPaper} from "./bitget-gold-paper.js";
 import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
@@ -950,6 +951,8 @@ const METALS_DIRECT_ENABLED=!!activeV4Paper&&process.env.METALS_DIRECT_READONLY_
 let metalsDirect=null,metalsProbeBusy=false,metalsArchive=null,metalsArchiveBusy=false;
 let bitgetMetals=null,bitgetProbeBusy=false,metalsResearchObserver=null,metalsResearchInitError=null;
 if(METALS_DIRECT_ENABLED){try{metalsResearchObserver=await new MetalsResearchObserver(process.env.DATA_DIR).init();}catch(err){metalsResearchInitError=String(err?.message??err).slice(0,120);console.warn("METALS_RESEARCH_INIT_WARNING "+metalsResearchInitError);}}
+let bitgetGoldPaper=null,bitgetGoldInitError=null;
+if(METALS_DIRECT_ENABLED&&process.env.BITGET_GOLD_PAPER_ENABLED==="true"){try{bitgetGoldPaper=await new BitgetGoldPaper(process.env.DATA_DIR).init();}catch(err){bitgetGoldInitError=String(err?.message??err).slice(0,120);console.warn("BITGET_GOLD_INIT_WARNING "+bitgetGoldInitError);}}
 async function refreshBitgetMetals(){
  if(!METALS_DIRECT_ENABLED||bitgetProbeBusy)return;
  bitgetProbeBusy=true;
@@ -957,6 +960,7 @@ async function refreshBitgetMetals(){
   const samples={};
   bitgetMetals=await probeBitgetMetals({onValidatedBars:(symbol,bars,now)=>{samples[symbol]={bars,now};}});
   if(metalsResearchObserver){try{await metalsResearchObserver.observe(samples);console.log("METALS_FORWARD_RESEARCH "+JSON.stringify(metalsResearchObserver.report()));}catch(err){console.warn("METALS_RESEARCH_WARNING "+String(err?.message??err).slice(0,120));}}
+  if(bitgetGoldPaper){try{const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(samples.XAUUSDT?.bars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,signals:g.signals,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
   console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
  }finally{bitgetProbeBusy=false;}
 }
@@ -1351,7 +1355,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

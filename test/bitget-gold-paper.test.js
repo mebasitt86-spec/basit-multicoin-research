@@ -48,3 +48,10 @@ test("independent file persists and restart preserves baseline; no real orders",
   assert.equal(restored.report(now).position,null);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test("quote-only observation updates exits but cannot open a new candle entry",()=>{
+ const g=make();advanceBitgetGold(g,bars,quote(),now,sig(1));
+ advanceBitgetGold(g,null,quote(t),t,sig(1));assert.equal(g.position,null);assert.equal(g.lastBar,bars.at(-1).time);
+ advanceBitgetGold(g,later,quote(t),t,sig(1));const p=g.position;assert.ok(p);
+ advanceBitgetGold(g,null,quote(t+1000,p.stop-1,p.stop-.99),t+1000,sig(1));assert.equal(g.position,null);assert.equal(g.trades.length,1);
+});

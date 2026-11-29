@@ -44,3 +44,11 @@ export async function probeBitgetMetals({fetcher=fetch,clock=Date.now,onValidate
  return {mode:"BITGET_METALS_PUBLIC_READ_ONLY",venue:"BITGET",asOf:new Date(clock()).toISOString(),
   paperEntriesEnabled:false,realOrders:false,rows,note:"Independent Bitget contracts, periodic samples only, not Binance and not a live execution stream."};
 }
+
+// Gold-only ticker refresh independent of slow candle scans. Public endpoint only.
+export async function sampleBitgetGoldQuote({fetcher=fetch,clock=Date.now}={}){
+ const symbol="XAUUSDT",j=await get("/api/v3/market/tickers",{category:CATEGORY,symbol},fetcher),now=clock();
+ const r=j.data.find(x=>x.symbol===symbol&&x.category===CATEGORY),ts=Number(r?.ts);
+ if(!r||![r.bid1Price,r.ask1Price,r.bid1Size,r.ask1Size,r.markPrice].every(positive)||+r.ask1Price<+r.bid1Price||!Number.isSafeInteger(ts)||ts>now||now-ts>10000)throw Error("BITGET_GOLD_QUOTE_INVALID_OR_STALE");
+ return {symbol,venue:"BITGET",state:"SAMPLE_VERIFIED",bid:+r.bid1Price,ask:+r.ask1Price,bidQty:+r.bid1Size,askQty:+r.ask1Size,mark:+r.markPrice,quoteAt:new Date(ts).toISOString()};
+}

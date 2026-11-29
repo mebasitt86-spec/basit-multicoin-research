@@ -13,6 +13,7 @@ import {activeRegimeV4Signals} from "./active-regime-v4-signals.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
+import {v4LossDefense,applyV4LossDefense} from "./v4-loss-defense.js";
 import {v4SignalFunnel,recordV4QuoteGate,v4BlockedPolicyEvents} from "./v4-signal-funnel.js";
 import {v4AnnotateUnfilledFirstDenial} from "./v4-unfilled-denial-evidence.js";
 import {auditV4PortfolioPositions} from "./v4-position-integrity.js";
@@ -40,7 +41,7 @@ const create=()=>({
 });
 export class ActiveRegimeV4Paper{
  constructor(dir){this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
-  this.state=null;this.queue=Promise.resolve();this.lastGate=new Map();this.gateStats=new Map(); }
+  this.state=null;this.queue=Promise.resolve();this.lastGate=new Map();this.gateStats=new Map();this.defenseCache=null; }
  async init(){
   await mkdir(this.dir,{recursive:true});let data;
   try{data=JSON.parse(await readFile(this.file,"utf8"));}
@@ -114,6 +115,13 @@ export class ActiveRegimeV4Paper{
     newPaperHistoryOnly:true,brokerOrders:false};
   });
  }
+ lossDefense(now=Date.now()){
+  // Cache only for a fixed saved state and monotonic time; future-dated rows must not become silently eligible.
+  if(this.defenseCache?.state!==this.state||this.defenseCache.now!==now){
+   this.defenseCache={state:this.state,now,value:v4LossDefense(this.state?.books,now)};
+  }
+  return this.defenseCache.value;
+ }
  async observedQuote(coin,quote,costs={},now=Date.now()){
   const book=this.state?.books?.[coin],profile=this.state?.profiles?.[coin];
   if(!book||!profile)return {changed:false,reason:"WAITING_FOR_NEW_V4_CANDLE"};
@@ -143,6 +151,7 @@ export class ActiveRegimeV4Paper{
    if(!slot.allowed)
     return denyEntry(slot.reason,[-1,1].includes(side));
    preflightAdmission=v4EntryAdmissionForSlot(profile,slot);
+   if([-1,1].includes(side))preflightAdmission=applyV4LossDefense(preflightAdmission,this.lossDefense(now));
   }
   const check=book.position?
    applySpotPaperExit(book,quote,costs,now,limits):
@@ -161,7 +170,7 @@ export class ActiveRegimeV4Paper{
   return this.#edit(d=>{
    const current=d.books[coin];
    if(!current)return {changed:false,reason:"V4_BOOK_NOT_READY"};
-   let committedSlot=null,committedAdmission=null;
+   let committedSlot=null,committedAdmission=null,committedDefense=null;
    if(!current.position){
     // Recheck after serialized writes; the third-short permission and
     // HALF-risk sizing must be evaluated against the actual latest portfolio.
@@ -176,12 +185,18 @@ export class ActiveRegimeV4Paper{
      return denyEntry(committedSlot.reason,
       [-1,1].includes(Number(current.pendingSignal)),current);
     committedAdmission=v4EntryAdmissionForSlot(d.profiles[coin],committedSlot);
+    if([-1,1].includes(Number(current.pendingSignal))){committedDefense=v4LossDefense(d.books,now);committedAdmission=applyV4LossDefense(committedAdmission,committedDefense);}
    }
    const r=current.position?
     applySpotPaperExit(current,quote,costs,now,limits):
     applySpotPaperEntry(current,quote,committedAdmission.profile,costs,now,
      {...limits,minNetReferenceR:committedAdmission.minimumNetReferenceR});
    if(!r.changed)return r;
+   if(!current.position&&r.position&&committedDefense){
+    const evidence={version:committedDefense.version,mode:committedDefense.mode,riskPct:committedAdmission.profile.riskPct,maxExposurePct:committedAdmission.profile.maxExposurePct,lossStreak:committedDefense.lossStreak};
+    r.position.lossDefense=evidence;r.book.position.lossDefense=evidence;
+    const event=r.book.events?.at(-1);if(event?.type==="PAPER_ENTRY")event.lossDefense=evidence;
+   }
    if(committedSlot?.pilot&&r.position){
     // Only a fresh, cost-qualified observed quote can save a pilot entry.
     // Add explicit attribution; never change any existing saved trade.
@@ -269,6 +284,7 @@ export class ActiveRegimeV4Paper{
   });
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
    entryPolicyGuard:v4PolicyEntryGuardStatus(),
+   lossDefense:this.lossDefense(now),
    savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),
    forwardSignalFunnel:v4SignalFunnel(this.state?.books,this.gateStats,quotes,now),
    positionIntegrity:auditV4PortfolioPositions(this.state?.books,marksByCoin,now),

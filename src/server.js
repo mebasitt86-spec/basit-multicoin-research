@@ -1193,7 +1193,10 @@ async function scanActiveV4Paper(update=()=>{}){
    .flatMap(c=>(c.lastExits??[]).map(t=>({
     coin:c.coin,policy:t.policy,side:t.side,exitAt:t.exitTime,
     netPnlUSDT:t.netPnl,reason:t.reason,exitSource:t.executionSource,
-    savedStopAtExit:t.savedStopAtExit,savedTargetAtExit:t.savedTargetAtExit
+    savedStopAtExit:t.savedStopAtExit,savedTargetAtExit:t.savedTargetAtExit,
+    entryAt:t.entryTime,entryPrice:t.entryPrice,exitPrice:t.exitPrice,qty:t.qty,entryFee:t.entryFee??null,exitFee:t.exitFee??null,
+    plannedStopLossAtEntryUSDT:t.plannedStopLossAtEntryUSDT,riskBudgetUSDT:t.riskBudgetUSDT,riskBudgetBreachedAtExit:t.riskBudgetBreachedAtExit,
+    entrySpreadBps:t.entrySpreadBps,exitSpreadBps:t.exitSpreadBps
    })))
    .sort((a,b)=>Date.parse(b.exitAt)-Date.parse(a.exitAt)).slice(0,8);
   summary.savedV4ClosedPerformance={

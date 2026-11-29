@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import {COINS,VENUES,normalizeSpotBook,assessSpotBook,compareSpotVenues,SpotVenueObserver} from "../src/spot-venue-depth-research.js";
 const now=Date.UTC(2026,10,29,12),bids=[["99","0.2"],["98","2"]],asks=[["101","0.1"],["102","2"]];
 const fixture=(venue,coin)=>venue==="BINANCE"?{bids,asks}:venue==="BITGET"?{code:"00000",data:{bids,asks,ts:String(now)}}:venue==="BYBIT"?{retCode:0,result:{s:coin+"USDT",b:bids,a:asks,ts:now}}:{code:"0",data:[{bids,asks,ts:String(now)}]};
@@ -68,4 +69,15 @@ test("venue observer forbids too-fast interval and concurrent scans",async()=>{
  let release;const gate=new Promise(r=>release=r);
  const o=new SpotVenueObserver({clock:()=>now,fetcher:async()=>{await gate;return {ok:false,status:503}}});
  const first=o.scan();assert.equal(await o.scan(),false);release();await first;assert.equal(o.report().sweeps,1);
+});
+
+test("venue dashboard is authenticated, reset at sign-in and explicitly research only",async()=>{
+ const h=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8");
+ const j=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
+ const server=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+ assert.ok(h.includes('id="venueRows"'));assert.match(h,/not live executable quotes/);
+ assert.ok(j.includes('put("venueStatus","Sign in to view")'));
+ assert.ok(j.includes("renderSpotVenues(s.spotVenueResearch)"));
+ assert.ok(server.indexOf('if(!authorized(req))')<server.indexOf('url.pathname==="/api/research/spot-venue-depth"'));
+ assert.ok(server.includes("spotVenueObserver?.report()"));
 });

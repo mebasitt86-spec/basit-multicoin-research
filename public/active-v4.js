@@ -168,7 +168,7 @@ function showSignIn(){
  const history=$("coinHistory");if(history)
   history.innerHTML='<tr><td colspan="7">Sign in to view saved V4 exits. No trade count is available while signed out.</td></tr>';
  const notice=$("v4AuthNotice");if(notice)notice.hidden=false;
- put("serverStatus","SIGN-IN REQUIRED");
+ put("serverStatus","SIGN-IN REQUIRED");put("lossDefenseStatus","Sign in to view V4 risk mode");
  put("liveStatus","PLEASE SIGN IN");
  put("chartError","Sign in to load protected chart and trading data.");
 }
@@ -359,6 +359,7 @@ function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
+ const defense=s.lossDefense;put("lossDefenseStatus",defense?.defensive?"V4 HALF RISK · "+defense.lossStreak+" losses · recovery "+defense.recoveryWins+"/2":defense?.mode==="STANDARD"?"V4 STANDARD RISK":"V4 risk mode unavailable");
  renderMacroAndContext(s.dailyMacro,s.expansionResearch);
  renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);

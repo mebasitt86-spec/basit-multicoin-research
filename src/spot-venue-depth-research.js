@@ -66,10 +66,10 @@ export async function compareSpotVenues({coins=COINS,venues=VENUES,fetcher=fetch
 // Bounded public market observations only. One coin per tick; no account credentials,
 // execution routes, ledger mutation, or cross-venue stop/entry substitution.
 export class SpotVenueObserver{
- constructor({clock=Date.now,fetcher=fetch,intervalMs=15000}={}){
+ constructor({clock=Date.now,fetcher=fetch,intervalMs=15000,evidence=null}={}){
   if(!Number.isFinite(intervalMs)||intervalMs<15000)throw Error("INVALID_SCAN_INTERVAL");
   this.clock=clock;this.fetcher=fetcher;this.intervalMs=intervalMs;this.nextAt=0;this.index=0;this.busy=false;
-  this.rows=new Map();this.pause=new Map();this.failures=new Map();this.sweeps=0;
+  this.rows=new Map();this.pause=new Map();this.failures=new Map();this.sweeps=0;this.evidence=evidence;this.evidenceError=null;
  }
  async scan(){
   const now=this.clock();
@@ -88,6 +88,7 @@ export class SpotVenueObserver{
       this.pause.set(x.venue,this.clock()+Math.min(900000,60000*2**Math.min(n-1,4)));
     }else{this.failures.set(x.venue,0);this.pause.delete(x.venue);}
    }
+   if(this.evidence){try{await this.evidence.observe(coin,r.rows);this.evidenceError=null;}catch(e){this.evidenceError=String(e?.message??e).slice(0,120);}}
    this.sweeps++;return true;
   }finally{this.busy=false;}
  }
@@ -98,7 +99,7 @@ export class SpotVenueObserver{
   return {mode:"SPOT_VENUE_OBSERVER_RESEARCH_ONLY",asOf:new Date(now).toISOString(),
    sweeps:this.sweeps,coverage:rows.length,expected:COINS.length*VENUES.length,
    venueCooldowns:VENUES.filter(v=>(this.pause.get(v)??0)>now).map(venue=>({venue,until:new Date(this.pause.get(venue)).toISOString()})),
-   rows,realOrders:false,paperEntriesCreated:false,automaticRouting:false,
+   rows,pairedEvidence:this.evidence?.report()??null,pairedEvidenceError:this.evidenceError,realOrders:false,paperEntriesCreated:false,automaticRouting:false,
    warning:"Historical snapshots at observation time; not live executable quotes, short borrow, futures, actual fills or account-specific fees."};
  }
 }

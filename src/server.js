@@ -1970,6 +1970,7 @@ server.listen(PORT,HOST,()=>{
           attempts:a.attempts,successes:a.successes,failures:a.failures,
           rateLimitEvents:a.rateLimitEvents,comparedSymbols:a.comparedSymbols,
           lastError:a.lastError,pausedUntil:a.pausedUntil,
+          recoveryEvidence:a.recoveryEvidence,
           latest:a.rows.slice(0,18).map(x=>({coin:x.coin,restAgeMs:x.restAgeMs,
             restLatencyMs:x.restLatencyMs,wsAgeMs:x.streamQuoteAgeMsAtComparison,
             midDiffBps:x.midDifferenceFromLastStreamBps})),

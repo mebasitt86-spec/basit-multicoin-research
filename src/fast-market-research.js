@@ -42,9 +42,10 @@ export function fastOutcome(p,s,b,stress=false){
  const ix=b.findIndex(x=>x.time===s.signalAt+p.step);if(ix<0)return {state:b[0].time>s.signalAt+p.step?"UNAVAILABLE":"PENDING"};
  const side=s.side,slipBps=stress?19:8,slip=slipBps/10000,fee=.001,entry=b[ix].open*(1+side*slip),dist=1.7*s.atr,stop=entry-side*dist,target=entry+side*3.1*s.atr;
  const size=sizeObservedPaperPosition({side,entry,stopDistance:dist,equity:1000,riskPct:.05,maxExposurePct:2,feeBps:10,slippageBps:slipBps});
- if(!size||!(stop>0&&target>0))return {state:"REJECTED",reason:"SIZE_OR_LEVEL"};
+ const details={entry,stop,target,atrPct:100*s.atr/entry,feeBpsPerSide:10,slippageBpsPerSide:slipBps,observedSpreadBps:null,minimumNetR:1.3,notionalUSDT:size?.notional??null,quantity:size?.qty??null,plannedStopLossUSDT:size?.plannedStopLossAtEntryUSDT??null,entryFeeUSDT:size?.entryFee??null};
+ if(!size||!(stop>0&&target>0))return {state:"REJECTED",reason:"SIZE_OR_LEVEL",diagnostic:{...details,reason:!(stop>0&&target>0)?"INVALID_STOP_OR_TARGET":"POSITION_SIZING_REJECTED"}};
  const q=evaluatePaperEntryQuality({side,entry,qty:size.qty,entryFee:size.entryFee,referenceDistance:3.1*s.atr,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,feeBps:10,slippageBps:slipBps,referenceKind:"FIXED_TARGET"});
- if(!q.eligible||q.referenceRewardRisk<1.3)return {state:"REJECTED",reason:"COST_ADJUSTED_R"};
+ if(!q.eligible||q.referenceRewardRisk<1.3)return {state:"REJECTED",reason:"COST_ADJUSTED_R",diagnostic:{...details,reason:!q.eligible?q.reason:"NET_REFERENCE_R_BELOW_1_3",netReferenceRewardUSDT:q.modeledNetRewardUSDT??null,netReferenceR:q.referenceRewardRisk??null,modeledExitFeeUSDT:q.modeledExitFee??null}};
  for(let j=ix;j<Math.min(ix+p.horizon,b.length);j++){
   const x=b[j];let ref,reason;
   if(side===1?x.low<=stop:x.high>=stop){ref=side===1?Math.min(stop,x.open):Math.max(stop,x.open);reason="STOP";}
@@ -56,12 +57,29 @@ export function fastOutcome(p,s,b,stress=false){
 }
 const account=(m,x)=>{m.n++;m.net+=x.net;if(x.net>0){m.wins++;m.gain+=x.net;}if(x.net<0){m.losses++;m.loss-=x.net;}m.peak=Math.max(m.peak,m.net);m.drawdown=Math.max(m.drawdown,m.peak-m.net);};
 const bump=(r,k)=>r.gates[k]=(r.gates[k]??0)+1;
+// Diagnostics only: aggregate rejection and matched-outcome rules stay unchanged.
+// Older completed rejections have no retained detail; never reconstruct their causes.
+function recordRejection(c,s){
+ const d=c.rejectionDiagnostics??={detailedPairs:0,base:{},stress:{},recent:[]};
+ d.detailedPairs++;
+ const pair={signalAt:s.signalAt,side:s.side};
+ for(const leg of ["base","stress"]){
+  const x=s[leg];
+  if(x.state!=="REJECTED"){pair[leg]={state:x.state};continue;}
+  const reason=x.diagnostic?.reason??"UNKNOWN_LEGACY_REASON";
+  d[leg][reason]=(d[leg][reason]??0)+1;
+  pair[leg]={state:x.state,...(x.diagnostic??{}),reason};
+ }
+ d.recent.push(pair);
+ if(d.recent.length>10)d.recent.splice(0,d.recent.length-10);
+}
+const rejectionReport=c=>({legacyUnclassified:Math.max(0,c.rejected-(c.rejectionDiagnostics?.detailedPairs??0)),detailedPairs:c.rejectionDiagnostics?.detailedPairs??0,base:c.rejectionDiagnostics?.base??{},stress:c.rejectionDiagnostics?.stress??{},recent:c.rejectionDiagnostics?.recent??[]});
 export function advanceFast(p,r,b,now,model=fastSignals){
  validateFastBars(p,b,now);const latest=b.at(-1).time;
  if(r.last===null){r.last=latest;return;}if(latest<=r.last)return;
  r.missed+=Math.max(0,(latest-r.last)/p.step-1);r.last=latest;r.windows++;
  for(const c of Object.values(r.cohorts)){if(!c.pending)continue;const s=c.pending;for(const k of ["base","stress"])if(!s[k]){const x=fastOutcome(p,s,b,k==="stress");if(x.state!=="PENDING")s[k]=x;}
- if(s.base&&s.stress){if(s.base.state==="RESOLVED"&&s.stress.state==="RESOLVED"){account(c.base,s.base);account(c.stress,s.stress);}else if([s.base,s.stress].some(x=>x.state==="UNAVAILABLE"))c.unavailable++;else {c.rejected++;bump(r,"COST_OR_SIZE_REJECTED");}c.pending=null;}}
+ if(s.base&&s.stress){if(s.base.state==="RESOLVED"&&s.stress.state==="RESOLVED"){account(c.base,s.base);account(c.stress,s.stress);}else if([s.base,s.stress].some(x=>x.state==="UNAVAILABLE"))c.unavailable++;else {c.rejected++;bump(r,"COST_OR_SIZE_REJECTED");recordRejection(c,s);}c.pending=null;}}
  const x=model(p,b);bump(r,x.reason);
  for(const s of x.signals){if(!policies.includes(s.policy)||![-1,1].includes(s.side)||!finite(s.atr)||s.atr<=0)continue;
  const c=r.cohorts[s.policy];c.signals++;if(c.pending){c.busy++;continue;}
@@ -76,5 +94,5 @@ export class FastResearch{
  async scan(){if(this.busy||!this.state)return;this.busy=true;try{const now=this.clock(),next=structuredClone(this.state),due=FAST_PROFILES.filter(p=>next.rows[p.id].last!==expected(p,now));if(!due.length)return;
  for(let i=0;i<due.length;i+=3)await Promise.all(due.slice(i,i+3).map(async p=>{try{const b=await fetchFastBars(p,now,this.fetcher),r=structuredClone(next.rows[p.id]);advanceFast(p,r,b,this.clock());next.rows[p.id]=r;delete this.errors[p.id];}catch(e){this.errors[p.id]=String(e?.message??e).slice(0,120);}}));
  const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;}finally{this.busy=false;}}
- report(now=this.clock()){const rows=FAST_PROFILES.map(p=>{const r=this.state?.rows[p.id]??row();return {id:p.id,coin:p.coin,tf:p.tf,venue:p.venue,state:this.errors[p.id]?"ERROR":r.last===expected(p,now)?"CURRENT":"LAGGING",error:this.errors[p.id]??null,windows:r.windows,missed:r.missed,gates:r.gates,cohorts:Object.entries(r.cohorts).filter(([k])=>p.coin!=="XAG"||k==="LIQUIDITY_SWEEP").map(([policy,c])=>({policy,signals:c.signals,busy:c.busy,rejected:c.rejected,unavailable:c.unavailable,pending:!!c.pending,base:c.base,stress:c.stress,qualified:false}))};});return {mode:"FAST_MARKET_RESEARCH_ONLY",asOf:new Date(now).toISOString(),profiles:rows.length,current:rows.filter(r=>r.state==="CURRENT").length,signals:rows.reduce((n,r)=>n+r.cohorts.reduce((s,c)=>s+c.signals,0),0),rows,realOrders:false,paperEntriesCreated:false,automaticPromotion:false,warning:"Separate prospective hypothetical next-open reference only. Fixed 2h/4h horizons, 36/58 bps modeled costs, no depth, borrow, funding or portfolio simulation."};}
+ report(now=this.clock()){const rows=FAST_PROFILES.map(p=>{const r=this.state?.rows[p.id]??row();return {id:p.id,coin:p.coin,tf:p.tf,venue:p.venue,state:this.errors[p.id]?"ERROR":r.last===expected(p,now)?"CURRENT":"LAGGING",error:this.errors[p.id]??null,windows:r.windows,missed:r.missed,gates:r.gates,cohorts:Object.entries(r.cohorts).filter(([k])=>p.coin!=="XAG"||k==="LIQUIDITY_SWEEP").map(([policy,c])=>({policy,signals:c.signals,busy:c.busy,rejected:c.rejected,unavailable:c.unavailable,pending:!!c.pending,base:c.base,stress:c.stress,rejectionDiagnostics:rejectionReport(c),qualified:false}))};});return {mode:"FAST_MARKET_RESEARCH_ONLY",asOf:new Date(now).toISOString(),profiles:rows.length,current:rows.filter(r=>r.state==="CURRENT").length,signals:rows.reduce((n,r)=>n+r.cohorts.reduce((s,c)=>s+c.signals,0),0),rows,realOrders:false,paperEntriesCreated:false,automaticPromotion:false,warning:"Separate prospective hypothetical next-open reference only. Fixed 2h/4h horizons, 36/58 bps modeled costs, no depth, borrow, funding or portfolio simulation."};}
 }

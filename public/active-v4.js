@@ -144,6 +144,7 @@ function showSignIn(){
  put("derivativeStatus","Sign in to view");if($("derivativeRows"))$("derivativeRows").innerHTML='<tr><td colspan="7">Sign in to view.</td></tr>';
  put("correlationStatus","Sign in to view");put("metalResearchStatus","Sign in to view");put("correlationSummary","Sign in to view risk context.");
  for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
+ put("fastStatus","Sign in to view");if($("fastRows"))$("fastRows").innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
  put("v7Status","Sign in to view");if($("v7Rows"))$("v7Rows").innerHTML='<tr><td colspan="9">Sign in to view V7.</td></tr>';
  put("expansionStatus","Sign in to view");
  const expansionRows=$("expansionRows");if(expansionRows)expansionRows.innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
@@ -337,6 +338,12 @@ function renderV7(r,error){
  const metric=(a,b,k,fmt)=>e(fmt(a?.[k]))+" / "+e(fmt(b?.[k]));
  rows.innerHTML=r.rows.flatMap(c=>(c.cohorts??[]).map(x=>'<tr><td><b>'+e(c.coin)+'USDT</b> · '+e(c.regime)+'<br><small>'+e(c.state)+(c.error?' · '+e(c.error):'')+'</small></td><td>'+e(x.policy)+'</td><td>'+e(x.matched)+' / '+e(x.rejected)+(c.pending?.policy===x.policy?' · pending':'')+'</td><td>'+metric(x.fixed,x.trailing,"net",pnl)+'</td><td>'+metric(x.stressFixed,x.stressTrailing,"net",pnl)+'</td><td>'+metric(x.fixed,x.trailing,"profitFactor",v=>f(v,2))+'</td><td>'+metric(x.fixed,x.trailing,"maxDrawdown",pnl)+'</td><td>'+e(x.partialMatched??0)+' · '+metric(x.partialFixed,x.partial,"net",pnl)+'</td><td>'+metric(x.stressPartialFixed,x.stressPartial,"net",pnl)+'</td></tr>')).join("");
 }
+function renderFast(r,error){
+ const status=$("fastStatus"),rows=$("fastRows");if(!status||!rows)return;
+ if(authRequired||r?.mode!=="FAST_MARKET_RESEARCH_ONLY"||r.paperEntriesCreated!==false||r.realOrders!==false||r.automaticPromotion!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified research.</td></tr>';return;}
+ status.textContent=r.current+"/"+r.profiles+" current · "+r.signals+" signals · RESEARCH ONLY";
+ rows.innerHTML=r.rows.flatMap(x=>(x.cohorts??[]).map(c=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.tf)+' · '+e(x.venue)+'</td><td>'+e(c.policy)+'</td><td>'+e(x.windows)+' / '+e(x.gates?.NO_SETUP??0)+'</td><td>'+e(c.signals)+' / '+e(c.rejected)+' / '+e(c.busy)+'</td><td>'+e(c.base.n)+' / '+e(pnl(c.base.net))+'</td><td>'+e(pnl(c.stress.net))+' / '+e(pnl(c.stress.drawdown))+'</td><td>'+e(x.state)+(c.pending?' · PENDING':'')+(x.error?' · '+e(x.error):'')+'</td></tr>')).join("");
+}
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
@@ -344,6 +351,7 @@ function renderSummary(){
  renderMacroAndContext(s.dailyMacro,s.expansionResearch);
  renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);
+ renderFast(s.fastResearch,s.fastResearchInitError);
  renderV7(s.v7Research,s.v7InitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);

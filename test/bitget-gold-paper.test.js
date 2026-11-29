@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {advanceBitgetGold,validGoldQuote,goldBitgetSignal,BitgetGoldPaper} from "../src/bitget-gold-paper.js";
+import {mkdtemp,rm,readFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+const now=Date.UTC(2026,10,29,12),step=1800000,t=now+step;
+const bars=Array.from({length:100},(_,i)=>({time:now-(100-i)*step,open:3600,high:3610,low:3590,close:3600,volume:100}));
+const later=bars.map(b=>({...b,time:b.time+step}));
+const quote=(at=now,bid=3600,ask=3600.01)=>({symbol:"XAUUSDT",venue:"BITGET",state:"SAMPLE_VERIFIED",bid,ask,bidQty:20,askQty:20,quoteAt:new Date(at).toISOString()});
+const make=()=>({version:1,venue:"BITGET",symbol:"XAUUSDT",paperOnly:true,realOrders:false,initialCapital:1000,equity:1000,lastBar:null,position:null,trades:[],decisions:[],signals:0});
+const sig=side=>()=>({side,atr:35,policy:"TEST"});
+test("no retrospective entries and no duplicate candles; observed LONG stop accounting",()=>{
+ const g=make();assert.ok(advanceBitgetGold(g,bars,quote(),now,sig(1)));assert.equal(g.position,null);
+ assert.ok(advanceBitgetGold(g,later,quote(t),t,sig(1)));const p=g.position;
+ assert.equal(p.side,1);assert.ok(p.entry>3600.01&&p.stop<p.entry&&p.target>p.entry);
+ assert.equal(advanceBitgetGold(g,later,quote(t),t,sig(1)),false);assert.equal(g.signals,1);
+ assert.ok(advanceBitgetGold(g,later,quote(t+1000,p.stop-1,p.stop-.99),t+1000,sig(1)));
+ assert.equal(g.position,null);assert.equal(g.trades[0].reason,"STOP");assert.ok(g.trades[0].net<0&&g.equity<1000);
+});
+test("observed SHORT target accounting",()=>{
+ const g=make();advanceBitgetGold(g,bars,quote(),now,sig(-1));advanceBitgetGold(g,later,quote(t),t,sig(-1));
+ const p=g.position;assert.equal(p.side,-1);assert.ok(p.entry<3600&&p.stop>p.entry&&p.target<p.entry);
+ advanceBitgetGold(g,later,quote(t+1000,p.target-1.01,p.target-1),t+1000,sig(-1));
+ assert.equal(g.trades[0].reason,"TARGET");assert.ok(g.trades[0].net>0&&g.equity>1000);
+});
+test("invalid quotes, missed candle, and insufficient cost-adjusted R fail closed",()=>{
+ assert.equal(validGoldQuote(quote(now-11000),now),false);
+ assert.equal(validGoldQuote(quote(now,3601,3600),now),false);
+ assert.equal(validGoldQuote({...quote(),venue:"BINANCE"},now),false);
+ const g=make();advanceBitgetGold(g,bars,quote(),now,sig(1));
+ advanceBitgetGold(g,later,quote(t),t,()=>({side:1,atr:1,policy:"TEST"}));
+ assert.equal(g.position,null);assert.equal(g.decisions.at(-1).reason,"COST_RISK_REJECTED");
+ const z=make();advanceBitgetGold(z,bars,quote(),now,sig(1));
+ advanceBitgetGold(z,bars.map(b=>({...b,time:b.time+2*step})),quote(now+2*step),now+2*step,sig(1));
+ assert.equal(z.position,null);assert.equal(z.decisions.at(-1).reason,"BASELINE_OR_MISSED_WINDOW");
+ assert.equal(goldBitgetSignal(bars),null);
+});
+test("independent file persists and restart preserves baseline; no real orders",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"bitget-xau-"));try{
+  const engine=await new BitgetGoldPaper(dir).init();
+  await engine.observe(bars,quote(),now);
+  const data=JSON.parse(await readFile(join(dir,"bitget-xau-paper-v1.json"),"utf8"));
+  assert.equal(data.lastBar,bars.at(-1).time);assert.equal(data.realOrders,false);
+  const restored=await new BitgetGoldPaper(dir).init();
+  assert.equal(restored.report(now).lastBar,data.lastBar);
+  assert.equal(restored.report(now).quoteFresh,false);
+  assert.equal(restored.report(now).position,null);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

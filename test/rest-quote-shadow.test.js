@@ -95,3 +95,39 @@ test("open positions get faster bounded REST refresh while pending markets remai
  assert.deepEqual(requests.slice(-2),["UNI","BTC"]);
  assert.equal(ws.size,0);
 });
+
+test("REST timely receipts during stale streams are counted but never eligible for execution",async()=>{
+ let t=now;const ws=new Map([["BTC",{bid:100,ask:100.01,receivedAt:t-5000}]]);
+ const study=new RestQuoteShadow({clock:()=>t,fetcher:async()=>{t+=600;return {ok:true,status:200,json:async()=>valid()};}});
+ await study.sweep(["BTC"],ws);
+ const a=study.report(t);
+ assert.equal(a.recoveryEvidence.totals.observations,1);
+ assert.equal(a.recoveryEvidence.totals.timelyReceiptWhileWsStale,1);
+ assert.equal(a.recoveryEvidence.totals.contemporaneousPairs,0);
+ assert.equal(a.recoveryEvidence.sourceTimestampVerified,false);
+ assert.equal(a.recoveryEvidence.executionEligible,false);
+ assert.equal(a.canWritePaperLedgers,false);
+ assert.equal(ws.get("BTC").receivedAt,now-5000);
+});
+test("only contemporaneous stream and timely REST pairs count toward quote agreement",async()=>{
+ let t=now;const ws=new Map();
+ const study=new RestQuoteShadow({clock:()=>t,fetcher:async()=>{
+  t+=500;ws.set("BTC",{bid:100,ask:100.01,receivedAt:t-50});
+  return {ok:true,status:200,json:async()=>valid()};
+ }});
+ await study.sweep(["BTC"],ws);
+ const a=study.report(t).recoveryEvidence.totals;
+ assert.equal(a.contemporaneousPairs,1);
+ assert.equal(a.pairedMidWithin5Bps,1);
+ assert.equal(a.timelyReceiptWhileWsStale,0);
+});
+test("slow REST response cannot count as timely evidence despite recent local receipt",async()=>{
+ let t=now;
+ const study=new RestQuoteShadow({clock:()=>t,fetcher:async()=>{t+=1900;return {ok:true,status:200,json:async()=>valid()};}});
+ await study.sweep(["BTC"],new Map());
+ const a=study.report(t);
+ assert.equal(a.rows[0].freshRestNow,true);
+ assert.equal(a.recoveryEvidence.totals.restTimelyReceipts,0);
+ assert.equal(a.recoveryEvidence.totals.timelyReceiptWhileWsStale,0);
+ assert.equal(a.recoveryEvidence.executionEligible,false);
+});

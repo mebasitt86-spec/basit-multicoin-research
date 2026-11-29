@@ -27,6 +27,7 @@ import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
 import {BitgetGoldPaper} from "./bitget-gold-paper.js";
+import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
@@ -175,6 +176,7 @@ const v4Telegram=activeV4Paper?
   getV5Books:()=>v5Shadow?.state.books??null,
   getFailedLongSnapshot:()=>failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,
   getFailedLongBooks:()=>failedLongPilot?.state.books??null,
+  getGoldSnapshot:()=>bitgetGoldPaper?.report()??null,
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
   pairCode:process.env.TELEGRAM_PAIR_CODE,
@@ -956,11 +958,11 @@ let bitgetMetals=null,bitgetProbeBusy=false,metalsResearchObserver=null,metalsRe
 if(METALS_DIRECT_ENABLED){try{metalsResearchObserver=await new MetalsResearchObserver(process.env.DATA_DIR).init();}catch(err){metalsResearchInitError=String(err?.message??err).slice(0,120);console.warn("METALS_RESEARCH_INIT_WARNING "+metalsResearchInitError);}}
 let bitgetGoldPaper=null,bitgetGoldInitError=null;
 if(METALS_DIRECT_ENABLED&&process.env.BITGET_GOLD_PAPER_ENABLED==="true"){try{bitgetGoldPaper=await new BitgetGoldPaper(process.env.DATA_DIR).init();}catch(err){bitgetGoldInitError=String(err?.message??err).slice(0,120);console.warn("BITGET_GOLD_INIT_WARNING "+bitgetGoldInitError);}}
-let goldQuoteBusy=false,goldQuoteStats={samples:0,errors:0,lastError:null};
+const goldStream=new BitgetGoldStream();let goldQuoteBusy=false,goldQuoteStats={samples:0,streamSamples:0,errors:0,lastError:null},lastGoldRestAt=0;
 async function refreshFastGoldQuote(){
  if(!bitgetGoldPaper||bitgetGoldPaper.disabled||goldQuoteBusy||bitgetProbeBusy)return;
  goldQuoteBusy=true;
- try{const q=await sampleBitgetGoldQuote();await bitgetGoldPaper.observe(null,q,Date.now());goldQuoteStats.samples++;goldQuoteStats.lastError=null;}
+ try{let q=goldStream.fresh();if(q){goldQuoteStats.streamSamples++;}else{if(Date.now()-lastGoldRestAt<3000)return;lastGoldRestAt=Date.now();q=await sampleBitgetGoldQuote();goldQuoteStats.samples++;}await bitgetGoldPaper.observe(null,q,Date.now());goldQuoteStats.lastError=null;}
  catch(err){goldQuoteStats.errors++;goldQuoteStats.lastError=String(err?.message??err).slice(0,120);}
  finally{goldQuoteBusy=false;}
 }
@@ -1367,7 +1369,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:goldQuoteStats,bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1849,7 +1851,7 @@ server.listen(PORT,HOST,()=>{
    const bitgetRun=()=>void refreshBitgetMetals().catch(err=>
     console.warn("BITGET_METALS_WARNING "+String(err?.message??err).slice(0,150)));
    setTimeout(bitgetRun,35000).unref();setInterval(bitgetRun,120000).unref();
-   if(bitgetGoldPaper){const fast=()=>void refreshFastGoldQuote();setTimeout(fast,40000).unref();setInterval(fast,3000).unref();const health=()=>console.log("BITGET_GOLD_QUOTE_HEALTH "+JSON.stringify({...goldQuoteStats,quoteFresh:bitgetGoldPaper.report().quoteFresh,realOrders:false}));setInterval(health,60000).unref();}
+   if(bitgetGoldPaper){goldStream.start();const fast=()=>void refreshFastGoldQuote();setTimeout(fast,40000).unref();setInterval(fast,1000).unref();const health=()=>console.log("BITGET_GOLD_QUOTE_HEALTH "+JSON.stringify({...goldQuoteStats,stream:goldStream.health(),quoteFresh:bitgetGoldPaper.report().quoteFresh,realOrders:false}));setInterval(health,60000).unref();}
   }
   if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
     goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({

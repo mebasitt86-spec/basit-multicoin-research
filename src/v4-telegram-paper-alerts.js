@@ -12,7 +12,7 @@ const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
  seen:{},lastScanAt:null,delivered:0,tradeAlertsSent:0,lastDeliveryAt:null,lastPollAt:null,
  lastError:null,firstConnectedSent:false,baselineAt:null,
  lastPollError:null,pollFailures:0,lastTradeError:null,
- v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,lastHeartbeatAt:null,heartbeatCount:0});
+ v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,lastHeartbeatAt:null,heartbeatCount:0});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
 const iso=x=>epoch(x)===null?"UNRECORDED":new Date(epoch(x)).toLocaleString(
@@ -153,15 +153,30 @@ function savedEvents(rows,books,seen,recoverySince,engine){
  return {events:out,baselineKeys:baselines};
 }
 
+export function goldTelegramEvents(g,seen={},baselineAt=null){
+ if(g?.venue!=="BITGET"||g.symbol!=="XAUUSDT"||g.paperOnly!==true||g.realOrders!==false||!Array.isArray(g.trades))throw Error("GOLD_TELEGRAM_SOURCE_ISOLATION_FAILED");
+ const cutoff=epoch(baselineAt);if(cutoff===null)return [];
+ const out=[],ids=new Set();
+ for(const p of [...g.trades,...(g.position?[g.position]:[])]){
+  if(p.symbol!=="XAUUSDT"||p.venue!=="BITGET"||![1,-1].includes(p.side)||!Number.isSafeInteger(p.entryAt)||![p.entry,p.qty,p.stop,p.target].every(x=>Number.isFinite(x)&&x>0))throw Error("GOLD_TELEGRAM_INVALID_SAVED_ROW");
+  const id="BITGET_GOLD|"+p.entryAt+"|"+p.side;
+  if(ids.has(id))throw Error("GOLD_TELEGRAM_DUPLICATE_ROW");ids.add(id);
+  const closed=Number.isSafeInteger(p.exitAt),side=p.side===1?"LONG":"SHORT";
+  if(closed&&(!Number.isFinite(p.net)||!Number.isFinite(p.exit)||p.exit<=0||p.exitAt<p.entryAt))throw Error("GOLD_TELEGRAM_INVALID_EXIT");
+  if(p.entryAt>=cutoff&&!seen[id+"|ENTRY"])out.push({key:id+"|ENTRY",coin:"XAU",kind:closed?"RECOVERED_ENTRY":"ENTRY",at:p.entryAt,message:[closed?"🟠 BITGET GOLD PAPER ENTRY RECOVERED — XAUUSDT":"🟢 BITGET GOLD PAPER TRADE OPENED — XAUUSDT","Side: "+side+" | "+p.policy,"Entry: "+num(p.entry)+" | Qty: "+num(p.qty,8),"SL: "+num(p.stop)+" | TP: "+num(p.target),"Opened: "+iso(p.entryAt),closed?"Already closed; not a new signal.":"Independent paper wallet; not a live order."].join("\n")});
+  if(closed&&p.exitAt>=cutoff&&!seen[id+"|EXIT"])out.push({key:id+"|EXIT",coin:"XAU",kind:"EXIT",at:p.exitAt,message:[(p.reason==="STOP"?"🔴":p.reason==="TARGET"?"🎯":"⚪")+" BITGET GOLD PAPER TRADE CLOSED — XAUUSDT","Side: "+side+" | "+p.reason,"Entry: "+num(p.entry)+" | Exit: "+num(p.exit),"SL: "+num(p.stop)+" | TP: "+num(p.target),"SAVED NET PnL: "+num(p.net,5)+" USDT","Closed: "+iso(p.exitAt),"Independent BITGET paper wallet · not a live order."].join("\n")});
+ }
+ return out.sort((a,b)=>a.at-b.at);
+}
 export class V4TelegramPaperAlerts {
  constructor({dir,getSnapshot,getBooks,getV5Snapshot=null,getV5Books=null,
-   getFailedLongSnapshot=null,getFailedLongBooks=null,
+   getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,
    token="",pairCode="",chatId="",statusIntervalMinutes=0,
    fetchImpl=fetch,clock=Date.now}){
   this.dir=resolve(dir);this.file=join(this.dir,NOTIFIER_FILE);
   this.getSnapshot=getSnapshot;this.getBooks=getBooks;
   this.getV5Snapshot=getV5Snapshot;this.getV5Books=getV5Books;
-  this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;
+  this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;
   const minutes=Number(statusIntervalMinutes);
   this.statusIntervalMs=Number.isFinite(minutes)&&minutes>=30&&minutes<=1440?minutes*60000:0;
   this.token=String(token??"").trim();
@@ -200,7 +215,7 @@ export class V4TelegramPaperAlerts {
     !!this.state.lastDeliveryAt&&!this.state.lastTradeError,
    pollHealthy:!this.state.lastPollError, pollFailures:this.state.pollFailures,
    lastPollError:this.state.lastPollError,lastTradeError:this.state.lastTradeError,
-   v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,
+   v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,goldTradeAlertsSent:this.state.goldTradeAlertsSent,goldBaselineEstablished:!!this.state.goldBaselineAt,
    statusIntervalMinutes:this.statusIntervalMs/60000,
    lastHeartbeatAt:this.state.lastHeartbeatAt,heartbeatCount:this.state.heartbeatCount,
    baselineEstablished:this.state.baseline===true,
@@ -234,7 +249,7 @@ export class V4TelegramPaperAlerts {
  statusMessage(label="V4 + V5 PAPER SYSTEM STATUS"){
   const snap=this.getSnapshot(),f=snap?.forwardSignalFunnel?.total??{};
   const count=x=>Number.isFinite(x)?String(x):"UNAVAILABLE";
-  const v5=this.getV5Snapshot?.(),pilot=this.getFailedLongSnapshot?.();
+  const v5=this.getV5Snapshot?.(),pilot=this.getFailedLongSnapshot?.(),gold=this.getGoldSnapshot?.();
   const blocked=Object.entries(snap?.forwardSignalFunnel?.coins??{})
    .filter(([,c])=>c.last24h?.policyBlockedSignals>0)
    .map(([coin,c])=>coin+" ("+c.last24h.policyBlockedSignals+")").join(", ");
@@ -252,6 +267,7 @@ export class V4TelegramPaperAlerts {
    pilot?.mode==="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"?"FAILED LONG EXPERIMENT: "+count(pilot.initialized)+"/4 initialized, "+count(pilot.open)+" open, "+count(pilot.closed)+" closed, "+num(pilot.netUSDT,4)+" USDT realized":"Failed LONG pilot unavailable or disabled",
    ...[["V5",v5],["FAILED LONG",pilot]].filter(([,r])=>r?.open>0).map(([name,r])=>name+" open net: "+(Number.isFinite(r.unrealizedNetUSDT)?num(r.unrealizedNetUSDT,4)+" USDT":"UNAVAILABLE ("+count(r.unpricedOpen)+" unpriced)")),
    "Telegram V4 / V5 / FAILED LONG trade alerts: "+this.state.tradeAlertsSent+" / "+this.state.v5TradeAlertsSent+" / "+this.state.failedLongTradeAlertsSent,
+   ...(gold?.venue==="BITGET"?["BITGET GOLD: "+(gold.position?"1":"0")+" open / "+count(gold.trades?.length)+" closed · "+num(gold.realizedPnl,4)+" USDT realized · "+this.state.goldTradeAlertsSent+" alerts"]:[]),
    "Telegram polling: "+(this.state.lastPollError?"TEMPORARY ERROR":"OK"),
    snap?.openPositions===0&&f.paperEntries===0?"No saved V4 entries in the last 24 hours; no trade alert is expected.":"Only saved paper fills generate trade alerts.",
    "Status notification, NOT a trade. No broker orders.",
@@ -270,7 +286,7 @@ export class V4TelegramPaperAlerts {
     if(!this.state.chatId&&chat.type==="private"&&cmd==="/start "+this.pairCode){
      this.state.chatId=String(chat.id);
      this.state.baseline=false;this.state.seen={};this.state.firstConnectedSent=false;
-     this.state.baselineAt=null;
+     this.state.baselineAt=null;this.state.goldBaselineAt=null;
      await this.save();
      await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh 28-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
     }else if(String(chat.id)===String(this.state.chatId)){
@@ -293,6 +309,7 @@ export class V4TelegramPaperAlerts {
    if(engine==="V4")this.state.tradeAlertsSent++;
    else if(engine==="V5")this.state.v5TradeAlertsSent++;
    else if(engine==="FAILED LONG")this.state.failedLongTradeAlertsSent++;
+   else if(engine==="BITGET GOLD")this.state.goldTradeAlertsSent++;
    else throw Error("UNKNOWN_TELEGRAM_ENGINE");
    await this.save();
    console.log(engine.replaceAll(" ","_")+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
@@ -333,6 +350,11 @@ export class V4TelegramPaperAlerts {
   const {events}=failedLongTelegramEvents(s,this.getFailedLongBooks?.(),this.state.seen);
   return {events:await this.deliverEvents(events,"FAILED LONG")};
  }
+ async scanGold(){
+  const g=this.getGoldSnapshot?.();if(!g)return {events:0,disabled:true};
+  if(!this.state.goldBaselineAt){goldTelegramEvents(g,{},null);this.state.goldBaselineAt=new Date(this.clock()).toISOString();await this.save();return {events:0,baseline:true};}
+  return {events:await this.deliverEvents(goldTelegramEvents(g,this.state.seen,this.state.goldBaselineAt),"BITGET GOLD")};
+ }
  async heartbeat(){
   if(!this.statusIntervalMs)return false;
   const last=epoch(this.state.lastHeartbeatAt),now=this.clock();
@@ -363,6 +385,7 @@ export class V4TelegramPaperAlerts {
      try{result=await this.scan();}catch(err){deliveryErrors.push("V4: "+redact(err?.message));}
      try{await this.scanV5();}catch(err){deliveryErrors.push("V5: "+redact(err?.message));}
      try{await this.scanFailedLong();}catch(err){deliveryErrors.push("FAILED LONG: "+redact(err?.message));}
+     try{await this.scanGold();}catch(err){deliveryErrors.push("BITGET GOLD: "+redact(err?.message));}
      this.state.lastTradeError=deliveryErrors.length?deliveryErrors.join("; "):null;
      errors.push(...deliveryErrors);
      if(!deliveryErrors.length)try{await this.heartbeat();}

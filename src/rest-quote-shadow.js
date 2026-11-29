@@ -20,6 +20,8 @@ export class RestQuoteShadow{
   this.lastAttempts=new Map();this.latest=new Map();this.startedAt=null;
   this.attempts=0;this.successes=0;this.failures=0;this.rateLimitEvents=0;
   this.pausedUntil=0;this.active=false;this.lastError=null;
+  // Process-local observational counters; no quote is promoted to execution.
+  this.recoveryEvidence=new Map();
  }
  async sweep(coins,websocketQuotes,{openCoins=[]}={}){
   const at=this.clock();
@@ -59,7 +61,21 @@ export class RestQuoteShadow{
      this.latest.set(coin,{...quote,restLatencyMs:quote.receivedAt-start,
       streamQuoteAgeMs:age(old,quote.receivedAt),
       midDifferenceFromLastStreamBps:deltaBps});
-     this.successes++;results.push({coin,ok:true,restLatencyMs:quote.receivedAt-start,deltaBps});
+     const evidence=this.recoveryEvidence.get(coin)??{observations:0,restTimelyReceipts:0,wsStillStaleAtReceipt:0,timelyReceiptWhileWsStale:0,contemporaneousPairs:0,pairedMidWithin5Bps:0,pairedMidOutside5Bps:0};
+     const latency=quote.receivedAt-start,wsAge=age(old,quote.receivedAt);
+     const timely=latency>=0&&latency<=this.staleAfterMs;
+     const wsFresh=Number.isSafeInteger(old?.receivedAt)&&wsAge>=0&&wsAge<=this.staleAfterMs;
+     evidence.observations++;
+     if(timely)evidence.restTimelyReceipts++;
+     if(!wsFresh)evidence.wsStillStaleAtReceipt++;
+     if(timely&&!wsFresh)evidence.timelyReceiptWhileWsStale++;
+     if(timely&&wsFresh&&Number.isFinite(deltaBps)){
+       evidence.contemporaneousPairs++;
+       if(Math.abs(deltaBps)<=5)evidence.pairedMidWithin5Bps++;
+       else evidence.pairedMidOutside5Bps++;
+     }
+     this.recoveryEvidence.set(coin,evidence);
+     this.successes++;results.push({coin,ok:true,restLatencyMs:latency,deltaBps});
      }finally{clearTimeout(timeout);}
     }catch(err){this.failures++;this.lastError=String(err?.message||err).slice(0,120);
       results.push({coin,ok:false,error:this.lastError});}
@@ -74,7 +90,8 @@ export class RestQuoteShadow{
    restAgeMs:now-q.receivedAt,restLatencyMs:q.restLatencyMs,
    streamQuoteAgeMsAtComparison:q.streamQuoteAgeMs,
    midDifferenceFromLastStreamBps:q.midDifferenceFromLastStreamBps,
-   freshRestNow:now>=q.receivedAt&&now-q.receivedAt<=1500
+   freshRestNow:now>=q.receivedAt&&now-q.receivedAt<=1500,
+   recoveryEvidence:{...this.recoveryEvidence.get(q.coin)}
   })).sort((a,b)=>a.coin.localeCompare(b.coin));
   return {mode:"READ_ONLY_REST_QUOTE_FRESHNESS_COMPARISON",liveOrders:false,
    canWritePaperLedgers:false,canReplaceWebSocketQuotes:false,
@@ -83,6 +100,7 @@ export class RestQuoteShadow{
    successes:this.successes,failures:this.failures,rateLimitEvents:this.rateLimitEvents,
    pausedUntil:this.pausedUntil>now?new Date(this.pausedUntil).toISOString():null,
    lastError:this.lastError,comparedSymbols:rows.length,
+   recoveryEvidence:{scope:"PROCESS_LOCAL_SINCE_START",timelyReceiptLimitMs:this.staleAfterMs,comparisonMidToleranceBps:5,sourceTimestampVerified:false,executionEligible:false,totals:[...this.recoveryEvidence.values()].reduce((out,x)=>{for(const [k,v] of Object.entries(x))out[k]=(out[k]??0)+v;return out;},{})},
    rows,warning:"Independent REST observations are not used for paper fills or trading until freshness, request limits and price discrepancies have been evaluated."};
  }
 }

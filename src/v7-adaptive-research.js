@@ -70,7 +70,7 @@ export function advanceV7(r,b,now,model=adaptiveSignal){
  const d=model(b);r.regime=d.regime;const s=d.signal;
  if(!s||!policies.includes(s.policy)||![-1,1].includes(s.side)||!finite(s.atr)||s.atr<=0)return;
  r.signals++;if(r.pending){r.busy++;return;}
- // Do not model a next-open entry that predates the actual observation.
+ // Only accept a promptly observed close. Next-open is a hypothetical reference, not an executable or observed fill.
  if(now-(latest+STEP)>120000){r.missed++;return;}
  r.pending={...s,signalAt:latest,observedAt:now};
 }
@@ -81,7 +81,7 @@ export class V7AdaptiveResearch{
  async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state=seed();}
   const d=this.state;if(d.version!==1||d.mode!=="V7_ADAPTIVE_RESEARCH_ONLY"||!V7_COINS.every(c=>{const r=d.rows?.[c];return r&&(r.last===null||Number.isSafeInteger(r.last))&&["signals","missed","busy"].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&policies.every(p=>{const v=r.cohorts?.[p];return v&&["matched","rejected","unavailable"].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0)&&["fixed","trailing","stressFixed","stressTrailing"].every(k=>validMetric(v[k])&&v[k].n===v.matched);});}))throw Error("INVALID_V7_STATE");return this;}
  async scan(){if(this.busy||!this.state)return;this.busy=true;try{const now=this.clock(),next=structuredClone(this.state),due=V7_COINS.filter(c=>next.rows[c].last!==expected(now));if(!due.length)return;
-  for(let i=0;i<due.length;i+=2)await Promise.all(due.slice(i,i+2).map(async c=>{try{const b=await this.fetcher(c,"30m",300,{now,noCache:true}),r=structuredClone(next.rows[c]);advanceV7(r,b,now);next.rows[c]=r;delete this.errors[c];}catch(e){this.errors[c]=String(e?.message??e).slice(0,120);}}));
+  for(let i=0;i<due.length;i+=2)await Promise.all(due.slice(i,i+2).map(async c=>{try{const b=await this.fetcher(c,"30m",300,{now,noCache:true}),r=structuredClone(next.rows[c]);advanceV7(r,b,this.clock());next.rows[c]=r;delete this.errors[c];}catch(e){this.errors[c]=String(e?.message??e).slice(0,120);}}));
   const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;
  }finally{this.busy=false;}}
  report(now=this.clock()){const rows=V7_COINS.map(coin=>{const r=this.state?.rows[coin];return {coin,state:this.errors[coin]?"ERROR":r?.last===expected(now)?"CURRENT":"LAGGING",error:this.errors[coin]??null,regime:r?.regime??null,signals:r?.signals??0,missed:r?.missed??0,busy:r?.busy??0,pending:r?.pending?{policy:r.pending.policy,side:r.pending.side}:null,cohorts:policies.map(policy=>{const c=r?.cohorts[policy]??cohort();return {policy,matched:c.matched,rejected:c.rejected,unavailable:c.unavailable,...Object.fromEntries(["fixed","trailing","stressFixed","stressTrailing"].map(k=>[k,summary(c[k])]))};})};});

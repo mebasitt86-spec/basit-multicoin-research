@@ -52,7 +52,9 @@ export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal){
  if(!size){decision(g,now,"SIZE_REJECTED");return changed;}
  // Require at least 1.3R under both ordinary and stressed exit-cost assumptions.
  const quality=evaluatePaperEntryQuality({side:sig.side,entry,qty:size.qty,entryFee:size.entryFee,referenceDistance:3.1*sig.atr,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,feeBps:FEE,slippageBps:SLIP,referenceKind:"FIXED_TARGET"});
- const stress=evaluatePaperEntryQuality({side:sig.side,entry,qty:size.qty,entryFee:size.entryFee,referenceDistance:3.1*sig.atr,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,feeBps:FEE,slippageBps:19,referenceKind:"FIXED_TARGET"});
+ const stressStopExit=(entry-sig.side*dist)*(1-sig.side*19/10000);
+ const stressLoss=sig.side*size.qty*(entry-stressStopExit)+size.entryFee+size.qty*stressStopExit*FEE/10000;
+ const stress=evaluatePaperEntryQuality({side:sig.side,entry,qty:size.qty,entryFee:size.entryFee,referenceDistance:3.1*sig.atr,plannedStopLossAtEntryUSDT:stressLoss,feeBps:FEE,slippageBps:19,referenceKind:"FIXED_TARGET"});
  if(!quality.eligible||quality.referenceRewardRisk<1.3||!stress.eligible||stress.referenceRewardRisk<1){decision(g,now,"COST_RISK_REJECTED",{policy:sig.policy,netR:quality.referenceRewardRisk??null,stressR:stress.referenceRewardRisk??null});return changed;}
  if(size.qty>(sig.side===1?q.askQty:q.bidQty)){decision(g,now,"DISPLAYED_DEPTH_TOO_SMALL");return changed;}
  g.position={symbol:SYMBOL,venue:"BITGET",side:sig.side,policy:sig.policy,entry,entryAt:now,entryQuoteAt:q.quoteAt,qty:size.qty,entryFee:size.entryFee,stop:entry-sig.side*dist,target:entry+sig.side*3.1*sig.atr,netR:quality.referenceRewardRisk};

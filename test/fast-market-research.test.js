@@ -12,7 +12,8 @@ test("fast scanner isolates twelve fixed profiles, including Bitget metals",()=>
  assert.equal(FAST_PROFILES.length,12);assert.equal(new Set(FAST_PROFILES.map(p=>p.id)).size,12);
  assert.equal(FAST_PROFILES.filter(p=>p.venue==="BITGET").length,2);
  assert.equal(fastSignals(p,bars(p)).signals.length,0);
- const b=bars(p);b.at(-1).low=96;b.at(-1).close=101;
+ const volatile=bars(p);volatile.at(-1).low=96;volatile.at(-1).close=101;assert.equal(fastSignals(p,volatile).reason,"VOLATILITY_GATE");
+ const b=bars(p).map(x=>({...x,high:101,low:99}));b.at(-1).low=98;b.at(-1).close=100.5;
  assert.ok(fastSignals(p,b).signals.some(s=>s.policy==="LIQUIDITY_SWEEP"&&s.side===1));
  assert.throws(()=>validateFastBars(p,b,now+p.step),/STALE/);
 });

@@ -41,3 +41,38 @@ test("no retrospective entries or duplicate results; restart preserves independe
 test("terminal identifies research as hypothetical and clears at sign-in",async()=>{
  const h=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8"),j=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");assert.ok(h.includes('id="fastRows"'));assert.match(h,/no real orders or actual paper fills/);assert.ok(j.includes('renderFast(s.fastResearch,s.fastResearchInitError)'));assert.ok(j.includes('put("fastStatus","Sign in to view")'));
 });
+
+test("fast rejection diagnostics distinguish invalid levels and cost-adjusted risk without changing legacy reason",()=>{
+ const b=bars(p,now+p.step);
+ const invalid=fastOutcome(p,{signalAt:now-p.step,side:1,atr:100},b);
+ assert.equal(invalid.state,"REJECTED");assert.equal(invalid.reason,"SIZE_OR_LEVEL");
+ assert.equal(invalid.diagnostic.reason,"INVALID_STOP_OR_TARGET");
+ const small=fastOutcome(p,{signalAt:now-p.step,side:1,atr:.05},b);
+ assert.equal(small.state,"REJECTED");assert.equal(small.reason,"COST_ADJUSTED_R");
+ assert.equal(small.diagnostic.reason,"MODELED_COSTS_EXCEED_REFERENCE_REWARD");
+ assert.ok(small.diagnostic.netReferenceRewardUSDT<0);
+ assert.equal(small.diagnostic.observedSpreadBps,null);
+ assert.equal(small.diagnostic.feeBpsPerSide,10);
+});
+test("fast rejection counts retain old unknown reasons and classify base/stress once per completed pair",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"fast-reject-test-"));try{
+ const a=await new FastResearch(dir,{clock:()=>now}).init();
+ const r=a.state.rows[p.id],c=r.cohorts.LIQUIDITY_SWEEP;
+ c.rejected=5;r.gates.COST_OR_SIZE_REJECTED=5;
+ const report=()=>a.report().rows.find(x=>x.id===p.id).cohorts.find(x=>x.policy==="LIQUIDITY_SWEEP").rejectionDiagnostics;
+ assert.equal(report().legacyUnclassified,5);
+ advanceFast(p,r,bars(p),now,none);
+ const small=()=>({reason:"SIGNAL",signals:[{policy:"LIQUIDITY_SWEEP",side:1,atr:.05}]});
+ advanceFast(p,r,bars(p,now+p.step),now+p.step,small);
+ const next=bars(p,now+2*p.step);
+ advanceFast(p,r,next,now+2*p.step,none);
+ advanceFast(p,r,next,now+2*p.step,none);
+ assert.equal(c.rejected,6);assert.equal(r.gates.COST_OR_SIZE_REJECTED,6);
+ const d=report();assert.equal(d.legacyUnclassified,5);assert.equal(d.detailedPairs,1);
+ assert.equal(d.base.MODELED_COSTS_EXCEED_REFERENCE_REWARD,1);
+ assert.equal(d.stress.MODELED_COSTS_EXCEED_REFERENCE_REWARD,1);
+ assert.equal(d.recent.length,1);assert.equal(c.base.n,0);assert.equal(c.stress.n,0);
+ assert.equal(d.recent[0].base.slippageBpsPerSide,8);
+ assert.equal(d.recent[0].stress.slippageBpsPerSide,19);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

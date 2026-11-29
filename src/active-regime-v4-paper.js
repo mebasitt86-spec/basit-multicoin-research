@@ -278,6 +278,8 @@ export class ActiveRegimeV4Paper{
      entryPrice:t.entryPrice,exitPrice:t.exitPrice,qty:t.qty,
      netPnl:t.netPnl,reason:t.reason,policy:t.signalPolicy,
      entryFee:t.entryFee,exitFee:t.exitFee,
+     plannedStopLossAtEntryUSDT:t.plannedStopLossAtEntryUSDT??null,riskBudgetUSDT:t.riskBudgetUSDT??null,riskBudgetBreachedAtExit:t.riskBudgetBreachedAtExit??null,
+     entrySpreadBps:t.entrySpreadBps??null,exitSpreadBps:t.exitSpreadBps??null,
      savedStopAtExit:t.savedStopAtExit??null,
      savedTargetAtExit:t.savedTargetAtExit??null,
      executionSource:t.executionSource}))};

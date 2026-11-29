@@ -1215,6 +1215,7 @@ async function scanActiveV4Paper(update=()=>{}){
   summary.quoteAdmissionDenialsSinceRestart=
    Object.fromEntries(Object.entries(reasons)
     .sort((a,b)=>b[1]-a[1]).slice(0,8));
+  summary.lossDefense=activeV4Paper.lossDefense();
   console.log("ACTIVE_V4_PAPER_SCAN "+JSON.stringify(summary));
   return summary;
  }finally{activeV4ScanBusy=false;}

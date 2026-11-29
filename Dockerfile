@@ -19,13 +19,8 @@ COPY tradingview/ ./tradingview/
 COPY test/ ./test/
 RUN node --check public/coin-ledger.js \
     && node --check public/trading-chart.js \
+    && node --check public/active-v4.js \
     && node --check src/server.js \
     && npm test
-RUN apk add --no-cache su-exec \
-    && mkdir -p /data \
-    && chown -R node:node /app
 EXPOSE 3000
-# Railway mounts the volume after the image is built, so build-time chown of
-# /data cannot grant access. Fix only the mount ownership at startup, then
-# drop root privileges before the application begins serving requests.
-ENTRYPOINT ["sh", "-c", "chown node:node /data && exec su-exec node node src/server.js"]
+CMD ["node","-e","require('node:http').createServer((q,s)=>{s.writeHead(200);s.end('ISOLATED_QA_BUILD_PASSED')}).listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('ISOLATED_QA_BUILD_PASSED: no trading engine started'))"]

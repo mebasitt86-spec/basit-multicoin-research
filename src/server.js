@@ -26,6 +26,7 @@ import {ExpansionObserver} from "./expansion-observer.js";
 import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
 import {FastResearch} from "./fast-market-research.js";
 import {SpotVenueObserver} from "./spot-venue-depth-research.js";
+import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
 import {BitgetGoldPaper} from "./bitget-gold-paper.js";
@@ -157,7 +158,9 @@ if(activeV4Paper){
 }
 let v7Research=null,v7InitError=null;
 if(activeV4Paper){try{v7Research=await new V7AdaptiveResearch(process.env.DATA_DIR).init();}catch(err){v7InitError=String(err?.message??err).slice(0,120);console.warn("V7_INIT_WARNING "+v7InitError);}}
-const spotVenueObserver=activeV4Paper?new SpotVenueObserver():null;
+let venueEvidence=null,venueEvidenceInitError=null;
+if(activeV4Paper){try{venueEvidence=await new SpotVenueEvidence(process.env.DATA_DIR).init();}catch(err){venueEvidenceInitError=String(err?.message??err).slice(0,120);console.warn("VENUE_EVIDENCE_INIT_WARNING "+venueEvidenceInitError);}}
+const spotVenueObserver=activeV4Paper?new SpotVenueObserver({evidence:venueEvidence}):null;
 let fastResearch=null,fastResearchInitError=null;
 if(activeV4Paper){try{fastResearch=await new FastResearch(process.env.DATA_DIR).init();}catch(err){fastResearchInitError=String(err?.message??err).slice(0,120);console.warn("FAST_RESEARCH_INIT_WARNING "+fastResearchInitError);}}
 let derivativeContext=null,derivativeContextInitError=null;
@@ -1374,7 +1377,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,spotVenueResearch:spotVenueObserver?.report()??null,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});

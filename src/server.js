@@ -962,7 +962,8 @@ async function refreshFastGoldQuote(){
  finally{goldQuoteBusy=false;}
 }
 async function refreshBitgetMetals(){
- if(!METALS_DIRECT_ENABLED||bitgetProbeBusy||goldQuoteBusy)return;
+ if(!METALS_DIRECT_ENABLED||bitgetProbeBusy)return;
+ if(goldQuoteBusy){setTimeout(()=>void refreshBitgetMetals().catch(err=>console.warn("BITGET_METALS_WARNING "+String(err?.message??err).slice(0,120))),1000).unref();return;}
  bitgetProbeBusy=true;
  try{
   const samples={};

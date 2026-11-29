@@ -55,3 +55,12 @@ test("quote-only observation updates exits but cannot open a new candle entry",(
  advanceBitgetGold(g,later,quote(t),t,sig(1));const p=g.position;assert.ok(p);
  advanceBitgetGold(g,null,quote(t+1000,p.stop-1,p.stop-.99),t+1000,sig(1));assert.equal(g.position,null);assert.equal(g.trades.length,1);
 });
+
+test("gold quote-only sampler validates exact symbol, category, age and book",async()=>{
+ const {sampleBitgetGoldQuote}=await import("../src/bitget-metals-probe.js");
+ const row={symbol:"XAUUSDT",category:"USDT-FUTURES",bid1Price:"3600",ask1Price:"3600.01",bid1Size:"20",ask1Size:"20",markPrice:"3600",ts:String(now)};
+ const fetcher=async url=>{assert.equal(url.hostname,"api.bitget.com");assert.equal(url.searchParams.get("symbol"),"XAUUSDT");return {ok:true,json:async()=>({code:"00000",data:[row]})};};
+ const q=await sampleBitgetGoldQuote({fetcher,clock:()=>now});assert.equal(q.venue,"BITGET");assert.equal(q.bid,3600);
+ await assert.rejects(()=>sampleBitgetGoldQuote({fetcher,clock:()=>now+10001}),/STALE/);
+ row.ask1Price="3599";await assert.rejects(()=>sampleBitgetGoldQuote({fetcher,clock:()=>now}),/INVALID/);
+});

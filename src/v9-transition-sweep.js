@@ -20,8 +20,16 @@ export function v9TransitionSignal(b,btc,at){
  const marketShort=q.close<f[j]&&q.close<prev.low&&q.close<q.open;
  const long=sweepLong&&x.close>p.high+.03*a&&x.close>x.open&&marketLong;
  const short=sweepShort&&x.close<p.low-.03*a&&x.close<x.open&&marketShort;
- if(!long&&!short)return none("WAIT_SWEEP_CONFIRMATION");
- return {side:long?1:-1,policy:long?"V9_TRANSITION_SWEEP_LONG":"V9_TRANSITION_SWEEP_SHORT",reason:"CONFIRMED_TRANSITION_SWEEP",atr:a,market:long?1:-1};
+ // Log the three separate requirements rather than attributing all missed
+ // entries to one generic confirmation gate. This does not change admission.
+ const confirmationLong=x.close>p.high+.03*a&&x.close>x.open;
+ const confirmationShort=x.close<p.low-.03*a&&x.close<x.open;
+ const evidence={sweepLong,sweepShort,confirmationLong,confirmationShort,marketLong,marketShort,
+  atrPct:a/x.close*100,volumeRatio:x.volume/median,
+  stage:long||short?"CONFIRMED":!sweepLong&&!sweepShort?"NO_SWEEP":
+   !(sweepLong&&confirmationLong||sweepShort&&confirmationShort)?"WAIT_LOCAL_CONFIRMATION":"WAIT_BTC_CONFIRMATION"};
+ if(!long&&!short)return {...none("WAIT_SWEEP_CONFIRMATION"),evidence};
+ return {side:long?1:-1,policy:long?"V9_TRANSITION_SWEEP_LONG":"V9_TRANSITION_SWEEP_SHORT",reason:"CONFIRMED_TRANSITION_SWEEP",atr:a,market:long?1:-1,evidence};
 }
 export function v9SignalSeries(b,btc,at){
  const side=Array(b.length).fill(0),policies=Array(b.length).fill("");

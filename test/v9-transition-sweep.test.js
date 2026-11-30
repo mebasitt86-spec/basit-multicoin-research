@@ -35,6 +35,13 @@ test("V9 uses its own durable identity and forward quote fills; V8 remains uncha
  const z=await new V9ForwardShadow(dir,{clock:()=>now}).init();
  await z.scan("BTC",b.slice(0,-1),btc.slice(0,-1),now);assert.equal(z.snapshot(now).open,0);
  now=at+1000;await z.scan("BTC",b,btc,now);
+ const row=z.snapshot(now).coins.find(x=>x.coin==="BTC");
+ assert.equal(row.lastCandleClosedAt,new Date(at).toISOString());
+ assert.equal(row.missingClosedCandles,0);
+ assert.equal(row.candleState,"CURRENT");
+ const late=z.snapshot(now+step).coins.find(x=>x.coin==="BTC");
+ assert.equal(late.missingClosedCandles,1);
+ assert.equal(late.candleState,"LAGGING");
  const q=(bid,ask)=>({coin:"BTC",symbol:"BTCUSDT",bid,ask,bidQty:100,askQty:100,spreadBps:10000*(ask-bid)/((ask+bid)/2),receivedAt:now});
  const entered=await z.observedQuote("BTC",q(100.8,100.81),now);assert.equal(entered.kind,"ENTRY");
  const pos=z.state.books.BTC.position;assert.equal(pos.signalPolicy,"V9_TRANSITION_SWEEP_LONG");
@@ -44,4 +51,20 @@ test("V9 uses its own durable identity and forward quote fills; V8 remains uncha
  assert.equal(JSON.parse(await readFile(join(dir,"v8-market-retest-forward.json"),"utf8")).id,"V8_MARKET_RETEST_FORWARD_20261130");
  assert.equal(JSON.parse(await readFile(join(dir,"v9-transition-sweep-forward.json"),"utf8")).id,"V9_TRANSITION_SWEEP_FORWARD_20261130");
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("V9 decision evidence separates missing sweep, local confirmation and BTC confirmation",()=>{
+ const {b,btc,at}=fixture();
+ const yes=v9TransitionSignal(b,btc,at);
+ assert.equal(yes.evidence.stage,"CONFIRMED");
+ assert.equal(yes.evidence.sweepLong,true);
+ assert.equal(yes.evidence.confirmationLong,true);
+ assert.equal(yes.evidence.marketLong,true);
+ const noMarket=v9TransitionSignal(b,mirror(btc),at);
+ assert.equal(noMarket.side,0);
+ assert.equal(noMarket.evidence.stage,"WAIT_BTC_CONFIRMATION");
+ const noSweep=b.map((x,i)=>i===177?{...x,low:99.4}:x);
+ assert.equal(v9TransitionSignal(noSweep,btc,at).evidence.stage,"NO_SWEEP");
+ const noConfirm=b.map((x,i)=>i===178?{...x,close:100.3}:x);
+ assert.equal(v9TransitionSignal(noConfirm,btc,at).evidence.stage,"WAIT_LOCAL_CONFIRMATION");
 });

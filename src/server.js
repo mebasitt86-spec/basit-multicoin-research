@@ -15,6 +15,7 @@ import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
+import {V8_COSTS} from "./v8-market-retest.js";
 import {recentClosed,auditClosedCoin,summarizeClosedReview} from "./v4-closed-trade-review.js";
 import {v11SignalSeries} from "./v11-structure-reversal.js";
 import {compareSavedExits,summarizeExitComparisons} from "./v11-exit-comparison.js";
@@ -519,6 +520,7 @@ async function persistBtcMomentum(){
  finally{btcMomentumSaveBusy=false;}
 }
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
+const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_COSTS},V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},"FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS},V8:{books:v8Paper?.state?.books,costs:V8_COSTS},V9:{books:v9Paper?.state?.books,costs:V8_COSTS},V10:{books:v10Paper?.state?.books,costs:V8_COSTS},V11:{books:v11Paper?.state?.books,costs:V8_COSTS}});
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
 try{
   const saved=JSON.parse(await readFile(leadLagPath,"utf8"));
@@ -1458,11 +1460,8 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/active-trade-desk"){
       if(!activeV4Paper)return json(res,503,{error:"Active V4 ledger unavailable"});
-      const desk=activeTradeDesk({
-       V4:{books:activeV4Paper.state.books,costs:DEFAULT_COSTS},
-       V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},
-       "FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS}
-      },quoteObserver.quotes,Date.now(),restQuoteShadow.latest);
+      const includeResearch=url.searchParams.get("scope")==="all";
+      const desk=activeTradeDesk(allDeskGroups(),quoteObserver.quotes,Date.now(),restQuoteShadow.latest,{includeResearch});
       if(url.searchParams.get("live")==="1"){const {closed,...live}=desk;return json(res,200,{...live,historyIncluded:false});}
       return json(res,200,{...desk,historyIncluded:true});
     }
@@ -2023,9 +2022,9 @@ server.listen(PORT,HOST,()=>{
     const probeRestShadow=async()=>{
       try{
         const watch=activeQuoteWatch({subscribed:quoteObserver.coins,cutover:V4_CUTOVER,
-          books:[activeV4Paper?.state?.books,v5Shadow?.state?.books,failedLongPilot?.state?.books],
+          books:Object.values(allDeskGroups()).map(g=>g.books),
           legacyBooks:[store.state.paper,Object.fromEntries(Object.entries(challengers.state.coins??{}).map(([coin,x])=>[coin,x?.book]))]});
-        const openCoins=activeQuoteWatch({subscribed:quoteObserver.coins,cutover:V4_CUTOVER,books:[activeV4Paper?.state?.books,v5Shadow?.state?.books,failedLongPilot?.state?.books].map(group=>Object.fromEntries(Object.entries(group??{}).filter(([,b])=>b?.position))),legacyBooks:[]});
+        const openCoins=activeQuoteWatch({subscribed:quoteObserver.coins,cutover:V4_CUTOVER,books:Object.values(allDeskGroups()).map(g=>g.books).map(group=>Object.fromEntries(Object.entries(group??{}).filter(([,b])=>b?.position))),legacyBooks:[]});
         await restQuoteShadow.sweep(watch,quoteObserver.quotes,{openCoins});
       }catch(e){console.warn("REST_QUOTE_SHADOW_WARNING "+String(e?.message||e).slice(0,140));}
     };
@@ -2053,6 +2052,8 @@ server.listen(PORT,HOST,()=>{
           "FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS}},
           quoteObserver.quotes,Date.now(),restQuoteShadow.latest);
         console.log("DESK_LIVE_DISPLAY_AUDIT "+JSON.stringify(deskLiveCoverage(d)));
+        const all=activeTradeDesk(allDeskGroups(),quoteObserver.quotes,Date.now(),restQuoteShadow.latest,{includeResearch:true});
+        console.log("ALL_PAPER_DESK_HEALTH "+JSON.stringify({...deskLiveCoverage(all),overlappingClosedGroups:all.overlappingClosedGroups,performance:all.engines.map(g=>({engine:g.engine,...g.performance}))}));
       }catch(e){console.warn("DESK_LIVE_DISPLAY_WARNING "+String(e?.message??e).slice(0,120));}
     };
     setTimeout(logDeskCoverage,22000).unref();setInterval(logDeskCoverage,60000).unref();

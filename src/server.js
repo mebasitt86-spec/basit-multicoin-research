@@ -209,6 +209,7 @@ const v4Telegram=activeV4Paper?
   getFailedLongSnapshot:()=>failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,
   getFailedLongBooks:()=>failedLongPilot?.state.books??null,
   getGoldSnapshot:()=>bitgetGoldPaper?.report()??null,
+  getResearchSnapshots:()=>Object.fromEntries([["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.snapshot(Date.now(),quoteObserver.quotes)??null])),
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
   pairCode:process.env.TELEGRAM_PAIR_CODE,

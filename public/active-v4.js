@@ -32,6 +32,7 @@ function clearDesk(){
  if($("deskAllTotals"))$("deskAllTotals").innerHTML='<p class="empty">Sign in to view totals.</p>';
  for(const id of ["deskOpenCount","deskClosedCount"])if($(id))$(id).textContent="—";
  if($("deskEngineTotals"))$("deskEngineTotals").textContent="";
+ put("strategyCompetitionNote","Sign in to view.");if($("strategyCompetitionRows"))$("strategyCompetitionRows").innerHTML='<tr><td colspan="8">Sign in to view.</td></tr>';
  if($("deskUpdated"))$("deskUpdated").textContent="Sign in to view";
  if($("deskRows")){$("deskRows").innerHTML='<p class="empty">Sign in to view saved positions and exits.</p>';}
 }
@@ -61,6 +62,12 @@ function renderDesk(){
  const active=stats.filter(g=>g.available),sum=k=>active.length===stats.length&&active.every(g=>Number.isFinite(g[k]))?active.reduce((a,g)=>a+g[k],0):null;
  $("deskAllTotals").innerHTML=metric("TOTAL REALIZED",sum("realized"),"All independent active ledgers")+metric("TOTAL UNREALIZED",sum("v"),stats.reduce((a,g)=>a+g.marked,0)+"/"+d.open.length+" open positions priced")+metric("TOTAL NET PNL",sum("combined"),"Realized + unrealized · not one wallet");
  $("deskEngineTotals").innerHTML=stats.map(g=>'<section class="desk-engine-card"><div class="desk-engine-heading"><b>'+e(g.engine)+'</b><small>'+e(g.engine==="V4"?"PRIMARY PAPER TEST":"EXPERIMENT")+' · '+(g.available?g.open+' open / '+g.closed+' closed':"UNAVAILABLE")+'</small></div><div class="desk-engine-kpis">'+metric("Realized",g.realized)+metric("Unrealized",g.v,g.marked+"/"+g.open+" priced")+metric("Total net",g.combined)+'</div></section>').join("");
+ if($("strategyCompetitionRows")){
+  $("strategyCompetitionNote").textContent=(d.overlappingClosedGroups??0)+" matching trade outcomes across engines; independent experiments, not independent evidence. Retained history only; no live strategy is qualified.";
+  $("strategyCompetitionRows").innerHTML=d.engines.map(g=>{
+   const p=g.performance??{};return '<tr><td><b>'+e(g.engine)+'</b></td><td>'+e(g.available?g.closed+" / "+f(p.winRatePct,1)+"%":"—")+'</td><td class="'+signedClass(g.realizedNetUSDT)+'">'+e(f(g.realizedNetUSDT,4))+'</td><td>'+e(f(p.profitFactor,2))+'</td><td>'+e(f(p.expectancyUSDT,4))+'</td><td>'+e(f(p.closedDrawdownUSDT,4))+'</td><td>'+e(f(p.recordedFeesUSDT,4))+'</td><td>'+e(p.assessment?.replaceAll("_"," ")??"UNAVAILABLE")+(p.historyReconciled===false?" · RETAINED HISTORY DIFFERS":"")+'</td></tr>';
+  }).join("");
+ }
  const rows=(deskTab==="open"?d.open:deskTab==="closed"?d.closed:[...d.open,...d.closed].filter(r=>deskFollows.has(r.id))).filter(match);
  const format=(label,value)=>'<div><small>'+label+'</small><b>'+value+'</b></div>';
  const card=r=>{
@@ -84,9 +91,9 @@ async function loadDesk(){
  try{
   const full=!deskData||Date.now()-deskHistoryAt>=15000;
   let requestAt=performance.now();
-  let d=await get("/api/paper/active-trade-desk"+(full?"":"?live=1"));
+  let d=await get("/api/paper/active-trade-desk?scope=all"+(full?"":"&live=1"));
   if(!full&&d.historyRevision!==deskData?.historyRevision){
-   requestAt=performance.now();d=await get("/api/paper/active-trade-desk");
+   requestAt=performance.now();d=await get("/api/paper/active-trade-desk?scope=all");
   }
   if(authRequired||seq!==deskSeq)return;
   if(d.mode!=="ACTIVE_PAPER_TRADE_DESK"||d.paperOnly!==true||d.realOrders!==false||d.historyImported!==false||!Array.isArray(d.open)||!Array.isArray(d.engines)||typeof d.historyRevision!=="string")throw Error("Unverified trade desk");
@@ -146,6 +153,7 @@ function showSignIn(){
  for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
  if($("venueEvidenceRows"))$("venueEvidenceRows").innerHTML='<tr><td colspan="5">Sign in to view research.</td></tr>';
   put("venueStatus","Sign in to view");if($("venueRows"))$("venueRows").innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
+  put("extendedStatus","Sign in to view");if($("extendedRows"))$("extendedRows").innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
   put("fastStatus","Sign in to view");if($("fastRows"))$("fastRows").innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
  put("v7Status","Sign in to view");if($("v7Rows"))$("v7Rows").innerHTML='<tr><td colspan="9">Sign in to view V7.</td></tr>';
  put("expansionStatus","Sign in to view");
@@ -168,6 +176,7 @@ function showSignIn(){
  const history=$("coinHistory");if(history)
   history.innerHTML='<tr><td colspan="7">Sign in to view saved V4 exits. No trade count is available while signed out.</td></tr>';
  const notice=$("v4AuthNotice");if(notice)notice.hidden=false;
+ for(const k of ["v10","v11","exitStudy"]){put(k+"Status","Sign in to view");if($(k+"Rows"))$(k+"Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';}
  put("serverStatus","SIGN-IN REQUIRED");put("v9Status","Sign in to view");if($("v9Rows"))$("v9Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8Status","Sign in to view");if($("v8Rows"))$("v8Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("lossDefenseStatus","Sign in to view V4 risk mode");
  put("liveStatus","PLEASE SIGN IN");
  put("chartError","Sign in to load protected chart and trading data.");
@@ -340,9 +349,9 @@ function renderV7(r,error){
  const metric=(a,b,k,fmt)=>e(fmt(a?.[k]))+" / "+e(fmt(b?.[k]));
  rows.innerHTML=r.rows.flatMap(c=>(c.cohorts??[]).map(x=>'<tr><td><b>'+e(c.coin)+'USDT</b> · '+e(c.regime)+'<br><small>'+e(c.state)+(c.error?' · '+e(c.error):'')+'</small></td><td>'+e(x.policy)+'</td><td>'+e(x.matched)+' / '+e(x.rejected)+(c.pending?.policy===x.policy?' · pending':'')+'</td><td>'+metric(x.fixed,x.trailing,"net",pnl)+'</td><td>'+metric(x.stressFixed,x.stressTrailing,"net",pnl)+'</td><td>'+metric(x.fixed,x.trailing,"profitFactor",v=>f(v,2))+'</td><td>'+metric(x.fixed,x.trailing,"maxDrawdown",pnl)+'</td><td>'+e(x.partialMatched??0)+' · '+metric(x.partialFixed,x.partial,"net",pnl)+'</td><td>'+metric(x.stressPartialFixed,x.stressPartial,"net",pnl)+'</td></tr>')).join("");
 }
-function renderFast(r,error){
- const status=$("fastStatus"),rows=$("fastRows");if(!status||!rows)return;
- if(authRequired||r?.mode!=="FAST_MARKET_RESEARCH_ONLY"||r.paperEntriesCreated!==false||r.realOrders!==false||r.automaticPromotion!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified research.</td></tr>';return;}
+function renderFast(r,error,extended=false){
+ const status=$(extended?"extendedStatus":"fastStatus"),rows=$(extended?"extendedRows":"fastRows");if(!status||!rows)return;
+ if(authRequired||r?.mode!==(extended?"EXTENDED_SWING_RESEARCH_ONLY":"FAST_MARKET_RESEARCH_ONLY")||r.paperEntriesCreated!==false||r.realOrders!==false||r.automaticPromotion!==false||!Array.isArray(r.rows)){status.textContent=error?"Unavailable · "+String(error).slice(0,100):"Initializing";rows.innerHTML='<tr><td colspan="7">No verified research.</td></tr>';return;}
  status.textContent=r.current+"/"+r.profiles+" current · "+r.signals+" signals · RESEARCH ONLY";
  rows.innerHTML=r.rows.flatMap(x=>(x.cohorts??[]).map(c=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.tf)+' · '+e(x.venue)+'</td><td>'+e(c.policy)+'</td><td>'+e(x.windows)+' / '+e(x.gates?.NO_SETUP??0)+'</td><td>'+e(c.signals)+' / '+e(c.rejected)+' / '+e(c.busy)+'</td><td>'+e(c.base.n)+' / '+e(pnl(c.base.net))+'</td><td>'+e(pnl(c.stress.net))+' / '+e(pnl(c.stress.drawdown))+'</td><td>'+e(x.state)+(c.pending?' · PENDING':'')+(x.error?' · '+e(x.error):'')+'</td></tr>')).join("");
 }
@@ -356,11 +365,17 @@ function renderSpotVenues(r){
  rows.innerHTML=r.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(Number.isFinite(x.bid)?px(x.bid)+" / "+px(x.ask):"—")+'</td><td>'+e(fmt(x.spreadBps))+'</td><td>'+e(fmt(x.bidTopUSDT)+" / "+fmt(x.askTopUSDT))+'</td><td>'+e(fmt(x.modeledImmediateRoundTripBps))+'</td><td>'+e(fmt(x.sampleAgeMs/1000,1)+"s · "+(x.error??x.freshness??"UNKNOWN")+(x.depthComplete===false?" · INSUFFICIENT DEPTH":""))+'</td></tr>').join("")||'<tr><td colspan="6">Waiting for first samples.</td></tr>';
 }
 function renderV8ForwardResearch(r,variant="V8"){
- const prefix=variant==="V9"?"v9":"v8",mode=variant==="V9"?"V9_TRANSITION_SWEEP_FORWARD_PAPER":"V8_MARKET_RETEST_FORWARD_PAPER";
+ const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
  const status=$(prefix+"Status"),rows=$(prefix+"Rows");if(!status||!rows)return;
  if(authRequired||r?.mode!==mode||r.realOrders!==false||!Array.isArray(r.coins)){status.textContent="Unavailable";rows.innerHTML='<tr><td colspan="6">No verified forward records.</td></tr>';return;}
  status.textContent=r.initialized+"/"+r.coins.length+" initialized · "+r.open+" open · "+r.closed+" closed · realized "+f(r.netUSDT,4)+" USDT";
  rows.innerHTML=r.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.open?.side??(c.pending===1?"PENDING LONG":c.pending===-1?"PENDING SHORT":"WAIT"))+'</td><td>'+e(c.open?[c.open.entry,c.open.stop,c.open.target].map(px).join(" / "):"—")+'</td><td>'+e(c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(c.mark.netUnrealizedUSDT)?f(c.mark.netUnrealizedUSDT,4):"—")+'</td><td>'+e(c.closed+" / "+f(c.realizedNetUSDT,4))+'</td><td>'+e(c.error??c.lastGate??"—")+'</td></tr>').join("");
+}
+function renderMatchedExits(r){
+ const host=$("exitStudyRows");if(!host)return;
+ if(authRequired||r?.mode!=="SAVED_V4_MATCHED_EXIT_RESEARCH"||r.realOrders!==false){put("exitStudyStatus","Unavailable");host.innerHTML='<tr><td colspan="6">Waiting for verified comparison.</td></tr>';return;}
+ put("exitStudyStatus",r.matched+" matched · "+(r.states?.PENDING??0)+" pending · "+(r.states?.MISSING_BARS??0)+" missing data");
+ host.innerHTML=Object.entries(r.methods??{}).map(([k,v])=>'<tr><td>'+e(k)+'</td><td>'+e(v.n)+'</td><td class="'+signedClass(v.net)+'">'+e(f(v.net,4))+'</td><td>'+e(v.wins)+'</td><td>'+e(f(v.profitFactor,2))+'</td><td>'+e(f(v.expectancy,4))+'</td></tr>').join("");
 }
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
@@ -371,12 +386,16 @@ function renderSummary(){
  renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);
  renderFast(s.fastResearch,s.fastResearchInitError);
+ renderFast(s.extendedResearch,s.extendedResearchInitError,true);
  renderSpotVenues(s.spotVenueResearch);
  renderV7(s.v7Research,s.v7InitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v9ForwardResearch,"V9");
+ renderV8ForwardResearch(s.v10ForwardResearch,"V10");
+ renderV8ForwardResearch(s.v11ForwardResearch,"V11");
+ renderMatchedExits(s.matchedExitReview);
  renderFailedLongPilot(s.failedLongPilot,s.failedLongInitError);
  renderDirectMetalsResearch(s.metalsDirectResearch);
  renderMetalsArchiveResearch(s.metalsArchiveResearch);

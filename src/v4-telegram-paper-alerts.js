@@ -170,13 +170,13 @@ export function goldTelegramEvents(g,seen={},baselineAt=null){
 }
 export class V4TelegramPaperAlerts {
  constructor({dir,getSnapshot,getBooks,getV5Snapshot=null,getV5Books=null,
-   getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,
+   getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,getResearchSnapshots=null,
    token="",pairCode="",chatId="",statusIntervalMinutes=0,
    fetchImpl=fetch,clock=Date.now}){
   this.dir=resolve(dir);this.file=join(this.dir,NOTIFIER_FILE);
   this.getSnapshot=getSnapshot;this.getBooks=getBooks;
   this.getV5Snapshot=getV5Snapshot;this.getV5Books=getV5Books;
-  this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;
+  this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;this.getResearchSnapshots=getResearchSnapshots;
   const minutes=Number(statusIntervalMinutes);
   this.statusIntervalMs=Number.isFinite(minutes)&&minutes>=30&&minutes<=1440?minutes*60000:0;
   this.token=String(token??"").trim();
@@ -266,6 +266,7 @@ export class V4TelegramPaperAlerts {
     "V5 research: unavailable or disabled",
    pilot?.mode==="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"?"FAILED LONG EXPERIMENT: "+count(pilot.initialized)+"/4 initialized, "+count(pilot.open)+" open, "+count(pilot.closed)+" closed, "+num(pilot.netUSDT,4)+" USDT realized":"Failed LONG pilot unavailable or disabled",
    ...[["V5",v5],["FAILED LONG",pilot]].filter(([,r])=>r?.open>0).map(([name,r])=>name+" open net: "+(Number.isFinite(r.unrealizedNetUSDT)?num(r.unrealizedNetUSDT,4)+" USDT":"UNAVAILABLE ("+count(r.unpricedOpen)+" unpriced)")),
+   ...Object.entries(this.getResearchSnapshots?.()??{}).filter(([name,r])=>["V8","V9","V10","V11"].includes(name)&&r?.paperOnly===true&&r.realOrders===false).map(([name,r])=>name+" RESEARCH: "+count(r.open)+" open / "+count(r.closed)+" closed · "+num(r.netUSDT,4)+" USDT realized"),
    "Telegram V4 / V5 / FAILED LONG trade alerts: "+this.state.tradeAlertsSent+" / "+this.state.v5TradeAlertsSent+" / "+this.state.failedLongTradeAlertsSent,
    ...(gold?.venue==="BITGET"?["BITGET GOLD: "+(gold.position?"1":"0")+" open / "+count(gold.trades?.length)+" closed · "+num(gold.realizedPnl,4)+" USDT realized · "+this.state.goldTradeAlertsSent+" alerts"]:[]),
    "Telegram polling: "+(this.state.lastPollError?"TEMPORARY ERROR":"OK"),

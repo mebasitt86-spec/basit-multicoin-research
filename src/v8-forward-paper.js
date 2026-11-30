@@ -4,6 +4,7 @@ import {join,resolve} from "node:path";
 import {randomUUID} from "node:crypto";
 import {defaultCoinConfig} from "./config.js";
 import {v8SignalSeries,V8_PROFILE,V8_COSTS} from "./v8-market-retest.js";
+import {v9SignalSeries} from "./v9-transition-sweep.js";
 import {advancePaper} from "./paper.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
@@ -13,23 +14,25 @@ import {selectiveV3Mark} from "./selective-v3-mark.js";
 
 export const V8_FORWARD_COINS=Object.freeze(["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"]);
 const HOUR=1800000,ID="V8_MARKET_RETEST_FORWARD_20261130";
+const SPECS=Object.freeze({V8:Object.freeze({id:ID,file:"v8-market-retest-forward.json",mode:"V8_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V9:Object.freeze({id:"V9_TRANSITION_SWEEP_FORWARD_20261130",file:"v9-transition-sweep-forward.json",mode:"V9_TRANSITION_SWEEP_FORWARD_PAPER",model:v9SignalSeries})});
 const limits={maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.3};
 const profile=coin=>({...defaultCoinConfig(coin),...V8_PROFILE,coin,
  enabled:true,strategy:"regime_adaptive",direction:"normal",exitMode:"fixed"});
-const seed=now=>({version:1,id:ID,startedAt:now,paperOnly:true,realOrders:false,
+const seed=(now,id)=>({version:1,id,startedAt:now,paperOnly:true,realOrders:false,
  books:Object.fromEntries(V8_FORWARD_COINS.map(c=>[c,null]))});
 export class V8ForwardShadow {
- constructor(dir,{clock=Date.now,signalFn=v8SignalSeries}={}){
-  this.dir=resolve(dir);this.file=join(this.dir,"v8-market-retest-forward.json");
-  this.clock=clock;this.signalFn=signalFn;this.state=null;this.queue=Promise.resolve();
+ constructor(dir,{clock=Date.now,signalFn,variant="V8"}={}){
+  if(!Object.hasOwn(SPECS,variant))throw Error("UNKNOWN_FORWARD_VARIANT");
+  this.variant=variant;this.spec=SPECS[variant];this.dir=resolve(dir);this.file=join(this.dir,this.spec.file);
+  this.clock=clock;this.signalFn=signalFn??this.spec.model;this.state=null;this.queue=Promise.resolve();
   this.errors={};this.denials={};
  }
  async init(){
   await mkdir(this.dir,{recursive:true});
   try{this.state=JSON.parse(await readFile(this.file,"utf8"));}
-  catch(e){if(e.code!=="ENOENT")throw e;this.state=seed(this.clock());}
+  catch(e){if(e.code!=="ENOENT")throw e;this.state=seed(this.clock(),this.spec.id);}
   const d=this.state;
-  if(d?.version!==1||d.id!==ID||d.paperOnly!==true||d.realOrders!==false||
+  if(d?.version!==1||d.id!==this.spec.id||d.paperOnly!==true||d.realOrders!==false||
      !Number.isSafeInteger(d.startedAt)||!d.books||
      Object.keys(d.books).length!==V8_FORWARD_COINS.length||V8_FORWARD_COINS.some(c=>
      !Object.hasOwn(d.books,c)||(d.books[c]&&(d.books[c].coin!==c||
@@ -38,7 +41,7 @@ export class V8ForwardShadow {
   await this.save(d);return this;
  }
  async save(d){
-  const temp=join(this.dir,".v8-shadow-"+randomUUID()+".tmp");
+  const temp=join(this.dir,"."+this.variant.toLowerCase()+"-shadow-"+randomUUID()+".tmp");
   await writeFile(temp,JSON.stringify(d),{mode:0o600});await rename(temp,this.file);
  }
  edit(fn){
@@ -66,7 +69,8 @@ export class V8ForwardShadow {
     bars[i].time+HOUR>d.startedAt&&bars[i].time+2*HOUR>now?s:0);
    const result=advancePaper(old,bars,profile(coin),V8_COSTS,{
     quoteDrivenEntries:true,signals,signalPolicies:model.policies});
-   d.books[coin]=result.book;delete this.errors[coin];
+   result.book.lastResearchDecision={...model.decision,at:last+HOUR};
+   d.books[coin]=result.book;delete this.errors[coin];delete this.denials[coin];
    return {changed:true,coin,newCandles:result.newCandles,
     pending:result.book.pendingSignal,policy:result.book.pendingSignalPolicy,decision:model.decision,
     researchOnly:true};
@@ -83,7 +87,7 @@ export class V8ForwardShadow {
   return this.edit(d=>{
    const current=d.books[coin];if(!current)return {changed:false};
    if(!current.position&&Object.values(d.books).filter(x=>x?.position).length>=2){
-    this.denials[coin]="V8_SHADOW_TWO_POSITION_LIMIT";
+    this.denials[coin]=this.variant+"_SHADOW_TWO_POSITION_LIMIT";
     return {changed:false,reason:this.denials[coin]};
    }
    // The serialized write may wait behind a candle scan. Recheck the actual
@@ -113,9 +117,9 @@ export class V8ForwardShadow {
     profitFactor:stats?.profitFactor??null,winRatePct:stats?.winRatePct??null,
     expectancy:stats?.expectancy??null,drawdownPct:stats?.maxClosedDrawdownPct??null,
     lastExit:b?.trades?.length?b.trades.at(-1):null,
-    error:this.errors[coin]??null,lastGate:this.denials[coin]??null};
+    error:this.errors[coin]??null,lastGate:this.denials[coin]??b?.lastResearchDecision?.reason??null,lastDecision:b?.lastResearchDecision??null};
   });
-  return {mode:"V8_MARKET_RETEST_FORWARD_PAPER",startedAt:new Date(this.state.startedAt).toISOString(),
+  return {mode:this.spec.mode,startedAt:new Date(this.state.startedAt).toISOString(),
    paperOnly:true,realOrders:false,autoPromoted:false,provenProfitable:false,
    separateFromV4:true,historyImported:false,coins,
    initialized:coins.filter(c=>c.initialized).length,open:coins.filter(c=>c.open).length,
@@ -125,6 +129,10 @@ export class V8ForwardShadow {
    unpricedOpen:coins.filter(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,
    unrealizedNetUSDT:coins.some(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE")?null:coins.reduce((a,c)=>a+(c.mark?.netUnrealizedUSDT??0),0),
    maxOpen:2,riskPct:.05,maxExposurePct:2.5,
-   note:"Separate bidirectional market-confirmed research pilot; eight independent 1000 USDT virtual wallets; no V4/V5 PnL mixing or Telegram alerts. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
+   note:"Separate "+this.variant+" bidirectional research pilot; eight independent 1000 USDT virtual wallets; no V4/V5 PnL mixing or Telegram alerts. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
  }
+}
+
+export class V9ForwardShadow extends V8ForwardShadow{
+ constructor(dir,options={}){super(dir,{...options,variant:"V9"});}
 }

@@ -106,7 +106,14 @@ export class V8ForwardShadow {
  snapshot(now=this.clock(),quotes=null){
   const coins=V8_FORWARD_COINS.map(coin=>{
    const b=this.state.books[coin],p=b?.position,stats=summarizePaperBook(b,profile(coin));
+   const lastBarStart=b?.lastProcessedTime??null;
+   const validBar=Number.isSafeInteger(lastBarStart)&&lastBarStart>=0;
+   const expectedClose=Math.floor(now/HOUR)*HOUR;
    return {coin,initialized:!!b,lastClosedAt:b?new Date(b.lastProcessedTime).toISOString():null,
+    lastCandleClosedAt:validBar?new Date(lastBarStart+HOUR).toISOString():null,
+    expectedCandleClosedAt:new Date(expectedClose).toISOString(),
+    missingClosedCandles:validBar?Math.max(0,Math.floor((expectedClose-lastBarStart-HOUR)/HOUR)):null,
+    candleState:!validBar?"UNINITIALIZED":lastBarStart+HOUR>expectedClose?"INVALID_FUTURE":lastBarStart+HOUR<expectedClose?"LAGGING":"CURRENT",
     pending:b?.pendingSignal??0,policy:b?.pendingSignalPolicy??null,
     open:p?{side:p.side===1?"LONG":"SHORT",entry:p.entry,stop:p.stop,target:p.target,qty:p.qty,
       enteredAt:new Date(p.entryTime).toISOString()}:null,
@@ -122,7 +129,9 @@ export class V8ForwardShadow {
   return {mode:this.spec.mode,startedAt:new Date(this.state.startedAt).toISOString(),
    paperOnly:true,realOrders:false,autoPromoted:false,provenProfitable:false,
    separateFromV4:true,historyImported:false,coins,
-   initialized:coins.filter(c=>c.initialized).length,open:coins.filter(c=>c.open).length,
+   initialized:coins.filter(c=>c.initialized).length,
+   candleCoverage:Object.fromEntries(["CURRENT","LAGGING","INVALID_FUTURE","UNINITIALIZED"].map(k=>[k,coins.filter(c=>c.candleState===k).length])),
+   open:coins.filter(c=>c.open).length,
    closed:coins.reduce((a,c)=>a+c.closed,0),netUSDT:coins.reduce((a,c)=>a+c.realizedNetUSDT,0),
    asOf:new Date(now).toISOString(),
    markedOpen:coins.filter(c=>c.open&&c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,

@@ -4,6 +4,7 @@
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {validCosts} from "./backtest.js";
 const ENGINES=["V4","V5","FAILED LONG"];
+export const ALL_DESK_ENGINES=Object.freeze([...ENGINES,"V8","V9","V10","V11"]);
 const timestamp=v=>typeof v==="number"?v:typeof v==="string"&&v.trim()?Date.parse(v):NaN;
 const positive=v=>typeof v==="number"&&Number.isFinite(v)&&v>0;
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -28,9 +29,9 @@ export function deskIndicativeMark(coin,p,ws,rest,costs,now){
   entryFeeUSDT:p.entryFee,estimatedExitFeeUSDT:exitFee,returnOnNotionalPct:100*net/(p.qty*p.entry),
   wideSpread:spread>15,depthInsufficient:!finite(depth)||depth<p.qty,spreadBps:spread,displayOnly:true,executionEligible:false};
 }
-export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
+export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{includeResearch=false}={}){
  const open=[],closed=[],engines=[],invalid=[];
- for(const engine of ENGINES){
+ for(const engine of includeResearch?ALL_DESK_ENGINES:ENGINES){
   const group=groups?.[engine];
   const stats={engine,available:!!group?.books,open:0,closed:0,realizedNetUSDT:group?.books?0:null,ledgerRealizedNetUSDT:group?.books?0:null,markedOpen:0,unrealizedNetUSDT:group?.books?0:null,wins:0,losses:0};
   const seen=new Set();
@@ -75,11 +76,21 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null){
   stats.displayMarkedOpen=rows.filter(x=>x.displayMark!==null).length;
   stats.indicativeUnrealizedNetUSDT=stats.available&&!stats.invalidRows&&stats.displayMarkedOpen===stats.open?rows.reduce((a,x)=>a+x.displayMark.netUnrealizedUSDT,0):null;
   stats.indicativeCombinedNetUSDT=finite(stats.ledgerRealizedNetUSDT)&&finite(stats.indicativeUnrealizedNetUSDT)?stats.ledgerRealizedNetUSDT+stats.indicativeUnrealizedNetUSDT:null;
+  if(includeResearch){
+   const trades=closed.filter(x=>x.engine===engine).sort((a,b)=>a.exitAt.localeCompare(b.exitAt));
+   let gain=0,loss=0,peak=0,net=0,drawdown=0,fee=0,feeKnown=0;
+   for(const t of trades){net+=t.netPnl;peak=Math.max(peak,net);drawdown=Math.max(drawdown,peak-net);if(t.netPnl>0)gain+=t.netPnl;else loss-=t.netPnl;
+    if(finite(t.entryFee)&&finite(t.exitFee)){fee+=t.entryFee+t.exitFee;feeKnown++;}}
+   stats.performance={retainedClosed:trades.length,winRatePct:trades.length?100*stats.wins/trades.length:null,profitFactor:loss>0?gain/loss:null,expectancyUSDT:trades.length?net/trades.length:null,closedDrawdownUSDT:trades.length?drawdown:null,recordedFeesUSDT:feeKnown===trades.length?fee:null,feeKnown,historyReconciled:finite(stats.ledgerRealizedNetUSDT)&&Math.abs(stats.ledgerRealizedNetUSDT-net)<1e-7,assessment:!stats.available?"UNAVAILABLE":trades.length<30?"INSUFFICIENT_SAMPLE":net<=0?"NEGATIVE_RETAINED_NET":"REVIEW_ONLY",qualified:false};
+  }
   engines.push(stats);
  }
  open.sort((a,b)=>b.entryAt.localeCompare(a.entryAt));
  closed.sort((a,b)=>b.exitAt.localeCompare(a.exitAt));
- return {mode:"ACTIVE_PAPER_TRADE_DESK",paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
+ const matched=new Map();
+ if(includeResearch)for(const t of closed){const k=[t.coin,t.side,t.entryAt,t.entry,t.exitAt,t.exit].join("|");const a=matched.get(k)??[];a.push(t.engine);matched.set(k,a);}
+ const overlappingClosedGroups=[...matched.values()].filter(a=>new Set(a).size>1).length;
+ return {mode:"ACTIVE_PAPER_TRADE_DESK",...(includeResearch?{scope:"ALL_CURRENT_PAPER_ENGINES",overlappingClosedGroups,automaticPromotion:false}:{}),paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
   open,closed,engines,invalidCount:invalid.length,retainedHistoryOnly:true,
   historyRevision:JSON.stringify(engines.map(g=>[g.engine,g.available,g.closed,g.realizedNetUSDT,closed.find(x=>x.engine===g.engine)?.id??null])),
   note:"Independent simulated ledgers. No recommendation or WEEX execution; compare the actual exchange contract, quote, fees, leverage and risk separately. No proof of profitability."};

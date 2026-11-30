@@ -45,3 +45,19 @@ test("V9 uses its own durable identity and forward quote fills; V8 remains uncha
  assert.equal(JSON.parse(await readFile(join(dir,"v9-transition-sweep-forward.json"),"utf8")).id,"V9_TRANSITION_SWEEP_FORWARD_20261130");
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test("V9 decision evidence separates missing sweep, local confirmation and BTC confirmation",()=>{
+ const {b,btc,at}=fixture();
+ const yes=v9TransitionSignal(b,btc,at);
+ assert.equal(yes.evidence.stage,"CONFIRMED");
+ assert.equal(yes.evidence.sweepLong,true);
+ assert.equal(yes.evidence.confirmationLong,true);
+ assert.equal(yes.evidence.marketLong,true);
+ const noMarket=v9TransitionSignal(b,mirror(btc),at);
+ assert.equal(noMarket.side,0);
+ assert.equal(noMarket.evidence.stage,"WAIT_BTC_CONFIRMATION");
+ const noSweep=b.map((x,i)=>i===177?{...x,low:99.4}:x);
+ assert.equal(v9TransitionSignal(noSweep,btc,at).evidence.stage,"NO_SWEEP");
+ const noConfirm=b.map((x,i)=>i===178?{...x,close:100.3}:x);
+ assert.equal(v9TransitionSignal(noConfirm,btc,at).evidence.stage,"WAIT_LOCAL_CONFIRMATION");
+});

@@ -2061,7 +2061,7 @@ server.listen(PORT,HOST,()=>{
     };
     setTimeout(logDeskCoverage,22000).unref();setInterval(logDeskCoverage,60000).unref();
     setTimeout(probeRestShadow,6000).unref();
-    setInterval(probeRestShadow,5000).unref();
+    setInterval(probeRestShadow,2000).unref();
     setTimeout(logRestShadow,18000).unref();
     setInterval(logRestShadow,300000).unref();
     const printQuoteHealth=()=>{

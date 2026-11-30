@@ -381,7 +381,7 @@ function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
  $("serverStatus").textContent="V4 ONLINE";
- const defense=s.lossDefense;put("lossDefenseStatus",defense?.defensive?"V4 HALF RISK · "+defense.lossStreak+" losses · recovery "+defense.recoveryWins+"/2":defense?.mode==="STANDARD"?"V4 STANDARD RISK":"V4 risk mode unavailable");
+ const defense=s.lossDefense;if($("lossDefenseStatus"))$("lossDefenseStatus").textContent=(defense?.defensive?"V4 HALF RISK · "+defense.lossStreak+" losses · recovery "+defense.recoveryWins+"/2":defense?.mode==="STANDARD"?"V4 STANDARD RISK":"V4 risk mode unavailable");
  renderMacroAndContext(s.dailyMacro,s.expansionResearch);
  renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);

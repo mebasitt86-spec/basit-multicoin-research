@@ -7,12 +7,19 @@ import {sizeObservedPaperPosition} from "./forward-risk.js";
 import {evaluatePaperEntryQuality} from "./entry-quality.js";
 const profile=(coin,tf,venue)=>Object.freeze({coin,tf,venue,id:venue+"_"+coin+"_"+tf,step:tf==="5m"?300000:900000,horizon:tf==="5m"?24:16});
 export const FAST_PROFILES=Object.freeze([...["BTC","ETH","SOL","DOGE"].map(c=>profile(c,"5m","BINANCE_SPOT")),...["BTC","SOL","NIGHT","LTC","ETC","FIL"].map(c=>profile(c,"15m","BINANCE_SPOT")),profile("XAU","15m","BITGET"),profile("XAG","15m","BITGET")]);
+// Separate research namespace: longer crypto swings and venue-native metals retests.
+// Fixed UTC reference range for gold; not an exchange calendar or DST session claim.
+const ext=(coin,tf,venue,family)=>Object.freeze({coin,tf,venue,family,id:venue+"_"+coin+"_"+tf+"_"+family,step:{"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000}[tf],horizon:tf==="4h"?8:tf==="1h"?12:16});
+export const EXTENDED_PROFILES=Object.freeze([...
+ ["BTC","ETH","SOL","NIGHT","ETC","FIL"].map(c=>ext(c,"1h","BINANCE_SPOT","SWING_RETEST")),...
+ ["BTC","ETH","SOL"].map(c=>ext(c,"4h","BINANCE_SPOT","SWING_RETEST")),
+ ext("XAU","30m","BITGET","GOLD_RANGE_RETEST"),ext("XAG","15m","BITGET","SILVER_IMPULSE_RETEST")]);
 const finite=Number.isFinite,expected=(p,now)=>Math.floor(now/p.step)*p.step-p.step;
 export function validateFastBars(p,b,now){
  if(!Array.isArray(b)||b.length<80||b.at(-1).time!==expected(p,now)||b.some((x,i)=>!Number.isSafeInteger(x.time)||x.time%p.step!==0||(i&&x.time-b[i-1].time!==p.step)||![x.open,x.high,x.low,x.close].every(v=>finite(v)&&v>0)||!finite(x.volume)||x.volume<0||x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close,x.high)))throw Error("FAST_STALE_OR_INVALID_CANDLES");
 }
 export async function fetchFastBars(p,now,fetcher=fetch){
- if(!FAST_PROFILES.includes(p))throw Error("UNAPPROVED_FAST_PROFILE");
+ if(!FAST_PROFILES.includes(p)&&!EXTENDED_PROFILES.includes(p))throw Error("UNAPPROVED_FAST_PROFILE");
  const metal=p.venue==="BITGET",u=new URL(metal?"https://api.bitget.com/api/v3/market/candles":"https://data-api.binance.vision/api/v3/klines");
  const args=metal?{category:"USDT-FUTURES",symbol:p.coin+"USDT",interval:p.tf,type:"market",limit:100}:{symbol:p.coin+"USDT",interval:p.tf,limit:200,endTime:expected(p,now)+p.step-1};
  for(const [k,v] of Object.entries(args))u.searchParams.set(k,String(v));
@@ -24,6 +31,7 @@ export async function fetchFastBars(p,now,fetcher=fetch){
 }
 // One fixed rule per setup; no parameter search or automatic promotion.
 export function fastSignals(p,b){
+ if(p.family)return extendedSignals(p,b);
  const i=b.length-1,x=b[i],prev=b[i-1],a=atr(b,14)[i],f=ema(b.map(x=>x.close),20),s=ema(b.map(x=>x.close),50);
  if(![a,f[i],s[i],s[i-4]].every(finite)||a<=0)return {reason:"INVALID_INDICATOR",signals:[]};
  if(a/x.close<.0005||a/x.close>.035||x.high-x.low>3*a)return {reason:"VOLATILITY_GATE",signals:[]};
@@ -36,6 +44,27 @@ export function fastSignals(p,b){
  if(p.coin!=="XAG"&&vr>=1.3&&f[i]>s[i]&&s[i]>s[i-4]&&x.close>hi+.02*a&&x.close>x.open)add("MOMENTUM",1);
  if(p.coin!=="XAG"&&vr>=1.3&&f[i]<s[i]&&s[i]<s[i-4]&&x.close<lo-.02*a&&x.close<x.open)add("MOMENTUM",-1);
  return {reason:out.length?"SIGNAL":"NO_SETUP",signals:out};
+}
+// No entry on the breakout candle. The next completed bar must hold the level.
+export function extendedSignals(p,b){
+ const i=b.length-1,x=b[i],prev=b[i-1],a=atr(b,14)[i-2],f=ema(b.map(t=>t.close),20),s=ema(b.map(t=>t.close),50);
+ const none=reason=>({reason,signals:[]});
+ if(i<79||!finite(a)||a<=0||a/x.close<.0005||a/x.close>.035||[prev,x].some(t=>t.high-t.low>3*a))return none("VOLATILITY_GATE");
+ let hist=b.slice(i-22,i-1);
+ if(p.family==="GOLD_RANGE_RETEST"){
+  const day=Math.floor(x.time/86400000)*86400000,hr=(x.time-day)/3600000;
+  if(hr<7.5||hr>=17)return none("OUTSIDE_UTC_REFERENCE_WINDOW");
+  hist=b.filter(t=>t.time>=day&&t.time<day+7*3600000);
+  if(hist.length!==14||prev.time<day+7*3600000)return none("REFERENCE_RANGE_UNAVAILABLE");
+ }
+ const hi=Math.max(...hist.map(t=>t.high)),lo=Math.min(...hist.map(t=>t.low));
+ const avg=b.slice(i-21,i-1).reduce((n,t)=>n+t.volume,0)/20;
+ if(!(avg>0&&prev.volume>=1.2*avg&&prev.volume<=4*avg&&x.volume>=.5*avg))return none("VOLUME_GATE");
+ const up=p.family==="GOLD_RANGE_RETEST"||f[i]>s[i]&&s[i]>s[i-3],down=p.family==="GOLD_RANGE_RETEST"||f[i]<s[i]&&s[i]<s[i-3];
+ const long=up&&prev.close>hi+.05*a&&prev.close>prev.open&&x.low<=hi+.25*a&&x.low>=hi-.4*a&&x.close>hi+.05*a&&x.close>x.open&&x.close<=hi+1.2*a;
+ const short=down&&prev.close<lo-.05*a&&prev.close<prev.open&&x.high>=lo-.25*a&&x.high<=lo+.4*a&&x.close<lo-.05*a&&x.close<x.open&&x.close>=lo-1.2*a;
+ if(!long&&!short)return none("WAIT_BREAKOUT_RETEST");
+ return {reason:"SIGNAL",signals:[{policy:p.coin==="XAG"?"LIQUIDITY_SWEEP":"MOMENTUM",side:long?1:-1,atr:a}]};
 }
 const policies=["LIQUIDITY_SWEEP","MOMENTUM"],metric=()=>({n:0,wins:0,losses:0,net:0,gain:0,loss:0,peak:0,drawdown:0}),cohort=()=>({signals:0,busy:0,rejected:0,unavailable:0,pending:null,base:metric(),stress:metric()}),row=()=>({last:null,windows:0,missed:0,gates:{},cohorts:Object.fromEntries(policies.map(p=>[p,cohort()]))});
 export function fastOutcome(p,s,b,stress=false){
@@ -88,13 +117,13 @@ export function advanceFast(p,r,b,now,model=fastSignals){
 }
 const validMetric=m=>m&&["n","wins","losses","net","gain","loss","peak","drawdown"].every(k=>finite(m[k]))&&Number.isSafeInteger(m.n)&&m.n>=0&&m.wins+m.losses<=m.n;
 export class FastResearch{
- constructor(dir,{clock=Date.now,fetcher=fetch}={}){this.dir=dir;this.file=join(dir,"fast-market-research-v1.json");this.clock=clock;this.fetcher=fetcher;this.state=null;this.errors={};this.busy=false;}
- async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state={version:1,mode:"FAST_MARKET_RESEARCH_ONLY",startedAt:new Date(this.clock()).toISOString(),rows:Object.fromEntries(FAST_PROFILES.map(p=>[p.id,row()]))};}
- const d=this.state;if(d.version!==1||d.mode!=="FAST_MARKET_RESEARCH_ONLY"||!FAST_PROFILES.every(p=>{const r=d.rows?.[p.id];return r&&(r.last===null||Number.isSafeInteger(r.last))&&r.gates&&["windows","missed"].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&policies.every(k=>{const c=r.cohorts?.[k];return c&&["signals","busy","rejected","unavailable"].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0)&&validMetric(c.base)&&validMetric(c.stress)&&c.base.n===c.stress.n;});}))throw Error("INVALID_FAST_RESEARCH_STATE");return this;}
- async scan(){if(this.busy||!this.state)return;this.busy=true;try{const now=this.clock(),next=structuredClone(this.state),due=FAST_PROFILES.filter(p=>next.rows[p.id].last!==expected(p,now));if(!due.length)return;
+ constructor(dir,{clock=Date.now,fetcher=fetch,extended=false}={}){this.dir=dir;this.profiles=extended?EXTENDED_PROFILES:FAST_PROFILES;this.extended=extended;this.file=join(dir,extended?"extended-swing-research-v1.json":"fast-market-research-v1.json");this.clock=clock;this.fetcher=fetcher;this.state=null;this.errors={};this.busy=false;}
+ async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state={version:1,mode:"FAST_MARKET_RESEARCH_ONLY",startedAt:new Date(this.clock()).toISOString(),rows:Object.fromEntries(this.profiles.map(p=>[p.id,row()]))};}
+ const d=this.state;if(d.version!==1||d.mode!=="FAST_MARKET_RESEARCH_ONLY"||!this.profiles.every(p=>{const r=d.rows?.[p.id];return r&&(r.last===null||Number.isSafeInteger(r.last))&&r.gates&&["windows","missed"].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&policies.every(k=>{const c=r.cohorts?.[k];return c&&["signals","busy","rejected","unavailable"].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0)&&validMetric(c.base)&&validMetric(c.stress)&&c.base.n===c.stress.n;});}))throw Error("INVALID_FAST_RESEARCH_STATE");return this;}
+ async scan(){if(this.busy||!this.state)return;this.busy=true;try{const now=this.clock(),next=structuredClone(this.state),due=this.profiles.filter(p=>next.rows[p.id].last!==expected(p,now));if(!due.length)return;
  for(let i=0;i<due.length;i+=3)await Promise.all(due.slice(i,i+3).map(async p=>{try{const b=await fetchFastBars(p,now,this.fetcher),r=structuredClone(next.rows[p.id]);advanceFast(p,r,b,this.clock());next.rows[p.id]=r;delete this.errors[p.id];}catch(e){this.errors[p.id]=String(e?.message??e).slice(0,120);}}));
  const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;}finally{this.busy=false;}}
- report(now=this.clock()){const rows=FAST_PROFILES.map(p=>{const r=this.state?.rows[p.id]??row();return {id:p.id,coin:p.coin,tf:p.tf,venue:p.venue,state:this.errors[p.id]?"ERROR":r.last===expected(p,now)?"CURRENT":"LAGGING",error:this.errors[p.id]??null,windows:r.windows,missed:r.missed,gates:r.gates,cohorts:Object.entries(r.cohorts).filter(([k])=>p.coin!=="XAG"||k==="LIQUIDITY_SWEEP").map(([policy,c])=>({policy,signals:c.signals,busy:c.busy,rejected:c.rejected,unavailable:c.unavailable,pending:!!c.pending,base:c.base,stress:c.stress,rejectionDiagnostics:rejectionReport(c),qualified:false}))};});return {mode:"FAST_MARKET_RESEARCH_ONLY",asOf:new Date(now).toISOString(),profiles:rows.length,current:rows.filter(r=>r.state==="CURRENT").length,signals:rows.reduce((n,r)=>n+r.cohorts.reduce((s,c)=>s+c.signals,0),0),rows,realOrders:false,paperEntriesCreated:false,automaticPromotion:false,warning:"Separate prospective hypothetical next-open reference only. Fixed 2h/4h horizons, 36/58 bps modeled costs, no depth, borrow, funding or portfolio simulation."};}
+ report(now=this.clock()){const rows=this.profiles.map(p=>{const r=this.state?.rows[p.id]??row();return {id:p.id,coin:p.coin,tf:p.tf,venue:p.venue,family:p.family??null,state:this.errors[p.id]?"ERROR":r.last===expected(p,now)?"CURRENT":"LAGGING",error:this.errors[p.id]??null,windows:r.windows,missed:r.missed,gates:r.gates,cohorts:Object.entries(r.cohorts).filter(([k])=>p.coin!=="XAG"||k==="LIQUIDITY_SWEEP").map(([policy,c])=>({policy,signals:c.signals,busy:c.busy,rejected:c.rejected,unavailable:c.unavailable,pending:!!c.pending,base:c.base,stress:c.stress,rejectionDiagnostics:rejectionReport(c),qualified:false}))};});return {mode:this.extended?"EXTENDED_SWING_RESEARCH_ONLY":"FAST_MARKET_RESEARCH_ONLY",asOf:new Date(now).toISOString(),profiles:rows.length,current:rows.filter(r=>r.state==="CURRENT").length,signals:rows.reduce((n,r)=>n+r.cohorts.reduce((s,c)=>s+c.signals,0),0),rows,realOrders:false,paperEntriesCreated:false,automaticPromotion:false,warning:this.extended?"Separate swing and metals retest hypotheses. 12/32 hour crypto horizons, 4/8 hour metals horizons; 36/58 bps modeled costs, no executable fills or funding. Gold uses a fixed UTC reference window, not a DST-adjusted exchange session.":"Separate prospective hypothetical next-open reference only. Fixed 2h/4h horizons, 36/58 bps modeled costs, no depth, borrow, funding or portfolio simulation."};}
 }
 
 // Keep complete evidence in the authenticated API, not oversized log lines.

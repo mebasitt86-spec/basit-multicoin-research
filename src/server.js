@@ -14,6 +14,7 @@ import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-pa
 import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
+import {V8ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
 import {FailedLongForwardPilot,FAILED_LONG_PILOT_COINS} from "./failed-long-forward-pilot.js";
 import {probeDirectMetals} from "./metals-direct-probe.js";
 import {restoreMetalsArchive} from "./metals-public-archive.js";
@@ -24,7 +25,7 @@ import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {activeTradeDesk,deskLiveCoverage} from "./active-trade-desk.js";
 import {ExpansionObserver} from "./expansion-observer.js";
 import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
-import {FastResearch} from "./fast-market-research.js";
+import {FastResearch,compactFastResearchReport} from "./fast-market-research.js";
 import {SpotVenueObserver} from "./spot-venue-depth-research.js";
 import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
@@ -146,6 +147,8 @@ if(V5_SHADOW_ENABLED){
  catch(err){v5ShadowInitError=String(err?.message??err).slice(0,150);
   console.warn("V5_SHADOW_INIT_WARNING "+v5ShadowInitError);}
 }
+let v8Paper=null,v8InitError=null;
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Paper=await new V8ForwardShadow(process.env.DATA_DIR).init();}catch(err){v8InitError=String(err?.message??err).slice(0,120);console.warn("V8_INIT_WARNING "+v8InitError);}}
 let failedLongPilot=null,failedLongInitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){
  try{failedLongPilot=await new FailedLongForwardPilot(process.env.DATA_DIR).init();}
@@ -810,6 +813,11 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,150));}
       }
     }
+    if(v8Paper)for(const coin of V8_FORWARD_COINS){
+      const q=quoteObserver.quotes.get(coin);if(!q)continue;
+      try{const r=await v8Paper.observedQuote(coin,q);if(r.changed)console.log("V8_FORWARD_PAPER_"+r.kind+" "+JSON.stringify(r));}
+      catch(err){console.warn("V8_QUOTE_WARNING "+coin+" "+String(err?.message??err).slice(0,120));}
+    }
     if(failedLongPilot)for(const coin of FAILED_LONG_PILOT_COINS){
       const q=quoteObserver.quotes.get(coin);if(!q)continue;
       try{const result=await failedLongPilot.observedQuote(coin,q);
@@ -1030,6 +1038,24 @@ async function refreshMetalsDirect(){
   metalsDirect=await probeDirectMetals();
   console.log("METALS_DIRECT_READONLY "+JSON.stringify(metalsDirect));
  }finally{metalsProbeBusy=false;}
+}
+let v8ScanBusy=false;
+async function scanV8(){
+ if(!v8Paper||v8ScanBusy)return;v8ScanBusy=true;
+ try{
+  const now=Date.now(),due=V8_FORWARD_COINS.filter(c=>v8Paper.needsScan(c,now));
+  if(due.length){
+   let btc=[];try{btc=await fetchCandles("BTC","30m",300,{noCache:true,now});assertLatestClosedBars(btc,"30m",now);}catch(err){btc=[];console.warn("V8_BTC_CONTEXT_WARNING "+String(err?.message??err).slice(0,120));}
+   for(const coin of due){try{
+    const last=v8Paper.state.books[coin]?.lastProcessedTime,missed=last==null?0:Math.ceil((now-last)/1800000);
+    if(missed>5400)throw Error("V8_RECOVERY_GAP");
+    const bars=coin==="BTC"&&btc.length&&missed<40?btc:await fetchCandles(coin,"30m",Math.max(300,Math.min(6000,missed+250)),{noCache:true,now});
+    assertLatestClosedBars(bars,"30m",now);
+    const r=await v8Paper.scan(coin,bars,btc,Date.now());if(r.changed)console.log("V8_CANDLE "+JSON.stringify(r));
+   }catch(err){v8Paper.errors[coin]=String(err?.message??err).slice(0,120);}}
+  }
+  console.log("V8_FORWARD_HEALTH "+JSON.stringify(v8Paper.snapshot(Date.now(),quoteObserver.quotes)));
+ }finally{v8ScanBusy=false;}
 }
 let v5ScanBusy=false;
 async function scanV5Shadow(){
@@ -1379,7 +1405,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
         telegramNotifications:v4Telegram?.health()??null,
-        v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
+        v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
         blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
@@ -1853,7 +1879,8 @@ server.listen(PORT,HOST,()=>{
    const macroRun=()=>void refreshDailyMacro().catch(err=>console.warn("DAILY_MACRO_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(macroRun,110000).unref();setInterval(macroRun,3600000).unref();
    if(derivativeContext){const run=()=>void derivativeContext.scan().then(()=>console.log("DERIVATIVE_CONTEXT_HEALTH "+JSON.stringify(derivativeContext.report()))).catch(err=>console.warn("DERIVATIVE_CONTEXT_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,95000).unref();setInterval(run,300000).unref();}
    if(spotVenueObserver){const run=()=>void spotVenueObserver.scan().then(changed=>{if(changed)console.log("SPOT_VENUE_RESEARCH "+JSON.stringify(spotVenueObserver.report()));}).catch(err=>console.warn("SPOT_VENUE_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,15000).unref();},125000).unref();}
-   if(fastResearch){const run=()=>void fastResearch.scan().then(()=>console.log("FAST_RESEARCH_HEALTH "+JSON.stringify(fastResearch.report()))).catch(err=>console.warn("FAST_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,115000).unref();setInterval(run,30000).unref();}
+   if(fastResearch){const run=()=>void fastResearch.scan().then(()=>console.log("FAST_RESEARCH_HEALTH "+JSON.stringify(compactFastResearchReport(fastResearch.report())))).catch(err=>console.warn("FAST_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,115000).unref();setInterval(run,30000).unref();}
+   if(v8Paper){const run=()=>void scanV8().catch(err=>console.warn("V8_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,30000).unref();},95000).unref();}
    if(v7Research){const run=()=>void v7Research.scan().then(()=>{const r=v7Research.report();console.log("V7_ADAPTIVE_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("V7_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,85000).unref();setInterval(run,60000).unref();}
    if(expansionObserver){const expansionRun=()=>void expansionObserver.scan().then(()=>{const r=expansionObserver.report();console.log("EXPANSION_RESEARCH_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("EXPANSION_SCAN_WARNING "+String(err?.message??err).slice(0,150)));setTimeout(expansionRun,75000).unref();setInterval(expansionRun,90000).unref();}
   }

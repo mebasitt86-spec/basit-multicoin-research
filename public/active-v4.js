@@ -168,7 +168,7 @@ function showSignIn(){
  const history=$("coinHistory");if(history)
   history.innerHTML='<tr><td colspan="7">Sign in to view saved V4 exits. No trade count is available while signed out.</td></tr>';
  const notice=$("v4AuthNotice");if(notice)notice.hidden=false;
- put("serverStatus","SIGN-IN REQUIRED");put("v8Status","Sign in to view");if($("v8Rows"))$("v8Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("lossDefenseStatus","Sign in to view V4 risk mode");
+ put("serverStatus","SIGN-IN REQUIRED");put("v9Status","Sign in to view");if($("v9Rows"))$("v9Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8Status","Sign in to view");if($("v8Rows"))$("v8Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("lossDefenseStatus","Sign in to view V4 risk mode");
  put("liveStatus","PLEASE SIGN IN");
  put("chartError","Sign in to load protected chart and trading data.");
 }
@@ -355,9 +355,10 @@ function renderSpotVenues(r){
  const p=r.pairedEvidence;if(ev&&p?.mode==="PAIRED_SPOT_COST_RESEARCH_ONLY"&&p.automaticRouting===false&&p.qualified===false&&Array.isArray(p.rows)){ev.innerHTML=p.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(x.matched+" / "+x.excluded)+'</td><td>'+e(fmt(x.meanSavingBps))+'</td><td>'+e(fmt(x.meanStressSavingBps))+'</td><td>'+e(x.cheaper+" / "+x.cheaperStress)+'</td></tr>').join("");}
  rows.innerHTML=r.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(Number.isFinite(x.bid)?px(x.bid)+" / "+px(x.ask):"—")+'</td><td>'+e(fmt(x.spreadBps))+'</td><td>'+e(fmt(x.bidTopUSDT)+" / "+fmt(x.askTopUSDT))+'</td><td>'+e(fmt(x.modeledImmediateRoundTripBps))+'</td><td>'+e(fmt(x.sampleAgeMs/1000,1)+"s · "+(x.error??x.freshness??"UNKNOWN")+(x.depthComplete===false?" · INSUFFICIENT DEPTH":""))+'</td></tr>').join("")||'<tr><td colspan="6">Waiting for first samples.</td></tr>';
 }
-function renderV8ForwardResearch(r){
- const status=$("v8Status"),rows=$("v8Rows");if(!status||!rows)return;
- if(authRequired||r?.mode!=="V8_MARKET_RETEST_FORWARD_PAPER"||r.realOrders!==false||!Array.isArray(r.coins)){status.textContent="Unavailable";rows.innerHTML='<tr><td colspan="6">No verified V8 records.</td></tr>';return;}
+function renderV8ForwardResearch(r,variant="V8"){
+ const prefix=variant==="V9"?"v9":"v8",mode=variant==="V9"?"V9_TRANSITION_SWEEP_FORWARD_PAPER":"V8_MARKET_RETEST_FORWARD_PAPER";
+ const status=$(prefix+"Status"),rows=$(prefix+"Rows");if(!status||!rows)return;
+ if(authRequired||r?.mode!==mode||r.realOrders!==false||!Array.isArray(r.coins)){status.textContent="Unavailable";rows.innerHTML='<tr><td colspan="6">No verified forward records.</td></tr>';return;}
  status.textContent=r.initialized+"/"+r.coins.length+" initialized · "+r.open+" open · "+r.closed+" closed · realized "+f(r.netUSDT,4)+" USDT";
  rows.innerHTML=r.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.open?.side??(c.pending===1?"PENDING LONG":c.pending===-1?"PENDING SHORT":"WAIT"))+'</td><td>'+e(c.open?[c.open.entry,c.open.stop,c.open.target].map(px).join(" / "):"—")+'</td><td>'+e(c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(c.mark.netUnrealizedUSDT)?f(c.mark.netUnrealizedUSDT,4):"—")+'</td><td>'+e(c.closed+" / "+f(c.realizedNetUSDT,4))+'</td><td>'+e(c.error??c.lastGate??"—")+'</td></tr>').join("");
 }
@@ -375,6 +376,7 @@ function renderSummary(){
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
+ renderV8ForwardResearch(s.v9ForwardResearch,"V9");
  renderFailedLongPilot(s.failedLongPilot,s.failedLongInitError);
  renderDirectMetalsResearch(s.metalsDirectResearch);
  renderMetalsArchiveResearch(s.metalsArchiveResearch);

@@ -35,6 +35,13 @@ test("V9 uses its own durable identity and forward quote fills; V8 remains uncha
  const z=await new V9ForwardShadow(dir,{clock:()=>now}).init();
  await z.scan("BTC",b.slice(0,-1),btc.slice(0,-1),now);assert.equal(z.snapshot(now).open,0);
  now=at+1000;await z.scan("BTC",b,btc,now);
+ const row=z.snapshot(now).coins.find(x=>x.coin==="BTC");
+ assert.equal(row.lastCandleClosedAt,new Date(at).toISOString());
+ assert.equal(row.missingClosedCandles,0);
+ assert.equal(row.candleState,"CURRENT");
+ const late=z.snapshot(now+step).coins.find(x=>x.coin==="BTC");
+ assert.equal(late.missingClosedCandles,1);
+ assert.equal(late.candleState,"LAGGING");
  const q=(bid,ask)=>({coin:"BTC",symbol:"BTCUSDT",bid,ask,bidQty:100,askQty:100,spreadBps:10000*(ask-bid)/((ask+bid)/2),receivedAt:now});
  const entered=await z.observedQuote("BTC",q(100.8,100.81),now);assert.equal(entered.kind,"ENTRY");
  const pos=z.state.books.BTC.position;assert.equal(pos.signalPolicy,"V9_TRANSITION_SWEEP_LONG");

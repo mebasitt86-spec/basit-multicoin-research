@@ -56,3 +56,13 @@ test("saved trade comparison uses only full interior bars, matched costs, no mut
  const missing=auditClosedTrade("BTC",t,bars.slice(0,2),start+4*step);assert.equal(missing.delayed,null);
  const s=summarizeClosedReview([r,missing],start+4*step);assert.equal(s.actual.n,2);assert.equal(s.actual.delayed.n,1);assert.equal(s.losses.n,2);assert.equal(s.tradeLedgerModified,false);
 });
+
+test("V10 compression breakout is a distinct bidirectional setup; low volume cannot admit it",()=>{
+ const b=trend(),at=b.at(-1).time+step;
+ for(let i=171;i<179;i++)Object.assign(b[i],{open:117.5,close:117.5,high:117.6,low:117.4,volume:100});
+ Object.assign(b[179],{open:117.5,close:117.8,high:117.9,low:117.4,volume:150});
+ assert.equal(v10AdaptiveSignal(b,b,at).policy,"V10_COMPRESSION_BREAKOUT_LONG");
+ const m=mirror(b);assert.equal(v10AdaptiveSignal(m,m,at).policy,"V10_COMPRESSION_BREAKOUT_SHORT");
+ const quiet=b.map((x,i)=>i===179?{...x,volume:80}:x);
+ assert.equal(v10AdaptiveSignal(quiet,quiet,at).side,0);
+});

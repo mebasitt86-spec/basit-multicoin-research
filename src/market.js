@@ -44,7 +44,7 @@ export async function fetchCandles(coin, timeframe, bars=1500, opts={}) {
     if(!response.ok)throw new Error(`Binance spot returned HTTP ${response.status} for ${coin}/${timeframe}`);
     const json=await response.json();
     if(!Array.isArray(json)||!json.length)break;
-    const parsed=json.map(x=>({time:Number(x[0]),open:Number(x[1]),high:Number(x[2]),low:Number(x[3]),close:Number(x[4]),volume:Number(x[5])}));
+    const parsed=json.map(x=>({time:Number(x[0]),open:Number(x[1]),high:Number(x[2]),low:Number(x[3]),close:Number(x[4]),volume:Number(x[5]),takerBuyVolume:x[9]!=null&&x[9]!==""&&Number.isFinite(Number(x[9]))&&Number(x[9])>=0&&Number(x[9])<=Number(x[5])?Number(x[9]):null}));
     batches.unshift(...parsed);
     remaining-=parsed.length;
     endTime=parsed[0].time-1;

@@ -6,6 +6,7 @@ import {defaultCoinConfig} from "./config.js";
 import {v8SignalSeries,V8_PROFILE,V8_COSTS} from "./v8-market-retest.js";
 import {v9SignalSeries} from "./v9-transition-sweep.js";
 import {v10SignalSeries} from "./v10-adaptive.js";
+import {v11SignalSeries} from "./v11-structure-reversal.js";
 import {advancePaper} from "./paper.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
@@ -15,7 +16,7 @@ import {selectiveV3Mark} from "./selective-v3-mark.js";
 
 export const V8_FORWARD_COINS=Object.freeze(["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"]);
 const HOUR=1800000,ID="V8_MARKET_RETEST_FORWARD_20261130";
-const SPECS=Object.freeze({V8:Object.freeze({id:ID,file:"v8-market-retest-forward.json",mode:"V8_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V9:Object.freeze({id:"V9_TRANSITION_SWEEP_FORWARD_20261130",file:"v9-transition-sweep-forward.json",mode:"V9_TRANSITION_SWEEP_FORWARD_PAPER",model:v9SignalSeries}),V10:Object.freeze({id:"V10_ADAPTIVE_FORWARD_20261130",file:"v10-adaptive-forward.json",mode:"V10_ADAPTIVE_FORWARD_PAPER",model:v10SignalSeries})});
+const SPECS=Object.freeze({V8:Object.freeze({id:ID,file:"v8-market-retest-forward.json",mode:"V8_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V9:Object.freeze({id:"V9_TRANSITION_SWEEP_FORWARD_20261130",file:"v9-transition-sweep-forward.json",mode:"V9_TRANSITION_SWEEP_FORWARD_PAPER",model:v9SignalSeries}),V10:Object.freeze({id:"V10_ADAPTIVE_FORWARD_20261130",file:"v10-adaptive-forward.json",mode:"V10_ADAPTIVE_FORWARD_PAPER",model:v10SignalSeries}),V11:Object.freeze({id:"V11_STRUCTURE_FORWARD_20261130",file:"v11-structure-forward.json",mode:"V11_STRUCTURE_FORWARD_PAPER",model:v11SignalSeries})});
 const limits={maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.3};
 const profile=coin=>({...defaultCoinConfig(coin),...V8_PROFILE,coin,
  enabled:true,strategy:"regime_adaptive",direction:"normal",exitMode:"fixed"});
@@ -63,7 +64,7 @@ export class V8ForwardShadow {
    const old=d.books[coin],last=bars.at(-1)?.time;
    if(!Number.isSafeInteger(last)||last+HOUR>now)throw Error("V8_UNCLOSED_BAR");
    if(old&&last<=old.lastProcessedTime)return {changed:false,reason:"ALREADY_SCANNED"};
-   const model=this.signalFn(bars,btcBars,last+HOUR);
+   const model=this.signalFn(bars,btcBars,last+HOUR,coin,now);
    // Historical warmup and outage catch-up never generate new old entries.
    // Only the newest completed candle strictly after the pilot start qualifies.
    const signals=model.side.map((s,i)=>i===bars.length-1&&
@@ -149,4 +150,8 @@ export class V9ForwardShadow extends V8ForwardShadow{
 
 export class V10ForwardShadow extends V8ForwardShadow{
  constructor(dir,options={}){super(dir,{...options,variant:"V10"});}
+}
+
+export class V11ForwardShadow extends V8ForwardShadow{
+ constructor(dir,options={}){super(dir,{...options,variant:"V11"});}
 }

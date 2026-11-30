@@ -32,7 +32,7 @@ function clearDesk(){
  if($("deskAllTotals"))$("deskAllTotals").innerHTML='<p class="empty">Sign in to view totals.</p>';
  for(const id of ["deskOpenCount","deskClosedCount"])if($(id))$(id).textContent="—";
  if($("deskEngineTotals"))$("deskEngineTotals").textContent="";
- put("strategyCompetitionNote","Sign in to view.");if($("strategyCompetitionRows"))$("strategyCompetitionRows").innerHTML='<tr><td colspan="8">Sign in to view.</td></tr>';
+ if($("strategyCompetitionNote"))$("strategyCompetitionNote").textContent="Sign in to view.";if($("strategyCompetitionRows"))$("strategyCompetitionRows").innerHTML='<tr><td colspan="8">Sign in to view.</td></tr>';
  if($("deskUpdated"))$("deskUpdated").textContent="Sign in to view";
  if($("deskRows")){$("deskRows").innerHTML='<p class="empty">Sign in to view saved positions and exits.</p>';}
 }
@@ -373,8 +373,8 @@ function renderV8ForwardResearch(r,variant="V8"){
 }
 function renderMatchedExits(r){
  const host=$("exitStudyRows");if(!host)return;
- if(authRequired||r?.mode!=="SAVED_V4_MATCHED_EXIT_RESEARCH"||r.realOrders!==false){put("exitStudyStatus","Unavailable");host.innerHTML='<tr><td colspan="6">Waiting for verified comparison.</td></tr>';return;}
- put("exitStudyStatus",r.matched+" matched · "+(r.states?.PENDING??0)+" pending · "+(r.states?.MISSING_BARS??0)+" missing data");
+ if(authRequired||r?.mode!=="SAVED_V4_MATCHED_EXIT_RESEARCH"||r.realOrders!==false){if($("exitStudyStatus"))$("exitStudyStatus").textContent="Unavailable";host.innerHTML='<tr><td colspan="6">Waiting for verified comparison.</td></tr>';return;}
+ if($("exitStudyStatus"))$("exitStudyStatus").textContent=r.matched+" matched · "+(r.states?.PENDING??0)+" pending · "+(r.states?.MISSING_BARS??0)+" missing data";
  host.innerHTML=Object.entries(r.methods??{}).map(([k,v])=>'<tr><td>'+e(k)+'</td><td>'+e(v.n)+'</td><td class="'+signedClass(v.net)+'">'+e(f(v.net,4))+'</td><td>'+e(v.wins)+'</td><td>'+e(f(v.profitFactor,2))+'</td><td>'+e(f(v.expectancy,4))+'</td></tr>').join("");
 }
 function renderSummary(){

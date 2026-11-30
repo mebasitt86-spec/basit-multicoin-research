@@ -16,7 +16,7 @@ export function deskIndicativeMark(coin,p,ws,rest,costs,now){
  const maxAgeMs=15000;
  const valid=q=>q?.coin===coin&&q.symbol===coin+"USDT"&&positive(q.bid)&&positive(q.ask)&&q.ask>=q.bid&&
   Number.isSafeInteger(q.receivedAt)&&now>=q.receivedAt&&now-q.receivedAt<=maxAgeMs;
- const candidates=[{q:ws,source:"SPOT_WEBSOCKET"},{q:rest,source:"SPOT_REST_SAMPLE"}].filter(x=>valid(x.q)).sort((a,b)=>b.q.receivedAt-a.q.receivedAt);
+ const candidates=[{q:ws,source:"SPOT_WEBSOCKET"},{q:rest,source:"SPOT_REST_SAMPLE"}].filter(x=>valid(x.q)&&(x.source!=="SPOT_REST_SAMPLE"||x.q.restLatencyMs==null||finite(x.q.restLatencyMs)&&x.q.restLatencyMs>=0&&x.q.restLatencyMs<=1500)).sort((a,b)=>b.q.receivedAt-a.q.receivedAt);
  const x=candidates[0];
  if(!x||![-1,1].includes(p?.side)||!positive(p.entry)||!positive(p.qty)||!finite(p.entryFee)||p.entryFee<0)return null;
  const q=x.q,c=validCosts(costs),side=p.side,price=side===1?q.bid:q.ask,depth=side===1?q.bidQty:q.askQty;
@@ -87,9 +87,13 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
  }
  open.sort((a,b)=>b.entryAt.localeCompare(a.entryAt));
  closed.sort((a,b)=>b.exitAt.localeCompare(a.exitAt));
+ // Same symbol, direction and modeled entry/exit prices within 2 seconds.
+ // This flags likely repeated outcomes, not statistically independent samples.
  const matched=new Map();
- if(includeResearch)for(const t of closed){const k=[t.coin,t.side,t.entryAt,t.entry,t.exitAt,t.exit].join("|");const a=matched.get(k)??[];a.push(t.engine);matched.set(k,a);}
- const overlappingClosedGroups=[...matched.values()].filter(a=>new Set(a).size>1).length;
+ if(includeResearch)for(const t of closed){const k=[t.coin,t.side,t.entry,t.exit].join("|");const a=matched.get(k)??[];
+  const g=a.find(g=>Math.abs(timestamp(t.entryAt)-g.start)<=2000&&Math.abs(timestamp(t.exitAt)-g.end)<=2000);
+  if(g)g.engines.add(t.engine);else a.push({start:timestamp(t.entryAt),end:timestamp(t.exitAt),engines:new Set([t.engine])});matched.set(k,a);}
+ const overlappingClosedGroups=[...matched.values()].flat().filter(g=>g.engines.size>1).length;
  return {mode:"ACTIVE_PAPER_TRADE_DESK",...(includeResearch?{scope:"ALL_CURRENT_PAPER_ENGINES",overlappingClosedGroups,automaticPromotion:false}:{}),paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
   open,closed,engines,invalidCount:invalid.length,retainedHistoryOnly:true,
   historyRevision:JSON.stringify(engines.map(g=>[g.engine,g.available,g.closed,g.realizedNetUSDT,closed.find(x=>x.engine===g.engine)?.id??null])),

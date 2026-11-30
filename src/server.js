@@ -24,7 +24,8 @@ import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {activeTradeDesk,deskLiveCoverage} from "./active-trade-desk.js";
 import {ExpansionObserver} from "./expansion-observer.js";
 import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
-import {FastResearch} from "./fast-market-research.js";
+import {FastResearch,compactFastResearchReport} from "./fast-market-research.js";
+import {contextForShort,summarizeContextResearch} from "./v4-context-research.js";
 import {SpotVenueObserver} from "./spot-venue-depth-research.js";
 import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
@@ -986,7 +987,7 @@ async function refreshBitgetMetals(){
   console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
  }finally{bitgetProbeBusy=false;}
 }
-let blockedOutcomeAudit=null,unfilledShortAudit=null,blockedOutcomeBusy=false,lastBlockedOutcomeBoundary=null;
+let blockedOutcomeAudit=null,unfilledShortAudit=null,v4ContextResearch=null,blockedOutcomeBusy=false,lastBlockedOutcomeBoundary=null;
 async function refreshBlockedOutcomeAudit(){
  if(!activeV4Paper||blockedOutcomeBusy)return;
  const now=Date.now(),boundary=Math.floor(now/1800000)*1800000;
@@ -996,11 +997,13 @@ async function refreshBlockedOutcomeAudit(){
   const books=activeV4Paper.state.books;
   const coins=ACTIVE_V4_COINS.filter(c=>savedBlockedLongEvents(books[c],now).length||savedUnfilledShortEvents(books[c],now).length);
   const results=[];
+  let btcBars=[];try{btcBars=await fetchCandles("BTC","30m",500,{noCache:true,now});}catch(err){console.warn("V4_CONTEXT_BTC_WARNING "+String(err?.message??err).slice(0,120));}
   for(let i=0;i<coins.length;i+=4){
    const chunk=await Promise.all(coins.slice(i,i+4).map(async coin=>{
     try{
      const bars=await fetchCandles(coin,"30m",500,{noCache:true,now});
-     return {blocked:auditBlockedCoin(coin,books[coin],bars,now),unfilled:auditUnfilledShortCoin(coin,books[coin],bars,now)};
+     const unfilled=auditUnfilledShortCoin(coin,books[coin],bars,now);
+     return {blocked:auditBlockedCoin(coin,books[coin],bars,now),unfilled,contextRows:unfilled.rows.map(r=>({...r,context:contextForShort(bars,btcBars,Date.parse(r.at))}))};
     }catch(err){
      const error=String(err?.message??err).slice(0,140);
      return {blocked:{coin,error,rows:savedBlockedLongEvents(books[coin],now).map(e=>({at:e.time,state:"UNAVAILABLE"}))},unfilled:{coin,error,rows:savedUnfilledShortEvents(books[coin],now).map(e=>({coin,at:e.signalCandleAt,state:"UNAVAILABLE",firstDenial:e.denialEvidence==="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE"?e.observedFirstDenialReason:"UNKNOWN"}))}};
@@ -1010,6 +1013,8 @@ async function refreshBlockedOutcomeAudit(){
   }
   blockedOutcomeAudit=summarizeBlockedAudit(results.map(r=>r.blocked),now);
   unfilledShortAudit=summarizeUnfilledShortAudit(results.map(r=>r.unfilled),now);
+  v4ContextResearch=summarizeContextResearch(results,now);
+  console.log("V4_CONTEXT_RESEARCH "+JSON.stringify(v4ContextResearch));
   if(!results.some(r=>r.blocked.error||r.unfilled.error))lastBlockedOutcomeBoundary=boundary;
   console.log("V4_UNFILLED_SHORT_AUDIT "+JSON.stringify(unfilledShortAudit));
   console.log("V4_BLOCKED_OUTCOME_AUDIT "+JSON.stringify(blockedOutcomeAudit));
@@ -1381,7 +1386,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+        blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,v4ContextResearch,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1853,7 +1858,7 @@ server.listen(PORT,HOST,()=>{
    const macroRun=()=>void refreshDailyMacro().catch(err=>console.warn("DAILY_MACRO_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(macroRun,110000).unref();setInterval(macroRun,3600000).unref();
    if(derivativeContext){const run=()=>void derivativeContext.scan().then(()=>console.log("DERIVATIVE_CONTEXT_HEALTH "+JSON.stringify(derivativeContext.report()))).catch(err=>console.warn("DERIVATIVE_CONTEXT_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,95000).unref();setInterval(run,300000).unref();}
    if(spotVenueObserver){const run=()=>void spotVenueObserver.scan().then(changed=>{if(changed)console.log("SPOT_VENUE_RESEARCH "+JSON.stringify(spotVenueObserver.report()));}).catch(err=>console.warn("SPOT_VENUE_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,15000).unref();},125000).unref();}
-   if(fastResearch){const run=()=>void fastResearch.scan().then(()=>console.log("FAST_RESEARCH_HEALTH "+JSON.stringify(fastResearch.report()))).catch(err=>console.warn("FAST_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,115000).unref();setInterval(run,30000).unref();}
+   if(fastResearch){const run=()=>void fastResearch.scan().then(()=>console.log("FAST_RESEARCH_HEALTH "+JSON.stringify(compactFastResearchReport(fastResearch.report())))).catch(err=>console.warn("FAST_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,115000).unref();setInterval(run,30000).unref();}
    if(v7Research){const run=()=>void v7Research.scan().then(()=>{const r=v7Research.report();console.log("V7_ADAPTIVE_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("V7_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,85000).unref();setInterval(run,60000).unref();}
    if(expansionObserver){const expansionRun=()=>void expansionObserver.scan().then(()=>{const r=expansionObserver.report();console.log("EXPANSION_RESEARCH_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("EXPANSION_SCAN_WARNING "+String(err?.message??err).slice(0,150)));setTimeout(expansionRun,75000).unref();setInterval(expansionRun,90000).unref();}
   }

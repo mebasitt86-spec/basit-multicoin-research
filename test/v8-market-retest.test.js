@@ -43,3 +43,18 @@ test("FAST compact health retains counts and full API source unchanged",()=>{
  assert.equal(c.rows[0].cohorts[0].rejectionDiagnostics.base.LOW_R,4);
  assert.equal(r.rows[0].cohorts[0].rejectionDiagnostics.recent.length,1);
 });
+
+test("V8 saves a new forward confirmed quote entry and exit with no synthetic historical trade",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v8-live-"));try{
+ const b=fixture(),at=b.at(-1).time+step;let now=at-step;
+ const a=await new V8ForwardShadow(dir,{clock:()=>now}).init();
+ await a.scan("BTC",b.slice(0,-1),b.slice(0,-1),now);
+ now=at+1000;const scanned=await a.scan("BTC",b,b,now);assert.equal(scanned.pending,1);
+ const q=(bid,ask)=>({coin:"BTC",symbol:"BTCUSDT",bid,ask,bidQty:100,askQty:100,spreadBps:10000*(ask-bid)/((ask+bid)/2),receivedAt:now});
+ const entered=await a.observedQuote("BTC",q(118.24,118.25),now);assert.equal(entered.kind,"ENTRY");
+ const pos=a.state.books.BTC.position;assert.equal(pos.signalPolicy,"V8_MARKET_RETEST_LONG");assert.equal(pos.riskBudgetUSDT,.5);
+ now+=1000;const exited=await a.observedQuote("BTC",q(pos.target+.1,pos.target+.11),now);
+ assert.equal(exited.kind,"EXIT");assert.ok(exited.netPnl>0);assert.equal(a.snapshot(now).closed,1);
+ const z=await new V8ForwardShadow(dir,{clock:()=>now}).init();assert.equal(z.snapshot(now).closed,1);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

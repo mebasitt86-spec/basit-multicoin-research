@@ -13,7 +13,7 @@ import {activeRegimeV4Signals} from "./active-regime-v4-signals.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
-import {v4LossDefense,applyV4LossDefense} from "./v4-loss-defense.js";
+import {v4LossDefense,applyV4LossDefense,v4DefensiveEntryGate} from "./v4-loss-defense.js";
 import {v4SignalFunnel,recordV4QuoteGate,v4BlockedPolicyEvents} from "./v4-signal-funnel.js";
 import {v4AnnotateUnfilledFirstDenial} from "./v4-unfilled-denial-evidence.js";
 import {auditV4PortfolioPositions} from "./v4-position-integrity.js";
@@ -144,6 +144,8 @@ export class ActiveRegimeV4Paper{
   let preflightAdmission=null;
   if(!book.position){
    if([-1,1].includes(side)){
+    const defenseGate=v4DefensiveEntryGate(this.lossDefense(now),active,side);
+    if(!defenseGate.allowed)return denyEntry(defenseGate.reason);
     const policyGate=v4PolicyEntryGate(side,book.pendingSignalPolicy);
     if(!policyGate.allowed)return denyEntry(policyGate.reason);
    }
@@ -180,6 +182,8 @@ export class ActiveRegimeV4Paper{
      if(!gate.allowed)return denyEntry(gate.reason,true,current);
     }
     const open=Object.values(d.books).map(b=>b?.position).filter(Boolean);
+    const defenseGate=v4DefensiveEntryGate(v4LossDefense(d.books,now),open,Number(current.pendingSignal));
+    if(!defenseGate.allowed)return denyEntry(defenseGate.reason,true,current);
     committedSlot=v4PortfolioEntrySlot(open,current);
     if(!committedSlot.allowed)
      return denyEntry(committedSlot.reason,

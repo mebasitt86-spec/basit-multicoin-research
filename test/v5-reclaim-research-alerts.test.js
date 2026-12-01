@@ -29,7 +29,7 @@ test("V5 migration preserves prior books and uses observed quote after fixed one
  let now=t;const clock=()=>now;const old=await new V5ForwardShadow(dir,{clock}).init();await old.scan("BTC",candles(now,0));
  const before=structuredClone(old.state.books);
  const e=await new V5ForwardShadow(dir,{clock,reclaim:true}).init();assert.deepEqual(e.state.books,before);
- now+=H;const r=await e.scan("BTC",candles(now,1));assert.equal(r.pending,1,JSON.stringify(r));
+ now+=H;const end=now;now+=100;const r=await e.scan("BTC",candles(end,1));assert.equal(r.pending,1,JSON.stringify(r));
  assert.equal((await e.observedQuote("BTC",q(now-1))).reason,"ANCHOR_QUOTE_BEFORE_OBSERVATION");
  now+=100;const fill=await e.observedQuote("BTC",q(now));assert.equal(fill.kind,"ENTRY",JSON.stringify(fill));
  const p=e.state.books.BTC.position;assert.equal(p.entryPlan.revision,V5_RECLAIM_REVISION);assert.equal(p.target,102);assert.equal(p.riskBudgetUSDT,.5);

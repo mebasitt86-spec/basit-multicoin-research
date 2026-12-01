@@ -87,8 +87,10 @@ export function advanceSilver(d,s,g,q,meta,now,signalFn=silverRotationSignal,con
  if(spread>8||side*(entry-p.stop)<=0||side*(p.target-entry)<=0)return changed;
  const size=sizeObservedPaperPosition({side,entry,stopDistance:side*(entry-p.stop),equity:d.equity,riskPct:.05,maxExposurePct:2,feeBps:FEE,slippageBps:STRESS});
  if(!size)return changed;
- const qty=Number((Math.floor(size.qty/meta.step+1e-10)*meta.step).toFixed(meta.precision));
- if(!positive(qty)||qty>size.qty+1e-10||qty<meta.minQty||qty*entry<meta.minNotional||qty>(side===1?q.askQty:q.bidQty))return changed;
+ const fundingPerUnit=entry*.0005*(Math.floor(8/meta.fundInterval)+1);
+ const cappedQty=Math.min(size.qty,size.riskBudgetUSDT/(size.stopLossPerUnit+fundingPerUnit));
+ const qty=Number((Math.floor(cappedQty/meta.step+1e-10)*meta.step).toFixed(meta.precision));
+ if(!positive(qty)||qty>cappedQty+1e-10||qty<meta.minQty||qty*entry<meta.minNotional||qty>(side===1?q.askQty:q.bidQty))return changed;
  const stopNet=pnl(side,qty,entry,p.stop*(1-side*STRESS/10000),FEE),targetNet=pnl(side,qty,entry,p.target*(1-side*STRESS/10000),FEE);
  const reserve=qty*entry*.0005*(Math.floor(8/meta.fundInterval)+1);
  if(!(stopNet<0&&targetNet>reserve&&(targetNet-reserve)/(-stopNet+reserve)>=1.3&&-stopNet+reserve<=size.riskBudgetUSDT))return changed;
@@ -99,7 +101,7 @@ export class BitgetSilverPaper{
  constructor(dir,{clock=Date.now,contextAt=()=>null}={}){this.dir=dir;this.file=join(dir,"bitget-xag-relative-paper.json");this.clock=clock;this.contextAt=contextAt;this.state=null;this.quote=null;this.meta=null;this.metaError=null;this.busy=false;this.disabled=false;}
  async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state=seed(this.clock());}
  const d=this.state;if(d.version!==1||d.symbol!==SYMBOL||d.venue!=="BITGET"||d.paperOnly!==true||d.realOrders!==false||!positive(d.initialCapital)||!finite(d.equity)||d.equity<0||!Number.isSafeInteger(d.startedAt)||!Array.isArray(d.trades)||!Array.isArray(d.decisions))throw Error("INVALID_SILVER_LEDGER");return this;}
- async refreshInstrument(){try{this.meta=await fetchSilverInstrument({clock:this.clock});this.metaError=null;}catch(e){this.metaError=String(e?.message??e).slice(0,120);}}
+ async refreshInstrument(){try{this.meta=await fetchSilverInstrument({clock:this.clock});this.metaError=null;}catch(e){this.meta=null;this.metaError=String(e?.message??e).slice(0,120);}}
  async observe(s,g,q,now=this.clock()){
  if(this.busy||this.disabled||!this.state)return;this.busy=true;
  try{if(fresh(q,now))this.quote=q;const next=structuredClone(this.state);

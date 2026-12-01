@@ -849,7 +849,7 @@ async function sweepSpotPaperExits(){
     }
     for(const [label,engine] of [["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]])if(engine)for(const coin of engine.coins){
       const q=quoteObserver.quotes.get(coin);if(!q)continue;
-      try{const r=await engine.observedQuote(coin,q);if(r.changed)console.log(label+"_FORWARD_PAPER_"+r.kind+" "+JSON.stringify(r));}
+      try{const r=await engine.observedQuote(coin,q);if(r.changed){console.log(label+"_FORWARD_PAPER_"+r.kind+" "+JSON.stringify(r));void v4Telegram?.tick();}}
       catch(err){console.warn(label+"_QUOTE_WARNING "+coin+" "+String(err?.message??err).slice(0,120));}
     }
     if(failedLongPilot)for(const coin of FAILED_LONG_PILOT_COINS){

@@ -16,6 +16,7 @@ import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
 import {V8_COSTS} from "./v8-market-retest.js";
+import {v10IndependentSignalSeries} from "./v10-adaptive.js";
 import {recentClosed,auditClosedCoin,summarizeClosedReview} from "./v4-closed-trade-review.js";
 import {v11SignalSeries} from "./v11-structure-reversal.js";
 import {compareSavedExits,summarizeExitComparisons} from "./v11-exit-comparison.js";
@@ -152,11 +153,11 @@ if(V5_SHADOW_ENABLED){
   console.warn("V5_SHADOW_INIT_WARNING "+v5ShadowInitError);}
 }
 let v8Paper=null,v8InitError=null;
-if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Paper=await new V8ForwardShadow(process.env.DATA_DIR).init();}catch(err){v8InitError=String(err?.message??err).slice(0,120);console.warn("V8_INIT_WARNING "+v8InitError);}}
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Paper=await new V8ForwardShadow(process.env.DATA_DIR,{expand:true}).init();}catch(err){v8InitError=String(err?.message??err).slice(0,120);console.warn("V8_INIT_WARNING "+v8InitError);}}
 let v9Paper=null,v9InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v9Paper=await new V9ForwardShadow(process.env.DATA_DIR).init();}catch(err){v9InitError=String(err?.message??err).slice(0,120);console.warn("V9_INIT_WARNING "+v9InitError);}}
 let v10Paper=null,v10InitError=null;
-if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v10Paper=await new V10ForwardShadow(process.env.DATA_DIR).init();}catch(err){v10InitError=String(err?.message??err).slice(0,120);console.warn("V10_INIT_WARNING "+v10InitError);}}
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v10Paper=await new V10ForwardShadow(process.env.DATA_DIR,{signalFn:v10IndependentSignalSeries}).init();}catch(err){v10InitError=String(err?.message??err).slice(0,120);console.warn("V10_INIT_WARNING "+v10InitError);}}
 let v11Paper=null,v11InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{
  v11Paper=await new V11ForwardShadow(process.env.DATA_DIR,{signalFn:(b,btc,at,coin,now)=>{
@@ -836,7 +837,7 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,150));}
       }
     }
-    for(const [label,engine] of [["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]])if(engine)for(const coin of V8_FORWARD_COINS){
+    for(const [label,engine] of [["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]])if(engine)for(const coin of engine.coins){
       const q=quoteObserver.quotes.get(coin);if(!q)continue;
       try{const r=await engine.observedQuote(coin,q);if(r.changed)console.log(label+"_FORWARD_PAPER_"+r.kind+" "+JSON.stringify(r));}
       catch(err){console.warn(label+"_QUOTE_WARNING "+coin+" "+String(err?.message??err).slice(0,120));}
@@ -1071,7 +1072,7 @@ async function scanV8(){
  const engines=[["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].filter(x=>x[1]);
  if(!engines.length||v8ScanBusy)return;v8ScanBusy=true;
  try{
-  const now=Date.now(),due=V8_FORWARD_COINS.filter(c=>engines.some(([,e])=>e.needsScan(c,now)));
+  const now=Date.now(),due=[...new Set(engines.flatMap(([,e])=>e.coins))].filter(c=>engines.some(([,e])=>e.needsScan(c,now)));
   if(due.length){
    let btc=[];try{btc=await fetchCandles("BTC","30m",300,{noCache:true,now});assertLatestClosedBars(btc,"30m",now);}catch(err){btc=[];console.warn("V8_BTC_CONTEXT_WARNING "+String(err?.message??err).slice(0,120));}
    for(const coin of due){
@@ -1132,7 +1133,7 @@ async function scanFailedLongPilot(){
 let activeV4ScanBusy=false;
 const correlationBars=new Map();
 let correlationBusy=false;
-const activeCorrelationGroups=()=>({V4:activeV4Paper?.state?.books,V5:v5Shadow?.state?.books,"FAILED LONG":failedLongPilot?.state?.books});
+const activeCorrelationGroups=()=>Object.fromEntries(Object.entries(allDeskGroups()).map(([k,g])=>[k,g.books]));
 const correlationReport=()=>activeCorrelationRisk(activeCorrelationGroups(),correlationBars,Date.now());
 async function refreshActiveCorrelation(){
  if(!activeV4Paper||correlationBusy)return;

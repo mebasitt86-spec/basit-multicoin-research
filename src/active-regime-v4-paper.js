@@ -10,6 +10,7 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {activeRegimeV4Signals,v4RetestSignals,V4_RETEST_REVISION} from "./active-regime-v4-signals.js";
+import {v4AnchoredEntryPlan,anchoredEntryCohorts} from "./v4-anchored-entry.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
@@ -40,7 +41,7 @@ const create=()=>({
  books:Object.fromEntries(ACTIVE_V4_COINS.map(c=>[c,null]))
 });
 export class ActiveRegimeV4Paper{
- constructor(dir,{retestEntries=false}={}){this.retestEntries=retestEntries;this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
+ constructor(dir,{retestEntries=false,anchoredEntries=false}={}){this.retestEntries=retestEntries;this.anchoredEntries=anchoredEntries&&retestEntries;this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
   this.state=null;this.queue=Promise.resolve();this.lastGate=new Map();this.gateStats=new Map();this.defenseCache=null; }
  async init(){
   await mkdir(this.dir,{recursive:true});let data;
@@ -58,6 +59,8 @@ export class ActiveRegimeV4Paper{
    throw Error("V4 saved ledger incompatible; no reset or history import");}
   if(this.retestEntries&&data.entryRevisionAt===undefined)data.entryRevisionAt=Date.now();
   if(data.entryRevisionAt!==undefined&&(!Number.isSafeInteger(data.entryRevisionAt)||data.entryRevisionAt<=0))throw Error("INVALID_V4_ENTRY_REVISION");
+  if(this.anchoredEntries&&data.anchoredEntryAt===undefined)data.anchoredEntryAt=Date.now();
+  if(data.anchoredEntryAt!==undefined&&(!Number.isSafeInteger(data.anchoredEntryAt)||data.anchoredEntryAt<data.entryRevisionAt))throw Error("INVALID_V4_ANCHORED_REVISION");
   this.state=data;await this.#save();return this;
  }
  async #save(state=this.state){
@@ -101,6 +104,11 @@ export class ActiveRegimeV4Paper{
     signals.policies,previous?.lastProcessedTime??null);
    if(blocked.length)
     next.book.events=[...(next.book.events??[]),...blocked].slice(-800);
+   if(this.anchoredEntries){
+    next.book.pendingEntryPlan=null;
+    if(next.book.pendingSignal&&next.book.pendingSignalTime+1800000>d.anchoredEntryAt)
+     next.book.pendingEntryPlan=v4AnchoredEntryPlan(bars,signals.latestDecision,next.book,p,now);
+   }
    d.books[coin]=next.book;
    return {changed:true,kind:"CLOSED_CANDLE_SCAN",coin,
     processed:new Date(next.book.lastProcessedTime).toISOString(),
@@ -131,6 +139,7 @@ export class ActiveRegimeV4Paper{
    return {changed:false,reason:"QUOTE_SYMBOL_MISMATCH"};
   const limits={maxAgeMs:1500,maxSpreadBps:18,
    minNetReferenceR:V4_STANDARD_MIN_NET_REFERENCE_R};
+  const anchorLimits=(b,d)=>this.anchoredEntries&&b.pendingSignal&&b.pendingSignalTime+1800000>d.anchoredEntryAt?{requireAnchoredPlan:true,anchoredEntryPlan:b.pendingEntryPlan}:{};
   const snapshot=this.state,active=Object.values(snapshot.books)
    .map(b=>b?.position).filter(Boolean);
   const side=Number(book.pendingSignal);
@@ -158,7 +167,7 @@ export class ActiveRegimeV4Paper{
   const check=book.position?
    applySpotPaperExit(book,quote,costs,now,limits):
    applySpotPaperEntry(book,quote,preflightAdmission.profile,costs,now,
-    {...limits,minNetReferenceR:preflightAdmission.minimumNetReferenceR});
+    {...limits,minNetReferenceR:preflightAdmission.minimumNetReferenceR,...anchorLimits(book,snapshot)});
   if(!check.changed){
    // Idle quote ticks must never erase a meaningful blocked-entry reason.
    if(check.reason!=="NO_VERIFIED_CLOSED_SIGNAL"&&
@@ -167,6 +176,14 @@ export class ActiveRegimeV4Paper{
     if([-1,1].includes(side)&&!book.position)
      recordV4QuoteGate(this.gateStats,coin,check.reason,now,book);
    }
+   if(check.reason==="ANCHOR_STRUCTURE_INVALIDATED")return this.#edit(d=>{
+    const current=d.books[coin],plan=current?.pendingEntryPlan;
+    if(current?.position||!plan||plan.invalidatedAt!==null||plan.signalAt!==book.pendingSignalTime)return check;
+    const again=applySpotPaperEntry(current,quote,d.profiles[coin],costs,now,{...limits,...anchorLimits(current,d)});
+    if(again.reason!=="ANCHOR_STRUCTURE_INVALIDATED")return check;
+    plan.invalidatedAt=now;current.events=[...(current.events??[]),{time:new Date(now).toISOString(),type:"ANCHOR_ENTRY_INVALIDATED",signalTime:plan.signalAt,reason:check.reason}].slice(-800);
+    return {changed:true,kind:"ENTRY_PLAN_INVALIDATED",coin,reason:check.reason};
+   });
    return check;
   }
   return this.#edit(d=>{
@@ -192,7 +209,7 @@ export class ActiveRegimeV4Paper{
    const r=current.position?
     applySpotPaperExit(current,quote,costs,now,limits):
     applySpotPaperEntry(current,quote,committedAdmission.profile,costs,now,
-     {...limits,minNetReferenceR:committedAdmission.minimumNetReferenceR});
+     {...limits,minNetReferenceR:committedAdmission.minimumNetReferenceR,...anchorLimits(current,d)});
    if(!r.changed)return r;
    if(!current.position&&r.position&&committedDefense){
     const evidence={version:committedDefense.version,mode:committedDefense.mode,riskPct:committedAdmission.profile.riskPct,maxExposurePct:committedAdmission.profile.maxExposurePct,lossStreak:committedDefense.lossStreak};
@@ -288,6 +305,7 @@ export class ActiveRegimeV4Paper{
   });
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
    entryPolicyGuard:v4PolicyEntryGuardStatus(),
+   anchoredEntry:this.anchoredEntries?anchoredEntryCohorts(this.state.books,this.state.anchoredEntryAt):null,
    entryRevision:this.retestEntries?{id:V4_RETEST_REVISION,activatedAt:new Date(this.state.entryRevisionAt).toISOString(),existingPositionsUnchanged:true,legacyOrUnclassifiedHistoryInBefore:true,provenProfitable:false,cohorts:["BEFORE","AFTER"].map(cohort=>{const rows=Object.values(this.state.books).flatMap(b=>b?.trades??[]).filter(t=>{const at=Number.isSafeInteger(t.signalCandleStart)?t.signalCandleStart+1800000:null;return cohort==="AFTER"?at!==null&&at>this.state.entryRevisionAt:at===null||at<=this.state.entryRevisionAt;});return {cohort,closed:rows.length,netUSDT:rows.reduce((s,t)=>s+t.netPnl,0),wins:rows.filter(t=>t.netPnl>0).length};})}:null,
    lossDefense:this.lossDefense(now),
    savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),

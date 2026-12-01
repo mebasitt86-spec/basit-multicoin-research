@@ -34,3 +34,37 @@ export function v10SignalSeries(b,btc,at){
  if(b.length){side[b.length-1]=decision.side;policies[b.length-1]=decision.policy??"";}
  return {side,policies,decision};
 }
+
+// Production V10's next prospective cohort is intentionally distinct from V8/V9.
+// Retain all old positions and policy tags; only future signals use this model.
+export function v10IndependentSignal(b,btc,at){
+ const original=v10AdaptiveSignal(b,btc,at),base=v8Signal(b,btc,at);
+ const none=(reason,evidence={})=>({side:0,policy:null,reason,regime:original.regime,evidence});
+ if(original.policy?.startsWith("V10_COMPRESSION_BREAKOUT"))return original;
+ if(base.side||original.policy?.startsWith("V10_TRANSITION_SWEEP"))return none("SHARED_SETUP_OBSERVED",{sharedPolicy:original.policy});
+ if(base.reason!=="WAIT_RETEST")return none(base.reason);
+ b=b.filter(x=>x.time+V8_STEP<=at);btc=btc.filter(x=>x.time+V8_STEP<=at);
+ // Align by timestamp, not array offset. This tests rotation in relative performance,
+ // not the same EMA retest as V8. BTC itself has no relative-rotation signal.
+ const m=new Map(btc.map(x=>[x.time,x.close])),rows=b.slice(-30);
+ if(rows.some(x=>!(m.get(x.time)>0)))return none("MISSING_RELATIVE_CONTEXT");
+ const ratio=rows.map(x=>Math.log(x.close/m.get(x.time))),i=b.length-1,x=b[i],p=b[i-1],q=btc.at(-1);
+ const a=atr(b,14)[i-1],f=ema(b.map(x=>x.close),20),s=ema(b.map(x=>x.close),50);
+ const hist=b.slice(i-9,i-1),hi=Math.max(...hist.map(t=>t.high)),lo=Math.min(...hist.map(t=>t.low));
+ const relNow=ratio.at(-1),relPrev=ratio.at(-2),relHist=ratio.slice(-10,-2),rel4h=relNow-ratio.at(-9);
+ const vol=hist.map(t=>t.volume).sort((a,b)=>a-b)[4];
+ const evidence={relative4hPct:100*Math.expm1(rel4h),relativeMomentumPct:100*Math.expm1(relNow-relPrev)};
+ if(!(a>0&&vol>0&&p.volume>=1.2*vol&&p.volume<=4*vol&&x.volume>=.5*vol))return none("ROTATION_VOLUME",evidence);
+ const long=f[i]>s[i]&&s[i]>s[i-3]&&relPrev>Math.max(...relHist)&&rel4h>0&&relNow>=relPrev-.0005&&
+  p.close>hi+.05*a&&x.low<=hi+.25*a&&x.low>=hi-.4*a&&x.close>hi+.05*a&&x.close>x.open&&x.close<=hi+1.2*a&&q.close>=q.open;
+ const short=f[i]<s[i]&&s[i]<s[i-3]&&relPrev<Math.min(...relHist)&&rel4h<0&&relNow<=relPrev+.0005&&
+  p.close<lo-.05*a&&x.high>=lo-.25*a&&x.high<=lo+.4*a&&x.close<lo-.05*a&&x.close<x.open&&x.close>=lo-1.2*a&&q.close<=q.open;
+ if(!long&&!short)return none("WAIT_RELATIVE_ROTATION_RETEST",evidence);
+ return {side:long?1:-1,policy:"V10_RELATIVE_ROTATION_RETEST_"+(long?"LONG":"SHORT"),reason:"CONFIRMED_RELATIVE_ROTATION_RETEST",regime:"ALIGNED_TREND",atr:a,evidence};
+}
+export function v10IndependentSignalSeries(b,btc,at){
+ const side=Array(b.length).fill(0),policies=Array(b.length).fill("");
+ const decision=v10IndependentSignal(b,btc,at);
+ if(b.length){side[b.length-1]=decision.side;policies[b.length-1]=decision.policy??"";}
+ return {side,policies,decision};
+}

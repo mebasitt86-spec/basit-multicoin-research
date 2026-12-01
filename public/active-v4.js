@@ -399,6 +399,7 @@ function renderSummary(){
  }
 
  if(s.entryRevision&&$("strategyName"))$("strategyName").textContent="Structural retest · "+s.entryRevision.cohorts.map(c=>c.cohort+" "+c.closed+" closed / "+f(c.netUSDT,4)+" USDT").join(" · ");
+ if(s.anchoredEntry&&$("strategyName"))$("strategyName").textContent="Fixed structural prices · "+s.anchoredEntry.cohorts.map(c=>c.name+" "+c.closed+" closed / "+f(c.netUSDT,4)+" USDT").join(" · ");
  renderSpotVenues(s.spotVenueResearch);
  renderV7(s.v7Research,s.v7InitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);

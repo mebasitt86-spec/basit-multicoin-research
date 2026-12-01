@@ -75,7 +75,7 @@ export function executionSummary(rows){
 }
 export class ObservedStructuralExecution{
  constructor(dir,{clock=Date.now}={}){this.dir=dir;this.clock=clock;this.file=join(dir,"observed-structural-execution.json");this.state=null;this.busy=false;}
- async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state={version:1,mode:STUDY_MODE,startedAt:this.clock(),cases:[]};}
+ async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state={version:1,mode:STUDY_MODE,startedAt:this.clock(),cases:[]};const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(this.state),{mode:0o600});await rename(tmp,this.file);}
  if(this.state.version!==1||this.state.mode!==STUDY_MODE||!Number.isSafeInteger(this.state.startedAt)||!Array.isArray(this.state.cases)||this.state.cases.some(c=>!c.id||!c.market||!c.priceSpecific)||new Set(this.state.cases.map(c=>c.id)).size!==this.state.cases.length)throw Error("INVALID_EXECUTION_STUDY_STATE");
  return this;}
  async tick(profiles,source,quotes,now=this.clock()){

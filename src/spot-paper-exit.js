@@ -51,6 +51,7 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     netPnl:pnl,reason,exitMode:p.exitMode??"fixed",exitFee,
     signalPolicy:p.signalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       ...(Number.isSafeInteger(p.signalCandleStart)?{signalCandleStart:p.signalCandleStart}:{}),
+      ...(p.entryPlan?{entryPlan:structuredClone(p.entryPlan),entryDelayMs:p.entryDelayMs??null}:{}),
     experimentalPilot:p.experimentalPilot??null,
     // Observed exit does not prove the saved entry was quote-driven.
     entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?

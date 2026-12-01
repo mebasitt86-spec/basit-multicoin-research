@@ -50,6 +50,7 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       reason:quoteDriven?reason+"_BAR_CLOSE_FALLBACK":reason,exitMode:p.exitMode??"fixed",
       signalPolicy:p.signalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       ...(Number.isSafeInteger(p.signalCandleStart)?{signalCandleStart:p.signalCandleStart}:{}),
+      ...(p.entryPlan?{entryPlan:structuredClone(p.entryPlan),entryDelayMs:p.entryDelayMs??null}:{}),
       ...(p.experimentalPilot?{experimentalPilot:structuredClone(p.experimentalPilot)}:{}),
       ...(quoteDriven?{executionSource:"CLOSED_SPOT_OHLC_FALLBACK",simulated:true}:{} ),
       feeAwareRiskSizing:p.feeAwareRiskSizing===true,

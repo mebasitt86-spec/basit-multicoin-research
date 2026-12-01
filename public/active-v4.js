@@ -153,7 +153,7 @@ function showSignIn(){
  for(const [id,n] of [["correlationRows",4],["correlationPairs",4],["metalResearchRows",6]])if($(id))$(id).innerHTML='<tr><td colspan="'+n+'">Sign in to view.</td></tr>';
  if($("venueEvidenceRows"))$("venueEvidenceRows").innerHTML='<tr><td colspan="5">Sign in to view research.</td></tr>';
   put("venueStatus","Sign in to view");if($("venueRows"))$("venueRows").innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
-  put("structuralStatus","Sign in to view");if($("structuralRows"))$("structuralRows").innerHTML='<tr><td colspan="7">Sign in to view.</td></tr>';
+  put("strategyName","Structural retest · 30m entries");put("structuralStatus","Sign in to view");if($("structuralRows"))$("structuralRows").innerHTML='<tr><td colspan="7">Sign in to view.</td></tr>';
   put("extendedStatus","Sign in to view");if($("extendedRows"))$("extendedRows").innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
   put("fastStatus","Sign in to view");if($("fastRows"))$("fastRows").innerHTML='<tr><td colspan="7">Sign in to view research.</td></tr>';
  put("v7Status","Sign in to view");if($("v7Rows"))$("v7Rows").innerHTML='<tr><td colspan="9">Sign in to view V7.</td></tr>';

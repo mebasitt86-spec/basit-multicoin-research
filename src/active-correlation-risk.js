@@ -19,7 +19,7 @@ export function activeCorrelationRisk(groups,barsByCoin,now=Date.now()){
  const expected=Math.floor(now/STEP)*STEP-STEP,rows=[],pairs=[];
  const btc=returns(barsByCoin?.get("BTC"),expected);
  let unavailable=0;
- for(const engine of ["V4","V5","FAILED LONG"]){
+ for(const engine of ["V4","V5","FAILED LONG",...["V8","V9","V10","V11"].filter(k=>Object.hasOwn(groups??{},k))]){
   const books=groups?.[engine];
   if(!books){unavailable++;continue;}
   for(const [coin,b] of Object.entries(books)){

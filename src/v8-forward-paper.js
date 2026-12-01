@@ -15,6 +15,7 @@ import {summarizePaperBook} from "./paper-performance.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 
 export const V8_FORWARD_COINS=Object.freeze(["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"]);
+export const V8_EXPANSION_COINS=Object.freeze(["LINK","LTC","AAVE","ETC","FIL","ATOM","BCH","NEAR"]);
 const HOUR=1800000,ID="V8_MARKET_RETEST_FORWARD_20261130";
 const SPECS=Object.freeze({V8:Object.freeze({id:ID,file:"v8-market-retest-forward.json",mode:"V8_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V9:Object.freeze({id:"V9_TRANSITION_SWEEP_FORWARD_20261130",file:"v9-transition-sweep-forward.json",mode:"V9_TRANSITION_SWEEP_FORWARD_PAPER",model:v9SignalSeries}),V10:Object.freeze({id:"V10_ADAPTIVE_FORWARD_20261130",file:"v10-adaptive-forward.json",mode:"V10_ADAPTIVE_FORWARD_PAPER",model:v10SignalSeries}),V11:Object.freeze({id:"V11_STRUCTURE_FORWARD_20261130",file:"v11-structure-forward.json",mode:"V11_STRUCTURE_FORWARD_PAPER",model:v11SignalSeries})});
 const limits={maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.3};
@@ -23,9 +24,9 @@ const profile=coin=>({...defaultCoinConfig(coin),...V8_PROFILE,coin,
 const seed=(now,id)=>({version:1,id,startedAt:now,paperOnly:true,realOrders:false,
  books:Object.fromEntries(V8_FORWARD_COINS.map(c=>[c,null]))});
 export class V8ForwardShadow {
- constructor(dir,{clock=Date.now,signalFn,variant="V8"}={}){
+ constructor(dir,{clock=Date.now,signalFn,variant="V8",expand=false}={}){
   if(!Object.hasOwn(SPECS,variant))throw Error("UNKNOWN_FORWARD_VARIANT");
-  this.variant=variant;this.spec=SPECS[variant];this.dir=resolve(dir);this.file=join(this.dir,this.spec.file);
+  this.variant=variant;this.expanded=variant==="V8"&&expand===true;this.coins=this.expanded?[...V8_FORWARD_COINS,...V8_EXPANSION_COINS]:V8_FORWARD_COINS;this.spec=SPECS[variant];this.dir=resolve(dir);this.file=join(this.dir,this.spec.file);
   this.clock=clock;this.signalFn=signalFn??this.spec.model;this.state=null;this.queue=Promise.resolve();
   this.errors={};this.denials={};
  }
@@ -34,9 +35,12 @@ export class V8ForwardShadow {
   try{this.state=JSON.parse(await readFile(this.file,"utf8"));}
   catch(e){if(e.code!=="ENOENT")throw e;this.state=seed(this.clock(),this.spec.id);}
   const d=this.state;
+  // Migrate only the exact original eight-wallet identity. New wallets start now.
+  if(this.expanded&&d?.version===1&&d.id===this.spec.id&&d.books&&Object.keys(d.books).length===V8_FORWARD_COINS.length&&V8_FORWARD_COINS.every(c=>Object.hasOwn(d.books,c))&&d.expansionStartedAt===undefined){d.expansionStartedAt=this.clock();for(const c of V8_EXPANSION_COINS)d.books[c]=null;}
   if(d?.version!==1||d.id!==this.spec.id||d.paperOnly!==true||d.realOrders!==false||
      !Number.isSafeInteger(d.startedAt)||!d.books||
-     Object.keys(d.books).length!==V8_FORWARD_COINS.length||V8_FORWARD_COINS.some(c=>
+     (this.expanded&&(!Number.isSafeInteger(d.expansionStartedAt)||d.expansionStartedAt<d.startedAt))||
+     Object.keys(d.books).length!==this.coins.length||this.coins.some(c=>
      !Object.hasOwn(d.books,c)||(d.books[c]&&(d.books[c].coin!==c||
       d.books[c].timeframe!=="30m"||!Array.isArray(d.books[c].trades)))))
    throw Error("V8_SHADOW_INVALID_STATE_NO_RESET");
@@ -55,11 +59,11 @@ export class V8ForwardShadow {
   this.queue=job.catch(()=>{});return job;
  }
  needsScan(coin,now=this.clock()){
-  return V8_FORWARD_COINS.includes(coin)&&
+  return this.coins.includes(coin)&&
    hasUnprocessedClosedBar(this.state.books[coin]?.lastProcessedTime??null,"30m",now);
  }
  scan(coin,bars,btcBars,now=this.clock()){
-  if(!V8_FORWARD_COINS.includes(coin))return Promise.resolve({changed:false,reason:"OUTSIDE_PILOT"});
+  if(!this.coins.includes(coin))return Promise.resolve({changed:false,reason:"OUTSIDE_PILOT"});
   return this.edit(d=>{
    const old=d.books[coin],last=bars.at(-1)?.time;
    if(!Number.isSafeInteger(last)||last+HOUR>now)throw Error("V8_UNCLOSED_BAR");
@@ -68,7 +72,7 @@ export class V8ForwardShadow {
    // Historical warmup and outage catch-up never generate new old entries.
    // Only the newest completed candle strictly after the pilot start qualifies.
    const signals=model.side.map((s,i)=>i===bars.length-1&&
-    bars[i].time+HOUR>d.startedAt&&bars[i].time+2*HOUR>now?s:0);
+    bars[i].time+HOUR>(this.expanded&&V8_EXPANSION_COINS.includes(coin)?d.expansionStartedAt:d.startedAt)&&bars[i].time+2*HOUR>now?s:0);
    const result=advancePaper(old,bars,profile(coin),V8_COSTS,{
     quoteDrivenEntries:true,signals,signalPolicies:model.policies});
    result.book.lastResearchDecision={...model.decision,at:last+HOUR};
@@ -79,7 +83,7 @@ export class V8ForwardShadow {
   });
  }
  observedQuote(coin,quote,now=this.clock()){
-  if(!V8_FORWARD_COINS.includes(coin))return Promise.resolve({changed:false,reason:"OUTSIDE_PILOT"});
+  if(!this.coins.includes(coin))return Promise.resolve({changed:false,reason:"OUTSIDE_PILOT"});
   const b=this.state.books[coin];
   if(!b||(!b.position&&!b.pendingSignal))return Promise.resolve({changed:false,reason:"IDLE"});
   // Avoid serializing or persisting on every idle quote.
@@ -88,8 +92,10 @@ export class V8ForwardShadow {
   if(!candidate.changed){this.denials[coin]=candidate.reason;return Promise.resolve(candidate);}
   return this.edit(d=>{
    const current=d.books[coin];if(!current)return {changed:false};
-   if(!current.position&&Object.values(d.books).filter(x=>x?.position).length>=2){
-    this.denials[coin]=this.variant+"_SHADOW_TWO_POSITION_LIMIT";
+   const extension=this.expanded&&V8_EXPANSION_COINS.includes(coin);
+   const cohort=extension?V8_EXPANSION_COINS:V8_FORWARD_COINS;
+   if(!current.position&&cohort.filter(c=>d.books[c]?.position).length>=(extension?1:2)){
+    this.denials[coin]=this.variant+(extension?"_EXPANSION_ONE_POSITION_LIMIT":"_SHADOW_TWO_POSITION_LIMIT");
     return {changed:false,reason:this.denials[coin]};
    }
    // The serialized write may wait behind a candle scan. Recheck the actual
@@ -106,12 +112,12 @@ export class V8ForwardShadow {
   });
  }
  snapshot(now=this.clock(),quotes=null){
-  const coins=V8_FORWARD_COINS.map(coin=>{
+  const coins=this.coins.map(coin=>{
    const b=this.state.books[coin],p=b?.position,stats=summarizePaperBook(b,profile(coin));
    const lastBarStart=b?.lastProcessedTime??null;
    const validBar=Number.isSafeInteger(lastBarStart)&&lastBarStart>=0;
    const expectedClose=Math.floor(now/HOUR)*HOUR;
-   return {coin,initialized:!!b,lastClosedAt:b?new Date(b.lastProcessedTime).toISOString():null,
+   return {coin,cohort:this.expanded&&V8_EXPANSION_COINS.includes(coin)?"EXPANSION":"ORIGINAL",initialized:!!b,lastClosedAt:b?new Date(b.lastProcessedTime).toISOString():null,
     lastCandleClosedAt:validBar?new Date(lastBarStart+HOUR).toISOString():null,
     expectedCandleClosedAt:new Date(expectedClose).toISOString(),
     missingClosedCandles:validBar?Math.max(0,Math.floor((expectedClose-lastBarStart-HOUR)/HOUR)):null,
@@ -139,8 +145,9 @@ export class V8ForwardShadow {
    markedOpen:coins.filter(c=>c.open&&c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,
    unpricedOpen:coins.filter(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,
    unrealizedNetUSDT:coins.some(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE")?null:coins.reduce((a,c)=>a+(c.mark?.netUnrealizedUSDT??0),0),
-   maxOpen:2,riskPct:.05,maxExposurePct:2.5,
-   note:"Separate "+this.variant+" bidirectional research pilot; eight independent 1000 USDT virtual wallets; no V4/V5 PnL mixing or Telegram alerts. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
+   maxOpen:this.expanded?3:2,riskPct:.05,maxExposurePct:2.5,
+   ...(this.expanded?{expansionStartedAt:new Date(this.state.expansionStartedAt).toISOString(),cohorts:["ORIGINAL","EXPANSION"].map(name=>{const rows=coins.filter(c=>c.cohort===name);return {name,markets:rows.length,open:rows.filter(c=>c.open).length,closed:rows.reduce((a,c)=>a+c.closed,0),netUSDT:rows.reduce((a,c)=>a+c.realizedNetUSDT,0),maxOpen:name==="ORIGINAL"?2:1};})}:{}),
+   note:"Separate "+this.variant+" bidirectional research pilot; "+this.coins.length+" independent 1000 USDT virtual wallets; no V4/V5 PnL mixing or Telegram alerts. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
  }
 }
 

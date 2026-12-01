@@ -288,7 +288,7 @@ export class ActiveRegimeV4Paper{
   });
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
    entryPolicyGuard:v4PolicyEntryGuardStatus(),
-   entryRevision:this.retestEntries?{id:V4_RETEST_REVISION,activatedAt:new Date(this.state.entryRevisionAt).toISOString(),existingPositionsUnchanged:true,provenProfitable:false,cohorts:["BEFORE","AFTER"].map(cohort=>{const rows=Object.values(this.state.books).flatMap(b=>b?.trades??[]).filter(t=>{const at=Date.parse(t.entryTime);return Number.isFinite(at)&&(cohort==="BEFORE"?at<=this.state.entryRevisionAt:at>this.state.entryRevisionAt);});return {cohort,closed:rows.length,netUSDT:rows.reduce((s,t)=>s+t.netPnl,0),wins:rows.filter(t=>t.netPnl>0).length};})}:null,
+   entryRevision:this.retestEntries?{id:V4_RETEST_REVISION,activatedAt:new Date(this.state.entryRevisionAt).toISOString(),existingPositionsUnchanged:true,legacyOrUnclassifiedHistoryInBefore:true,provenProfitable:false,cohorts:["BEFORE","AFTER"].map(cohort=>{const rows=Object.values(this.state.books).flatMap(b=>b?.trades??[]).filter(t=>{const at=Number.isSafeInteger(t.signalCandleStart)?t.signalCandleStart+1800000:null;return cohort==="AFTER"?at!==null&&at>this.state.entryRevisionAt:at===null||at<=this.state.entryRevisionAt;});return {cohort,closed:rows.length,netUSDT:rows.reduce((s,t)=>s+t.netPnl,0),wins:rows.filter(t=>t.netPnl>0).length};})}:null,
    lossDefense:this.lossDefense(now),
    savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),
    forwardSignalFunnel:v4SignalFunnel(this.state?.books,this.gateStats,quotes,now),

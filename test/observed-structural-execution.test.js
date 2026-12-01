@@ -49,5 +49,5 @@ test("multi-level depth uses exact saved quantity and never declares snapshot ex
  const r=assessExactExitDepth("FIL",1,.2,j,t);
  assert.equal(r.complete,true);assert.ok(Math.abs(r.vwap-99.5)<1e-9);assert.equal(r.executionEligible,false);
  assert.equal(assessExactExitDepth("FIL",1,.4,j,t).complete,false);
- assert.equal(assessExactExitDepth("FIL",-1,.2,j,t).vwap,101.5);
+ assert.ok(Math.abs(assessExactExitDepth("FIL",-1,.2,j,t).vwap-101.5)<1e-9);
 });

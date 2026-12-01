@@ -134,7 +134,7 @@ export class V5ForwardShadow {
    markedOpen:coins.filter(c=>c.open&&c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,
    unpricedOpen:coins.filter(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE").length,
    unrealizedNetUSDT:coins.some(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE")?null:coins.reduce((a,c)=>a+(c.mark?.netUnrealizedUSDT??0),0),
-   maxOpen:2,riskPct:this.reclaim?.05:.12,maxExposurePct:this.reclaim?2.5:6,
+   maxOpen:2,riskPct:this.reclaim ? .05 : .12,maxExposurePct:this.reclaim?2.5:6,
    ...(this.reclaim?{entryRevision:v5ReclaimCohorts(this.state.books,this.state.reclaimAt)}:{}),
    note:"Separate research pilot; four independent 1000 USDT virtual wallets; no V4 PnL mixing; V5 Telegram alerts labeled and counted separately. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
  }

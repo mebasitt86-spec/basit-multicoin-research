@@ -3,6 +3,7 @@ import {quoteIsFresh} from "./spot-quotes.js";
 import {validCosts} from "./backtest.js";
 import {sizeObservedPaperPosition} from "./forward-risk.js";
 import {evaluatePaperEntryQuality} from "./entry-quality.js";
+import {validateAnchoredPlan} from "./v4-anchored-entry.js";
 
 /**
  * Open forward-only PAPER position on a fresh observed Spot best bid/ask.
@@ -28,7 +29,24 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     return {changed:false,book,reason:"SPREAD_TOO_WIDE"};
   const safe=validCosts(costs),slip=safe.slippageBps/10000;
   const best=side===1?quote.ask:quote.bid;
-  const entry=best*(1+side*slip),stopDist=Number(profile.stopAtr)*atr;
+  const entry=best*(1+side*slip);
+  const plan=limits.anchoredEntryPlan??null;
+  if(limits.requireAnchoredPlan&&!validateAnchoredPlan(plan,side,signalTime))
+    return {changed:false,book,reason:"ANCHOR_PLAN_UNAVAILABLE"};
+  if(plan){
+    if(!validateAnchoredPlan(plan,side,signalTime)||plan.invalidatedAt!==null)
+      return {changed:false,book,reason:"ANCHOR_PLAN_INVALID"};
+    if(quote.receivedAt<plan.observedAt||now<plan.observedAt)
+      return {changed:false,book,reason:"ANCHOR_QUOTE_BEFORE_OBSERVATION"};
+    const executableExit=side===1?quote.bid:quote.ask;
+    if(side*(executableExit-plan.stop)<=0||side*(plan.target-executableExit)<=0)
+      return {changed:false,book,reason:"ANCHOR_STRUCTURE_INVALIDATED"};
+    if(side*(entry-plan.referenceClose)>plan.maxChase)
+      return {changed:false,book,reason:"ANCHOR_WAIT_PRICE"};
+    if(side*(plan.target-entry)<=0)
+      return {changed:false,book,reason:"ANCHOR_WAIT_PRICE"};
+  }
+  const stopDist=plan?side*(entry-plan.stop):Number(profile.stopAtr)*atr;
   if(!(entry>0&&stopDist>0&&stopDist<entry&&book.realizedEquity>0))
     return {changed:false,book,reason:"INVALID_RISK_OR_ATR"};
   const size=sizeObservedPaperPosition({
@@ -43,7 +61,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   // loses after fees/slippage has no structural modeled reward.
   // A trailing setup uses its arming move as reference, never a fixed TP.
   const trailing=profile.exitMode==="atr_trail";
-  const referenceDistance=trailing?stopDist*Number(profile.trailActivateR):Number(profile.targetAtr)*atr;
+  const referenceDistance=plan?side*(plan.target-entry):trailing?stopDist*Number(profile.trailActivateR):Number(profile.targetAtr)*atr;
   const quality=evaluatePaperEntryQuality({
     side,entry,qty,entryFee:size.entryFee,referenceDistance,
     plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
@@ -71,8 +89,9 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     plannedStopLossPct:size.plannedStopLossPct,
     riskModelNote:size.riskModelNote,entryQuality:quality,
     entryBarTime:Math.floor(quote.receivedAt/interval)*interval,
-    entryIndex:null,stop:entry-side*stopDist,
-    target:entry+side*Number(profile.targetAtr)*atr,
+    entryIndex:null,stop:plan?plan.stop:entry-side*stopDist,
+    target:plan?plan.target:entry+side*Number(profile.targetAtr)*atr,
+    ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
     riskDistance:stopDist,exitMode:profile.exitMode??"fixed",
     trailActive:false,trailAtr:profile.trailAtr??2.2,
     trailActivateR:profile.trailActivateR??1.5,
@@ -84,6 +103,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     simulated:true,leverageModeled:false,fundingModeled:false};
   const next={...book,position,pendingSignal:0,pendingSignalTime:null,pendingSignalAtr:null,
     pendingSignalPolicy:null,
+    ...(plan?{pendingEntryPlan:null}:{}),
     lastQuoteEntryAt:time,events:[...(book.events??[]),{time,type:"PAPER_ENTRY",
       side:side===1?"LONG":"SHORT",entryPrice:entry,notional,
       riskBudgetUSDT:size.riskBudgetUSDT,
@@ -96,6 +116,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       source:"OBSERVED_SPOT_BEST_BID_ASK",
       signalTime:new Date(signalTime).toISOString(),
+      ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
       note:"Forward PAPER fill after candle close; never a broker order."}].slice(-800)};
   return {changed:true,book:next,position,reason:"PAPER_ENTRY",notional,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,riskBudgetUSDT:size.riskBudgetUSDT,entryQuality:quality};
 }

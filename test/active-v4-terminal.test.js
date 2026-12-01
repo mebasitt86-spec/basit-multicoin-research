@@ -24,7 +24,7 @@ test("V4 active Terminal uses only its own protected history and no old trade da
 test("server uses archive-verified V4 only as the active production HTML",()=>{
  assert.match(server,/V4_CUTOVER\?"active-v4\.html":"index\.html"/);
  assert.match(server,/await archivePriorPaperStrategies\(process\.env\.DATA_DIR\)/);
- assert.match(server,/await new ActiveRegimeV4Paper\(process\.env\.DATA_DIR,\{retestEntries:true\}\)\.init\(\)/);
+ assert.match(server,/await new ActiveRegimeV4Paper\(process\.env\.DATA_DIR,\{retestEntries:true,anchoredEntries:true\}\)\.init\(\)/);
  assert.match(server,/ACTIVE_V4_ARCHIVE_BOOT/);
  assert.match(server,/\/api\/paper\/v4\/coin-history/);
  assert.match(server,/\/api\/paper\/v4\/overview/);

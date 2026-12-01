@@ -38,6 +38,7 @@ import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
 import {BitgetGoldPaper} from "./bitget-gold-paper.js";
+import {BitgetSilverPaper} from "./bitget-silver-paper.js";
 import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
@@ -1005,6 +1006,8 @@ let bitgetMetals=null,bitgetProbeBusy=false,metalsResearchObserver=null,metalsRe
 if(METALS_DIRECT_ENABLED){try{metalsResearchObserver=await new MetalsResearchObserver(process.env.DATA_DIR).init();}catch(err){metalsResearchInitError=String(err?.message??err).slice(0,120);console.warn("METALS_RESEARCH_INIT_WARNING "+metalsResearchInitError);}}
 let bitgetGoldPaper=null,bitgetGoldInitError=null;
 if(METALS_DIRECT_ENABLED&&process.env.BITGET_GOLD_PAPER_ENABLED==="true"){try{bitgetGoldPaper=await new BitgetGoldPaper(process.env.DATA_DIR).init();}catch(err){bitgetGoldInitError=String(err?.message??err).slice(0,120);console.warn("BITGET_GOLD_INIT_WARNING "+bitgetGoldInitError);}}
+let bitgetSilverPaper=null,bitgetSilverInitError=null;
+if(METALS_DIRECT_ENABLED){try{bitgetSilverPaper=await new BitgetSilverPaper(process.env.DATA_DIR,{contextAt:(symbol,cutoff)=>derivativeContext?.contextAt(symbol,cutoff)??null}).init();}catch(err){bitgetSilverInitError=String(err?.message??err).slice(0,120);console.warn("BITGET_SILVER_INIT_WARNING "+bitgetSilverInitError);}}
 const goldStream=new BitgetGoldStream(),silverStream=new BitgetGoldStream({symbol:"XAGUSDT"});let goldQuoteBusy=false,goldQuoteStats={samples:0,streamSamples:0,errors:0,lastError:null},lastGoldRestAt=0;
 async function refreshFastGoldQuote(){
  if(!bitgetGoldPaper||bitgetGoldPaper.disabled||goldQuoteBusy||bitgetProbeBusy)return;
@@ -1022,6 +1025,7 @@ async function refreshBitgetMetals(){
   bitgetMetals=await probeBitgetMetals({onValidatedBars:(symbol,bars,now)=>{samples[symbol]={bars,now};}});
   if(metalsResearchObserver){try{await metalsResearchObserver.observe(samples);console.log("METALS_FORWARD_RESEARCH "+JSON.stringify(metalsResearchObserver.report()));}catch(err){console.warn("METALS_RESEARCH_WARNING "+String(err?.message??err).slice(0,120));}}
   if(bitgetGoldPaper){try{const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(samples.XAUUSDT?.bars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,signals:g.signals,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
+  if(bitgetSilverPaper){try{await bitgetSilverPaper.observe(samples.XAGUSDT?.bars,samples.XAUUSDT?.bars,silverStream.fresh(),Date.now());const g=bitgetSilverPaper.report();console.log("BITGET_SILVER_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrument:g.instrument,instrumentError:g.instrumentError,signals:g.signals,pending:!!g.pending,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_SILVER_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
   console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
  }finally{bitgetProbeBusy=false;}
 }
@@ -1451,7 +1455,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        matchedExitReview,closedTradeReview,blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,extendedResearch:extendedResearch?.report()??null,extendedResearchInitError,structuralResearch:structuralResearch?.report()??null,structuralResearchInitError,executionResearch:executionResearch?.report()??null,executionResearchInitError,silverQuoteHealth:silverStream.health(),exactExitDepth:exactExitDepth.report(),spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+        matchedExitReview,closedTradeReview,blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,extendedResearch:extendedResearch?.report()??null,extendedResearchInitError,structuralResearch:structuralResearch?.report()??null,structuralResearchInitError,executionResearch:executionResearch?.report()??null,executionResearchInitError,silverQuoteHealth:silverStream.health(),exactExitDepth:exactExitDepth.report(),spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,bitgetSilverPaper:bitgetSilverPaper?.report()??null,bitgetSilverInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1944,6 +1948,7 @@ server.listen(PORT,HOST,()=>{
     console.warn("BITGET_METALS_WARNING "+String(err?.message??err).slice(0,150)));
    setTimeout(bitgetRun,35000).unref();setInterval(bitgetRun,120000).unref();
    if(bitgetGoldPaper){goldStream.start();const fast=()=>void refreshFastGoldQuote();setTimeout(fast,40000).unref();setInterval(fast,1000).unref();const health=()=>console.log("BITGET_GOLD_QUOTE_HEALTH "+JSON.stringify({...goldQuoteStats,stream:goldStream.health(),quoteFresh:bitgetGoldPaper.report().quoteFresh,realOrders:false}));setInterval(health,60000).unref();}
+   if(bitgetSilverPaper){silverStream.start();void bitgetSilverPaper.refreshInstrument();setInterval(()=>void bitgetSilverPaper.refreshInstrument(),300000).unref();setInterval(()=>{if(!bitgetProbeBusy)void bitgetSilverPaper.observe(null,null,silverStream.fresh(),Date.now()).catch(err=>console.warn("BITGET_SILVER_QUOTE_WARNING "+String(err?.message??err).slice(0,120)));},1000).unref();}
   }
   if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){
     goldForward.start().then(()=>console.log("GOLD_XAU_SWEEP_FORWARD_START "+JSON.stringify({

@@ -17,6 +17,7 @@ import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
 import {V8_COSTS} from "./v8-market-retest.js";
 import {v10IndependentSignalSeries} from "./v10-adaptive.js";
+import {classifyEntryContext,summarizeEntryContext} from "./v4-entry-context-review.js";
 import {recentClosed,auditClosedCoin,summarizeClosedReview} from "./v4-closed-trade-review.js";
 import {v11SignalSeries} from "./v11-structure-reversal.js";
 import {compareSavedExits,summarizeExitComparisons} from "./v11-exit-comparison.js";
@@ -1028,14 +1029,15 @@ async function refreshBlockedOutcomeAudit(){
   const books=activeV4Paper.state.books;
   const coins=ACTIVE_V4_COINS.filter(c=>savedBlockedLongEvents(books[c],now).length||savedUnfilledShortEvents(books[c],now).length||recentClosed(books[c],now).length);
   const results=[];
+  let btcContext=[];try{btcContext=await fetchCandles("BTC","30m",500,{noCache:true,now});}catch(err){console.warn("V4_ENTRY_CONTEXT_WARNING "+String(err?.message??err).slice(0,120));}
   for(let i=0;i<coins.length;i+=4){
    const chunk=await Promise.all(coins.slice(i,i+4).map(async coin=>{
     try{
      const bars=await fetchCandles(coin,"30m",500,{noCache:true,now});
-     return {exitComparisons:recentClosed(books[coin],now).map(t=>compareSavedExits(t,bars,now)),closed:auditClosedCoin(coin,books[coin],bars,now),blocked:auditBlockedCoin(coin,books[coin],bars,now),unfilled:auditUnfilledShortCoin(coin,books[coin],bars,now)};
+     return {entryContext:recentClosed(books[coin],now).map(t=>classifyEntryContext(coin,t,bars,btcContext)),exitComparisons:recentClosed(books[coin],now).map(t=>compareSavedExits(t,bars,now)),closed:auditClosedCoin(coin,books[coin],bars,now),blocked:auditBlockedCoin(coin,books[coin],bars,now),unfilled:auditUnfilledShortCoin(coin,books[coin],bars,now)};
     }catch(err){
      const error=String(err?.message??err).slice(0,140);
-     return {exitComparisons:recentClosed(books[coin],now).map(t=>compareSavedExits(t,[],now)),closed:auditClosedCoin(coin,books[coin],[],now),blocked:{coin,error,rows:savedBlockedLongEvents(books[coin],now).map(e=>({at:e.time,state:"UNAVAILABLE"}))},unfilled:{coin,error,rows:savedUnfilledShortEvents(books[coin],now).map(e=>({coin,at:e.signalCandleAt,state:"UNAVAILABLE",firstDenial:e.denialEvidence==="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE"?e.observedFirstDenialReason:"UNKNOWN"}))}};
+     return {entryContext:recentClosed(books[coin],now).map(t=>classifyEntryContext(coin,t,[],btcContext)),exitComparisons:recentClosed(books[coin],now).map(t=>compareSavedExits(t,[],now)),closed:auditClosedCoin(coin,books[coin],[],now),blocked:{coin,error,rows:savedBlockedLongEvents(books[coin],now).map(e=>({at:e.time,state:"UNAVAILABLE"}))},unfilled:{coin,error,rows:savedUnfilledShortEvents(books[coin],now).map(e=>({coin,at:e.signalCandleAt,state:"UNAVAILABLE",firstDenial:e.denialEvidence==="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE"?e.observedFirstDenialReason:"UNKNOWN"}))}};
     }
    }));
    results.push(...chunk);
@@ -1043,6 +1045,8 @@ async function refreshBlockedOutcomeAudit(){
   matchedExitReview=summarizeExitComparisons(results.flatMap(r=>r.exitComparisons));
   console.log("V4_MATCHED_EXIT_REVIEW "+JSON.stringify(matchedExitReview));
   closedTradeReview=summarizeClosedReview(results.flatMap(r=>r.closed),now);
+  closedTradeReview.entryContext=summarizeEntryContext(results.flatMap(r=>r.entryContext));
+  console.log("V4_SAVED_ENTRY_CONTEXT "+JSON.stringify(closedTradeReview.entryContext));
   console.log("V4_SAVED_TRADE_REVIEW "+JSON.stringify(closedTradeReview));
   blockedOutcomeAudit=summarizeBlockedAudit(results.map(r=>r.blocked),now);
   unfilledShortAudit=summarizeUnfilledShortAudit(results.map(r=>r.unfilled),now);

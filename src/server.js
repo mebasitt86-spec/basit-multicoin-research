@@ -31,8 +31,9 @@ import {archivePriorPaperStrategies} from "./active-v4-archive.js";
 import {activeTradeDesk,deskLiveCoverage} from "./active-trade-desk.js";
 import {ExpansionObserver} from "./expansion-observer.js";
 import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
-import {FastResearch,compactFastResearchReport} from "./fast-market-research.js";
-import {SpotVenueObserver} from "./spot-venue-depth-research.js";
+import {FastResearch,compactFastResearchReport,STRUCTURAL_PROFILES} from "./fast-market-research.js";
+import {ObservedStructuralExecution} from "./observed-structural-execution.js";
+import {SpotVenueObserver,ExactExitDepthObserver} from "./spot-venue-depth-research.js";
 import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
@@ -191,6 +192,8 @@ let extendedResearch=null,extendedResearchInitError=null;
 if(activeV4Paper){try{extendedResearch=await new FastResearch(process.env.DATA_DIR,{extended:true}).init();}catch(err){extendedResearchInitError=String(err?.message??err).slice(0,120);console.warn("EXTENDED_RESEARCH_INIT_WARNING "+extendedResearchInitError);}}
 let structuralResearch=null,structuralResearchInitError=null;
 if(activeV4Paper){try{structuralResearch=await new FastResearch(process.env.DATA_DIR,{structural:true}).init();}catch(err){structuralResearchInitError=String(err?.message??err).slice(0,120);console.warn("STRUCTURAL_RESEARCH_INIT_WARNING "+structuralResearchInitError);}}
+let executionResearch=null,executionResearchInitError=null;
+if(structuralResearch){try{executionResearch=await new ObservedStructuralExecution(process.env.DATA_DIR).init();}catch(err){executionResearchInitError=String(err?.message??err).slice(0,120);console.warn("EXECUTION_RESEARCH_INIT_WARNING "+executionResearchInitError);}}
 let derivativeContext=null,derivativeContextInitError=null;
 if(activeV4Paper){
  try{derivativeContext=await new DerivativeContext(process.env.DATA_DIR).init();}
@@ -526,6 +529,7 @@ async function persistBtcMomentum(){
  }catch(e){btcMomentumResearch.dirty=true;console.warn("BTC_INTRABAR_PERSIST_WARNING "+String(e?.message||e).slice(0,130));}
  finally{btcMomentumSaveBusy=false;}
 }
+const exactExitDepth=new ExactExitDepthObserver();
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
 const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_COSTS},V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},"FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS},V8:{books:v8Paper?.state?.books,costs:V8_COSTS},V9:{books:v9Paper?.state?.books,costs:V8_COSTS},V10:{books:v10Paper?.state?.books,costs:V8_COSTS},V11:{books:v11Paper?.state?.books,costs:V8_COSTS}});
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
@@ -1001,7 +1005,7 @@ let bitgetMetals=null,bitgetProbeBusy=false,metalsResearchObserver=null,metalsRe
 if(METALS_DIRECT_ENABLED){try{metalsResearchObserver=await new MetalsResearchObserver(process.env.DATA_DIR).init();}catch(err){metalsResearchInitError=String(err?.message??err).slice(0,120);console.warn("METALS_RESEARCH_INIT_WARNING "+metalsResearchInitError);}}
 let bitgetGoldPaper=null,bitgetGoldInitError=null;
 if(METALS_DIRECT_ENABLED&&process.env.BITGET_GOLD_PAPER_ENABLED==="true"){try{bitgetGoldPaper=await new BitgetGoldPaper(process.env.DATA_DIR).init();}catch(err){bitgetGoldInitError=String(err?.message??err).slice(0,120);console.warn("BITGET_GOLD_INIT_WARNING "+bitgetGoldInitError);}}
-const goldStream=new BitgetGoldStream();let goldQuoteBusy=false,goldQuoteStats={samples:0,streamSamples:0,errors:0,lastError:null},lastGoldRestAt=0;
+const goldStream=new BitgetGoldStream(),silverStream=new BitgetGoldStream({symbol:"XAGUSDT"});let goldQuoteBusy=false,goldQuoteStats={samples:0,streamSamples:0,errors:0,lastError:null},lastGoldRestAt=0;
 async function refreshFastGoldQuote(){
  if(!bitgetGoldPaper||bitgetGoldPaper.disabled||goldQuoteBusy||bitgetProbeBusy)return;
  goldQuoteBusy=true;
@@ -1447,7 +1451,7 @@ const server=http.createServer(async(req,res)=>{
         telegramNotifications:v4Telegram?.health()??null,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
-        matchedExitReview,closedTradeReview,blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,extendedResearch:extendedResearch?.report()??null,extendedResearchInitError,structuralResearch:structuralResearch?.report()??null,structuralResearchInitError,spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+        matchedExitReview,closedTradeReview,blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,extendedResearch:extendedResearch?.report()??null,extendedResearchInitError,structuralResearch:structuralResearch?.report()??null,structuralResearchInitError,executionResearch:executionResearch?.report()??null,executionResearchInitError,silverQuoteHealth:silverStream.health(),exactExitDepth:exactExitDepth.report(),spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -1919,6 +1923,12 @@ server.listen(PORT,HOST,()=>{
    if(fastResearch){const run=()=>void fastResearch.scan().then(()=>console.log("FAST_RESEARCH_HEALTH "+JSON.stringify(compactFastResearchReport(fastResearch.report())))).catch(err=>console.warn("FAST_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,115000).unref();setInterval(run,30000).unref();}
    if(extendedResearch){const run=()=>void extendedResearch.scan().then(()=>console.log("EXTENDED_RESEARCH_HEALTH "+JSON.stringify(compactFastResearchReport(extendedResearch.report())))).catch(err=>console.warn("EXTENDED_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,145000).unref();setInterval(run,60000).unref();}
    if(structuralResearch){const run=()=>void structuralResearch.scan().then(()=>console.log("STRUCTURAL_RESEARCH_HEALTH "+JSON.stringify(compactFastResearchReport(structuralResearch.report())))).catch(err=>console.warn("STRUCTURAL_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,175000).unref();setInterval(run,60000).unref();}
+   if(executionResearch){
+     silverStream.start();
+     const observe=()=>void executionResearch.tick(STRUCTURAL_PROFILES,structuralResearch.state,c=>c.venue==="BITGET"?(c.coin==="XAU"?goldStream.fresh():silverStream.fresh()):quoteObserver.quotes.get(c.coin),Date.now()).catch(err=>console.warn("EXECUTION_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));
+     setInterval(observe,1000).unref();
+     setInterval(()=>{const {rows,...report}=executionResearch.report();console.log("OBSERVED_EXECUTION_HEALTH "+JSON.stringify({...report,silverQuoteHealth:silverStream.health()}));},60000).unref();
+   }
    if(v8Paper||v9Paper||v10Paper||v11Paper){const run=()=>void scanV8().catch(err=>console.warn("V8_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,30000).unref();},95000).unref();}
    if(v7Research){const run=()=>void v7Research.scan().then(()=>{const r=v7Research.report();console.log("V7_ADAPTIVE_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("V7_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,85000).unref();setInterval(run,60000).unref();}
    if(expansionObserver){const expansionRun=()=>void expansionObserver.scan().then(()=>{const r=expansionObserver.report();console.log("EXPANSION_RESEARCH_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("EXPANSION_SCAN_WARNING "+String(err?.message??err).slice(0,150)));setTimeout(expansionRun,75000).unref();setInterval(expansionRun,90000).unref();}
@@ -2070,6 +2080,7 @@ server.listen(PORT,HOST,()=>{
       }catch(e){console.warn("DESK_LIVE_DISPLAY_WARNING "+String(e?.message??e).slice(0,120));}
     };
     setTimeout(logDeskCoverage,22000).unref();setInterval(logDeskCoverage,60000).unref();
+    if(activeV4Paper){setInterval(()=>void exactExitDepth.scan(allDeskGroups(),quoteObserver.quotes).catch(e=>console.warn("EXIT_DEPTH_RESEARCH_WARNING "+String(e?.message??e).slice(0,120))),15000).unref();setInterval(()=>console.log("EXACT_EXIT_DEPTH_HEALTH "+JSON.stringify(exactExitDepth.report())),60000).unref();}
     setTimeout(probeRestShadow,6000).unref();
     setInterval(probeRestShadow,2000).unref();
     setTimeout(logRestShadow,18000).unref();

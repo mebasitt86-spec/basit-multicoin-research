@@ -46,7 +46,7 @@ test("structural sweep anchors targets to prior range, rejects gap beyond target
 });
 test("structural research retains a separate file and initializes all nine approved profiles",async()=>{
  const dir=await mkdtemp(join(tmpdir(),"struct-cost-"));try{
- const now=Date.UTC(2026,11,1,12),fetcher=async u=>{const p=STRUCTURAL_PROFILES.find(p=>u.searchParams.get("symbol")===p.coin+"USDT"&&u.searchParams.get("interval")===p.tf);const data=Array.from({length:100},(_,i)=>[now-(100-i)*p.step,100,101,99,100,100]);return {ok:true,json:async()=>p.venue==="BITGET"?{code:"00000",data}:data};};
+ const now=Date.UTC(2026,11,1,12),fetcher=async u=>{const p=STRUCTURAL_PROFILES.find(p=>u.searchParams.get("symbol")===p.coin+"USDT"&&u.searchParams.get("interval")===(p.venue==="BITGET"&&p.tf==="1h"?"1H":p.tf));const data=Array.from({length:100},(_,i)=>[now-(100-i)*p.step,100,101,99,100,100]);return {ok:true,json:async()=>p.venue==="BITGET"?{code:"00000",data}:data};};
  const r=await new FastResearch(dir,{structural:true,clock:()=>now,fetcher}).init();await r.scan();
  assert.equal(r.report().current,9);assert.equal(r.report().signals,0);assert.equal(r.report().mode,"STRUCTURAL_COST_RESEARCH_ONLY");
  assert.equal(JSON.parse(await readFile(join(dir,"structural-cost-research.json"),"utf8")).mode,"STRUCTURAL_COST_RESEARCH_ONLY");

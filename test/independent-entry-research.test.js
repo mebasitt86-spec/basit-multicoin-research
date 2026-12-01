@@ -21,9 +21,10 @@ test("new V10 rotates relative strength, avoids duplicate V8 setups and rejects 
  assert.equal(v10IndependentSignal(mirror(b),mirror(btc),at).policy,"V10_RELATIVE_ROTATION_RETEST_SHORT");
  const future={...b.at(-1),time:at,open:1,close:900,high:1000,low:.5};
  assert.deepEqual(v10IndependentSignal([...b,future],[...btc,future],at),r);
- const shared=trend();Object.assign(shared[178],{low:116.2,high:118,close:117.8});Object.assign(shared[179],{open:117.9,close:118.3,high:118.4,low:117.6});
- assert.equal(v8Signal(shared,btc,at).side,1);
- assert.equal(v10IndependentSignal(shared,btc,at).reason,"SHARED_SETUP_OBSERVED");
+ const shared=Array.from({length:180},(_,i)=>{const c=100+i*.1;return {time:start+i*step,open:c-.08,close:c,high:c+.2,low:c-1.2,volume:100};});
+ const sx=shared.at(-1);sx.close+=.35;sx.high=sx.close+.15;sx.open=sx.close-.35;
+ assert.equal(v8Signal(shared,shared,at).side,1);
+ assert.equal(v10IndependentSignal(shared,shared,at).reason,"SHARED_SETUP_OBSERVED");
  assert.equal(v10IndependentSignal(b,btc.slice(0,-1),at).side,0);
 });
 test("V8 migration retains original wallets and cannot import old expansion signals",async()=>{

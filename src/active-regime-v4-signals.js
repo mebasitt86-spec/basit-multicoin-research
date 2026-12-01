@@ -79,8 +79,8 @@ export function activeRegimeV4Signals(bars){
 // a setup, not an entry. A second completed candle must retest its broken
 // level and reject in the intended direction. No change to historical model.
 export const V4_RETEST_REVISION="V4_RETEST_ENTRY_20261201";
-export function v4RetestSignals(bars,revisionAt){
- const raw=activeRegimeV4Signals(bars),signals=raw.signals.slice(),policies=raw.policies.slice();
+export function v4RetestSignals(bars,revisionAt,model=activeRegimeV4Signals){
+ const raw=model(bars),signals=raw.signals.slice(),policies=raw.policies.slice();
  const step=1800000;let latestDecision=raw.latestDecision;
  for(let i=161;i<bars.length;i++){
   const x=bars[i];

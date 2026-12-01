@@ -74,3 +74,37 @@ export function activeRegimeV4Signals(bars){
   usesOnlyCompletedBars:true,liquidityIsOHLCProxy:true,
   noLookahead:true,profitabilityProven:false};
 }
+
+// Revised forward-only entry hypothesis. The first confirmed V4 pattern is
+// a setup, not an entry. A second completed candle must retest its broken
+// level and reject in the intended direction. No change to historical model.
+export const V4_RETEST_REVISION="V4_RETEST_ENTRY_20261201";
+export function v4RetestSignals(bars,revisionAt){
+ const raw=activeRegimeV4Signals(bars),signals=raw.signals.slice(),policies=raw.policies.slice();
+ const step=1800000;let latestDecision=raw.latestDecision;
+ for(let i=161;i<bars.length;i++){
+  const x=bars[i];
+  if(x.time+step<=revisionAt)continue;
+  // Keep the existing blocked-LONG evidence path; do not promote it.
+  if(raw.signals[i]===1)continue;
+  signals[i]=0;policies[i]="";
+  const prior=raw.signals[i-1],policy=raw.policies[i-1],setup=bars[i-1],before=bars[i-2],a=raw.atr[i-1];
+  const valid=prior===-1&&setup.time+step===x.time&&before.time+step===setup.time&&Number.isFinite(a)&&a>0;
+  let level=null,confirmed=false;
+  if(valid){
+   if(policy==="V4_TREND_RECLAIM_SHORT")level=before.low;
+   if(policy==="V4_SWEEP_RECLAIM_SHORT")level=Math.max(...bars.slice(i-21,i-1).map(b=>b.high));
+   if(Number.isFinite(level)){
+    const vr=median(bars.slice(i-20,i).map(b=>b.volume));
+    confirmed=x.high>=level-.25*a&&x.high<=level+.35*a&&x.close<level-.05*a&&
+     x.close>=level-1.25*a&&x.close<x.open&&x.high-x.low<=2.65*a&&vr>0&&x.volume>=.5*vr;
+   }
+  }
+  if(confirmed){signals[i]=-1;policies[i]=policy;}
+  if(i===bars.length-1)latestDecision={...raw.latestDecision,revision:V4_RETEST_REVISION,
+   rawSide:raw.signals[i],rawPolicy:raw.policies[i]||null,priorSetupPolicy:valid?policy:null,
+   retestLevel:level,retestConfirmed:confirmed,side:signals[i],policy:policies[i]||null,
+   reason:confirmed?"CONFIRMED_LEVEL_RETEST":valid?"WAIT_LEVEL_RETEST":raw.signals[i]===-1?"WAIT_NEXT_CANDLE_RETEST":raw.latestDecision?.reason??"NO_SETUP"};
+ }
+ return {...raw,signals,policies,latestDecision,model:V4_RETEST_REVISION};
+}

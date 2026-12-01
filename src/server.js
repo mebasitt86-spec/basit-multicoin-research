@@ -145,7 +145,7 @@ if(PROD&&AUTO_PAPER_SCAN&&PAPER_SPOT_QUOTE_ENTRIES){
 const v4Archive=V4_CUTOVER?
  await archivePriorPaperStrategies(process.env.DATA_DIR):null;
 const activeV4Paper=V4_CUTOVER?
- await new ActiveRegimeV4Paper(process.env.DATA_DIR,{retestEntries:true}).init():null;
+ await new ActiveRegimeV4Paper(process.env.DATA_DIR,{retestEntries:true,anchoredEntries:true}).init():null;
 // Explicit opt-in, separate research only. A shadow-init fault must not stop V4.
 let v5Shadow=null,v5ShadowInitError=null;
 const V5_SHADOW_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&
@@ -827,7 +827,7 @@ async function sweepSpotPaperExits(){
             console.log("ACTIVE_V4_FORWARD_PAPER_"+result.kind+" "+JSON.stringify(result));
             // Saved trade is already committed. Telegram failure never rolls
             // back trading ledgers or triggers broker execution.
-            void v4Telegram?.tick();
+            if(result.kind==="ENTRY"||result.kind==="EXIT")void v4Telegram?.tick();
           }
         }catch(err){console.warn("ACTIVE_V4_QUOTE_WARNING "+coin+" "+
           String(err?.message??err).slice(0,165));}
@@ -1252,6 +1252,7 @@ async function scanActiveV4Paper(update=()=>{}){
       .slice(0,15).map(([coin,c])=>[coin,c.lastMeaningfulQuoteGate.reason]));
   // READ-ONLY: actual saved V4 paper exits, not historical model performance.
   summary.entryRevision=auditSnapshot.entryRevision;
+  summary.anchoredEntry=auditSnapshot.anchoredEntry;
   const attribution=auditSnapshot.savedForwardPolicyAttribution;
   const byPolicy=Object.fromEntries(Object.entries(attribution.policies)
    .filter(([,row])=>row.closed>0)

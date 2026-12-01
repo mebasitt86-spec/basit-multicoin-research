@@ -9,7 +9,7 @@ import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
-import {activeRegimeV4Signals} from "./active-regime-v4-signals.js";
+import {activeRegimeV4Signals,v4RetestSignals,V4_RETEST_REVISION} from "./active-regime-v4-signals.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
@@ -40,7 +40,7 @@ const create=()=>({
  books:Object.fromEntries(ACTIVE_V4_COINS.map(c=>[c,null]))
 });
 export class ActiveRegimeV4Paper{
- constructor(dir){this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
+ constructor(dir,{retestEntries=false}={}){this.retestEntries=retestEntries;this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
   this.state=null;this.queue=Promise.resolve();this.lastGate=new Map();this.gateStats=new Map();this.defenseCache=null; }
  async init(){
   await mkdir(this.dir,{recursive:true});let data;
@@ -56,6 +56,8 @@ export class ActiveRegimeV4Paper{
      data.books[c]?.timeframe&&data.books[c].timeframe!==TF)||
    Object.keys(data.books).some(c=>!ACTIVE_V4_COINS.includes(c))){
    throw Error("V4 saved ledger incompatible; no reset or history import");}
+  if(this.retestEntries&&data.entryRevisionAt===undefined)data.entryRevisionAt=Date.now();
+  if(data.entryRevisionAt!==undefined&&(!Number.isSafeInteger(data.entryRevisionAt)||data.entryRevisionAt<=0))throw Error("INVALID_V4_ENTRY_REVISION");
   this.state=data;await this.#save();return this;
  }
  async #save(state=this.state){
@@ -84,7 +86,7 @@ export class ActiveRegimeV4Paper{
     return {changed:false,reason:"NO_NEW_CLOSED_CANDLE"};
    if(!hasUnprocessedClosedBar(previous?.lastProcessedTime??null,TF,now))
     return {changed:false,reason:"ALREADY_PROCESSED"};
-   const signals=activeRegimeV4Signals(bars),p=d.profiles[coin];
+   const signals=this.retestEntries?v4RetestSignals(bars,d.entryRevisionAt):activeRegimeV4Signals(bars),p=d.profiles[coin];
    // Historical evidence gate affects only NEW signals. It never changes
    // saved positions, original entry records or the underlying candles.
    const effectiveSignals=signals.signals.map((side,i)=>
@@ -286,6 +288,7 @@ export class ActiveRegimeV4Paper{
   });
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
    entryPolicyGuard:v4PolicyEntryGuardStatus(),
+   entryRevision:this.retestEntries?{id:V4_RETEST_REVISION,activatedAt:new Date(this.state.entryRevisionAt).toISOString(),existingPositionsUnchanged:true,legacyOrUnclassifiedHistoryInBefore:true,provenProfitable:false,cohorts:["BEFORE","AFTER"].map(cohort=>{const rows=Object.values(this.state.books).flatMap(b=>b?.trades??[]).filter(t=>{const at=Number.isSafeInteger(t.signalCandleStart)?t.signalCandleStart+1800000:null;return cohort==="AFTER"?at!==null&&at>this.state.entryRevisionAt:at===null||at<=this.state.entryRevisionAt;});return {cohort,closed:rows.length,netUSDT:rows.reduce((s,t)=>s+t.netPnl,0),wins:rows.filter(t=>t.netPnl>0).length};})}:null,
    lossDefense:this.lossDefense(now),
    savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),
    forwardSignalFunnel:v4SignalFunnel(this.state?.books,this.gateStats,quotes,now),

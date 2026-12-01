@@ -151,7 +151,7 @@ let v5Shadow=null,v5ShadowInitError=null;
 const V5_SHADOW_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&
  PAPER_SPOT_INTRABAR_EXIT&&process.env.V5_FORWARD_SHADOW_ENABLED==="true";
 if(V5_SHADOW_ENABLED){
- try{v5Shadow=await new V5ForwardShadow(process.env.DATA_DIR).init();}
+ try{v5Shadow=await new V5ForwardShadow(process.env.DATA_DIR,{reclaim:true}).init();}
  catch(err){v5ShadowInitError=String(err?.message??err).slice(0,150);
   console.warn("V5_SHADOW_INIT_WARNING "+v5ShadowInitError);}
 }
@@ -218,6 +218,8 @@ const v4Telegram=activeV4Paper?
   getFailedLongBooks:()=>failedLongPilot?.state.books??null,
   getGoldSnapshot:()=>bitgetGoldPaper?.report()??null,
   getResearchSnapshots:()=>Object.fromEntries([["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.snapshot(Date.now(),quoteObserver.quotes)??null])),
+  getResearchBooks:()=>Object.fromEntries([["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.state?.books??null])),
+  getSilverSnapshot:()=>bitgetSilverPaper?.report()??null,
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
   pairCode:process.env.TELEGRAM_PAIR_CODE,
@@ -840,14 +842,14 @@ async function sweepSpotPaperExits(){
         if(!quote)continue;
         try{
           const result=await v5Shadow.observedQuote(coin,quote);
-          if(result.changed){console.log("V5_SHADOW_PAPER_"+result.kind+" "+JSON.stringify(result));void v4Telegram?.tick();}
+          if(result.changed){console.log("V5_SHADOW_PAPER_"+result.kind+" "+JSON.stringify(result));if(result.kind==="ENTRY"||result.kind==="EXIT")void v4Telegram?.tick();}
         }catch(err){console.warn("V5_SHADOW_QUOTE_WARNING "+coin+" "+
           String(err?.message??err).slice(0,150));}
       }
     }
     for(const [label,engine] of [["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]])if(engine)for(const coin of engine.coins){
       const q=quoteObserver.quotes.get(coin);if(!q)continue;
-      try{const r=await engine.observedQuote(coin,q);if(r.changed)console.log(label+"_FORWARD_PAPER_"+r.kind+" "+JSON.stringify(r));}
+      try{const r=await engine.observedQuote(coin,q);if(r.changed){console.log(label+"_FORWARD_PAPER_"+r.kind+" "+JSON.stringify(r));void v4Telegram?.tick();}}
       catch(err){console.warn(label+"_QUOTE_WARNING "+coin+" "+String(err?.message??err).slice(0,120));}
     }
     if(failedLongPilot)for(const coin of FAILED_LONG_PILOT_COINS){

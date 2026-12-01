@@ -31,10 +31,10 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   const best=side===1?quote.ask:quote.bid;
   const entry=best*(1+side*slip);
   const plan=limits.anchoredEntryPlan??null;
-  if(limits.requireAnchoredPlan&&!validateAnchoredPlan(plan,side,signalTime))
+  if(limits.requireAnchoredPlan&&!validateAnchoredPlan(plan,side,signalTime,interval))
     return {changed:false,book,reason:"ANCHOR_PLAN_UNAVAILABLE"};
   if(plan){
-    if(!validateAnchoredPlan(plan,side,signalTime)||plan.invalidatedAt!==null)
+    if(!validateAnchoredPlan(plan,side,signalTime,interval)||plan.invalidatedAt!==null)
       return {changed:false,book,reason:"ANCHOR_PLAN_INVALID"};
     if(quote.receivedAt<plan.observedAt||now<plan.observedAt)
       return {changed:false,book,reason:"ANCHOR_QUOTE_BEFORE_OBSERVATION"};

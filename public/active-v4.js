@@ -662,7 +662,7 @@ function renderV5ForwardResearch(report){
   rows.innerHTML='<tr><td colspan="7">No verified V5 forward data available.</td></tr>';return;}
  status.textContent="Separate V5 only · "+report.initialized+"/4 initialized · "+
   report.open+"/2 open · "+report.closed+" saved exits · "+pnl(report.netUSDT)+
-  " realized · open net "+(Number.isFinite(report.unrealizedNetUSDT)?pnl(report.unrealizedNetUSDT):"UNAVAILABLE ("+report.unpricedOpen+" unpriced)")+" · NOT PROVEN PROFITABLE";
+  " realized · open net "+(Number.isFinite(report.unrealizedNetUSDT)?pnl(report.unrealizedNetUSDT):"UNAVAILABLE ("+report.unpricedOpen+" unpriced)")+" · NOT PROVEN PROFITABLE"+(report.entryRevision?" · "+report.entryRevision.cohorts.map(c=>c.name+" "+c.closed+" closed / "+pnl(c.netUSDT)).join(" · "):"");
  rows.innerHTML=report.coins.map(c=>{
   const p=c.open,stats=c.closed?((c.profitFactor==null?"N/A":Number(c.profitFactor).toFixed(2))+
    " / "+(c.winRatePct==null?"N/A":Number(c.winRatePct).toFixed(1)+"%")):"NO SAMPLE";

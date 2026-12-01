@@ -12,7 +12,7 @@ const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
  seen:{},lastScanAt:null,delivered:0,tradeAlertsSent:0,lastDeliveryAt:null,lastPollAt:null,
  lastError:null,firstConnectedSent:false,baselineAt:null,
  lastPollError:null,pollFailures:0,lastTradeError:null,
- v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,lastHeartbeatAt:null,heartbeatCount:0});
+ v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
 const iso=x=>epoch(x)===null?"UNRECORDED":new Date(epoch(x)).toLocaleString(
@@ -34,7 +34,7 @@ export function v4TelegramEntryText(coin,p,engine="V4"){
   "Opened: "+iso(p.enteredAt),
   engine==="V5"?"INDEPENDENT V5 RESEARCH · NOT V4 PNL":
    engine==="FAILED LONG"?"INDEPENDENT FAILED LONG EXPERIMENT · NOT V4/V5 PNL":
-   p.experimentalPilot?.id?"Experimental third SHORT slot at half risk":"Standard V4 paper entry",
+   engine!=="V4"?"INDEPENDENT "+engine+" RESEARCH · NOT V4 PNL":p.experimentalPilot?.id?"Experimental third SHORT slot at half risk":"Standard V4 paper entry",
   "NEW "+engine+" LEDGER ONLY · NOT A REAL EXCHANGE ORDER"].join("\n");
 }
 export function v4TelegramExitText(coin,t,engine="V4"){
@@ -103,7 +103,7 @@ export function failedLongTelegramEvents(snapshot,books,seen={}){
  });
  return savedEvents(rows,books,seen,snapshot.startedAt,"FAILED LONG");
 }
-function savedEvents(rows,books,seen,recoverySince,engine){
+function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==="V4"?28:4){
  const previous=epoch(recoverySince),out=[],baselines=[],coins=new Set();
  for(const row of rows){
   const coin=row?.coin;
@@ -148,35 +148,36 @@ function savedEvents(rows,books,seen,recoverySince,engine){
     kind:"EXIT",coin});
   }
  }
- if(coins.size!==(engine==="V4"?28:4))throw Error(engine+"_TELEGRAM_MARKETS_INCOMPLETE");
+ if(coins.size!==expectedCount)throw Error(engine+"_TELEGRAM_MARKETS_INCOMPLETE");
  out.sort((a,b)=>a.at-b.at||a.kind.localeCompare(b.kind));
  return {events:out,baselineKeys:baselines};
 }
 
-export function goldTelegramEvents(g,seen={},baselineAt=null){
- if(g?.venue!=="BITGET"||g.symbol!=="XAUUSDT"||g.paperOnly!==true||g.realOrders!==false||!Array.isArray(g.trades))throw Error("GOLD_TELEGRAM_SOURCE_ISOLATION_FAILED");
+export function goldTelegramEvents(g,seen={},baselineAt=null,metal="GOLD"){
+ const symbol=metal==="SILVER"?"XAGUSDT":"XAUUSDT",coin=symbol.slice(0,3);
+ if(g?.venue!=="BITGET"||g.symbol!==symbol||g.paperOnly!==true||g.realOrders!==false||!Array.isArray(g.trades))throw Error("GOLD_TELEGRAM_SOURCE_ISOLATION_FAILED");
  const cutoff=epoch(baselineAt);if(cutoff===null)return [];
  const out=[],ids=new Set();
  for(const p of [...g.trades,...(g.position?[g.position]:[])]){
-  if(p.symbol!=="XAUUSDT"||p.venue!=="BITGET"||![1,-1].includes(p.side)||!Number.isSafeInteger(p.entryAt)||![p.entry,p.qty,p.stop,p.target].every(x=>Number.isFinite(x)&&x>0))throw Error("GOLD_TELEGRAM_INVALID_SAVED_ROW");
-  const id="BITGET_GOLD|"+p.entryAt+"|"+p.side;
+  if(p.symbol!==symbol||p.venue!=="BITGET"||![1,-1].includes(p.side)||!Number.isSafeInteger(p.entryAt)||![p.entry,p.qty,p.stop,p.target].every(x=>Number.isFinite(x)&&x>0))throw Error("GOLD_TELEGRAM_INVALID_SAVED_ROW");
+  const id="BITGET_"+metal+"|"+p.entryAt+"|"+p.side;
   if(ids.has(id))throw Error("GOLD_TELEGRAM_DUPLICATE_ROW");ids.add(id);
   const closed=Number.isSafeInteger(p.exitAt),side=p.side===1?"LONG":"SHORT";
   if(closed&&(!Number.isFinite(p.net)||!Number.isFinite(p.exit)||p.exit<=0||p.exitAt<p.entryAt))throw Error("GOLD_TELEGRAM_INVALID_EXIT");
-  if(p.entryAt>=cutoff&&!seen[id+"|ENTRY"])out.push({key:id+"|ENTRY",coin:"XAU",kind:closed?"RECOVERED_ENTRY":"ENTRY",at:p.entryAt,message:[closed?"🟠 BITGET GOLD PAPER ENTRY RECOVERED — XAUUSDT":"🟢 BITGET GOLD PAPER TRADE OPENED — XAUUSDT","Side: "+side+" | "+p.policy,"Entry: "+num(p.entry)+" | Qty: "+num(p.qty,8),"SL: "+num(p.stop)+" | TP: "+num(p.target),"Opened: "+iso(p.entryAt),closed?"Already closed; not a new signal.":"Independent paper wallet; not a live order."].join("\n")});
-  if(closed&&p.exitAt>=cutoff&&!seen[id+"|EXIT"])out.push({key:id+"|EXIT",coin:"XAU",kind:"EXIT",at:p.exitAt,message:[(p.reason==="STOP"?"🔴":p.reason==="TARGET"?"🎯":"⚪")+" BITGET GOLD PAPER TRADE CLOSED — XAUUSDT","Side: "+side+" | "+p.reason,"Entry: "+num(p.entry)+" | Exit: "+num(p.exit),"SL: "+num(p.stop)+" | TP: "+num(p.target),"SAVED NET PnL: "+num(p.net,5)+" USDT","Closed: "+iso(p.exitAt),"Independent BITGET paper wallet · not a live order."].join("\n")});
+  if(p.entryAt>=cutoff&&!seen[id+"|ENTRY"])out.push({key:id+"|ENTRY",coin,kind:closed?"RECOVERED_ENTRY":"ENTRY",at:p.entryAt,message:[(closed?"🟠":"🟢")+" BITGET "+metal+(closed?" PAPER ENTRY RECOVERED — ":" PAPER TRADE OPENED — ")+symbol,"Side: "+side+" | "+p.policy,"Entry: "+num(p.entry)+" | Qty: "+num(p.qty,8),"SL: "+num(p.stop)+" | TP: "+num(p.target),"Opened: "+iso(p.entryAt),closed?"Already closed; not a new signal.":"Independent paper wallet; not a live order."].join("\n")});
+  if(closed&&p.exitAt>=cutoff&&!seen[id+"|EXIT"])out.push({key:id+"|EXIT",coin,kind:"EXIT",at:p.exitAt,message:[(p.reason==="STOP"?"🔴":p.reason==="TARGET"?"🎯":"⚪")+" BITGET "+metal+" PAPER TRADE CLOSED — "+symbol,"Side: "+side+" | "+p.reason,"Entry: "+num(p.entry)+" | Exit: "+num(p.exit),"SL: "+num(p.stop)+" | TP: "+num(p.target),"SAVED NET PnL: "+num(p.net,5)+" USDT","Closed: "+iso(p.exitAt),"Independent BITGET paper wallet · not a live order."].join("\n")});
  }
  return out.sort((a,b)=>a.at-b.at);
 }
 export class V4TelegramPaperAlerts {
  constructor({dir,getSnapshot,getBooks,getV5Snapshot=null,getV5Books=null,
-   getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,getResearchSnapshots=null,
+   getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,getResearchSnapshots=null,getResearchBooks=null,getSilverSnapshot=null,
    token="",pairCode="",chatId="",statusIntervalMinutes=0,
    fetchImpl=fetch,clock=Date.now}){
   this.dir=resolve(dir);this.file=join(this.dir,NOTIFIER_FILE);
   this.getSnapshot=getSnapshot;this.getBooks=getBooks;
   this.getV5Snapshot=getV5Snapshot;this.getV5Books=getV5Books;
-  this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;this.getResearchSnapshots=getResearchSnapshots;
+  this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;this.getResearchSnapshots=getResearchSnapshots;this.getResearchBooks=getResearchBooks;this.getSilverSnapshot=getSilverSnapshot;
   const minutes=Number(statusIntervalMinutes);
   this.statusIntervalMs=Number.isFinite(minutes)&&minutes>=30&&minutes<=1440?minutes*60000:0;
   this.token=String(token??"").trim();
@@ -215,7 +216,7 @@ export class V4TelegramPaperAlerts {
     !!this.state.lastDeliveryAt&&!this.state.lastTradeError,
    pollHealthy:!this.state.lastPollError, pollFailures:this.state.pollFailures,
    lastPollError:this.state.lastPollError,lastTradeError:this.state.lastTradeError,
-   v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,goldTradeAlertsSent:this.state.goldTradeAlertsSent,goldBaselineEstablished:!!this.state.goldBaselineAt,
+   v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,goldTradeAlertsSent:this.state.goldTradeAlertsSent,goldBaselineEstablished:!!this.state.goldBaselineAt,researchTradeAlertsSent:{...this.state.researchTradeAlertsSent},researchBaselines:{...this.state.researchBaselines},
    statusIntervalMinutes:this.statusIntervalMs/60000,
    lastHeartbeatAt:this.state.lastHeartbeatAt,heartbeatCount:this.state.heartbeatCount,
    baselineEstablished:this.state.baseline===true,
@@ -269,6 +270,7 @@ export class V4TelegramPaperAlerts {
    ...Object.entries(this.getResearchSnapshots?.()??{}).filter(([name,r])=>["V8","V9","V10","V11"].includes(name)&&r?.paperOnly===true&&r.realOrders===false).map(([name,r])=>name+" RESEARCH: "+count(r.open)+" open / "+count(r.closed)+" closed · "+num(r.netUSDT,4)+" USDT realized"),
    "Telegram V4 / V5 / FAILED LONG trade alerts: "+this.state.tradeAlertsSent+" / "+this.state.v5TradeAlertsSent+" / "+this.state.failedLongTradeAlertsSent,
    ...(gold?.venue==="BITGET"?["BITGET GOLD: "+(gold.position?"1":"0")+" open / "+count(gold.trades?.length)+" closed · "+num(gold.realizedPnl,4)+" USDT realized · "+this.state.goldTradeAlertsSent+" alerts"]:[]),
+   "Research trade alerts: "+Object.entries(this.state.researchTradeAlertsSent).map(([k,v])=>k+" "+v).join(" / "),
    "Telegram polling: "+(this.state.lastPollError?"TEMPORARY ERROR":"OK"),
    snap?.openPositions===0&&f.paperEntries===0?"No saved V4 entries in the last 24 hours; no trade alert is expected.":"Only saved paper fills generate trade alerts.",
    "Status notification, NOT a trade. No broker orders.",
@@ -287,7 +289,7 @@ export class V4TelegramPaperAlerts {
     if(!this.state.chatId&&chat.type==="private"&&cmd==="/start "+this.pairCode){
      this.state.chatId=String(chat.id);
      this.state.baseline=false;this.state.seen={};this.state.firstConnectedSent=false;
-     this.state.baselineAt=null;this.state.goldBaselineAt=null;
+     this.state.baselineAt=null;this.state.goldBaselineAt=null;this.state.researchBaselines={};
      await this.save();
      await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh 28-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
     }else if(String(chat.id)===String(this.state.chatId)){
@@ -311,6 +313,7 @@ export class V4TelegramPaperAlerts {
    else if(engine==="V5")this.state.v5TradeAlertsSent++;
    else if(engine==="FAILED LONG")this.state.failedLongTradeAlertsSent++;
    else if(engine==="BITGET GOLD")this.state.goldTradeAlertsSent++;
+   else if(["V8","V9","V10","V11","BITGET SILVER"].includes(engine))this.state.researchTradeAlertsSent[engine]=(this.state.researchTradeAlertsSent[engine]??0)+1;
    else throw Error("UNKNOWN_TELEGRAM_ENGINE");
    await this.save();
    console.log(engine.replaceAll(" ","_")+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
@@ -356,6 +359,25 @@ export class V4TelegramPaperAlerts {
   if(!this.state.goldBaselineAt){goldTelegramEvents(g,{},null);this.state.goldBaselineAt=new Date(this.clock()).toISOString();await this.save();return {events:0,baseline:true};}
   return {events:await this.deliverEvents(goldTelegramEvents(g,this.state.seen,this.state.goldBaselineAt),"BITGET GOLD")};
  }
+ async scanResearch(engine){
+  const snapshots=this.getResearchSnapshots?.()??{},s=snapshots[engine],books=this.getResearchBooks?.()?.[engine];
+  if(!s||!books)return;
+  const modes={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"};
+  const original=["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"],expanded=[...original,"LINK","LTC","AAVE","ETC","FIL","ATOM","BCH","NEAR"];
+  const expected=engine==="V8"&&s.coins?.length===16?expanded:original;
+  if(s.mode!==modes[engine]||s.paperOnly!==true||s.realOrders!==false||s.historyImported!==false||s.autoPromoted!==false||!Array.isArray(s.coins)||s.coins.map(c=>c.coin).sort().join(",")!==expected.sort().join(",")||Object.keys(books).sort().join(",")!==expected.sort().join(","))throw Error("RESEARCH_TELEGRAM_SOURCE_ISOLATION_FAILED");
+  const rows=s.coins.map(r=>({...r,open:r.open?{...r.open,policy:books[r.coin]?.position?.signalPolicy,riskBudgetUSDT:books[r.coin]?.position?.riskBudgetUSDT}:null}));
+  const prior=this.state.researchBaselines[engine],cutoff=prior??new Date(this.clock()).toISOString();
+  const {events,baselineKeys}=savedEvents(rows,books,this.state.seen,cutoff,engine,expected.length);
+  if(!prior){for(const key of baselineKeys)this.state.seen[key]=true;this.state.researchBaselines[engine]=cutoff;await this.save();return;}
+  await this.deliverEvents(events,engine);
+ }
+ async scanSilver(){
+  const g=this.getSilverSnapshot?.();if(!g)return;
+  const key="BITGET SILVER",cutoff=this.state.researchBaselines[key];
+  if(!cutoff){goldTelegramEvents(g,{},null,"SILVER");this.state.researchBaselines[key]=new Date(this.clock()).toISOString();await this.save();return;}
+  await this.deliverEvents(goldTelegramEvents(g,this.state.seen,cutoff,"SILVER"),key);
+ }
  async heartbeat(){
   if(!this.statusIntervalMs)return false;
   const last=epoch(this.state.lastHeartbeatAt),now=this.clock();
@@ -387,6 +409,8 @@ export class V4TelegramPaperAlerts {
      try{await this.scanV5();}catch(err){deliveryErrors.push("V5: "+redact(err?.message));}
      try{await this.scanFailedLong();}catch(err){deliveryErrors.push("FAILED LONG: "+redact(err?.message));}
      try{await this.scanGold();}catch(err){deliveryErrors.push("BITGET GOLD: "+redact(err?.message));}
+     for(const engine of ["V8","V9","V10","V11"])try{await this.scanResearch(engine);}catch(err){deliveryErrors.push(engine+": "+redact(err?.message));}
+     try{await this.scanSilver();}catch(err){deliveryErrors.push("BITGET SILVER: "+redact(err?.message));}
      this.state.lastTradeError=deliveryErrors.length?deliveryErrors.join("; "):null;
      errors.push(...deliveryErrors);
      if(!deliveryErrors.length)try{await this.heartbeat();}

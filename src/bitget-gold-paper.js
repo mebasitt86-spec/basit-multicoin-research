@@ -32,9 +32,9 @@ export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal){
  let changed=false;const spread=10000*(q.ask-q.bid)/((q.ask+q.bid)/2);
  if(g.position){
   const p=g.position,px=p.side===1?q.bid:q.ask,stop=p.side===1?px<=p.stop:px>=p.stop,target=p.side===1?px>=p.target:px<=p.target;
-  if(stop||target||now-p.entryAt>=8*3600000){
+  if((stop||target||now-p.entryAt>=8*3600000)&&(p.side===1?q.bidQty:q.askQty)>=p.qty&&Date.parse(q.quoteAt)>Date.parse(p.entryQuoteAt)){
    const exit=px*(1-p.side*SLIP/10000),net=p.side*p.qty*(exit-p.entry)-p.entryFee-p.qty*exit*FEE/10000;
-   g.trades.push({...p,exit,exitAt:now,net,reason:stop?"STOP":target?"TARGET":"TIME",exitQuoteAt:q.quoteAt});
+   g.trades.push({...p,exit,exitAt:now,net,reason:stop?"STOP":target?"TARGET":"TIME",exitQuoteAt:q.quoteAt,exitDisplayedQty:p.side===1?q.bidQty:q.askQty});
    g.equity+=net;g.position=null;decision(g,now,"PAPER_EXIT",{net});changed=true;
   }
  }
@@ -67,5 +67,5 @@ export class BitgetGoldPaper {
  async observe(b,q,now){if(this.disabled||!this.state)return;if(validGoldQuote(q,now)&&this.quote&&Date.parse(q.quoteAt)<Date.parse(this.quote.quoteAt))return;this.quote=validGoldQuote(q,now)?structuredClone(q):null;const next=structuredClone(this.state);if(!advanceBitgetGold(next,b,q,now))return;
  try{const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;}catch(e){this.disabled=true;throw e;}}
  report(now=Date.now()){const g=this.state??seed(),p=g.position,q=this.quote,valid=validGoldQuote(q,now),exit=p&&valid?(p.side===1?q.bid:q.ask)*(1-p.side*SLIP/10000):null,unrealized=p?(exit===null?null:p.side*p.qty*(exit-p.entry)-p.entryFee-p.qty*exit*FEE/10000):0;
- return {...structuredClone(g),asOf:new Date(now).toISOString(),quoteAt:q?.quoteAt??null,quoteSource:q?.source??"BITGET_REST_SAMPLE",bid:valid?q.bid:null,ask:valid?q.ask:null,enabled:!this.disabled&&!!this.state,quoteFresh:valid,unrealizedPnl:unrealized,realizedPnl:g.equity-g.initialCapital,markedEquity:unrealized===null?null:g.equity+unrealized,qualified:false,warning:"Sampled Bitget quotes (not continuous execution); stops may be missed between samples; fees/slippage assumed, no funding, liquidation or real orders. Independent from V4/V5 and Binance."};}
+ return {...structuredClone(g),asOf:new Date(now).toISOString(),quoteAt:q?.quoteAt??null,quoteSource:q?.source??"BITGET_REST_SAMPLE",bid:valid?q.bid:null,ask:valid?q.ask:null,enabled:!this.disabled&&!!this.state,quoteFresh:valid,exitDepthSufficient:p&&valid?(p.side===1?q.bidQty:q.askQty)>=p.qty:null,unrealizedPnl:unrealized,realizedPnl:g.equity-g.initialCapital,markedEquity:unrealized===null?null:g.equity+unrealized,qualified:false,warning:"Sampled Bitget quotes (not continuous execution); stops may be missed between samples; fees/slippage assumed, no funding, liquidation or real orders. Independent from V4/V5 and Binance."};}
 }

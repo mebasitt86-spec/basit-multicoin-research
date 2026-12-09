@@ -18,8 +18,8 @@ test("fixed-notional leverage changes required margin, not stop loss or wallet r
  assert.equal(r.realOrders,false);
  assert.equal(r.liquidationEstimateAvailable,false);
  assert.equal(r.stopDistancePct,1.5);
- assert.deepEqual(r.scenarios.map(x=>x.leverage),[1,2,3,5,10]);
- const losses=r.scenarios.map(x=>x.fixedNotional.totalStopLossUSDT);
+ assert.deepEqual(Array.from(r.scenarios,x=>x.leverage),[1,2,3,5,10]);
+ const losses=Array.from(r.scenarios,x=>x.fixedNotional.totalStopLossUSDT);
  assert.ok(losses.every(x=>Math.abs(x-.375)<1e-12));
  assert.ok(Math.abs(r.scenarios[4].fixedNotional.initialMarginUSDT-2.5)<1e-12);
  assert.ok(Math.abs(r.scenarios[4].fixedNotional.equityLossPct-.0375)<1e-12);
@@ -29,9 +29,9 @@ test("fixed-margin aggressive leverage scales notional and stop loss linearly",a
  const {calculate}=await lab();
  const r=calculate({equityUSDT:1000,marginBudgetUSDT:25,entryPrice:100,stopPrice:101.5});
  assert.equal(r.stopDistancePct,1.5);
- assert.deepEqual(r.scenarios.map(x=>x.fixedMargin.notionalUSDT),[25,50,75,125,250]);
- assert.deepEqual(r.scenarios.map(x=>x.fixedMargin.initialMarginUSDT),[25,25,25,25,25]);
- const losses=r.scenarios.map(x=>x.fixedMargin.grossStopLossUSDT);
+ assert.deepEqual(Array.from(r.scenarios,x=>x.fixedMargin.notionalUSDT),[25,50,75,125,250]);
+ assert.deepEqual(Array.from(r.scenarios,x=>x.fixedMargin.initialMarginUSDT),[25,25,25,25,25]);
+ const losses=Array.from(r.scenarios,x=>x.fixedMargin.grossStopLossUSDT);
  assert.deepEqual(losses,[.375,.75,1.125,1.875,3.75]);
  assert.equal(r.scenarios[4].fixedMargin.equityLossPct,.375);
 });

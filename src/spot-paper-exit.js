@@ -52,6 +52,7 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     signalPolicy:p.signalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       ...(Number.isSafeInteger(p.signalCandleStart)?{signalCandleStart:p.signalCandleStart}:{}),
       ...(p.entryPlan?{entryPlan:structuredClone(p.entryPlan),entryDelayMs:p.entryDelayMs??null}:{}),
+      ...(p.entryAnchoredEvidence?{entryAnchoredEvidence:structuredClone(p.entryAnchoredEvidence)}:{}),
     experimentalPilot:p.experimentalPilot??null,
     // Observed exit does not prove the saved entry was quote-driven.
     entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?

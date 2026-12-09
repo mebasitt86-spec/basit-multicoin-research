@@ -385,7 +385,8 @@ function renderV8ForwardResearch(r,variant="V8"){
  const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
  const status=$(prefix+"Status"),rows=$(prefix+"Rows");if(!status||!rows)return;
  if(authRequired||r?.mode!==mode||r.realOrders!==false||!Array.isArray(r.coins)){status.textContent="Unavailable";rows.innerHTML='<tr><td colspan="6">No verified forward records.</td></tr>';return;}
- status.textContent=r.initialized+"/"+r.coins.length+" initialized · "+r.open+" open · "+r.closed+" closed · realized "+f(r.netUSDT,4)+" USDT";
+ const entryGate=r.entryPaused===true?"PAPER NEW ENTRIES PAUSED · exits stay active":r.entriesEnabled===true?"PAPER NEW ENTRIES ENABLED":"PAPER ENTRY STATE UNKNOWN";
+ status.textContent=entryGate+" · "+r.initialized+"/"+r.coins.length+" initialized · "+r.open+" open · "+r.closed+" closed · realized "+f(r.netUSDT,4)+" USDT";
  rows.innerHTML=r.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.open?.side??(c.pending===1?"PENDING LONG":c.pending===-1?"PENDING SHORT":"WAIT"))+'</td><td>'+e(c.open?[c.open.entry,c.open.stop,c.open.target].map(px).join(" / "):"—")+'</td><td>'+e(c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(c.mark.netUnrealizedUSDT)?f(c.mark.netUnrealizedUSDT,4):"—")+'</td><td>'+e(c.closed+" / "+f(c.realizedNetUSDT,4))+'</td><td>'+e(c.error??c.lastGate??"—")+'</td></tr>').join("");
 }
 function renderMatchedExits(r){
@@ -674,7 +675,8 @@ function renderV5ForwardResearch(report){
     report.paperOnly!==true||!Array.isArray(report.coins)||report.coins.length!==4){
   status.textContent="Independent V5 pilot not initialized or unavailable.";
   rows.innerHTML='<tr><td colspan="7">No verified V5 forward data available.</td></tr>';return;}
- status.textContent="Separate V5 only · "+report.initialized+"/4 initialized · "+
+ const entryGate=report.entryPaused===true?"NEW ENTRIES PAUSED · exits stay active":report.entriesEnabled===true?"NEW ENTRIES ENABLED":"ENTRY STATE UNKNOWN";
+ status.textContent="Separate V5 only · "+entryGate+" · "+report.initialized+"/4 initialized · "+
   report.open+"/2 open · "+report.closed+" saved exits · "+pnl(report.netUSDT)+
   " realized · open net "+(Number.isFinite(report.unrealizedNetUSDT)?pnl(report.unrealizedNetUSDT):"UNAVAILABLE ("+report.unpricedOpen+" unpriced)")+" · NOT PROVEN PROFITABLE"+(report.entryRevision?" · "+report.entryRevision.cohorts.map(c=>c.name+" "+c.closed+" closed / "+pnl(c.netUSDT)).join(" · "):"");
  rows.innerHTML=report.coins.map(c=>{

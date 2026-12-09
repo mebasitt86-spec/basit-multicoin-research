@@ -156,9 +156,9 @@ if(V5_SHADOW_ENABLED){
   console.warn("V5_SHADOW_INIT_WARNING "+v5ShadowInitError);}
 }
 let v8Paper=null,v8InitError=null;
-if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Paper=await new V8ForwardShadow(process.env.DATA_DIR,{expand:true}).init();}catch(err){v8InitError=String(err?.message??err).slice(0,120);console.warn("V8_INIT_WARNING "+v8InitError);}}
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Paper=await new V8ForwardShadow(process.env.DATA_DIR,{expand:true,entriesEnabled:process.env.V8_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v8InitError=String(err?.message??err).slice(0,120);console.warn("V8_INIT_WARNING "+v8InitError);}}
 let v9Paper=null,v9InitError=null;
-if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v9Paper=await new V9ForwardShadow(process.env.DATA_DIR).init();}catch(err){v9InitError=String(err?.message??err).slice(0,120);console.warn("V9_INIT_WARNING "+v9InitError);}}
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v9Paper=await new V9ForwardShadow(process.env.DATA_DIR,{entriesEnabled:process.env.V9_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v9InitError=String(err?.message??err).slice(0,120);console.warn("V9_INIT_WARNING "+v9InitError);}}
 let v10Paper=null,v10InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v10Paper=await new V10ForwardShadow(process.env.DATA_DIR,{signalFn:v10IndependentSignalSeries,entriesEnabled:process.env.V10_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v10InitError=String(err?.message??err).slice(0,120);console.warn("V10_INIT_WARNING "+v10InitError);}}
 let v11Paper=null,v11InitError=null;

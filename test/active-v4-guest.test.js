@@ -26,12 +26,15 @@ test("V4 guest never attempts protected chart/history requests before signing in
  assert.match(app,/setInterval\(\(\)=>\{if\(!document\.hidden&&!authRequired\)void loadChart\(\);\},5000\)/);
  assert.match(app,/clearSignIn\(\)/);
 });
-test("public visual QA targets new V4 sign-in and empty chart shell, not retired Classic UI",()=>{
- assert.match(qa,/v4GuestNoticeVisible/);
+test("public visual QA targets current V4 sign-in, guest privacy and chart shell, not retired Classic UI",()=>{
+ assert.match(qa,/paper-dashboard-production-38bafbd3/);
+ assert.match(qa,/signInNoticeVisible/);
+ assert.match(qa,/signInFormVisible/);
+ assert.match(qa,/apiRejectsGuest/);
+ assert.match(qa,/privateApiRequests\.length!==0/);
  assert.match(qa,/oldClassicTabsAbsent/);
- assert.match(qa,/guest401Responses!==0/);
- assert.match(qa,/v4ChartContainerVisible/);
+ assert.match(qa,/chartContainerVisible/);
+ assert.match(qa,/chartRuntimeLoaded/);
  assert.match(qa,/V4_PUBLIC_GUEST_UX_REGRESSION/);
- assert.match(qa,/V4_PUBLIC_CHART_SHELL_MISSING/);
- assert.doesNotMatch(qa,/journalTabWithinViewport|LIVE_PAPER_LOGIN_LAYOUT_REGRESSION/);
+ assert.doesNotMatch(qa,/basit-login-dashboard-production/);
 });

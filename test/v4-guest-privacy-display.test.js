@@ -26,15 +26,17 @@ test("expired sessions clear cached private data and invalidate asynchronous cha
  assert.match(app,/if\(authRequired\)\{showSignIn\(\);return;\}/);
  assert.match(app,/Sign in to load protected chart and trading data/);
 });
-test("real production visual QA validates guest unknown state and responsive mobile screen",()=>{
+test("real production visual QA targets the current V4 service and validates guest privacy plus mobile layout",()=>{
+ assert.match(qa,/paper-dashboard-production-38bafbd3/);
+ assert.match(qa,/signInNoticeVisible/);
  assert.match(qa,/signedOutOpenMetric/);
  assert.match(qa,/signedOutPositionMetric/);
- assert.match(qa,/signedOutPositionMessage/);
- assert.match(qa,/signedOutHistoryMessage/);
- assert.match(qa,/r\.signedOutOpenMetric!=="SIGN IN TO VIEW"/);
+ assert.match(qa,/signedOutPositions/);
+ assert.match(qa,/signedOutHistory/);
+ assert.match(qa,/apiRejectsGuest/);
+ assert.match(qa,/privateApiRequests\.length!==0/);
  assert.match(qa,/row\.mobileMediaQuery=/);
  assert.match(qa,/row\.horizontalOverflow=/);
- assert.match(qa,/V4_RESPONSIVE_LAYOUT_REGRESSION/);
 });
 
 test("real V4 guest renderer wipes a cached open trade and shows no false zero",()=>{

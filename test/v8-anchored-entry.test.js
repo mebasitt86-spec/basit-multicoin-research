@@ -76,6 +76,16 @@ test("V8A waits for a fresh observed quote at its anchored price and keeps fixed
   assert.equal(saved.entryPlan.referenceClose,plan.referenceClose);
   assert.equal(saved.leverageModeled,false);
   assert.equal(saved.fundingModeled,false);
+  assert.equal(saved.entryAnchoredEvidence.revision,"V8A_ENTRY_OBSERVATION_20261209");
+  assert.ok(Number.isFinite(saved.entryAnchoredEvidence.anchorDeviationAtr));
+  assert.ok(Number.isFinite(saved.entryAnchoredEvidence.sideAlignedTopBookImbalance));
+  assert.equal(saved.entryAnchoredEvidence.usedAsEntryGate,false);
+  at+=1000;
+  const exitQuote=quote("BTC",at,plan.target+.01,plan.target+.02);
+  const exited=await a.observedQuote("BTC",exitQuote,at+10);
+  assert.equal(exited.kind,"EXIT",JSON.stringify(exited));
+  assert.equal(exited.trade.entryAnchoredEvidence.revision,"V8A_ENTRY_OBSERVATION_20261209");
+  assert.equal(a.snapshot(at+10).closed,1);
   const v8File=JSON.parse(await readFile(join(dir,"v8-anchored-market-retest-forward.json"),"utf8"));
   assert.equal(v8File.id,"V8_ANCHORED_MARKET_RETEST_FORWARD_20261209");
   const legacyFile=JSON.parse(await readFile(join(dir,"v8-market-retest-forward.json"),"utf8").catch(e=>e.code==="ENOENT"?"{}":Promise.reject(e)));

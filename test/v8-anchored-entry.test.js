@@ -25,8 +25,12 @@ const quote=(coin,at,bid,ask,bidQty=100,askQty=100)=>({
  spreadBps:10000*(ask-bid)/((ask+bid)/2),receivedAt:at
 });
 async function prepared(dir){
- const b=fixture(),last=b.at(-1).time,now=last+step+1000;
+ const b=fixture(),last=b.at(-1).time;
+ let now=last+1000;
  const a=await new V8ForwardShadow(dir,{clock:()=>now,variant:"V8A",entriesEnabled:true}).init();
+ const warm=await a.scan("BTC",b.slice(0,-1),b.slice(0,-1),now);
+ assert.equal(warm.pending,0,JSON.stringify(warm));
+ now=last+step+1000;
  const scanned=await a.scan("BTC",b,b,now);
  assert.equal(scanned.pending,1,JSON.stringify(scanned));
  const book=a.state.books.BTC;

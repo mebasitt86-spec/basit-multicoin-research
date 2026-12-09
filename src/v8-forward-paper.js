@@ -140,6 +140,28 @@ export class V8ForwardShadow {
     }
     return result;
    }
+   if(this.anchoredEntries&&!current.position&&result.position){
+    const p=result.position,plan=current.pendingEntryPlan;
+    const depth=Number(p.side===1?quote.askQty:quote.bidQty),sum=Number(quote.bidQty)+Number(quote.askQty);
+    const imbalance=sum>0?(Number(quote.bidQty)-Number(quote.askQty))/sum:null;
+    p.entryAnchoredEvidence={
+     revision:"V8A_ENTRY_OBSERVATION_20261209",
+     localQuoteReceivedAt:new Date(quote.receivedAt).toISOString(),
+     quoteAgeMs:commitAt-quote.receivedAt,
+     spreadBps:Number.isFinite(quote.spreadBps)?quote.spreadBps:null,
+     referenceClose:plan?.referenceClose??null,
+     anchorDeviationAtr:plan&&plan.atr>0?p.side*(p.entry-plan.referenceClose)/plan.atr:null,
+     adverseChaseBps:plan&&plan.referenceClose>0?Math.max(0,p.side*(p.entry-plan.referenceClose)/plan.referenceClose*10000):null,
+     bidQty:Number.isFinite(quote.bidQty)?quote.bidQty:null,
+     askQty:Number.isFinite(quote.askQty)?quote.askQty:null,
+     topBookImbalance:imbalance,
+     sideAlignedTopBookImbalance:imbalance===null?null:p.side*imbalance,
+     entrySideTopDepthQty:Number.isFinite(depth)?depth:null,
+     entrySideDepthMultiple:Number.isFinite(depth)&&p.qty>0?depth/p.qty:null,
+     usedAsEntryGate:false
+    };
+    result.book.position=p;
+   }
    d.books[coin]=result.book;delete this.denials[coin];
    return {changed:true,coin,kind:result.trade?"EXIT":"ENTRY",
     price:result.trade?.exitPrice??result.position?.entry,

@@ -13,11 +13,12 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
+import {v8AnchoredEntryPlan} from "./v8-anchored-entry.js";
 
 export const V8_FORWARD_COINS=Object.freeze(["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"]);
 export const V8_EXPANSION_COINS=Object.freeze(["LINK","LTC","AAVE","ETC","FIL","ATOM","BCH","NEAR"]);
 const HOUR=1800000,ID="V8_MARKET_RETEST_FORWARD_20261130";
-const SPECS=Object.freeze({V8:Object.freeze({id:ID,file:"v8-market-retest-forward.json",mode:"V8_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V9:Object.freeze({id:"V9_TRANSITION_SWEEP_FORWARD_20261130",file:"v9-transition-sweep-forward.json",mode:"V9_TRANSITION_SWEEP_FORWARD_PAPER",model:v9SignalSeries}),V10:Object.freeze({id:"V10_ADAPTIVE_FORWARD_20261130",file:"v10-adaptive-forward.json",mode:"V10_ADAPTIVE_FORWARD_PAPER",model:v10SignalSeries}),V11:Object.freeze({id:"V11_STRUCTURE_FORWARD_20261130",file:"v11-structure-forward.json",mode:"V11_STRUCTURE_FORWARD_PAPER",model:v11SignalSeries})});
+const SPECS=Object.freeze({V8:Object.freeze({id:ID,file:"v8-market-retest-forward.json",mode:"V8_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V8A:Object.freeze({id:"V8_ANCHORED_MARKET_RETEST_FORWARD_20261209",file:"v8-anchored-market-retest-forward.json",mode:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V9:Object.freeze({id:"V9_TRANSITION_SWEEP_FORWARD_20261130",file:"v9-transition-sweep-forward.json",mode:"V9_TRANSITION_SWEEP_FORWARD_PAPER",model:v9SignalSeries}),V10:Object.freeze({id:"V10_ADAPTIVE_FORWARD_20261130",file:"v10-adaptive-forward.json",mode:"V10_ADAPTIVE_FORWARD_PAPER",model:v10SignalSeries}),V11:Object.freeze({id:"V11_STRUCTURE_FORWARD_20261130",file:"v11-structure-forward.json",mode:"V11_STRUCTURE_FORWARD_PAPER",model:v11SignalSeries})});
 const limits={maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.3};
 const profile=coin=>({...defaultCoinConfig(coin),...V8_PROFILE,coin,
  enabled:true,strategy:"regime_adaptive",direction:"normal",exitMode:"fixed"});
@@ -26,7 +27,7 @@ const seed=(now,id)=>({version:1,id,startedAt:now,paperOnly:true,realOrders:fals
 export class V8ForwardShadow {
  constructor(dir,{clock=Date.now,signalFn,variant="V8",expand=false,entriesEnabled=true}={}){
   if(!Object.hasOwn(SPECS,variant))throw Error("UNKNOWN_FORWARD_VARIANT");
-  this.variant=variant;this.entriesEnabled=entriesEnabled!==false;this.expanded=variant==="V8"&&expand===true;this.coins=this.expanded?[...V8_FORWARD_COINS,...V8_EXPANSION_COINS]:V8_FORWARD_COINS;this.spec=SPECS[variant];this.dir=resolve(dir);this.file=join(this.dir,this.spec.file);
+  this.variant=variant;this.entriesEnabled=entriesEnabled!==false;this.anchoredEntries=variant==="V8A";this.expanded=variant==="V8"&&expand===true;this.coins=this.anchoredEntries?[...V8_FORWARD_COINS]:this.expanded?[...V8_FORWARD_COINS,...V8_EXPANSION_COINS]:V8_FORWARD_COINS;this.spec=SPECS[variant];this.dir=resolve(dir);this.file=join(this.dir,this.spec.file);
   this.clock=clock;this.signalFn=signalFn??this.spec.model;this.state=null;this.queue=Promise.resolve();
   this.errors={};this.denials={};
  }
@@ -75,6 +76,11 @@ export class V8ForwardShadow {
     bars[i].time+HOUR>(this.expanded&&V8_EXPANSION_COINS.includes(coin)?d.expansionStartedAt:d.startedAt)&&bars[i].time+2*HOUR>now?s:0);
    const result=advancePaper(old,bars,profile(coin),V8_COSTS,{
     quoteDrivenEntries:true,signals,signalPolicies:model.policies});
+   if(this.anchoredEntries){
+    result.book.pendingEntryPlan=null;
+    if(result.book.pendingSignal&&result.book.pendingSignalTime===last)
+     result.book.pendingEntryPlan=v8AnchoredEntryPlan(bars,model.decision,result.book,profile(coin),now);
+   }
    result.book.lastResearchDecision={...model.decision,at:last+HOUR};
    d.books[coin]=result.book;delete this.errors[coin];delete this.denials[coin];
    return {changed:true,coin,newCandles:result.newCandles,
@@ -91,10 +97,24 @@ export class V8ForwardShadow {
    this.denials[coin]=this.variant+"_NEW_ENTRIES_PAUSED";
    return Promise.resolve({changed:false,reason:this.denials[coin]});
   }
+  // V8A requires the fixed signal-candle plan; original V8 stays unchanged.
+  const anchorLimits=book=>this.anchoredEntries?{requireAnchoredPlan:true,anchoredEntryPlan:book?.pendingEntryPlan??null}:{};
   // Avoid serializing or persisting on every idle quote.
   const candidate=b.position?applySpotPaperExit(b,quote,V8_COSTS,now,limits):
-   applySpotPaperEntry(b,quote,profile(coin),V8_COSTS,now,limits);
-  if(!candidate.changed){this.denials[coin]=candidate.reason;return Promise.resolve(candidate);}
+   applySpotPaperEntry(b,quote,profile(coin),V8_COSTS,now,{...limits,...anchorLimits(b)});
+  if(!candidate.changed){
+   this.denials[coin]=candidate.reason;
+   if(this.anchoredEntries&&candidate.reason==="ANCHOR_STRUCTURE_INVALIDATED")return this.edit(d=>{
+    const current=d.books[coin],plan=current?.pendingEntryPlan;
+    if(current?.position||!plan||plan.invalidatedAt!==null||plan.signalAt!==b.pendingSignalTime)return candidate;
+    const again=applySpotPaperEntry(current,quote,profile(coin),V8_COSTS,Math.max(now,this.clock()),{...limits,...anchorLimits(current)});
+    if(again.reason!=="ANCHOR_STRUCTURE_INVALIDATED")return candidate;
+    plan.invalidatedAt=Math.max(now,this.clock());
+    current.events=[...(current.events??[]),{time:new Date(plan.invalidatedAt).toISOString(),type:"V8A_ENTRY_PLAN_INVALIDATED",signalTime:plan.signalAt,reason:candidate.reason}].slice(-800);
+    return {changed:true,coin,kind:"ENTRY_PLAN_INVALIDATED",reason:candidate.reason,researchOnly:true,realOrders:false};
+   });
+   return Promise.resolve(candidate);
+  }
   return this.edit(d=>{
    const current=d.books[coin];if(!current)return {changed:false};
    const extension=this.expanded&&V8_EXPANSION_COINS.includes(coin);
@@ -107,8 +127,19 @@ export class V8ForwardShadow {
    // clock so an initially fresh quote cannot become a stale saved fill.
    const commitAt=Math.max(now,this.clock());
    const result=current.position?applySpotPaperExit(current,quote,V8_COSTS,commitAt,limits):
-    applySpotPaperEntry(current,quote,profile(coin),V8_COSTS,commitAt,limits);
-   if(!result.changed){this.denials[coin]=result.reason;return result;}
+    applySpotPaperEntry(current,quote,profile(coin),V8_COSTS,commitAt,{...limits,...anchorLimits(current)});
+   if(!result.changed){
+    this.denials[coin]=result.reason;
+    if(this.anchoredEntries&&result.reason==="ANCHOR_STRUCTURE_INVALIDATED"){
+     const plan=current.pendingEntryPlan;
+     if(plan&&plan.invalidatedAt===null&&plan.signalAt===current.pendingSignalTime){
+      plan.invalidatedAt=commitAt;
+      current.events=[...(current.events??[]),{time:new Date(commitAt).toISOString(),type:"V8A_ENTRY_PLAN_INVALIDATED",signalTime:plan.signalAt,reason:result.reason}].slice(-800);
+      return {changed:true,coin,kind:"ENTRY_PLAN_INVALIDATED",reason:result.reason,researchOnly:true,realOrders:false};
+     }
+    }
+    return result;
+   }
    d.books[coin]=result.book;delete this.denials[coin];
    return {changed:true,coin,kind:result.trade?"EXIT":"ENTRY",
     price:result.trade?.exitPrice??result.position?.entry,
@@ -142,6 +173,7 @@ export class V8ForwardShadow {
   return {mode:this.spec.mode,startedAt:new Date(this.state.startedAt).toISOString(),
    paperOnly:true,realOrders:false,autoPromoted:false,provenProfitable:false,
    entriesEnabled:this.entriesEnabled,entryPaused:!this.entriesEnabled,
+   anchoredEntries:this.anchoredEntries,entryModel:this.anchoredEntries?"FIXED_SIGNAL_CANDLE_STRUCTURE_AND_OBSERVED_QUOTE":"V8_MARKET_RETEST_OBSERVED_QUOTE",
    separateFromV4:true,historyImported:false,coins,
    initialized:coins.filter(c=>c.initialized).length,
    candleCoverage:Object.fromEntries(["CURRENT","LAGGING","INVALID_FUTURE","UNINITIALIZED"].map(k=>[k,coins.filter(c=>c.candleState===k).length])),
@@ -153,7 +185,7 @@ export class V8ForwardShadow {
    unrealizedNetUSDT:coins.some(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE")?null:coins.reduce((a,c)=>a+(c.mark?.netUnrealizedUSDT??0),0),
    maxOpen:this.expanded?3:2,riskPct:.05,maxExposurePct:2.5,
    ...(this.expanded?{expansionStartedAt:new Date(this.state.expansionStartedAt).toISOString(),cohorts:["ORIGINAL","EXPANSION"].map(name=>{const rows=coins.filter(c=>c.cohort===name);return {name,markets:rows.length,open:rows.filter(c=>c.open).length,closed:rows.reduce((a,c)=>a+c.closed,0),netUSDT:rows.reduce((a,c)=>a+c.realizedNetUSDT,0),maxOpen:name==="ORIGINAL"?2:1};})}:{}),
-   note:"Separate "+this.variant+" bidirectional research pilot; "+this.coins.length+" independent 1000 USDT virtual wallets; no V4/V5 PnL mixing; independent labeled Telegram alerts when enabled. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
+   note:this.anchoredEntries?"Separate V8A execution challenger using the exact V8 signal with fixed structural stop/target and fresh observed Spot quote. Independent 1000 USDT virtual wallets; no V4/V8 PnL mixing; no borrow, leverage or funding modeled.":"Separate "+this.variant+" bidirectional research pilot; "+this.coins.length+" independent 1000 USDT virtual wallets; no V4/V5 PnL mixing; independent labeled Telegram alerts when enabled. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
  }
 }
 

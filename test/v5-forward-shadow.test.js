@@ -128,3 +128,30 @@ test("V5 open marks use actual fresh same-symbol ask and never mark stale quote 
   assert.equal(JSON.stringify(p.state),before);
  }finally{await cleanup();}
 });
+
+test("V5 entry pause preserves state and permits exits for existing paper positions",async()=>{
+ const {dir,p,clock,set,cleanup}=await setup();
+ try{
+  await p.scan("BTC",bars(base));set(base+H);await p.scan("BTC",bars(clock()));
+  assert.equal((await p.observedQuote("BTC",q("BTC",clock()))).kind,"ENTRY");
+  const paused=await new V5ForwardShadow(dir,{clock,signalFn:fakeSignals,entriesEnabled:false}).init();
+  assert.equal(paused.snapshot().entryPaused,true);
+  assert.equal(paused.snapshot().entriesEnabled,false);
+  assert.equal(paused.snapshot().open,1);
+  assert.equal(paused.snapshot().closed,0);
+  await paused.scan("ETC",bars(base));set(base+H);await paused.scan("ETC",bars(clock()));
+  const denied=await paused.observedQuote("ETC",q("ETC",clock()));
+  assert.equal(denied.changed,false);
+  assert.equal(denied.reason,"V5_NEW_ENTRIES_PAUSED");
+  const pos=paused.state.books.BTC.position;
+  set(clock()+5000);
+  const exit=await paused.observedQuote("BTC",q("BTC",clock(),pos.stop+.03,pos.stop+.04));
+  assert.equal(exit.changed,true);
+  assert.equal(exit.kind,"EXIT");
+  assert.equal(paused.snapshot().open,0);
+  assert.equal(paused.snapshot().closed,1);
+  const restored=await new V5ForwardShadow(dir,{clock,signalFn:fakeSignals,entriesEnabled:false}).init();
+  assert.equal(restored.snapshot().closed,1);
+  assert.equal(restored.snapshot().entriesEnabled,false);
+ }finally{await cleanup();}
+});

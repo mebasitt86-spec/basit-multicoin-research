@@ -151,7 +151,7 @@ let v5Shadow=null,v5ShadowInitError=null;
 const V5_SHADOW_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&
  PAPER_SPOT_INTRABAR_EXIT&&process.env.V5_FORWARD_SHADOW_ENABLED==="true";
 if(V5_SHADOW_ENABLED){
- try{v5Shadow=await new V5ForwardShadow(process.env.DATA_DIR,{reclaim:true}).init();}
+ try{v5Shadow=await new V5ForwardShadow(process.env.DATA_DIR,{reclaim:true,entriesEnabled:process.env.V5_FORWARD_SHADOW_ENTRIES_ENABLED!=="false"}).init();}
  catch(err){v5ShadowInitError=String(err?.message??err).slice(0,150);
   console.warn("V5_SHADOW_INIT_WARNING "+v5ShadowInitError);}
 }

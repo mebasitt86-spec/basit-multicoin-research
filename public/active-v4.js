@@ -389,6 +389,36 @@ function renderV8ForwardResearch(r,variant="V8"){
  status.textContent=entryGate+" · "+r.initialized+"/"+r.coins.length+" initialized · "+r.open+" open · "+r.closed+" closed · realized "+f(r.netUSDT,4)+" USDT";
  rows.innerHTML=r.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.open?.side??(c.pending===1?"PENDING LONG":c.pending===-1?"PENDING SHORT":"WAIT"))+'</td><td>'+e(c.open?[c.open.entry,c.open.stop,c.open.target].map(px).join(" / "):"—")+'</td><td>'+e(c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(c.mark.netUnrealizedUSDT)?f(c.mark.netUnrealizedUSDT,4):"—")+'</td><td>'+e(c.closed+" / "+f(c.realizedNetUSDT,4))+'</td><td>'+e(c.error??c.lastGate??"—")+'</td></tr>').join("");
 }
+function renderFuturesLeverageLab(){
+ const host=$("leverageScenarioRows"),note=$("leverageScenarioNote"),warning=$("leverageScenarioWarning");
+ if(!host)return;
+ const lab=window.BasitFuturesLeverageLab;
+ if(!lab){host.innerHTML='<tr><td colspan="6">Leverage calculator unavailable.</td></tr>';return;}
+ const val=id=>Number($(id)?.value);
+ const fmt=(x,n=3)=>Number.isFinite(x)?x.toFixed(n):"—";
+ try{
+  const r=lab.calculate({
+   equityUSDT:val("leverageEquity"),
+   marginBudgetUSDT:val("leverageMargin"),
+   entryPrice:val("leverageEntry"),
+   stopPrice:val("leverageStop"),
+   roundTripFeeBps:val("leverageFees"),
+   holdingFundingBps:val("leverageFunding")
+  });
+  const cost=r.allInCostBps;
+  host.innerHTML=r.scenarios.map(x=>'<tr><td><b>'+x.leverage+'x</b></td>'+
+   '<td>'+fmt(x.fixedNotional.initialMarginUSDT)+' USDT</td>'+
+   '<td>'+fmt(x.fixedNotional.totalStopLossUSDT)+' USDT · '+fmt(x.fixedNotional.marginROEAtStopPct,1)+'% margin ROE</td>'+
+   '<td>'+fmt(x.fixedMargin.notionalUSDT)+' USDT</td>'+
+   '<td>'+fmt(x.fixedMargin.totalStopLossUSDT)+' USDT · '+fmt(x.fixedMargin.marginROEAtStopPct,1)+'% margin ROE</td>'+
+   '<td>'+fmt(x.fixedMargin.equityLossPct,3)+'%</td></tr>').join("");
+  if(note)note.textContent="Stop distance "+fmt(r.stopDistancePct,3)+"% · margin budget "+fmt(r.marginBudgetUSDT)+" USDT · all-in modeled costs "+fmt(cost,2)+" bps.";
+  if(warning)warning.textContent=r.note+" Fixed-notional loss remains constant as leverage changes; fixed-margin loss rises with leverage. No forced liquidation or broker execution is simulated.";
+ }catch(err){
+  host.innerHTML='<tr><td colspan="6">'+e(String(err?.message??err))+'</td></tr>';
+  if(note)note.textContent="Correct the inputs to see scenarios.";
+ }
+}
 function renderMatchedExits(r){
  const host=$("exitStudyRows");if(!host)return;
  if(authRequired||r?.mode!=="SAVED_V4_MATCHED_EXIT_RESEARCH"||r.realOrders!==false){if($("exitStudyStatus"))$("exitStudyStatus").textContent="Unavailable";host.innerHTML='<tr><td colspan="6">Waiting for verified comparison.</td></tr>';return;}
@@ -1115,6 +1145,9 @@ async function logout(){
  }else{sessionStorage.removeItem("basitAdminToken");location.reload();}
 }
 document.addEventListener("DOMContentLoaded",()=>{
+ for(const id of ["leverageEquity","leverageMargin","leverageEntry","leverageStop","leverageFees","leverageFunding"])$(id)?.addEventListener("input",renderFuturesLeverageLab);
+ $("leverageRecalculate")?.addEventListener("click",renderFuturesLeverageLab);
+ renderFuturesLeverageLab();
  for(const b of document.querySelectorAll("[data-desk-tab]"))b.addEventListener("click",()=>{
   deskTab=b.dataset.deskTab;for(const x of document.querySelectorAll("[data-desk-tab]"))x.classList.toggle("selected",x===b);renderDesk();
  });

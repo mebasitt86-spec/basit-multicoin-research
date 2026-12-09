@@ -4,6 +4,7 @@
 <title>Basit Trading Terminal · V4 Active Strategy</title>
 <link rel="stylesheet" href="/active-v4.css">
 <script src="/vendor/lightweight-charts.js" defer></script>
+<script src="/futures-leverage-lab.js" defer></script>
 <script src="/active-v4.js" defer></script></head>
 <body>
 <div class="terminal">
@@ -113,6 +114,22 @@
 <details class="panel research-panel"><summary><strong>V8A · anchored-entry execution challenger</strong> <span id="v8aStatus">Sign in to view</span></summary>
 <p class="fine">Independent eight-wallet paper ledger. Uses the exact V8 closed-candle signal, but saves a fixed structural stop/target and waits for a fresh observed quote at or better than the anchored price. A crossed structure invalidates the setup permanently. Same virtual risk limits as V8; no leverage, funding or real orders. Compare separately against V8.</p>
 <div class="history-wrap"><table><thead><tr><th>Coin</th><th>Pending / open</th><th>Entry / stop / target</th><th>Unrealized</th><th>Closed / realized</th><th>Last gate</th></tr></thead><tbody id="v8aRows"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div></details>
+<details class="panel research-panel">
+ <summary><strong>Futures leverage lab · aggressive margin scenarios</strong></summary>
+ <p class="fine">Read-only arithmetic for future USDT-M Futures research. It does not change V4/V8 position size, touch any paper ledger, or send orders. The same notional at higher leverage needs less margin but has the same stop loss. Holding a fixed margin while increasing leverage increases notional and stop risk.</p>
+ <div class="filterrow leverage-lab-controls">
+  <label>Virtual wallet equity (USDT) <input id="leverageEquity" type="number" min="1" step="any" value="1000"></label>
+  <label>Margin budget (USDT) <input id="leverageMargin" type="number" min="0.01" step="any" value="25"></label>
+  <label>Entry price <input id="leverageEntry" type="number" min="0.00000001" step="any" value="100"></label>
+  <label>Stop price <input id="leverageStop" type="number" min="0.00000001" step="any" value="98.5"></label>
+  <label>Round-trip fee (bps) <input id="leverageFees" type="number" min="0" step="any" value="0"></label>
+  <label>Total funding (bps) <input id="leverageFunding" type="number" min="0" step="any" value="0"></label>
+  <button id="leverageRecalculate" class="button outline" type="button">Recalculate</button>
+ </div>
+ <div id="leverageScenarioNote" class="fine" aria-live="polite">Illustrative 1.5% stop and $25 margin budget. Fees and funding are zero unless entered below.</div>
+ <div class="history-wrap"><table><thead><tr><th>Leverage</th><th>Fixed notional · margin needed</th><th>Fixed notional · loss at stop</th><th>Fixed margin · notional</th><th>Fixed margin · loss at stop</th><th>Wallet loss %</th></tr></thead><tbody id="leverageScenarioRows"><tr><td colspan="6">Adjust the assumptions to compare leverage.</td></tr></tbody></table></div>
+ <p id="leverageScenarioWarning" class="fine">Liquidation is not estimated. Real maintenance margin depends on symbol notional tiers, mark price and cross/isolated settings. Actual fees and funding must be included before any futures simulation is trusted.</p>
+</details>
 <details class="panel research-panel"><summary><strong>V9 market-transition sweep paper strategy</strong> <span id="v9Status">Sign in to view</span></summary>
 <p class="fine">Separate forward paper ledger · previous candle sweeps range, next closed candle confirms reversal with BTC momentum · LONG and SHORT · no broker orders · independent labeled Telegram alerts · not qualified.</p>
 <div class="history-wrap"><table><thead><tr><th>Coin</th><th>Pending / open</th><th>Entry / stop / target</th><th>Unrealized</th><th>Closed / realized</th><th>Last gate</th></tr></thead><tbody id="v9Rows"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div></details>

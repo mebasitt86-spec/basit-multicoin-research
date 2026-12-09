@@ -81,8 +81,11 @@ try{
     return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
      mode:"READ_ONLY_SEPARATE_METALS_TERMINAL",realOrders:false,metals:{}})});
    }
-   const r=await page.request.get(base+path.slice("/desk".length)+url.search);
-   return route.fulfill({status:r.status(),contentType:r.headers()["content-type"]??"application/json",body:await r.body()});
+   // Forward the original browser request so its signed-session cookie and
+   // X-BASIT-UI action header reach the local authenticated API unchanged.
+   // Avoid proxying through page.request here: its response body can be
+   // disposed by Playwright before route.fulfill consumes it.
+   return route.continue({url:base+path.slice("/desk".length)+url.search});
   });
   await page.goto(base+"/desk/",{waitUntil:"domcontentloaded",timeout:25000});
   await page.waitForFunction(()=>document.querySelector(".portal-session-label")?.textContent.includes("SIGNED IN"),null,{timeout:12000});

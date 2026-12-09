@@ -113,13 +113,24 @@ export class SpotQuoteObserver{
   }
   report(now=Date.now()){
     const quotes=Object.fromEntries(this.coins.map(c=>{
-      const q=this.quotes.get(c);return [c,q?{bid:q.bid,ask:q.ask,
+      const q=this.quotes.get(c);
+      return [c,q?{bid:q.bid,ask:q.ask,
         spreadBps:Math.round(q.spreadBps*100)/100,receivedAt:q.receivedAt,
-        ageMs:now-q.receivedAt,fresh:quoteIsFresh(q,now)}:null];
+        ageMs:now-q.receivedAt,
+        fresh:quoteIsFresh(q,now,3000),
+        strictFresh:quoteIsFresh(q,now,1500),
+        displayFresh:quoteIsFresh(q,now,15000)}:null];
     }));
+    const quoteRows=Object.entries(quotes);
+    const staleForExecution=quoteRows.filter(([,q])=>!q?.strictFresh).map(([coin])=>coin);
+    const staleForDisplay=quoteRows.filter(([,q])=>!q?.displayFresh).map(([coin])=>coin);
     return {mode:"READ_ONLY_SPOT_QUOTE_OBSERVER",canCreateTrades:false,canModifyLedgers:false,
       enabled:this.enabled,connected:this.connected,startedAt:this.startedAt,error:this.error,
       markets:this.coins.length,marketsFresh:Object.values(quotes).filter(q=>q?.fresh).length,
+      marketsStrictFresh:Object.values(quotes).filter(q=>q?.strictFresh).length,
+      marketsDisplayFresh:Object.values(quotes).filter(q=>q?.displayFresh).length,
+      staleForExecution,staleForDisplay,
+      freshnessThresholdsMs:{transport:3000,strictExecutionAdmission:1500,displayOnly:15000},
       messageCount:this.messageCount,validCount:this.validCount,reconnectCount:this.reconnectCount,
       stalledReconnects:this.stalledReconnects,lastValidReceivedAt:this.lastValidReceivedAt,
       lastConnectedAt:this.lastConnectedAt,

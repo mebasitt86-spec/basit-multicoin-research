@@ -267,7 +267,7 @@ export class V4TelegramPaperAlerts {
     "V5 research: unavailable or disabled",
    pilot?.mode==="FAILED_LONG_FOUR_COIN_FORWARD_PILOT"?"FAILED LONG EXPERIMENT: "+count(pilot.initialized)+"/4 initialized, "+count(pilot.open)+" open, "+count(pilot.closed)+" closed, "+num(pilot.netUSDT,4)+" USDT realized":"Failed LONG pilot unavailable or disabled",
    ...[["V5",v5],["FAILED LONG",pilot]].filter(([,r])=>r?.open>0).map(([name,r])=>name+" open net: "+(Number.isFinite(r.unrealizedNetUSDT)?num(r.unrealizedNetUSDT,4)+" USDT":"UNAVAILABLE ("+count(r.unpricedOpen)+" unpriced)")),
-   ...Object.entries(this.getResearchSnapshots?.()??{}).filter(([name,r])=>["V8","V9","V10","V11"].includes(name)&&r?.paperOnly===true&&r.realOrders===false).map(([name,r])=>name+" RESEARCH: "+count(r.open)+" open / "+count(r.closed)+" closed · "+num(r.netUSDT,4)+" USDT realized"),
+   ...Object.entries(this.getResearchSnapshots?.()??{}).filter(([name,r])=>["V8","V8A","V9","V10","V11"].includes(name)&&r?.paperOnly===true&&r.realOrders===false).map(([name,r])=>name+" RESEARCH: "+count(r.open)+" open / "+count(r.closed)+" closed · "+num(r.netUSDT,4)+" USDT realized"),
    "Telegram V4 / V5 / FAILED LONG trade alerts: "+this.state.tradeAlertsSent+" / "+this.state.v5TradeAlertsSent+" / "+this.state.failedLongTradeAlertsSent,
    ...(gold?.venue==="BITGET"?["BITGET GOLD: "+(gold.position?"1":"0")+" open / "+count(gold.trades?.length)+" closed · "+num(gold.realizedPnl,4)+" USDT realized · "+this.state.goldTradeAlertsSent+" alerts"]:[]),
    "Research trade alerts: "+Object.entries(this.state.researchTradeAlertsSent).map(([k,v])=>k+" "+v).join(" / "),
@@ -313,7 +313,7 @@ export class V4TelegramPaperAlerts {
    else if(engine==="V5")this.state.v5TradeAlertsSent++;
    else if(engine==="FAILED LONG")this.state.failedLongTradeAlertsSent++;
    else if(engine==="BITGET GOLD")this.state.goldTradeAlertsSent++;
-   else if(["V8","V9","V10","V11","BITGET SILVER"].includes(engine))this.state.researchTradeAlertsSent[engine]=(this.state.researchTradeAlertsSent[engine]??0)+1;
+   else if(["V8","V8A","V9","V10","V11","BITGET SILVER"].includes(engine))this.state.researchTradeAlertsSent[engine]=(this.state.researchTradeAlertsSent[engine]??0)+1;
    else throw Error("UNKNOWN_TELEGRAM_ENGINE");
    await this.save();
    console.log(engine.replaceAll(" ","_")+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
@@ -362,7 +362,7 @@ export class V4TelegramPaperAlerts {
  async scanResearch(engine){
   const snapshots=this.getResearchSnapshots?.()??{},s=snapshots[engine],books=this.getResearchBooks?.()?.[engine];
   if(!s||!books)return;
-  const modes={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"};
+  const modes={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V8A:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"};
   const original=["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"],expanded=[...original,"LINK","LTC","AAVE","ETC","FIL","ATOM","BCH","NEAR"];
   const expected=engine==="V8"&&s.coins?.length===16?expanded:original;
   if(s.mode!==modes[engine]||s.paperOnly!==true||s.realOrders!==false||s.historyImported!==false||s.autoPromoted!==false||!Array.isArray(s.coins)||s.coins.map(c=>c.coin).sort().join(",")!==expected.sort().join(",")||Object.keys(books).sort().join(",")!==expected.sort().join(","))throw Error("RESEARCH_TELEGRAM_SOURCE_ISOLATION_FAILED");
@@ -409,7 +409,7 @@ export class V4TelegramPaperAlerts {
      try{await this.scanV5();}catch(err){deliveryErrors.push("V5: "+redact(err?.message));}
      try{await this.scanFailedLong();}catch(err){deliveryErrors.push("FAILED LONG: "+redact(err?.message));}
      try{await this.scanGold();}catch(err){deliveryErrors.push("BITGET GOLD: "+redact(err?.message));}
-     for(const engine of ["V8","V9","V10","V11"])try{await this.scanResearch(engine);}catch(err){deliveryErrors.push(engine+": "+redact(err?.message));}
+     for(const engine of ["V8","V8A","V9","V10","V11"])try{await this.scanResearch(engine);}catch(err){deliveryErrors.push(engine+": "+redact(err?.message));}
      try{await this.scanSilver();}catch(err){deliveryErrors.push("BITGET SILVER: "+redact(err?.message));}
      this.state.lastTradeError=deliveryErrors.length?deliveryErrors.join("; "):null;
      errors.push(...deliveryErrors);

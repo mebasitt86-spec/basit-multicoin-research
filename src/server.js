@@ -157,6 +157,9 @@ if(V5_SHADOW_ENABLED){
 }
 let v8Paper=null,v8InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Paper=await new V8ForwardShadow(process.env.DATA_DIR,{expand:true,entriesEnabled:process.env.V8_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v8InitError=String(err?.message??err).slice(0,120);console.warn("V8_INIT_WARNING "+v8InitError);}}
+let v8aPaper=null,v8aInitError=null;
+const V8A_FORWARD_PAPER_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT&&process.env.V8A_FORWARD_PAPER_ENABLED==="true";
+if(V8A_FORWARD_PAPER_ENABLED){try{v8aPaper=await new V8ForwardShadow(process.env.DATA_DIR,{variant:"V8A",entriesEnabled:process.env.V8A_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v8aInitError=String(err?.message??err).slice(0,150);console.warn("V8A_INIT_WARNING "+v8aInitError);}}
 let v9Paper=null,v9InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v9Paper=await new V9ForwardShadow(process.env.DATA_DIR,{entriesEnabled:process.env.V9_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v9InitError=String(err?.message??err).slice(0,120);console.warn("V9_INIT_WARNING "+v9InitError);}}
 let v10Paper=null,v10InitError=null;
@@ -217,8 +220,8 @@ const v4Telegram=activeV4Paper?
   getFailedLongSnapshot:()=>failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,
   getFailedLongBooks:()=>failedLongPilot?.state.books??null,
   getGoldSnapshot:()=>bitgetGoldPaper?.report()??null,
-  getResearchSnapshots:()=>Object.fromEntries([["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.snapshot(Date.now(),quoteObserver.quotes)??null])),
-  getResearchBooks:()=>Object.fromEntries([["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.state?.books??null])),
+  getResearchSnapshots:()=>Object.fromEntries([["V8",v8Paper],["V8A",v8aPaper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.snapshot(Date.now(),quoteObserver.quotes)??null])),
+  getResearchBooks:()=>Object.fromEntries([["V8",v8Paper],["V8A",v8aPaper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.state?.books??null])),
   getSilverSnapshot:()=>bitgetSilverPaper?.report()??null,
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
@@ -534,7 +537,7 @@ async function persistBtcMomentum(){
 }
 const exactExitDepth=new ExactExitDepthObserver();
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
-const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_COSTS},V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},"FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS},V8:{books:v8Paper?.state?.books,costs:V8_COSTS},V9:{books:v9Paper?.state?.books,costs:V8_COSTS},V10:{books:v10Paper?.state?.books,costs:V8_COSTS},V11:{books:v11Paper?.state?.books,costs:V8_COSTS}});
+const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_COSTS},V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},"FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS},V8:{books:v8Paper?.state?.books,costs:V8_COSTS},V8A:{books:v8aPaper?.state?.books,costs:V8_COSTS},V9:{books:v9Paper?.state?.books,costs:V8_COSTS},V10:{books:v10Paper?.state?.books,costs:V8_COSTS},V11:{books:v11Paper?.state?.books,costs:V8_COSTS}});
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
 try{
   const saved=JSON.parse(await readFile(leadLagPath,"utf8"));
@@ -847,7 +850,7 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,150));}
       }
     }
-    for(const [label,engine] of [["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]])if(engine)for(const coin of engine.coins){
+    for(const [label,engine] of [["V8",v8Paper],["V8A",v8aPaper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]])if(engine)for(const coin of engine.coins){
       const q=quoteObserver.quotes.get(coin);if(!q)continue;
       try{const r=await engine.observedQuote(coin,q);if(r.changed){console.log(label+"_FORWARD_PAPER_"+r.kind+" "+JSON.stringify(r));void v4Telegram?.tick();}}
       catch(err){console.warn(label+"_QUOTE_WARNING "+coin+" "+String(err?.message??err).slice(0,120));}
@@ -1085,7 +1088,7 @@ async function refreshMetalsDirect(){
 }
 let v8ScanBusy=false;
 async function scanV8(){
- const engines=[["V8",v8Paper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].filter(x=>x[1]);
+ const engines=[["V8",v8Paper],["V8A",v8aPaper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].filter(x=>x[1]);
  if(!engines.length||v8ScanBusy)return;v8ScanBusy=true;
  try{
   const now=Date.now(),due=[...new Set(engines.flatMap(([,e])=>e.coins))].filter(c=>engines.some(([,e])=>e.needsScan(c,now)));
@@ -1456,7 +1459,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
         telegramNotifications:v4Telegram?.health()??null,
-        v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
+        v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v8aForwardResearch:v8aPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8aInitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
         matchedExitReview,closedTradeReview,blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,extendedResearch:extendedResearch?.report()??null,extendedResearchInitError,structuralResearch:structuralResearch?.report()??null,structuralResearchInitError,executionResearch:executionResearch?.report()??null,executionResearchInitError,silverQuoteHealth:silverStream.health(),exactExitDepth:exactExitDepth.report(),spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,bitgetSilverPaper:bitgetSilverPaper?.report()??null,bitgetSilverInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
     }
@@ -1936,7 +1939,7 @@ server.listen(PORT,HOST,()=>{
      setInterval(observe,1000).unref();
      setInterval(()=>{const {rows,...report}=executionResearch.report();console.log("OBSERVED_EXECUTION_HEALTH "+JSON.stringify({...report,silverQuoteHealth:silverStream.health()}));},60000).unref();
    }
-   if(v8Paper||v9Paper||v10Paper||v11Paper){const run=()=>void scanV8().catch(err=>console.warn("V8_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,30000).unref();},95000).unref();}
+   if(v8Paper||v8aPaper||v9Paper||v10Paper||v11Paper){const run=()=>void scanV8().catch(err=>console.warn("V8_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,30000).unref();},95000).unref();}
    if(v7Research){const run=()=>void v7Research.scan().then(()=>{const r=v7Research.report();console.log("V7_ADAPTIVE_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("V7_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,85000).unref();setInterval(run,60000).unref();}
    if(expansionObserver){const expansionRun=()=>void expansionObserver.scan().then(()=>{const r=expansionObserver.report();console.log("EXPANSION_RESEARCH_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("EXPANSION_SCAN_WARNING "+String(err?.message??err).slice(0,150)));setTimeout(expansionRun,75000).unref();setInterval(expansionRun,90000).unref();}
   }

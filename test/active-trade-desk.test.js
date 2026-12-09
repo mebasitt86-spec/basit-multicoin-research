@@ -165,7 +165,7 @@ test("authenticated strategy desk exposes quote-vs-fallback execution evidence a
  assert.ok(html.includes('id="strategyDedupSummary"'));
  assert.match(js,/executionBreakdown/);
  assert.match(js,/duplicateNeutralizedOutcome/);
- assert.match(js,/Candle-fallback exits are hypothetical OHLC outcomes/);
+ assert.ok(html.includes("Candle-fallback exits are hypothetical OHLC outcomes"));
  assert.match(js,/This is a research comparison, not funded portfolio PnL/);
  assert.doesNotThrow(()=>new Function(js));
 });

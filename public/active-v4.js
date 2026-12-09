@@ -382,7 +382,7 @@ function renderSpotVenues(r){
  rows.innerHTML=r.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(Number.isFinite(x.bid)?px(x.bid)+" / "+px(x.ask):"—")+'</td><td>'+e(fmt(x.spreadBps))+'</td><td>'+e(fmt(x.bidTopUSDT)+" / "+fmt(x.askTopUSDT))+'</td><td>'+e(fmt(x.modeledImmediateRoundTripBps))+'</td><td>'+e(fmt(x.sampleAgeMs/1000,1)+"s · "+(x.error??x.freshness??"UNKNOWN")+(x.depthComplete===false?" · INSUFFICIENT DEPTH":""))+'</td></tr>').join("")||'<tr><td colspan="6">Waiting for first samples.</td></tr>';
 }
 function renderV8ForwardResearch(r,variant="V8"){
- const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
+ const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V8A:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
  const status=$(prefix+"Status"),rows=$(prefix+"Rows");if(!status||!rows)return;
  if(authRequired||r?.mode!==mode||r.realOrders!==false||!Array.isArray(r.coins)){status.textContent="Unavailable";rows.innerHTML='<tr><td colspan="6">No verified forward records.</td></tr>';return;}
  const entryGate=r.entryPaused===true?"PAPER NEW ENTRIES PAUSED · exits stay active":r.entriesEnabled===true?"PAPER NEW ENTRIES ENABLED":"PAPER ENTRY STATE UNKNOWN";
@@ -420,6 +420,7 @@ function renderSummary(){
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
+ renderV8ForwardResearch(s.v8aForwardResearch,"V8A");
  renderV8ForwardResearch(s.v9ForwardResearch,"V9");
  renderV8ForwardResearch(s.v10ForwardResearch,"V10");
  renderV8ForwardResearch(s.v11ForwardResearch,"V11");

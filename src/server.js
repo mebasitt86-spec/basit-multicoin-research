@@ -2097,6 +2097,9 @@ server.listen(PORT,HOST,()=>{
       const q=quoteObserver.report(),sample=q.touches.slice(-3).map(t=>({coin:t.coin,reason:t.reason}));
       console.log("SPOT_QUOTE_HEALTH "+JSON.stringify({
         enabled:q.enabled,connected:q.connected,markets:q.markets,marketsFresh:q.marketsFresh,
+        marketsStrictFresh:q.marketsStrictFresh,marketsDisplayFresh:q.marketsDisplayFresh,
+        staleForExecution:q.staleForExecution,staleForDisplay:q.staleForDisplay,
+        freshnessThresholdsMs:q.freshnessThresholdsMs,
         events:q.messageCount,valid:q.validCount,error:q.error,reconnects:q.reconnectCount,
         observedTouches:q.touches.length,sample
       }));

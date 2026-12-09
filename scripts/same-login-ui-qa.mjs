@@ -74,6 +74,13 @@ try{
        challenger:{openCount:0,markedCount:0,unmarkedCount:0,netForMarkedOnlyUSDT:null}}},
      pendingEntryGates:[],stopGateAudit:{openPositions:0,quoteUncertain:0,blockedTouchCount:0}})});
    }
+   // The /desk integration test validates session forwarding and the UI bridge,
+   // not live metals-provider availability. Keep this optional panel deterministic
+   // and unavailable rather than invoking the external Futures research service.
+   if(path==="/desk/api/markets/metals"){
+    return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+     mode:"READ_ONLY_SEPARATE_METALS_TERMINAL",realOrders:false,metals:{}})});
+   }
    const r=await page.request.get(base+path.slice("/desk".length)+url.search);
    return route.fulfill({status:r.status(),contentType:r.headers()["content-type"]??"application/json",body:await r.body()});
   });

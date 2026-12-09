@@ -1,6 +1,7 @@
 // Fixed structural plan for a newly confirmed V4 retest. A pending price
 // does not slide stop or target with each quote. No modification of open trades.
 export const V4_ANCHORED_ENTRY="V4_ANCHORED_RETEST_20261201";
+export const V8_ANCHORED_ENTRY="V8_MARKET_RETEST_ANCHORED_20261209";
 const finite=Number.isFinite;
 export function v4AnchoredEntryPlan(bars,decision,book,profile,observedAt){
  const x=bars?.at(-1),setup=bars?.at(-2),side=book?.pendingSignal,a=book?.pendingSignalAtr;
@@ -20,7 +21,7 @@ export function v4AnchoredEntryPlan(bars,decision,book,profile,observedAt){
   retestLevel:decision.retestLevel,atr:a,maxChase:.15*a,targetKind:priorEdgeAhead?"PRIOR_RANGE_EDGE_CAPPED_BY_ATR":"MEASURED_ATR_PROJECTION",invalidatedAt:null};
 }
 export function validateAnchoredPlan(p,side,signalAt,interval=1800000){
- return !!(p&&((p.revision===V4_ANCHORED_ENTRY&&interval===1800000)||(p.revision==="V5_RANGE_RECLAIM_20261201"&&interval===3600000))&&p.side===side&&p.signalAt===signalAt&&Number.isSafeInteger(p.observedAt)&&p.observedAt>=signalAt+interval&&[p.referenceClose,p.stop,p.target,p.atr,p.maxChase].every(finite)&&p.referenceClose>0&&p.stop>0&&p.target>0&&p.atr>0&&p.maxChase>=0&&side*(p.referenceClose-p.stop)>0&&side*(p.target-p.referenceClose)>0);
+ return !!(p&&(((p.revision===V4_ANCHORED_ENTRY||p.revision===V8_ANCHORED_ENTRY)&&interval===1800000)||(p.revision==="V5_RANGE_RECLAIM_20261201"&&interval===3600000))&&p.side===side&&p.signalAt===signalAt&&Number.isSafeInteger(p.observedAt)&&p.observedAt>=signalAt+interval&&[p.referenceClose,p.stop,p.target,p.atr,p.maxChase].every(finite)&&p.referenceClose>0&&p.stop>0&&p.target>0&&p.atr>0&&p.maxChase>=0&&side*(p.referenceClose-p.stop)>0&&side*(p.target-p.referenceClose)>0);
 }
 export function anchoredEntryCohorts(books,activatedAt){
  const rows=Object.values(books??{}).flatMap(b=>b?.trades??[]).filter(t=>finite(t.netPnl));

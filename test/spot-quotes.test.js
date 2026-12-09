@@ -50,3 +50,22 @@ test("watchdog reconnects only when ALL streams stall and never fabricates quote
   assert.equal(o.report(start+80001).quotes.ETH,null);
  }finally{o.stop();}
 });
+
+test("quote status reports transport, strict execution and display freshness independently",()=>{
+ const obs=new SpotQuoteObserver({coins:["BTC"],WebSocketClass:null});
+ try{
+  obs.receive(JSON.stringify(tick(100,100.1)),t);
+  const recent=obs.report(t+2000);
+  assert.equal(recent.marketsFresh,1);
+  assert.equal(recent.marketsStrictFresh,0);
+  assert.equal(recent.marketsDisplayFresh,1);
+  assert.deepEqual(recent.staleForExecution,["BTC"]);
+  assert.deepEqual(recent.staleForDisplay,[]);
+  assert.equal(recent.freshnessThresholdsMs.strictExecutionAdmission,1500);
+  const expired=obs.report(t+16000);
+  assert.equal(expired.marketsFresh,0);
+  assert.equal(expired.marketsStrictFresh,0);
+  assert.equal(expired.marketsDisplayFresh,0);
+  assert.deepEqual(expired.staleForDisplay,["BTC"]);
+ }finally{obs.stop();}
+});

@@ -85,6 +85,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   const time=new Date(quote.receivedAt).toISOString();
   const position={side,qty,entry,entryFee:size.entryFee,entryTime:quote.receivedAt,
     feeAwareRiskSizing:true,riskBudgetUSDT:size.riskBudgetUSDT,
+    effectiveRiskBudgetUSDT:size.effectiveRiskBudgetUSDT,riskReservePct:size.riskReservePct,
     plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
     plannedStopLossPct:size.plannedStopLossPct,
     riskModelNote:size.riskModelNote,entryQuality:quality,
@@ -106,8 +107,8 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     ...(plan?{pendingEntryPlan:null}:{}),
     lastQuoteEntryAt:time,events:[...(book.events??[]),{time,type:"PAPER_ENTRY",
       side:side===1?"LONG":"SHORT",entryPrice:entry,notional,
-      riskBudgetUSDT:size.riskBudgetUSDT,
-      plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
+      riskBudgetUSDT:size.riskBudgetUSDT,effectiveRiskBudgetUSDT:size.effectiveRiskBudgetUSDT,
+      riskReservePct:size.riskReservePct,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
       feeAwareRiskSizing:true,
       modeledRewardRiskAtReference:quality.referenceRewardRisk,
       modeledNetAtReferenceUSDT:quality.modeledNetRewardUSDT,

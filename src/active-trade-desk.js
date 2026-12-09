@@ -90,11 +90,25 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
  // Same symbol, direction and modeled entry/exit prices within 2 seconds.
  // This flags likely repeated outcomes, not statistically independent samples.
  const matched=new Map();
- if(includeResearch)for(const t of closed){const k=[t.coin,t.side,t.entry,t.exit].join("|");const a=matched.get(k)??[];
+ if(includeResearch)for(const t of closed){
+  const k=[t.coin,t.side,t.entry,t.exit].join("|"),a=matched.get(k)??[];
   const g=a.find(g=>Math.abs(timestamp(t.entryAt)-g.start)<=2000&&Math.abs(timestamp(t.exitAt)-g.end)<=2000);
-  if(g)g.engines.add(t.engine);else a.push({start:timestamp(t.entryAt),end:timestamp(t.exitAt),engines:new Set([t.engine])});matched.set(k,a);}
- const overlappingClosedGroups=[...matched.values()].flat().filter(g=>g.engines.size>1).length;
- return {mode:"ACTIVE_PAPER_TRADE_DESK",...(includeResearch?{scope:"ALL_CURRENT_PAPER_ENGINES",overlappingClosedGroups,automaticPromotion:false}:{}),paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
+  const record={engine:t.engine,id:t.id,entryAt:t.entryAt,exitAt:t.exitAt,netPnl:t.netPnl,executionSource:t.executionSource};
+  if(g){g.engines.add(t.engine);g.records.push(record);}
+  else a.push({coin:t.coin,side:t.side,entry:t.entry,exit:t.exit,start:timestamp(t.entryAt),end:timestamp(t.exitAt),engines:new Set([t.engine]),records:[record]});
+  matched.set(k,a);
+ }
+ const overlapSets=[...matched.values()].flat().filter(g=>g.engines.size>1);
+ const overlappingClosedGroups=overlapSets.length;
+ const overlapDetails=overlapSets.map(g=>({
+  coin:g.coin,side:g.side,entry:g.entry,exit:g.exit,
+  entryAtRange:[new Date(Math.min(...g.records.map(x=>timestamp(x.entryAt)))).toISOString(),
+   new Date(Math.max(...g.records.map(x=>timestamp(x.entryAt)))).toISOString()],
+  exitAtRange:[new Date(Math.min(...g.records.map(x=>timestamp(x.exitAt)))).toISOString(),
+   new Date(Math.max(...g.records.map(x=>timestamp(x.exitAt)))).toISOString()],
+  engines:[...g.engines].sort(),records:g.records
+ }));
+ return {mode:"ACTIVE_PAPER_TRADE_DESK",...(includeResearch?{scope:"ALL_CURRENT_PAPER_ENGINES",overlappingClosedGroups,overlapDetails,automaticPromotion:false}:{}),paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
   open,closed,engines,invalidCount:invalid.length,retainedHistoryOnly:true,
   historyRevision:JSON.stringify(engines.map(g=>[g.engine,g.available,g.closed,g.realizedNetUSDT,closed.find(x=>x.engine===g.engine)?.id??null])),
   note:"Independent simulated ledgers. No recommendation or WEEX execution; compare the actual exchange contract, quote, fees, leverage and risk separately. No proof of profitability."};
@@ -113,5 +127,7 @@ export function deskLiveCoverage(d){
  const sum=k=>engines.every(x=>x.available&&!x.invalid&&finite(x[k]))?engines.reduce((a,x)=>a+x[k],0):null;
  return {mode:"DESK_LIVE_DISPLAY_AUDIT",asOf:d.asOf,open:rows.length,displayMarked:rows.filter(x=>finite(x.currentPrice)&&finite(x.netUnrealizedUSDT)).length,
  strictMarked:engines.reduce((a,x)=>a+x.strictMarked,0),invalid:d.invalidCount,
- realized:sum("realized"),unrealized:sum("unrealized"),combined:sum("combined"),engines,rows,displayOnly:true,realOrders:false};
+ realized:sum("realized"),unrealized:sum("unrealized"),combined:sum("combined"),engines,rows,
+  overlappingClosedGroups:d.overlappingClosedGroups??0,overlapDetails:d.overlapDetails??[],
+  aggregationScope:"SUM_OF_ISOLATED_VIRTUAL_WALLETS_NOT_A_FUNDED_PORTFOLIO",displayOnly:true,realOrders:false};
 }

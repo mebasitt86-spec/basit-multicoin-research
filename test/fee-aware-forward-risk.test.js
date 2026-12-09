@@ -73,3 +73,16 @@ test("invalid costs and zero risk produce no position",()=>{
  assert.equal(sizeObservedPaperPosition({side:1,entry:100,stopDistance:101,equity:1000,
  riskPct:.1,maxExposurePct:25,feeBps:10,slippageBps:5}),null);
 });
+
+test("forward sizing reserves 10 percent of risk budget for unmodeled stop gaps",()=>{
+ const input={side:1,entry:100,stopDistance:.5,equity:1000,riskPct:.1,maxExposurePct:25,feeBps:10,slippageBps:5};
+ const reserved=sizeObservedPaperPosition(input);
+ const full=sizeObservedPaperPosition({...input,riskReservePct:0});
+ assert.ok(reserved&&full);
+ assert.equal(reserved.riskReservePct,10);
+ assert.ok(Math.abs(reserved.riskBudgetUSDT-1)<1e-10);
+ assert.ok(Math.abs(reserved.effectiveRiskBudgetUSDT-.9)<1e-10);
+ assert.ok(reserved.plannedStopLossAtEntryUSDT<=.9+1e-8);
+ assert.ok(reserved.qty<full.qty);
+ assert.match(reserved.riskModelNote,/10% unused gap reserve/);
+});

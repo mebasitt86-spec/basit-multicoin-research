@@ -62,7 +62,7 @@
      <button type="button" data-desk-tab="closed">Closed trades <span id="deskClosedCount">—</span></button>
      <button type="button" data-desk-tab="watch">★ My follow list</button>
     </div>
-    <select id="deskEngine" aria-label="Filter trading engine"><option value="all">All engines</option><option>V4</option><option>V5</option><option>FAILED LONG</option><option>V8</option><option>V9</option><option>V10</option><option>V11</option></select>
+    <select id="deskEngine" aria-label="Filter trading engine"><option value="all">All engines</option><option>V4</option><option>V5</option><option>FAILED LONG</option><option>V8</option><option>V8A</option><option>V9</option><option>V10</option><option>V11</option></select>
     <input id="deskSearch" type="search" placeholder="Search symbol" aria-label="Search trades">
    </div>
    <div id="deskRows" class="desk-rows"><p class="empty">Sign in to view saved positions and exits.</p></div>
@@ -110,6 +110,9 @@
 <details class="panel research-panel"><summary><strong>V8 market-confirmed paper strategy</strong> <span id="v8Status">Sign in to view</span></summary>
 <p class="fine">Separate forward paper ledger · BTC and own 1h trend + 30m retest · original eight wallets preserved, eight additional markets in a separate expansion cohort · no live orders or automatic promotion.</p>
 <div class="history-wrap"><table><thead><tr><th>Coin</th><th>Pending / open</th><th>Entry / stop / target</th><th>Unrealized</th><th>Closed / realized</th><th>Last gate</th></tr></thead><tbody id="v8Rows"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div></details>
+<details class="panel research-panel"><summary><strong>V8A · anchored-entry execution challenger</strong> <span id="v8aStatus">Sign in to view</span></summary>
+<p class="fine">Independent eight-wallet paper ledger. Uses the exact V8 closed-candle signal, but saves a fixed structural stop/target and waits for a fresh observed quote at or better than the anchored price. A crossed structure invalidates the setup permanently. Same virtual risk limits as V8; no leverage, funding or real orders. Compare separately against V8.</p>
+<div class="history-wrap"><table><thead><tr><th>Coin</th><th>Pending / open</th><th>Entry / stop / target</th><th>Unrealized</th><th>Closed / realized</th><th>Last gate</th></tr></thead><tbody id="v8aRows"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div></details>
 <details class="panel research-panel"><summary><strong>V9 market-transition sweep paper strategy</strong> <span id="v9Status">Sign in to view</span></summary>
 <p class="fine">Separate forward paper ledger · previous candle sweeps range, next closed candle confirms reversal with BTC momentum · LONG and SHORT · no broker orders · independent labeled Telegram alerts · not qualified.</p>
 <div class="history-wrap"><table><thead><tr><th>Coin</th><th>Pending / open</th><th>Entry / stop / target</th><th>Unrealized</th><th>Closed / realized</th><th>Last gate</th></tr></thead><tbody id="v9Rows"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div></details>

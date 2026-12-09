@@ -66,7 +66,7 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
     closed.push({id,engine,coin,side:v.side,entryAt:new Date(start).toISOString(),exitAt:new Date(end).toISOString(),
      timeframe:v.timeframe??b.timeframe,policy:v.signalPolicy??null,entry:v.entryPrice,exit:v.exitPrice,qty:v.qty,
      stop:safe(v.savedStopAtExit),target:safe(v.savedTargetAtExit),netPnl:v.netPnl,reason:v.reason??"UNKNOWN",
-     entryFee:safe(v.entryFee),exitFee:safe(v.exitFee),executionSource:v.executionSource??"UNKNOWN",experimental:!!v.experimentalPilot||engine!=="V4"});
+     entryFee:safe(v.entryFee),exitFee:safe(v.exitFee),entryExecutionSource:v.entryExecutionSource??"LEGACY_OR_UNVERIFIED_ENTRY",executionSource:v.executionSource??"UNKNOWN",experimental:!!v.experimentalPilot||engine!=="V4"});
     stats.closed++;stats.realizedNetUSDT+=v.netPnl;if(v.netPnl>0)stats.wins++;if(v.netPnl<0)stats.losses++;
    }
   }
@@ -81,7 +81,29 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
    let gain=0,loss=0,peak=0,net=0,drawdown=0,fee=0,feeKnown=0;
    for(const t of trades){net+=t.netPnl;peak=Math.max(peak,net);drawdown=Math.max(drawdown,peak-net);if(t.netPnl>0)gain+=t.netPnl;else loss-=t.netPnl;
     if(finite(t.entryFee)&&finite(t.exitFee)){fee+=t.entryFee+t.exitFee;feeKnown++;}}
-   stats.performance={retainedClosed:trades.length,winRatePct:trades.length?100*stats.wins/trades.length:null,profitFactor:loss>0?gain/loss:null,expectancyUSDT:trades.length?net/trades.length:null,closedDrawdownUSDT:trades.length?drawdown:null,recordedFeesUSDT:feeKnown===trades.length?fee:null,feeKnown,historyReconciled:finite(stats.ledgerRealizedNetUSDT)&&Math.abs(stats.ledgerRealizedNetUSDT-net)<1e-7,assessment:!stats.available?"UNAVAILABLE":trades.length<30?"INSUFFICIENT_SAMPLE":net<=0?"NEGATIVE_RETAINED_NET":"REVIEW_ONLY",qualified:false};
+   const summarizeExecutionSource=rows=>{
+    let grossGain=0,grossLoss=0,total=0,sourceFees=0,sourceFeeRows=0;
+    for(const row of rows){
+     total+=row.netPnl;
+     if(row.netPnl>0)grossGain+=row.netPnl;else grossLoss-=row.netPnl;
+     if(finite(row.entryFee)&&finite(row.exitFee)){sourceFees+=row.entryFee+row.exitFee;sourceFeeRows++;}
+    }
+    return {closed:rows.length,wins:rows.filter(row=>row.netPnl>0).length,
+     losses:rows.filter(row=>row.netPnl<0).length,netUSDT:total,
+     profitFactor:grossLoss>0?grossGain/grossLoss:null,
+     expectancyUSDT:rows.length?total/rows.length:null,
+     recordedFeesUSDT:sourceFeeRows===rows.length?sourceFees:null,feeKnown:sourceFeeRows,
+     observedEntryCount:rows.filter(row=>row.entryExecutionSource==="OBSERVED_SPOT_BOOK").length,
+     unverifiedEntryCount:rows.filter(row=>row.entryExecutionSource!=="OBSERVED_SPOT_BOOK").length};
+   };
+   const observedQuoteExits=trades.filter(row=>row.executionSource==="BINANCE_SPOT_BEST_BID_ASK");
+   const candleFallbackExits=trades.filter(row=>row.executionSource==="CLOSED_SPOT_OHLC_FALLBACK");
+   const otherExits=trades.filter(row=>!["BINANCE_SPOT_BEST_BID_ASK","CLOSED_SPOT_OHLC_FALLBACK"].includes(row.executionSource));
+   stats.performance={retainedClosed:trades.length,winRatePct:trades.length?100*stats.wins/trades.length:null,profitFactor:loss>0?gain/loss:null,expectancyUSDT:trades.length?net/trades.length:null,closedDrawdownUSDT:trades.length?drawdown:null,recordedFeesUSDT:feeKnown===trades.length?fee:null,feeKnown,historyReconciled:finite(stats.ledgerRealizedNetUSDT)&&Math.abs(stats.ledgerRealizedNetUSDT-net)<1e-7,assessment:!stats.available?"UNAVAILABLE":trades.length<30?"INSUFFICIENT_SAMPLE":net<=0?"NEGATIVE_RETAINED_NET":"REVIEW_ONLY",qualified:false,
+    executionBreakdown:{observedQuoteExit:summarizeExecutionSource(observedQuoteExits),
+     candleFallbackExit:summarizeExecutionSource(candleFallbackExits),
+     otherOrUnknownExit:summarizeExecutionSource(otherExits)},
+    warning:"Exit-source cohorts are descriptive only. Candle-fallback exits are hypothetical OHLC outcomes, not observed executable fills; observed top-of-book paper exits are not broker fills."};
   }
   engines.push(stats);
  }
@@ -108,7 +130,23 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
    new Date(Math.max(...g.records.map(x=>timestamp(x.exitAt)))).toISOString()],
   engines:[...g.engines].sort(),records:g.records
  }));
- return {mode:"ACTIVE_PAPER_TRADE_DESK",...(includeResearch?{scope:"ALL_CURRENT_PAPER_ENGINES",overlappingClosedGroups,overlapDetails,automaticPromotion:false}:{}),paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
+ const duplicateRowsRemoved=overlapSets.reduce((sum,g)=>sum+Math.max(0,g.records.length-1),0);
+ const allResearchNet=closed.reduce((sum,row)=>sum+row.netPnl,0);
+ const overlapCorrections=overlapSets.reduce((sum,g)=>{
+  const total=g.records.reduce((s,row)=>s+Number(row.netPnl??0),0);
+  const mean=g.records.length?total/g.records.length:0;
+  return sum+mean-total;
+ },0);
+ const duplicateNeutralizedOutcome=includeResearch?{
+  closedOutcomeRows:closed.length,
+  uniqueOutcomeRows:closed.length-duplicateRowsRemoved,
+  duplicateRowsRemoved,
+  summedEngineNetUSDT:allResearchNet,
+  deduplicatedOutcomeNetUSDT:allResearchNet+overlapCorrections,
+  method:"For each cross-engine overlap group, count one mean net outcome; leave every engine ledger and PnL unchanged.",
+  warning:"Research comparison only. This is not a funded portfolio PnL and does not merge wallets."
+ }:null;
+ return {mode:"ACTIVE_PAPER_TRADE_DESK",...(includeResearch?{scope:"ALL_CURRENT_PAPER_ENGINES",overlappingClosedGroups,overlapDetails,duplicateNeutralizedOutcome,automaticPromotion:false}:{}),paperOnly:true,realOrders:false,historyImported:false,asOf:new Date(now).toISOString(),
   open,closed,engines,invalidCount:invalid.length,retainedHistoryOnly:true,
   historyRevision:JSON.stringify(engines.map(g=>[g.engine,g.available,g.closed,g.realizedNetUSDT,closed.find(x=>x.engine===g.engine)?.id??null])),
   note:"Independent simulated ledgers. No recommendation or WEEX execution; compare the actual exchange contract, quote, fees, leverage and risk separately. No proof of profitability."};
@@ -129,5 +167,6 @@ export function deskLiveCoverage(d){
  strictMarked:engines.reduce((a,x)=>a+x.strictMarked,0),invalid:d.invalidCount,
  realized:sum("realized"),unrealized:sum("unrealized"),combined:sum("combined"),engines,rows,
   overlappingClosedGroups:d.overlappingClosedGroups??0,overlapDetails:d.overlapDetails??[],
+  duplicateNeutralizedOutcome:d.duplicateNeutralizedOutcome??null,
   aggregationScope:"SUM_OF_ISOLATED_VIRTUAL_WALLETS_NOT_A_FUNDED_PORTFOLIO",displayOnly:true,realOrders:false};
 }

@@ -62,8 +62,8 @@ try{
    row.logoutHidden=await page.locator("#logout").evaluate(el=>el.hidden).catch(()=>false);
    row.paperOnlyLabel=await page.getByText(/PAPER ONLY · NO REAL ORDERS/i).isVisible().catch(()=>false);
 
-   row.signedOutOpenMetric=await page.locator("#totalOpen").innerText().catch(()=>"MISSING");
-   row.signedOutPositionMetric=await page.locator("#positionsCount").innerText().catch(()=>"MISSING");
+   row.signedOutOpenMetric=await page.locator("#totalOpen").textContent().catch(()=>"MISSING");
+   row.signedOutPositionMetric=await page.locator("#positionsCount").textContent().catch(()=>"MISSING");
    row.signedOutPositions=await page.locator("#positionCards").innerText().catch(()=>"MISSING");
    row.signedOutHistory=await page.locator("#coinHistory").innerText().catch(()=>"MISSING");
    row.signedOutDesk=await page.locator("#deskAllTotals").innerText().catch(()=>"MISSING");

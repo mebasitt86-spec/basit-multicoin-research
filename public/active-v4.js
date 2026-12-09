@@ -68,6 +68,20 @@ function renderDesk(){
    const p=g.performance??{};return '<tr><td><b>'+e(g.engine)+'</b></td><td>'+e(g.available?g.closed+" / "+f(p.winRatePct,1)+"%":"—")+'</td><td class="'+signedClass(g.realizedNetUSDT)+'">'+e(f(g.realizedNetUSDT,4))+'</td><td>'+e(f(p.profitFactor,2))+'</td><td>'+e(f(p.expectancyUSDT,4))+'</td><td>'+e(f(p.closedDrawdownUSDT,4))+'</td><td>'+e(f(p.recordedFeesUSDT,4))+'</td><td>'+e(p.assessment?.replaceAll("_"," ")??"UNAVAILABLE")+(p.historyReconciled===false?" · RETAINED HISTORY DIFFERS":"")+'</td></tr>';
   }).join("");
  }
+ if($("strategyExecutionRows")){
+  const pf=v=>Number.isFinite(v)?f(v,2):"—";
+  const cohort=v=>v?String(v.closed??0)+" · "+String(v.wins??0)+"/"+String(v.losses??0):"—";
+  const netPf=v=>v?deskPnl(v.netUSDT)+" / "+pf(v.profitFactor):"—";
+  $("strategyExecutionRows").innerHTML=d.engines.map(g=>{
+   const x=g.performance?.executionBreakdown??{},q=x.observedQuoteExit,h=x.candleFallbackExit;
+   const unknown=(x.otherOrUnknownExit?.unverifiedEntryCount??0);
+   return "<tr><td><b>"+e(g.engine)+"</b></td><td>"+e(cohort(q))+"</td><td class=\""+signedClass(q?.netUSDT)+"\">"+e(netPf(q))+"</td><td>"+e(cohort(h))+"</td><td class=\""+signedClass(h?.netUSDT)+"\">"+e(netPf(h))+"</td><td>"+e(String(unknown))+"</td></tr>";
+  }).join("");
+  const z=d.duplicateNeutralizedOutcome;
+  $("strategyDedupSummary").textContent=z?
+   "Duplicate-neutralized research outcomes: "+z.uniqueOutcomeRows+" unique / "+z.closedOutcomeRows+" engine rows ("+z.duplicateRowsRemoved+" duplicate rows removed). Outcome net "+deskPnl(z.deduplicatedOutcomeNetUSDT)+" versus summed engine net "+deskPnl(z.summedEngineNetUSDT)+". This is a research comparison, not funded portfolio PnL; isolated wallets remain unchanged.":
+   "Cross-engine duplicate outcome summary is unavailable.";
+ }
  const rows=(deskTab==="open"?d.open:deskTab==="closed"?d.closed:[...d.open,...d.closed].filter(r=>deskFollows.has(r.id))).filter(match);
  const format=(label,value)=>'<div><small>'+label+'</small><b>'+value+'</b></div>';
  const card=r=>{

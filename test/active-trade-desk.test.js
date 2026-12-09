@@ -156,3 +156,16 @@ test("research performance separates observed quote exits from OHLC fallback and
  assert.equal(breakdown.otherOrUnknownExit.closed,1);
  assert.equal(breakdown.otherOrUnknownExit.unverifiedEntryCount,1);
 });
+
+
+test("authenticated strategy desk exposes quote-vs-fallback execution evidence and deduplicated outcomes",async()=>{
+ const html=await readFile(new URL("../public/active-v4.html",import.meta.url),"utf8");
+ const js=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
+ assert.ok(html.includes('id="strategyExecutionRows"'));
+ assert.ok(html.includes('id="strategyDedupSummary"'));
+ assert.match(js,/executionBreakdown/);
+ assert.match(js,/duplicateNeutralizedOutcome/);
+ assert.ok(html.includes("Candle-fallback exits are hypothetical OHLC outcomes"));
+ assert.match(js,/This is a research comparison, not funded portfolio PnL/);
+ assert.doesNotThrow(()=>new Function(js));
+});

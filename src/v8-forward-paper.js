@@ -24,9 +24,9 @@ const profile=coin=>({...defaultCoinConfig(coin),...V8_PROFILE,coin,
 const seed=(now,id)=>({version:1,id,startedAt:now,paperOnly:true,realOrders:false,
  books:Object.fromEntries(V8_FORWARD_COINS.map(c=>[c,null]))});
 export class V8ForwardShadow {
- constructor(dir,{clock=Date.now,signalFn,variant="V8",expand=false}={}){
+ constructor(dir,{clock=Date.now,signalFn,variant="V8",expand=false,entriesEnabled=true}={}){
   if(!Object.hasOwn(SPECS,variant))throw Error("UNKNOWN_FORWARD_VARIANT");
-  this.variant=variant;this.expanded=variant==="V8"&&expand===true;this.coins=this.expanded?[...V8_FORWARD_COINS,...V8_EXPANSION_COINS]:V8_FORWARD_COINS;this.spec=SPECS[variant];this.dir=resolve(dir);this.file=join(this.dir,this.spec.file);
+  this.variant=variant;this.entriesEnabled=entriesEnabled!==false;this.expanded=variant==="V8"&&expand===true;this.coins=this.expanded?[...V8_FORWARD_COINS,...V8_EXPANSION_COINS]:V8_FORWARD_COINS;this.spec=SPECS[variant];this.dir=resolve(dir);this.file=join(this.dir,this.spec.file);
   this.clock=clock;this.signalFn=signalFn??this.spec.model;this.state=null;this.queue=Promise.resolve();
   this.errors={};this.denials={};
  }
@@ -86,6 +86,11 @@ export class V8ForwardShadow {
   if(!this.coins.includes(coin))return Promise.resolve({changed:false,reason:"OUTSIDE_PILOT"});
   const b=this.state.books[coin];
   if(!b||(!b.position&&!b.pendingSignal))return Promise.resolve({changed:false,reason:"IDLE"});
+  // Entry-only pause: saved positions can always exit, and candle scans continue.
+  if(!b.position&&!this.entriesEnabled){
+   this.denials[coin]=this.variant+"_NEW_ENTRIES_PAUSED";
+   return Promise.resolve({changed:false,reason:this.denials[coin]});
+  }
   // Avoid serializing or persisting on every idle quote.
   const candidate=b.position?applySpotPaperExit(b,quote,V8_COSTS,now,limits):
    applySpotPaperEntry(b,quote,profile(coin),V8_COSTS,now,limits);
@@ -136,6 +141,7 @@ export class V8ForwardShadow {
   });
   return {mode:this.spec.mode,startedAt:new Date(this.state.startedAt).toISOString(),
    paperOnly:true,realOrders:false,autoPromoted:false,provenProfitable:false,
+   entriesEnabled:this.entriesEnabled,entryPaused:!this.entriesEnabled,
    separateFromV4:true,historyImported:false,coins,
    initialized:coins.filter(c=>c.initialized).length,
    candleCoverage:Object.fromEntries(["CURRENT","LAGGING","INVALID_FUTURE","UNINITIALIZED"].map(k=>[k,coins.filter(c=>c.candleState===k).length])),

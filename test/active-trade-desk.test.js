@@ -116,3 +116,18 @@ test("runtime desk audit uses indicative valuations without pretending strict ma
  const stale=deskLiveCoverage(activeTradeDesk(groups,new Map(),now));
  assert.equal(stale.displayMarked,0);assert.equal(stale.unrealized,null);assert.equal(stale.combined,null);
 });
+
+test("research desk exposes overlapping cross-engine closed rows without merging isolated ledgers",()=>{
+ const trade={side:"LONG",entryTime:new Date(now-60000).toISOString(),exitTime:new Date(now).toISOString(),
+  entryPrice:100,exitPrice:102,qty:1,netPnl:1.8,reason:"TARGET",executionSource:"BINANCE_SPOT_BEST_BID_ASK"};
+ const make=()=>({coin:"BTC",timeframe:"30m",capital:1000,realizedEquity:1001.8,position:null,trades:[{...trade}]});
+ const costs={feeBps:10,slippageBps:5};
+ const d=activeTradeDesk({V4:{books:{BTC:make()},costs},V8:{books:{BTC:make()},costs}},new Map(),now,null,{includeResearch:true});
+ assert.equal(d.overlappingClosedGroups,1);
+ assert.equal(d.overlapDetails.length,1);
+ assert.deepEqual(d.overlapDetails[0].engines,["V4","V8"]);
+ assert.equal(d.overlapDetails[0].records.length,2);
+ assert.equal(d.engines.find(x=>x.engine==="V4").realizedNetUSDT,1.8);
+ assert.equal(d.engines.find(x=>x.engine==="V8").realizedNetUSDT,1.8);
+ assert.equal(d.overlapDetails[0].records.reduce((sum,x)=>sum+x.netPnl,0),3.6);
+});

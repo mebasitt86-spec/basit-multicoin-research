@@ -131,3 +131,28 @@ test("research desk exposes overlapping cross-engine closed rows without merging
  assert.equal(d.engines.find(x=>x.engine==="V8").realizedNetUSDT,1.8);
  assert.equal(d.overlapDetails[0].records.reduce((sum,x)=>sum+x.netPnl,0),3.6);
 });
+
+
+test("research performance separates observed quote exits from OHLC fallback and unknown exits",()=>{
+ const makeTrade=(n,{source,entrySource="OBSERVED_SPOT_BOOK",netPnl})=>({
+  side:"LONG",entryTime:new Date(now-(n+1)*60000).toISOString(),
+  exitTime:new Date(now-n*60000).toISOString(),entryPrice:100,
+  exitPrice:101,qty:1,netPnl,entryFee:.05,exitFee:.05,
+  entryExecutionSource:entrySource,executionSource:source
+ });
+ const trades=[
+  makeTrade(3,{source:"BINANCE_SPOT_BEST_BID_ASK",netPnl:.8}),
+  makeTrade(2,{source:"CLOSED_SPOT_OHLC_FALLBACK",netPnl:-.4}),
+  makeTrade(1,{source:"UNKNOWN",entrySource:"LEGACY_OR_UNVERIFIED_ENTRY",netPnl:-.1})
+ ];
+ const book={coin:"BTC",timeframe:"30m",capital:1000,realizedEquity:1000.3,position:null,trades};
+ const d=activeTradeDesk({V4:{books:{BTC:book},costs:{feeBps:10,slippageBps:5}}},new Map(),now,null,{includeResearch:true});
+ const breakdown=d.engines.find(x=>x.engine==="V4").performance.executionBreakdown;
+ assert.equal(breakdown.observedQuoteExit.closed,1);
+ assert.equal(breakdown.observedQuoteExit.netUSDT,.8);
+ assert.equal(breakdown.observedQuoteExit.observedEntryCount,1);
+ assert.equal(breakdown.candleFallbackExit.closed,1);
+ assert.equal(breakdown.candleFallbackExit.netUSDT,-.4);
+ assert.equal(breakdown.otherOrUnknownExit.closed,1);
+ assert.equal(breakdown.otherOrUnknownExit.unverifiedEntryCount,1);
+});

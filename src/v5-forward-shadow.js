@@ -20,8 +20,8 @@ const profile=coin=>({...defaultCoinConfig(coin),...V5_PROFILE,coin,
 const seed=now=>({version:1,id:ID,startedAt:now,paperOnly:true,realOrders:false,
  books:Object.fromEntries(V5_FORWARD_COINS.map(c=>[c,null]))});
 export class V5ForwardShadow {
- constructor(dir,{clock=Date.now,signalFn=v5ExpansionSignals,reclaim=false}={}){
-  this.reclaim=reclaim;
+ constructor(dir,{clock=Date.now,signalFn=v5ExpansionSignals,reclaim=false,entriesEnabled=true}={}){
+  this.reclaim=reclaim;this.entriesEnabled=entriesEnabled!==false;
   this.dir=resolve(dir);this.file=join(this.dir,"v5-four-coin-forward-shadow.json");
   this.clock=clock;this.signalFn=reclaim?v5RangeReclaimSignals:signalFn;this.state=null;this.queue=Promise.resolve();
   this.errors={};this.denials={};
@@ -81,6 +81,11 @@ export class V5ForwardShadow {
   if(!V5_FORWARD_COINS.includes(coin))return Promise.resolve({changed:false,reason:"OUTSIDE_PILOT"});
   const b=this.state.books[coin];
   if(!b||(!b.position&&!b.pendingSignal))return Promise.resolve({changed:false,reason:"IDLE"});
+  // Entry-only pause: retain the full ledger and keep exit handling live.
+  if(!b.position&&!this.entriesEnabled){
+   this.denials[coin]="V5_NEW_ENTRIES_PAUSED";
+   return Promise.resolve({changed:false,reason:"V5_NEW_ENTRIES_PAUSED"});
+  }
   // Avoid serializing or persisting on every idle quote.
   const entryOptions=(book,d)=>this.reclaim&&book.pendingSignalTime+HOUR>d.reclaimAt?{profile:{...profile(coin),...V5_RECLAIM_RISK},limits:{...limits,requireAnchoredPlan:true,anchoredEntryPlan:book.pendingEntryPlan}}:{profile:profile(coin),limits};
   const e=entryOptions(b,this.state);
@@ -127,6 +132,7 @@ export class V5ForwardShadow {
   });
   return {mode:"V5_FOUR_COIN_FORWARD_SHADOW",startedAt:new Date(this.state.startedAt).toISOString(),
    paperOnly:true,realOrders:false,autoPromoted:false,provenProfitable:false,
+   entriesEnabled:this.entriesEnabled,entryPaused:!this.entriesEnabled,
    separateFromV4:true,historyImported:false,coins,
    initialized:coins.filter(c=>c.initialized).length,open:coins.filter(c=>c.open).length,
    closed:coins.reduce((a,c)=>a+c.closed,0),netUSDT:coins.reduce((a,c)=>a+c.realizedNetUSDT,0),
@@ -136,6 +142,6 @@ export class V5ForwardShadow {
    unrealizedNetUSDT:coins.some(c=>c.open&&c.mark?.markStatus!=="FRESH_EXECUTABLE_SIDE_ESTIMATE")?null:coins.reduce((a,c)=>a+(c.mark?.netUnrealizedUSDT??0),0),
    maxOpen:2,riskPct:this.reclaim ? .05 : .12,maxExposurePct:this.reclaim?2.5:6,
    ...(this.reclaim?{entryRevision:v5ReclaimCohorts(this.state.books,this.state.reclaimAt)}:{}),
-   note:"Separate research pilot; four independent 1000 USDT virtual wallets; no V4 PnL mixing; V5 Telegram alerts labeled and counted separately. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled."};
+   note:"Separate research pilot; four independent 1000 USDT virtual wallets; no V4 PnL mixing; V5 Telegram alerts labeled and counted separately. Entry uses observed Spot quotes; OHLC fallback exits separately counted; no borrow/funding modeled. An entry pause preserves history and still permits exits."};
  }
 }

@@ -58,3 +58,50 @@ test("V8 saves a new forward confirmed quote entry and exit with no synthetic hi
  const z=await new V8ForwardShadow(dir,{clock:()=>now}).init();assert.equal(z.snapshot(now).closed,1);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+
+test("V10 entry-only pause preserves saved position and ledger while allowing its exit",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v10-entry-pause-"));
+ try{
+  const b=fixture(),at=b.at(-1).time+step;
+  let now=at-step;
+  const clock=()=>now;
+  const signalFn=bars=>({
+   side:bars.map((_,i)=>i===bars.length-1?1:0),
+   policies:bars.map((_,i)=>i===bars.length-1?"V10_TEST_LONG":""),
+   decision:{reason:"TEST_SIGNAL"}
+  });
+  const active=await new V8ForwardShadow(dir,{clock,variant:"V10",signalFn,entriesEnabled:true}).init();
+  await active.scan("BTC",b.slice(0,-1),b.slice(0,-1),now);
+  now=at+1000;
+  const scanned=await active.scan("BTC",b,b,now);
+  assert.equal(scanned.pending,1);
+  const quote=(coin,bid,ask)=>({coin,symbol:coin+"USDT",bid,ask,bidQty:100,askQty:100,spreadBps:10000*(ask-bid)/((ask+bid)/2),receivedAt:now});
+  const entry=await active.observedQuote("BTC",quote("BTC",118.24,118.25),now);
+  assert.equal(entry.kind,"ENTRY");
+  assert.ok(active.state.books.BTC.position);
+  const paused=await new V8ForwardShadow(dir,{clock,variant:"V10",signalFn,entriesEnabled:false}).init();
+  assert.equal(paused.snapshot(now).entriesEnabled,false);
+  assert.equal(paused.snapshot(now).entryPaused,true);
+  assert.equal(paused.snapshot(now).open,1);
+  assert.equal(paused.snapshot(now).closed,0);
+  await paused.scan("ETH",b.slice(0,-1),b.slice(0,-1),now);
+  now=at+2000;
+  const ethScan=await paused.scan("ETH",b,b,now);
+  assert.equal(ethScan.pending,1);
+  const denied=await paused.observedQuote("ETH",quote("ETH",118.24,118.25),now);
+  assert.equal(denied.changed,false);
+  assert.equal(denied.reason,"V10_NEW_ENTRIES_PAUSED");
+  assert.equal(paused.state.books.ETH.pendingSignal,1);
+  const stillOpen=paused.state.books.BTC.position;
+  now+=1000;
+  const bid=stillOpen.stop-.05;
+  const exit=await paused.observedQuote("BTC",quote("BTC",bid,bid+.001),now);
+  assert.equal(exit.kind,"EXIT");
+  assert.equal(paused.snapshot(now).open,0);
+  assert.equal(paused.snapshot(now).closed,1);
+  const restored=await new V8ForwardShadow(dir,{clock,variant:"V10",signalFn,entriesEnabled:false}).init();
+  assert.equal(restored.snapshot(now).entryPaused,true);
+  assert.equal(restored.snapshot(now).closed,1);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

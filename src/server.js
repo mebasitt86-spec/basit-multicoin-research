@@ -160,7 +160,7 @@ if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Pap
 let v9Paper=null,v9InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v9Paper=await new V9ForwardShadow(process.env.DATA_DIR).init();}catch(err){v9InitError=String(err?.message??err).slice(0,120);console.warn("V9_INIT_WARNING "+v9InitError);}}
 let v10Paper=null,v10InitError=null;
-if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v10Paper=await new V10ForwardShadow(process.env.DATA_DIR,{signalFn:v10IndependentSignalSeries}).init();}catch(err){v10InitError=String(err?.message??err).slice(0,120);console.warn("V10_INIT_WARNING "+v10InitError);}}
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v10Paper=await new V10ForwardShadow(process.env.DATA_DIR,{signalFn:v10IndependentSignalSeries,entriesEnabled:process.env.V10_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v10InitError=String(err?.message??err).slice(0,120);console.warn("V10_INIT_WARNING "+v10InitError);}}
 let v11Paper=null,v11InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{
  v11Paper=await new V11ForwardShadow(process.env.DATA_DIR,{signalFn:(b,btc,at,coin,now)=>{

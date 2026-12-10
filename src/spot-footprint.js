@@ -154,7 +154,10 @@ export class SpotFootprintObserver{
   }
   const mid=quote&&finite(quote.bid)&&finite(quote.ask)?(quote.bid+quote.ask)/2:null;
   const w5=windows["5m"],w15=windows["15m"];
-  const byPrice=[...new Set([1,-1])].map(side=>[side,assessmentForSide(side,w5,w15)]);
+  const byPrice=[...new Set([1,-1])].map(side=>[side,
+   status==="FRESH"?assessmentForSide(side,w5,w15):
+   {status:status==="STALE"?"STALE_DATA":"NO_FRESH_DATA",
+    label:status==="STALE"?"Spot aggregate-trade stream is stale":"Waiting for fresh Spot trades"}]);
   return {coin,status,source:"BINANCE_SPOT_AGGTRADE",stream:coin.toLowerCase()+"usdt@aggTrade",
    spotOnly:true,futuresDataUsed:false,canCreateTrades:false,canModifyLedgers:false,
    lastTradeAt:rows.length?new Date(rows.at(-1).tradeTime).toISOString():null,

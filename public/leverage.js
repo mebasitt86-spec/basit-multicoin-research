@@ -70,9 +70,12 @@
    }
    if(!response.ok)throw Error(payload.error||"Leverage data unavailable (HTTP "+response.status+")");
    if(payload.mode!=="ACTIVE_SPOT_LEVERAGE_TRADING_PAGE"||
+     payload.executionMode!=="PAPER_ONLY"||payload.liveExecutionEnabled!==false||
      payload.paperOnly!==true||payload.realOrders!==false||
      payload.futuresDataUsed!==false||
      payload.leverage?.mode!=="ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY"||
+     payload.leverage?.executionMode!=="PAPER_ONLY"||
+     payload.leverage?.liveExecutionEnabled!==false||
      payload.leverage?.spotDataOnly!==true||payload.leverage?.realOrders!==false||
      !Array.isArray(payload.leverage?.positions)||
      !Array.isArray(payload.leverage?.denied)||
@@ -218,7 +221,8 @@
     <div class="trade-progress-track"><span style="width:${progress.bar}%"></span></div>
     <small class="trade-progress-note">${esc(progress.moveLabel)}${position.breakEvenArmed?" · break-even locked":""}</small>
    </div>
-   <div class="footprint-card ${footprint.tone}"><small>SPOT FOOTPRINT · SHADOW</small><b>${esc(footprint.text)}</b></div>
+   <div class="footprint-card ${footprint.tone}"><small>SPOT FOOTPRINT · PAPER ENTRY / EXIT GATE</small><b>${esc(footprint.text)}</b></div>
+   <div class="card-footer"><span>${position.flowExitState==="REVERSAL_CONFIRMING"?"ADVERSE FLOW EXIT CONFIRMING":"MONITORING OPPOSITE SPOT FLOW"}</span><span>Entry Δ5m / 15m: ${finite(position.entryFootprint5mDeltaPct)?fmt(position.entryFootprint5mDeltaPct,1)+"%":"legacy"} / ${finite(position.entryFootprint15mDeltaPct)?fmt(position.entryFootprint15mDeltaPct,1)+"%":"legacy"}</span></div>
    <div class="stat-grid">
     <div class="stat"><small>Overlay margin</small><b>${money(position.marginUSDT,4)}</b></div>
     <div class="stat"><small>Leveraged notional</small><b>${money(exposure,4)}</b></div>
@@ -255,10 +259,15 @@
    return (engine==="ALL"||row.engine===engine)&&(!search||String(row.coin).includes(search));
   });
   $("deniedPanel").hidden=rows.length===0;
-  $("deniedRows").innerHTML=rows.map(row=>
-   '<div class="denied-item"><b>'+esc(row.engine+" · "+row.coin)+'</b><span>'+
-   esc(String(row.reason||"NOT ADMITTED").replaceAll("_"," "))+'</span></div>'
-  ).join("");
+  $("deniedRows").innerHTML=rows.map(row=>{
+   const detail=row.reason==="FOOTPRINT_CONFIRMATION_REQUIRED"?
+    "Flow "+String(row.directionStatus||row.footprintStatus||"WAITING")+
+    " · 5m "+String(row.window5mSignal||"WARMING")+
+    " / 15m "+String(row.window15mSignal||"WARMING"):"";
+   return '<div class="denied-item"><b>'+esc(row.engine+" · "+row.coin)+'</b><span>'+
+    esc(String(row.reason||"NOT ADMITTED").replaceAll("_"," "))+'</span>'+
+    (detail?'<small>'+esc(detail)+'</small>':"")+'</div>';
+  }).join("");
  }
  function renderClosed(){
   const rows=[...model.snapshot.closed].sort((a,b)=>Date.parse(b.exitAt||0)-Date.parse(a.exitAt||0));

@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
-const [html,js,css,server] = await Promise.all([
+const [html,js,css,server,activeHtml] = await Promise.all([
  readFile(new URL("../public/leverage.html",import.meta.url),"utf8"),
  readFile(new URL("../public/leverage.js",import.meta.url),"utf8"),
  readFile(new URL("../public/leverage.css",import.meta.url),"utf8"),
- readFile(new URL("../src/server.js",import.meta.url),"utf8")
+ readFile(new URL("../src/server.js",import.meta.url),"utf8"),
+ readFile(new URL("../public/active-v4.html",import.meta.url),"utf8")
 ]);
 
 test("dedicated leverage page uses separately served same-origin assets",()=>{
@@ -18,6 +19,7 @@ test("dedicated leverage page uses separately served same-origin assets",()=>{
  assert.match(server,/"\/leverage\.js"/);
  assert.match(server,/"\/leverage\.css"/);
  assert.ok(css.includes(".position-grid"));
+ assert.ok(activeHtml.includes('href="/leverage"'),"V4 dashboard must link to the standalone leverage page");
 });
 
 test("leverage page calls protected Spot-only endpoint with same dashboard token",()=>{

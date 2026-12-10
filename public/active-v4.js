@@ -390,6 +390,39 @@ function renderV8ForwardResearch(r,variant="V8"){
  status.textContent=entryGate+" · "+r.initialized+"/"+r.coins.length+" initialized · "+r.open+" open · "+r.closed+" closed · realized "+f(r.netUSDT,4)+" USDT";
  rows.innerHTML=r.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.open?.side??(c.pending===1?"PENDING LONG":c.pending===-1?"PENDING SHORT":"WAIT"))+'</td><td>'+e(c.open?[c.open.entry,c.open.stop,c.open.target].map(px).join(" / "):"—")+'</td><td>'+e(c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(c.mark.netUnrealizedUSDT)?f(c.mark.netUnrealizedUSDT,4):"—")+'</td><td>'+e(c.closed+" / "+f(c.realizedNetUSDT,4))+'</td><td>'+e(gateLabel(c))+'</td></tr>').join("");
 }
+function renderActiveSpotLeverage(r,error){
+ const host=$("activeLeverageRows"),status=$("activeLeverageStatus"),note=$("activeLeverageNote");
+ if(!host)return;
+ if(authRequired||r?.mode!=="ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY"||
+    r.realOrders!==false||r.futuresDataUsed!==false||r.spotDataOnly!==true||
+    !Array.isArray(r.positions)){
+  if(status)status.textContent=error?"Unavailable · "+String(error).slice(0,90):"Waiting for live Spot overlay";
+  host.innerHTML='<tr><td colspan="7">No verified V4/V8 Spot leverage snapshot.</td></tr>';
+  if(note)note.textContent=error?"Overlay initialization failed safely: "+String(error).slice(0,140):"Overlay unavailable. Source V4 and V8 spot-paper positions continue unchanged.";
+  return;
+ }
+ if(status)status.textContent=r.open+" open · "+r.closedCount+" overlay exits · "+r.minimumLeverage+"x–"+r.maximumLeverage+"x dynamic · Spot only";
+ const positionRows=r.positions.map(p=>{
+  const mark=Number.isFinite(p.indicativeNetPnlUSDT)?f(p.indicativeNetPnlUSDT,4)+" USDT":"NOT PRICED";
+  const depth=p.topLevelDepthSufficient===true?"TOP DEPTH OK":
+   p.exitSideTopDepthQty==null?"DEPTH UNKNOWN":"TOP DEPTH SHORT";
+  const origin=p.adoptedAtActivation===true?"ADOPTED AT CURRENT SPOT":"SOURCE ENTRY";
+  return '<tr><td><b>'+e(p.engine)+'</b> · '+e(p.coin)+'</td>'+
+   '<td>'+e(p.side)+'</td><td><b>'+e(p.leverage+"x")+'</b></td>'+
+   '<td>'+e(f(p.marginUSDT,4)+" / "+f(p.notionalUSDT,4))+' USDT</td>'+
+   '<td>'+e(f(p.plannedStopLossUSDT,4)+" USDT · "+f(p.plannedStopRiskPctOfMargin,2)+"% margin")+'</td>'+
+   '<td>'+e(px(p.spotPrice)+" · "+mark)+'</td>'+
+   '<td>'+e(p.markStatus+" · "+depth+" · "+origin)+'</td></tr>';
+ });
+ const deniedRows=(r.denied??[]).map(d=>'<tr><td><b>'+e(d.engine)+'</b> · '+e(d.coin)+'</td>'+
+  '<td>WAIT</td><td>—</td><td>—</td><td>—</td><td>—</td><td>'+e(d.reason??"SPOT_ENTRY_UNAVAILABLE")+'</td></tr>');
+ host.innerHTML=positionRows.concat(deniedRows).join("")||
+  '<tr><td colspan="7">No open V4/V8 source positions. The overlay will follow new Spot-paper positions.</td></tr>';
+ if(note)note.textContent="Spot quote source: "+r.spotQuoteSource+
+  " · planned stop-risk cap: "+r.marginStopRiskCapPct+"% of overlay margin. Margin budget is based on the existing source paper notional. " +
+  "Total margin "+f(r.totalMarginUSDT,4)+" USDT is only a display sum across separate V4/V8 overlays. " +
+  "Top-level depth shortfall means the leveraged quantity is not shown as executable. No Futures feed, funding, liquidation calculation or live orders.";
+}
 function renderFuturesLeverageLab(){
  const host=$("leverageScenarioRows"),note=$("leverageScenarioNote"),warning=$("leverageScenarioWarning");
  if(!host)return;
@@ -453,6 +486,7 @@ function renderSummary(){
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");
  renderV8ForwardResearch(s.v8bForwardResearch,"V8B");
+ renderActiveSpotLeverage(s.activeSpotLeverage,s.activeSpotLeverageInitError);
  renderV8ForwardResearch(s.v9ForwardResearch,"V9");
  renderV8ForwardResearch(s.v10ForwardResearch,"V10");
  renderV8ForwardResearch(s.v11ForwardResearch,"V11");

@@ -18,6 +18,7 @@ test("dedicated leverage page uses separately served same-origin assets",()=>{
  assert.match(server,/url\.pathname==="\/leverage-trading"/);
  assert.match(server,/"\/leverage\.js"/);
  assert.match(server,/"\/leverage\.css"/);
+ assert.ok(server.includes('"/futures-leverage-lab.js"'));
  assert.ok(css.includes(".position-grid"));
  assert.ok(activeHtml.includes('href="/leverage"'),"V4 dashboard must link to the standalone leverage page");
 });

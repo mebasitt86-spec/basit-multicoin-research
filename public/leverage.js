@@ -19,7 +19,10 @@
   })+" Riyadh":"—";
  };
  const model={token:sessionStorage.getItem("basitAdminToken")||"",snapshot:null,
-  receivedAt:0,busy:false,denied:[],timer:null,lastAsOf:0};
+  receivedAt:0,busy:false,denied:[],timer:null,lastAsOf:0,
+  chart:null,chartCandles:null,chartVolume:null,chartMarkers:null,chartLines:[],
+  chartPositionId:null,chartTimeframe:"30m",chartLoading:false,chartSeq:0,
+  chartLastFetchAt:0,chartResizeObserver:null};
  function showAuth(message=""){
   if(model.timer){clearInterval(model.timer);model.timer=null;}
   $("tradingApp").hidden=true;
@@ -34,7 +37,15 @@
   $("tradingApp").hidden=false;
   $("logoutButton").hidden=false;
  }
+ function clearChart(){
+  model.chartSeq++;model.chartLoading=false;model.chartPositionId=null;
+  model.chartLines=[];model.chartCandles=null;model.chartVolume=null;model.chartMarkers=null;
+  if(model.chartResizeObserver){try{model.chartResizeObserver.disconnect();}catch{}model.chartResizeObserver=null;}
+  if(model.chart){try{model.chart.remove();}catch{}model.chart=null;}
+  const panel=$("tradeDetailPanel");if(panel)panel.hidden=true;
+ }
  function clearPrivate(){
+  clearChart();
   model.snapshot=null;model.denied=[];model.receivedAt=0;model.lastAsOf=0;
   $("positionGrid").innerHTML='<div class="empty-state">Sign in to load Spot leverage positions.</div>';
   $("closedRows").innerHTML='<tr><td colspan="7">Sign in to view closed leverage simulations.</td></tr>';
@@ -96,8 +107,24 @@
    finite(position.indicativeNetPnlUSDT)&&finite(position.spotPrice);
   return {fresh,age,pnl:fresh?position.indicativeNetPnlUSDT:null};
  }
+ function tradeProgress(position,mark){
+  if(!mark.fresh||!finite(position.entryPrice)||!finite(position.targetPrice)||
+     !(position.entryPrice>0&&position.targetPrice>0))
+   return {fresh:false,pct:null,bar:0,label:"Spot quote stale · progress unavailable",moveLabel:"Waiting for a fresh Spot mark"};
+  const side=String(position.side).toUpperCase()==="LONG"?1:-1;
+  const distance=Math.abs(position.targetPrice-position.entryPrice);
+  if(!(distance>0))return {fresh:false,pct:null,bar:0,label:"Invalid target distance",moveLabel:"Progress unavailable"};
+  const pct=side*(position.spotPrice-position.entryPrice)/distance*100;
+  const movePct=side*(position.spotPrice-position.entryPrice)/position.entryPrice*100;
+  const label=pct>=100?"TP price touched · checking exit depth":
+   pct<0?fmt(Math.abs(pct),1)+"% of target distance against the trade":
+   fmt(pct,1)+"% of the way to take profit";
+  return {fresh:true,pct,bar:Math.max(0,Math.min(100,pct)),label,
+   moveLabel:(movePct>0?"+":"")+fmt(movePct,3)+"% Spot move from entry"};
+ }
  function card(position){
   const mark=evaluatedMark(position),risk=Number(position.plannedStopRiskPctOfMargin);
+  const progress=tradeProgress(position,mark);
   const independent=Number(position.exitPlanVersion)>=2;
   const riskWidth=Math.max(0,Math.min(100,finite(risk)?risk/Number(model.snapshot.marginStopRiskCapPct??35)*100:0));
   const depth=position.topLevelDepthSufficient===true?"TOP DEPTH OK":
@@ -120,7 +147,12 @@
   const shownTargetDistance=independent&&finite(position.targetDistancePct)?position.targetDistancePct:targetMove;
   const protection=independent?(position.breakEvenArmed?"BREAK-EVEN LOCKED":"LOCKS AT +1R"):
    "LEGACY SOURCE LEVELS";
-  return `<article class="position-card">
+  const riskCapText=position.riskCapExceededAtUpgrade===true?
+   "EXISTING EXPOSURE ABOVE 25% CAP":fmt(model.snapshot.marginStopRiskCapPct,0)+"% margin";
+  return `<article class="position-card position-card-clickable" role="button" tabindex="0"
+   data-trade-id="${esc(position.id)}" aria-controls="tradeDetailPanel"
+   aria-label="Open ${esc(position.coin)} ${esc(position.side)} leverage chart">
+
    <div class="card-head">
     <div>
      <div class="card-title"><strong>${esc(position.coin)}USDT</strong>
@@ -135,6 +167,11 @@
     <div><small>SPOT EXIT-SIDE PRICE</small><strong>${price(position.spotPrice)}</strong></div>
     <div class="mark-pnl"><small>${esc(markStatus)}</small><strong class="${pnlTone}">${esc(pnlLabel)}</strong></div>
    </div>
+   <div class="trade-progress" aria-label="Current progress toward take profit">
+    <div class="trade-progress-head"><small>TRADE PROGRESS</small><strong>${esc(progress.label)}</strong></div>
+    <div class="trade-progress-track"><span style="width:${progress.bar}%"></span></div>
+    <small class="trade-progress-note">${esc(progress.moveLabel)}${position.breakEvenArmed?" · break-even locked":""}</small>
+   </div>
    <div class="stat-grid">
     <div class="stat"><small>Overlay margin</small><b>${money(position.marginUSDT,4)}</b></div>
     <div class="stat"><small>Leveraged notional</small><b>${money(exposure,4)}</b></div>
@@ -143,7 +180,7 @@
     <div class="stat"><small>Margin ROE · indicative</small><b class="${signClass(marginRoe)}">${finite(marginRoe)?fmt(marginRoe,2)+"%":"NOT PRICED"}</b></div>
     <div class="stat"><small>Margin equity at mark</small><b>${finite(equityAtMark)?money(equityAtMark,4):"NOT PRICED"}</b></div>
     <div class="stat"><small>1% adverse Spot move</small><b>≈ ${fmt(onePctAdverseMarginImpact,1)}% margin*</b></div>
-    <div class="stat"><small>Modelled risk cap</small><b>${fmt(model.snapshot.marginStopRiskCapPct,0)}% margin</b></div>
+    <div class="stat"><small>Modelled risk cap</small><b>${esc(riskCapText)}</b></div>
    </div>
    <div class="card-levels">
     <div class="level"><small>${independent?"INDEPENDENT SL · CURRENT":"LEGACY SOURCE SL"}</small><b>${price(position.stopPrice)}</b></div>
@@ -193,6 +230,177 @@
     '<td>'+esc((row.sourceExitReason||"EXIT")+" · "+riyadh(row.exitAt))+'</td></tr>';
   }).join(""):'<tr><td colspan="7">No closed leverage simulations match this filter.</td></tr>';
  }
+
+ function chartError(message=""){
+  const e=$("tradeChartError");if(e)e.textContent=message;
+ }
+ function chartPriceTime(time){
+  const d=new Date(Number(time)*1000);
+  return Number.isFinite(d.getTime())?d.toLocaleString("en-GB",{timeZone:"Asia/Riyadh",
+   day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}):"—";
+ }
+ function ensureTradeChart(){
+  if(model.chart)return true;
+  const lib=window.LightweightCharts,host=$("tradeChartHost");
+  if(!host||!lib?.createChart||!lib.CandlestickSeries||!lib.HistogramSeries){
+   chartError("Interactive chart library is unavailable. Refresh the page and try again.");return false;
+  }
+  model.chart=lib.createChart(host,{
+   autoSize:true,height:420,
+   layout:{background:{type:"solid",color:"#0b1926"},textColor:"#9cb8ca",
+    fontFamily:"Inter, system-ui, sans-serif",fontSize:12},
+   grid:{vertLines:{color:"#213344"},horzLines:{color:"#213344"}},
+   crosshair:{mode:lib.CrosshairMode?.Normal??0,
+    vertLine:{color:"#7cacc0",style:lib.LineStyle?.Dashed??2},
+    horzLine:{color:"#7cacc0",style:lib.LineStyle?.Dashed??2}},
+   rightPriceScale:{borderColor:"#2e4758",scaleMargins:{top:.08,bottom:.24}},
+   timeScale:{borderColor:"#2e4758",timeVisible:true,secondsVisible:false,
+    rightOffset:7,barSpacing:7,minBarSpacing:3},
+   handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
+   handleScale:{axisPressedMouseMove:true,mouseWheel:true,pinch:true},
+   localization:{locale:"en-US"}
+  });
+  model.chartCandles=model.chart.addSeries(lib.CandlestickSeries,{
+   upColor:"#44d9a9",downColor:"#f08087",wickUpColor:"#44d9a9",wickDownColor:"#f08087",
+   borderVisible:false,priceLineVisible:true,lastValueVisible:true});
+  model.chartVolume=model.chart.addSeries(lib.HistogramSeries,{
+   priceScaleId:"",priceFormat:{type:"volume"},lastValueVisible:false,priceLineVisible:false});
+  model.chartCandles.priceScale().applyOptions({scaleMargins:{top:.08,bottom:.22}});
+  model.chartVolume.priceScale().applyOptions({scaleMargins:{top:.80,bottom:.01}});
+  model.chart.subscribeCrosshairMove(param=>{
+   const out=$("tradeChartOHLC");
+   if(!out)return;
+   if(!param?.time||!param.seriesData){out.textContent="Move over a candle to inspect OHLC";return;}
+   const bar=param.seriesData.get(model.chartCandles);
+   if(!bar)return;
+   const volume=param.seriesData.get(model.chartVolume);
+   out.textContent=chartPriceTime(param.time)+" · O "+price(bar.open)+" · H "+price(bar.high)+
+    " · L "+price(bar.low)+" · C "+price(bar.close)+" · V "+fmt(volume?.value,2);
+  });
+  if(typeof ResizeObserver!=="undefined"){
+   model.chartResizeObserver=new ResizeObserver(()=>{
+    const width=host.clientWidth;if(width>0)model.chart?.applyOptions({width});
+   });
+   model.chartResizeObserver.observe(host);
+  }
+  return true;
+ }
+ function clearChartLevels(){
+  if(!model.chartCandles)return;
+  for(const line of model.chartLines){try{model.chartCandles.removePriceLine(line);}catch{}}
+  model.chartLines=[];
+ }
+ function updateChartSummary(position){
+  if(!position)return;
+  const mark=evaluatedMark(position),progress=tradeProgress(position,mark);
+  $("tradeChartSideTitle").textContent=position.engine+" · "+position.coin+"USDT · "+position.side+" · "+position.leverage+"×";
+  $("tradeChartQuoteState").textContent=mark.fresh?"FRESH SPOT · "+fmt(mark.age,0)+" ms":
+   String(position.markStatus||"SPOT NOT PRICED").replaceAll("_"," ");
+  $("tradeChartSpot").textContent=mark.fresh?price(position.spotPrice):"NOT PRICED";
+  $("tradeChartEntry").textContent=price(position.entryPrice);
+  $("tradeChartStop").textContent=price(position.stopPrice);
+  $("tradeChartTarget").textContent=price(position.targetPrice);
+  $("tradeChartBreakEven").textContent=position.breakEvenArmed?
+   "LOCKED · "+price(position.breakEvenStopPrice):"ARMS AFTER +1R · "+price(position.breakEvenStopPrice);
+  $("tradeChartProgressText").textContent=progress.fresh?progress.label:"NOT PRICED";
+  $("tradeChartProgressBar").style.width=progress.bar+"%";
+  $("tradeChartNote").textContent=position.riskCapExceededAtUpgrade===true?
+   "FIL's original leverage size and entry were preserved during TP/SL migration. Its inherited exposure is above the new 25% margin stop-risk cap; the existing position was not silently resized. Spot-only paper estimates; no exchange orders or liquidation estimate.":
+   "Only real Binance Spot candles and saved leverage trade levels are shown. Stop and target lines are simulated exits, not exchange orders. Funding and liquidation are not modelled.";
+ }
+ function updateChartLevels(position){
+  if(!model.chartCandles||!position)return;
+  clearChartLevels();
+  const lib=window.LightweightCharts;
+  const add=(value,title,color,style,width=2)=>{
+   if(!finite(value)||value<=0)return;
+   model.chartLines.push(model.chartCandles.createPriceLine({price:value,title,
+    color,lineWidth:width,lineStyle:style,axisLabelVisible:true,axisLabelColor:color,
+    axisLabelTextColor:"#071019"}));
+  };
+  add(position.entryPrice,"LEVERAGE ENTRY","#70c9ec",lib.LineStyle?.Solid??0,2);
+  add(position.stopPrice,"STOP LOSS","#f08087",lib.LineStyle?.Dashed??2,2);
+  add(position.targetPrice,"TAKE PROFIT 2R","#5bd8a9",lib.LineStyle?.Dashed??2,2);
+  if(finite(position.breakEvenStopPrice))
+   add(position.breakEvenStopPrice,position.breakEvenArmed?"BREAK-EVEN LOCKED":"BREAK-EVEN AFTER +1R",
+    "#f0bc78",position.breakEvenArmed?(lib.LineStyle?.Solid??0):(lib.LineStyle?.Dotted??1),1);
+  const mark=evaluatedMark(position);
+  if(mark.fresh)add(position.spotPrice,"CURRENT SPOT","#d4e8f2",lib.LineStyle?.Dotted??1,1);
+  updateChartSummary(position);
+  const levels=$("tradeChartLegend");
+  if(levels)levels.innerHTML=[
+   ["ENTRY",position.entryPrice,"#70c9ec"],["STOP LOSS",position.stopPrice,"#f08087"],
+   ["TAKE PROFIT",position.targetPrice,"#5bd8a9"],
+   ["BREAK-EVEN",position.breakEvenStopPrice,"#f0bc78"],
+   ...(mark.fresh?[["CURRENT SPOT",position.spotPrice,"#d4e8f2"]]:[])
+  ].map(([label,value,color])=>'<span><i style="background:'+color+'"></i>'+esc(label)+' · '+esc(price(value))+'</span>').join("");
+ }
+ async function loadTradeChart(position,reset=false){
+  if(!model.token||!position||model.chartLoading)return;
+  model.chartLoading=true;
+  const seq=++model.chartSeq,tf=model.chartTimeframe,coin=position.coin;
+  $("tradeDetailTitle").textContent=coin+"USDT · "+position.engine+" "+position.side+" · "+position.leverage+"×";
+  $("tradeDetailSubtitle").textContent="Overlay entry "+riyadh(position.entryAt)+
+   " · source V4/V8 ledger remains separate · chart uses Binance Spot candles";
+  $("tradeChartSource").textContent="BINANCE SPOT OHLC · "+tf.toUpperCase();
+  chartError("");
+  try{
+   const url="/api/paper/v4/chart?coin="+encodeURIComponent(coin)+"&tf="+encodeURIComponent(tf)+"&bars=320";
+   const response=await fetch(url,{method:"GET",credentials:"same-origin",cache:"no-store",
+    headers:{Accept:"application/json",Authorization:"Bearer "+model.token}});
+   const data=await response.json().catch(()=>({error:"Invalid chart response"}));
+   if(response.status===401||response.status===403){
+    sessionStorage.removeItem("basitAdminToken");model.token="";clearPrivate();
+    showAuth("Access key not accepted. Sign in again.");return;
+   }
+   if(!response.ok)throw Error(data.error||"Chart unavailable (HTTP "+response.status+")");
+   if(seq!==model.chartSeq||model.chartPositionId!==position.id)return;
+   if(data.coin!==coin||!Array.isArray(data.candles)||!data.candles.length)
+    throw Error("Chart response did not match this trade.");
+   if(!ensureTradeChart())throw Error("Could not initialize chart.");
+   const points=data.candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close}));
+   const last=points.at(-1),precision=last.close<.00001?10:last.close<.001?8:last.close<.1?6:last.close<100?4:2;
+   model.chartCandles.applyOptions({priceFormat:{type:"price",precision,minMove:10**(-precision)}});
+   model.chartCandles.setData(points);
+   model.chartVolume.setData(data.candles.map(c=>({time:c.time,value:c.volume,
+    color:c.close>=c.open?"#255f53":"#633d4f"})));
+   const intervalSeconds=({"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400})[tf];
+   const entryMs=Date.parse(position.entryAt),entryCandle=Number.isFinite(entryMs)?
+    Math.floor(entryMs/1000/intervalSeconds)*intervalSeconds:null;
+   const markers=(data.markers??[]).map(m=>({time:m.time,position:m.position,shape:m.shape,
+    color:m.color,text:m.label,size:1.1}));
+   if(entryCandle&&data.candles.some(c=>c.time===entryCandle))markers.push({
+    time:entryCandle,position:position.side==="LONG"?"belowBar":"aboveBar",
+    shape:position.side==="LONG"?"arrowUp":"arrowDown",color:"#70c9ec",text:"LEV ENTRY",size:2});
+   markers.sort((a,b)=>a.time-b.time);
+   model.chartMarkers=window.LightweightCharts.createSeriesMarkers(model.chartCandles,markers);
+   if(reset||model.chartLastFetchAt===0){
+    model.chart.timeScale().fitContent();
+    model.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,points.length-110),to:points.length+6});
+   }
+   model.chartLastFetchAt=Date.now();
+   const current=model.snapshot?.positions?.find(p=>p.id===model.chartPositionId)??position;
+   updateChartLevels(current);
+   $("tradeChartOHLC").textContent=chartPriceTime(last.time)+" · O "+price(last.open)+
+    " · H "+price(last.high)+" · L "+price(last.low)+" · C "+price(last.close);
+   chartError(data.unplacedMarkers?data.unplacedMarkers+" saved source markers are outside this candle window. No candles were invented.":"");
+  }catch(error){
+   if(seq===model.chartSeq)chartError(String(error?.message??error));
+  }finally{if(seq===model.chartSeq)model.chartLoading=false;}
+ }
+ function openTradeChart(position){
+  if(!position)return;
+  model.chartPositionId=position.id;model.chartTimeframe="30m";model.chartLastFetchAt=0;
+  $("tradeDetailPanel").hidden=false;
+  document.querySelectorAll("[data-chart-tf]").forEach(x=>x.classList.toggle("active",x.dataset.chartTf===model.chartTimeframe));
+  updateChartSummary(position);
+  $("tradeDetailPanel").scrollIntoView?.({behavior:"smooth",block:"start"});
+  void loadTradeChart(position,true);
+ }
+ function closeTradeChart(){
+  model.chartPositionId=null;model.chartSeq++;model.chartLoading=false;
+  $("tradeDetailPanel").hidden=true;
+ }
  function render(){
   const s=model.snapshot;
   if(!s)return;
@@ -218,6 +426,12 @@
    (!search||String(p.coin).includes(search)));
   $("positionGrid").innerHTML=shown.length?shown.map(card).join("") :
    '<div class="empty-state">No open leveraged positions match this filter. The source V4/V8 strategies are not changed.</div>';
+  const selected=model.chartPositionId?all.find(p=>p.id===model.chartPositionId):null;
+  if(selected){
+   updateChartLevels(selected);
+   if(!$("tradeDetailPanel").hidden&&!model.chartLoading&&Date.now()-model.chartLastFetchAt>15000)
+    void loadTradeChart(selected,false);
+  }
   renderDenied();renderClosed();
   $("dataStamp").textContent="Spot snapshot: "+riyadh(s.asOf)+
    " · quote age checked in browser · source: "+s.spotQuoteSource+
@@ -243,6 +457,25 @@
  $("logoutButton").addEventListener("click",logout);
  $("engineFilter").addEventListener("change",render);
  $("coinSearch").addEventListener("input",render);
+ $("positionGrid").addEventListener("click",event=>{
+  const card=event.target.closest?.("[data-trade-id]");if(!card)return;
+  const position=model.snapshot?.positions?.find(p=>p.id===card.dataset.tradeId);
+  if(position)openTradeChart(position);
+ });
+ $("positionGrid").addEventListener("keydown",event=>{
+  if(event.key!=="Enter"&&event.key!==" ")return;
+  const card=event.target.closest?.("[data-trade-id]");if(!card)return;
+  event.preventDefault();const position=model.snapshot?.positions?.find(p=>p.id===card.dataset.tradeId);
+  if(position)openTradeChart(position);
+ });
+ $("closeTradeDetail").addEventListener("click",closeTradeChart);
+ document.querySelectorAll("[data-chart-tf]").forEach(button=>button.addEventListener("click",()=>{
+  const tf=button.dataset.chartTf;if(!["5m","15m","30m","1h","4h"].includes(tf)||tf===model.chartTimeframe)return;
+  model.chartTimeframe=tf;model.chartLastFetchAt=0;
+  document.querySelectorAll("[data-chart-tf]").forEach(x=>x.classList.toggle("active",x===button));
+  const position=model.snapshot?.positions?.find(p=>p.id===model.chartPositionId);
+  if(position)void loadTradeChart(position,true);
+ }));
  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&model.token)void loadSnapshot();});
  if(model.token){void loadSnapshot();startPolling();}
  else showAuth();

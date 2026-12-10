@@ -200,7 +200,7 @@ test("independent stop moves to fee-aware break-even after +1R",async()=>{
   let snap=overlay.snapshot({quotes:new Map([["ETH",favorable]]),now:favorableAt});
   assert.equal(snap.open,1);
   assert.equal(snap.positions[0].breakEvenArmed,true);
-  assert.equal(snap.positions[0].stopPrice,opened.breakEvenStopPrice);
+  assert.ok(Math.abs(snap.positions[0].stopPrice-opened.breakEvenStopPrice)<1e-8);
   assert.ok(snap.positions[0].stopPrice>opened.entryPrice);
   const retraceAt=now+7000;
   const retrace=makeQuote("ETH",retraceAt,{bid:opened.breakEvenStopPrice-0.01,

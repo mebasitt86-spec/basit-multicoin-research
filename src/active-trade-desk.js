@@ -4,7 +4,7 @@
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {validCosts} from "./backtest.js";
 const ENGINES=["V4","V5","FAILED LONG"];
-export const ALL_DESK_ENGINES=Object.freeze([...ENGINES,"V8","V9","V10","V11"]);
+export const ALL_DESK_ENGINES=Object.freeze([...ENGINES,"V8","V8A","V8B","V9","V10","V11"]);
 const timestamp=v=>typeof v==="number"?v:typeof v==="string"&&v.trim()?Date.parse(v):NaN;
 const positive=v=>typeof v==="number"&&Number.isFinite(v)&&v>0;
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -13,7 +13,7 @@ const tradeId=(engine,coin,side,t)=>[engine,coin,side,t].join("|");
 // Display only: use a bounded recent observation, even when too old or wide
 // for the strict execution gate. Never inject REST quotes into trading engines.
 export function deskIndicativeMark(coin,p,ws,rest,costs,now){
- const maxAgeMs=15000;
+ const maxAgeMs=1500;
  const valid=q=>q?.coin===coin&&q.symbol===coin+"USDT"&&positive(q.bid)&&positive(q.ask)&&q.ask>=q.bid&&
   Number.isSafeInteger(q.receivedAt)&&now>=q.receivedAt&&now-q.receivedAt<=maxAgeMs;
  const candidates=[{q:ws,source:"SPOT_WEBSOCKET"},{q:rest,source:"SPOT_REST_SAMPLE"}].filter(x=>valid(x.q)&&(x.source!=="SPOT_REST_SAMPLE"||x.q.restLatencyMs==null||finite(x.q.restLatencyMs)&&x.q.restLatencyMs>=0&&x.q.restLatencyMs<=1500)).sort((a,b)=>b.q.receivedAt-a.q.receivedAt);
@@ -25,6 +25,7 @@ export function deskIndicativeMark(coin,p,ws,rest,costs,now){
  if(!positive(exit)||!finite(net))return null;
  const spread=10000*(q.ask-q.bid)/((q.ask+q.bid)/2);
  return {source:x.source,observedAt:new Date(q.receivedAt).toISOString(),ageMs:now-q.receivedAt,maxAgeMs,
+  bidPrice:q.bid,askPrice:q.ask,midPrice:(q.bid+q.ask)/2,
   observedSidePrice:price,indicativeExitPrice:exit,grossPnlUSDT:gross,netUnrealizedUSDT:net,
   entryFeeUSDT:p.entryFee,estimatedExitFeeUSDT:exitFee,returnOnNotionalPct:100*net/(p.qty*p.entry),
   wideSpread:spread>15,depthInsufficient:!finite(depth)||depth<p.qty,spreadBps:spread,displayOnly:true,executionEligible:false};

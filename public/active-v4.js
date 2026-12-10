@@ -43,14 +43,14 @@ function renderDesk(){
  const match=r=>(filter==="all"||r.engine===filter)&&(!search||(r.coin+"USDT").includes(search));
  const display=r=>{
   const m=r.displayMark,age=Number.isFinite(m?.ageMs)?m.ageMs+deskRequestMs+Math.max(0,performance.now()-deskReceipt):NaN;
-  return m?.displayOnly===true&&m.executionEligible===false&&Number.isFinite(m.netUnrealizedUSDT)&&Number.isFinite(age)&&age>=0&&age<=15000?{...m,age}:null;
+  return m?.displayOnly===true&&m.executionEligible===false&&Number.isFinite(m.netUnrealizedUSDT)&&Number.isFinite(age)&&age>=0&&age<=1500?{...m,age}:null;
  };
  const priced=r=>!!display(r);
  const currentPnL=r=>display(r)?.netUnrealizedUSDT??null;
  const deskPnl=v=>Number.isFinite(v)?(v>0?"+":"")+f(v,4)+" USDT":"UNAVAILABLE";
  $("deskOpenCount").textContent=d.open.length;$("deskClosedCount").textContent=d.closed.length;
- const snapshotAge=deskRequestMs+Math.max(0,performance.now()-deskReceipt),snapshotFresh=Number.isFinite(snapshotAge)&&snapshotAge<=10000;
- $("deskUpdated").textContent=(deskError?"RECONNECTING":snapshotFresh?"● LIVE · 1s refresh":"STALE")+" · "+new Date(d.asOf).toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh",hour12:false})+" Riyadh";
+ const snapshotAge=deskRequestMs+Math.max(0,performance.now()-deskReceipt),snapshotFresh=Number.isFinite(snapshotAge)&&snapshotAge<=1500;
+ $("deskUpdated").textContent=(deskError?"RECONNECTING":snapshotFresh?"● FRESH · quote ≤1.5s":"STALE / WAITING FOR FRESH QUOTE")+" · "+new Date(d.asOf).toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh",hour12:false})+" Riyadh";
  const stats=d.engines.map(g=>{
   const positions=d.open.filter(r=>r.engine===g.engine);
   const marked=positions.filter(priced).length;
@@ -87,7 +87,7 @@ function renderDesk(){
  const card=r=>{
   const isOpen=!r.exitAt,v=isOpen?currentPnL(r):r.netPnl,follow=deskFollows.has(r.id),m=isOpen?display(r):null;
   return '<article class="desk-trade"><div class="desk-trade-head"><div><button type="button" class="desk-symbol" data-desk-coin="'+e(r.coin)+'">'+e(r.coin)+'USDT</button> <span class="'+(r.side==="SHORT"?"negative":"positive")+'">'+e(r.side)+'</span> <span class="desk-engine">'+e(r.engine)+'</span><small>'+e(r.timeframe)+' · '+e(riya(r.entryAt))+(r.experimental?' · EXPERIMENT':' · PRIMARY PAPER TEST')+'</small></div><div class="desk-net"><strong class="'+signedClass(v)+'">'+deskPnl(v)+'</strong><small>'+(isOpen?(m?f(m.returnOnNotionalPct,2)+"% on notional · indicative":"Unrealized unavailable"):"Realized")+'</small></div></div>'+
-   (isOpen?'<div class="desk-current-price"><small>Current price · '+(r.side==="SHORT"?"Spot ask":"Spot bid")+'</small><strong class="'+signedClass(m?r.side==="SHORT"?r.entry-m.observedSidePrice:m.observedSidePrice-r.entry:null)+'">'+(m&&Number.isFinite(m.observedSidePrice)?px(m.observedSidePrice):"UNAVAILABLE")+'</strong><small>'+(m?f(m.age/1000,1)+"s old · before modeled slippage":"No recent valid quote")+'</small></div>':'')+
+   (isOpen?'<div class="desk-current-price"><small>Exit-side quote · '+(r.side==="SHORT"?"Spot ask":"Spot bid")+'</small><strong class="'+signedClass(m?r.side==="SHORT"?r.entry-m.observedSidePrice:m.observedSidePrice-r.entry:null)+'">'+(m&&Number.isFinite(m.observedSidePrice)?px(m.observedSidePrice):"UNAVAILABLE")+'</strong><small>'+(m?"Bid "+px(m.bidPrice)+" · Ask "+px(m.askPrice)+" · Mid "+px(m.midPrice)+" · "+f(m.age/1000,2)+"s old":"No quote within 1.5s · P&amp;L not priced")+'</small></div>':'')+
    '<div class="desk-levels">'+format("Entry",px(r.entry))+format(isOpen?"Est. exit incl. slippage":"Exit",isOpen?(m?px(m.indicativeExitPrice):"—"):px(r.exit))+format("Stop loss",px(r.stop))+format("Take profit",px(r.target))+format("Qty",px(r.qty))+format(isOpen?"Notional":"Closed",isOpen?f(r.notional,2)+" USDT":e(riya(r.exitAt)))+'</div>'+
    '<div class="desk-trade-foot"><small>'+e(isOpen?(m?("Indicative "+(m.source==="SPOT_REST_SAMPLE"?"REST":"Spot stream")+" · "+f(m.age/1000,1)+"s old"+(m.wideSpread?" · WIDE SPREAD":"")+(m.depthInsufficient?" · LOW DEPTH":"")):"No recent valid quote"):r.reason+" · "+r.executionSource)+'</small><button type="button" class="button desk-follow '+(follow?"selected":"")+'" data-desk-follow="'+e(r.id)+'" aria-pressed="'+follow+'">'+(follow?"★ Following":"☆ Follow for testing")+'</button></div><small class="desk-policy">'+e(r.policy??"Unknown policy")+'</small></article>';
  };
@@ -193,7 +193,7 @@ function showSignIn(){
   history.innerHTML='<tr><td colspan="7">Sign in to view saved V4 exits. No trade count is available while signed out.</td></tr>';
  const notice=$("v4AuthNotice");if(notice)notice.hidden=false;
  for(const k of ["v10","v11","exitStudy"]){put(k+"Status","Sign in to view");if($(k+"Rows"))$(k+"Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';}
- put("serverStatus","SIGN-IN REQUIRED");put("v9Status","Sign in to view");if($("v9Rows"))$("v9Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8Status","Sign in to view");if($("v8Rows"))$("v8Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("lossDefenseStatus","Sign in to view V4 risk mode");
+ put("serverStatus","SIGN-IN REQUIRED");put("v9Status","Sign in to view");if($("v9Rows"))$("v9Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8Status","Sign in to view");if($("v8Rows"))$("v8Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8bStatus","Sign in to view");if($("v8bRows"))$("v8bRows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("lossDefenseStatus","Sign in to view V4 risk mode");
  put("liveStatus","PLEASE SIGN IN");
  put("chartError","Sign in to load protected chart and trading data.");
 }
@@ -382,12 +382,13 @@ function renderSpotVenues(r){
  rows.innerHTML=r.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(Number.isFinite(x.bid)?px(x.bid)+" / "+px(x.ask):"—")+'</td><td>'+e(fmt(x.spreadBps))+'</td><td>'+e(fmt(x.bidTopUSDT)+" / "+fmt(x.askTopUSDT))+'</td><td>'+e(fmt(x.modeledImmediateRoundTripBps))+'</td><td>'+e(fmt(x.sampleAgeMs/1000,1)+"s · "+(x.error??x.freshness??"UNKNOWN")+(x.depthComplete===false?" · INSUFFICIENT DEPTH":""))+'</td></tr>').join("")||'<tr><td colspan="6">Waiting for first samples.</td></tr>';
 }
 function renderV8ForwardResearch(r,variant="V8"){
- const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V8A:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
+ const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V8A:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",V8B:"V8B_CONFIRMED_EXECUTION_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
  const status=$(prefix+"Status"),rows=$(prefix+"Rows");if(!status||!rows)return;
  if(authRequired||r?.mode!==mode||r.realOrders!==false||!Array.isArray(r.coins)){status.textContent="Unavailable";rows.innerHTML='<tr><td colspan="6">No verified forward records.</td></tr>';return;}
  const entryGate=r.entryPaused===true?"PAPER NEW ENTRIES PAUSED · exits stay active":r.entriesEnabled===true?"PAPER NEW ENTRIES ENABLED":"PAPER ENTRY STATE UNKNOWN";
+ const gateLabel=c=>c.entryConfirmation?"5m "+(c.entryConfirmation.shortTerm?.reason??"WAIT")+" · Book "+(c.entryConfirmation.orderBook?.reason??"WAIT")+" ("+(c.entryConfirmation.samples??0)+"/3)":c.error??c.lastGate??"—";
  status.textContent=entryGate+" · "+r.initialized+"/"+r.coins.length+" initialized · "+r.open+" open · "+r.closed+" closed · realized "+f(r.netUSDT,4)+" USDT";
- rows.innerHTML=r.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.open?.side??(c.pending===1?"PENDING LONG":c.pending===-1?"PENDING SHORT":"WAIT"))+'</td><td>'+e(c.open?[c.open.entry,c.open.stop,c.open.target].map(px).join(" / "):"—")+'</td><td>'+e(c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(c.mark.netUnrealizedUSDT)?f(c.mark.netUnrealizedUSDT,4):"—")+'</td><td>'+e(c.closed+" / "+f(c.realizedNetUSDT,4))+'</td><td>'+e(c.error??c.lastGate??"—")+'</td></tr>').join("");
+ rows.innerHTML=r.coins.map(c=>'<tr><td>'+e(c.coin)+'</td><td>'+e(c.open?.side??(c.pending===1?"PENDING LONG":c.pending===-1?"PENDING SHORT":"WAIT"))+'</td><td>'+e(c.open?[c.open.entry,c.open.stop,c.open.target].map(px).join(" / "):"—")+'</td><td>'+e(c.mark?.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&Number.isFinite(c.mark.netUnrealizedUSDT)?f(c.mark.netUnrealizedUSDT,4):"—")+'</td><td>'+e(c.closed+" / "+f(c.realizedNetUSDT,4))+'</td><td>'+e(gateLabel(c))+'</td></tr>').join("");
 }
 function renderFuturesLeverageLab(){
  const host=$("leverageScenarioRows"),note=$("leverageScenarioNote"),warning=$("leverageScenarioWarning");
@@ -451,6 +452,7 @@ function renderSummary(){
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");
+ renderV8ForwardResearch(s.v8bForwardResearch,"V8B");
  renderV8ForwardResearch(s.v9ForwardResearch,"V9");
  renderV8ForwardResearch(s.v10ForwardResearch,"V10");
  renderV8ForwardResearch(s.v11ForwardResearch,"V11");

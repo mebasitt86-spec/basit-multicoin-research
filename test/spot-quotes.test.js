@@ -58,10 +58,11 @@ test("quote status reports transport, strict execution and display freshness ind
   const recent=obs.report(t+2000);
   assert.equal(recent.marketsFresh,1);
   assert.equal(recent.marketsStrictFresh,0);
-  assert.equal(recent.marketsDisplayFresh,1);
+  assert.equal(recent.marketsDisplayFresh,0);
   assert.deepEqual(recent.staleForExecution,["BTC"]);
-  assert.deepEqual(recent.staleForDisplay,[]);
+  assert.deepEqual(recent.staleForDisplay,["BTC"]);
   assert.equal(recent.freshnessThresholdsMs.strictExecutionAdmission,1500);
+  assert.equal(recent.freshnessThresholdsMs.displayOnly,1500);
   const expired=obs.report(t+16000);
   assert.equal(expired.marketsFresh,0);
   assert.equal(expired.marketsStrictFresh,0);

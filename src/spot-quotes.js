@@ -119,7 +119,7 @@ export class SpotQuoteObserver{
         ageMs:now-q.receivedAt,
         fresh:quoteIsFresh(q,now,3000),
         strictFresh:quoteIsFresh(q,now,1500),
-        displayFresh:quoteIsFresh(q,now,15000)}:null];
+        displayFresh:quoteIsFresh(q,now,1500)}:null];
     }));
     const quoteRows=Object.entries(quotes);
     const staleForExecution=quoteRows.filter(([,q])=>!q?.strictFresh).map(([coin])=>coin);
@@ -130,7 +130,7 @@ export class SpotQuoteObserver{
       marketsStrictFresh:Object.values(quotes).filter(q=>q?.strictFresh).length,
       marketsDisplayFresh:Object.values(quotes).filter(q=>q?.displayFresh).length,
       staleForExecution,staleForDisplay,
-      freshnessThresholdsMs:{transport:3000,strictExecutionAdmission:1500,displayOnly:15000},
+      freshnessThresholdsMs:{transport:3000,strictExecutionAdmission:1500,displayOnly:1500},
       messageCount:this.messageCount,validCount:this.validCount,reconnectCount:this.reconnectCount,
       stalledReconnects:this.stalledReconnects,lastValidReceivedAt:this.lastValidReceivedAt,
       lastConnectedAt:this.lastConnectedAt,

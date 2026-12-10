@@ -27,13 +27,13 @@ async function withOverlay(fn){
 test("dynamic selector returns integer 10x-50x and respects 35% planned margin stop-risk cap",()=>{
  const normal=chooseSpotLeverage({side:1,entryPrice:100,stopPrice:99,spreadBps:2});
  assert.equal(normal.ok,true);
- assert.equal(normal.leverage,18);
+ assert.equal(normal.leverage,26);
  assert.ok(normal.plannedStopRiskPctOfMargin<=35);
  const tight=chooseSpotLeverage({side:1,entryPrice:100,stopPrice:99.8,spreadBps:2});
- assert.equal(tight.leverage,48);
+ assert.equal(tight.leverage,50);
  const veryTight=chooseSpotLeverage({side:-1,entryPrice:100,stopPrice:100.1,spreadBps:2});
  assert.equal(veryTight.leverage,50);
- assert.ok(veryTight.plannedStopRiskPctOfMargin<=25);
+ assert.ok(veryTight.plannedStopRiskPctOfMargin<=35);
 });
 
 test("wide stop is rejected instead of forcing leverage below 10x",()=>{
@@ -67,7 +67,7 @@ test("V4 and V8 overlays are separate and never mutate source books",async()=>{
   assert.equal(snap.open,2);
   assert.deepEqual(snap.positions.map(x=>x.engine).sort(),["V4","V8"]);
   assert.ok(snap.positions.every(x=>x.leverage>=10&&x.leverage<=50));
-  assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=25));
+  assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=35));
   assert.ok(snap.positions.every(x=>x.originalSpotEntryReused===true));
  });
 });

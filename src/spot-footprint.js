@@ -67,6 +67,8 @@ function summarizeWindow(rows,name,startAt,now,coverageStart){
  out.vwap=total>0?notional/total:null;
  out.firstPrice=first;out.lastPrice=last;out.high=high;out.low=low;
  out.priceChangePct=changePct;out.signal=signal;
+ out.absorptionCandidate=signal==="BUYERS_ABSORBED_CANDIDATE"||
+  signal==="SELLERS_ABSORBED_CANDIDATE"?signal:null;
  out.levels=[...levels.values()].map(x=>{
   const totalLevel=x.buyQty+x.sellQty;
   const deltaLevel=x.buyQty-x.sellQty;
@@ -110,9 +112,12 @@ function assessmentForSide(side,w5,w15){
 export class SpotFootprintObserver{
  constructor({coins=[],clock=Date.now,maxTradesPerCoin=MAX_TRADES_PER_COIN}={}){
   this.coins=coins.filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
-  this.clock=clock;this.maxTradesPerCoin=maxTradesPerCoin;
+  this.clock=clock;
+  this.maxTradesPerCoin=Number.isSafeInteger(maxTradesPerCoin)&&maxTradesPerCoin>=100?
+   maxTradesPerCoin:MAX_TRADES_PER_COIN;
   this.startedAt=this.clock();this.rows=new Map(this.coins.map(c=>[c,[]]));
   this.lastAggId=new Map();this.lastReceivedAt=new Map();this.droppedRows=new Map();
+  this.droppedThroughTradeTime=new Map();
   this.receivedCount=0;this.acceptedCount=0;this.duplicateCount=0;this.invalidCount=0;
  }
  receive(payload,receivedAt=this.clock()){
@@ -125,7 +130,11 @@ export class SpotFootprintObserver{
   this.lastReceivedAt.set(trade.coin,receivedAt);
   this.receivedCount++;this.acceptedCount++;
   if(list.length>this.maxTradesPerCoin){
-   const remove=list.length-this.maxTradesPerCoin;list.splice(0,remove);
+   const remove=list.length-this.maxTradesPerCoin;
+   const removed=list.splice(0,remove);
+   const lastDropped=Math.max(...removed.map(x=>x.tradeTime));
+   this.droppedThroughTradeTime.set(trade.coin,Math.max(
+    this.droppedThroughTradeTime.get(trade.coin)??0,lastDropped));
    this.droppedRows.set(trade.coin,(this.droppedRows.get(trade.coin)??0)+remove);
   }
   return true;
@@ -140,6 +149,8 @@ export class SpotFootprintObserver{
   for(const [name,duration] of Object.entries(WINDOWS)){
    const start=now-duration;
    windows[name]=summarizeWindow(rows,name,start,now,this.startedAt);
+   const droppedThrough=this.droppedThroughTradeTime.get(coin)??0;
+   if(droppedThrough>start)windows[name].complete=false;
   }
   const mid=quote&&finite(quote.bid)&&finite(quote.ask)?(quote.bid+quote.ask)/2:null;
   const w5=windows["5m"],w15=windows["15m"];

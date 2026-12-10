@@ -38,14 +38,18 @@ export class SpotQuoteObserver{
     this.quotes=new Map();this.touches=new Map();this.latestUpdates=new Map();
     this.footprint=new SpotFootprintObserver({coins:this.coins});
     this.startedAt=null;this.connected=false;this.enabled=false;this.error=null;
-    this.messageCount=0;this.validCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
+    this.messageCount=0;this.validCount=0;this.aggTradeCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
     this.lastValidReceivedAt=null;this.lastConnectedAt=null;this.watchdogTimer=null;
     this.stalledReconnects=0;
   }
   receive(raw,receivedAt=Date.now()){
     let decoded;try{decoded=typeof raw==="string"?JSON.parse(raw):raw;}catch{return false;}
     const data=decoded?.data??decoded;
-    if(data?.e==="aggTrade")return this.footprint.receive(data,receivedAt);
+    if(data?.e==="aggTrade"){
+      const accepted=this.footprint.receive(data,receivedAt);
+      if(accepted){this.aggTradeCount++;this.lastValidReceivedAt=receivedAt;}
+      return accepted;
+    }
     const q=parseBookTicker(decoded,receivedAt);
     if(!q||!this.coins.includes(q.coin))return false;
     const previous=this.quotes.get(q.coin);
@@ -138,7 +142,7 @@ export class SpotQuoteObserver{
       marketsDisplayFresh:Object.values(quotes).filter(q=>q?.displayFresh).length,
       staleForExecution,staleForDisplay,
       freshnessThresholdsMs:{transport:3000,strictExecutionAdmission:1500,displayOnly:1500},
-      messageCount:this.messageCount,validCount:this.validCount,reconnectCount:this.reconnectCount,
+      messageCount:this.messageCount,validCount:this.validCount,aggTradeCount:this.aggTradeCount,reconnectCount:this.reconnectCount,
       stalledReconnects:this.stalledReconnects,lastValidReceivedAt:this.lastValidReceivedAt,
       lastConnectedAt:this.lastConnectedAt,
       allStreamSilenceMs:this.lastValidReceivedAt===null?null:now-this.lastValidReceivedAt,

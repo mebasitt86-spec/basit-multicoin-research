@@ -131,3 +131,5 @@
 .desk-current-price small:last-child{flex-basis:100%;font-size:10px}
 
 .actions a.leverage-nav-link{text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+
+.leverage-page-cta{text-decoration:none;display:inline-flex;align-items:center}

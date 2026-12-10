@@ -8,7 +8,7 @@ import {quoteIsFresh} from "./spot-quotes.js";
 
 export const SPOT_LEVERAGE_MIN=10;
 export const SPOT_LEVERAGE_MAX=50;
-export const SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT=25;
+export const SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT=35;
 const MAX_QUOTE_AGE_MS=1500;
 const MAX_SPREAD_BPS=18;
 const COSTS=Object.freeze({
@@ -32,7 +32,7 @@ const seed=now=>({
  * Chooses integer leverage from 10x to 50x from the current Spot entry-to-stop
  * distance, observed Spot spread, and the existing paper engine's fee/slippage
  * assumptions. The planned stop loss (including these modeled costs) is capped
- * at 25% of the overlay margin. This is a simulation guard, not a liquidation
+ * at 35% of the overlay margin. This is a simulation guard, not a liquidation
  * guarantee; gaps and exchange maintenance margin are not modeled.
  */
 export function chooseSpotLeverage({

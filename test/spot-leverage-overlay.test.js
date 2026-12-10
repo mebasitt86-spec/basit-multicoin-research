@@ -146,6 +146,50 @@ test("legacy version-1 saved overlays retain source-linked close behavior",async
 
 
 
+test("existing V4 FIL version-1 leverage overlay migrates once without changing entry or size",async()=>{
+ await withOverlay(async overlay=>{
+  const now=7_500_000,entryTime=now-500;
+  const book=makeBook("FIL",entryTime,{side:-1,entry:100,qty:.2,stop:101.48,target:96});
+  const originalBook=structuredClone(book);
+  const firstQuote=makeQuote("FIL",now);
+  await overlay.sync({engines:{V4:{FIL:book}},quotes:new Map([["FIL",firstQuote]]),now});
+  const key=Object.keys(overlay.state.positions)[0];
+  const created=overlay.state.positions[key];
+  const legacy={...created,stopPrice:book.position.stop,targetPrice:book.position.target};
+  for(const field of ["exitPlanVersion","initialStopPrice","sourceStopPrice","sourceTargetPrice",
+   "stopDistancePct","sourceStopDistancePct","targetDistancePct","riskRewardMultiple",
+   "breakEvenTriggerPrice","breakEvenStopPrice","breakEvenArmed","breakEvenArmedAt",
+   "modeledCostBps","modeledCostPct","effectiveStopPct","riskCapExceededAtUpgrade",
+   "legacyExitPlanMigratedAt","legacyExitPlanMigration","marginStopRiskCapPct"])
+   delete legacy[field];
+  legacy.exitPlanVersion=1;
+  overlay.state.positions[key]=legacy;
+  const preserved={entryPrice:legacy.entryPrice,qty:legacy.qty,marginUSDT:legacy.marginUSDT,
+   notionalUSDT:legacy.notionalUSDT,leverage:legacy.leverage,entryFeeUSDT:legacy.entryFeeUSDT};
+  const later=now+1000;
+  const quote=makeQuote("FIL",later,{bid:100.02,ask:100.04,spreadBps:2});
+  quote.receivedAt=later-100;
+  await overlay.sync({engines:{V4:{FIL:book}},quotes:new Map([["FIL",quote]]),now:later});
+  const snap=overlay.snapshot({quotes:new Map([["FIL",quote]]),now:later});
+  const p=snap.positions.find(x=>x.coin==="FIL"&&x.engine==="V4");
+  assert.ok(p,"the existing FIL overlay remains open");
+  assert.equal(p.exitPlanVersion,2);
+  assert.equal(p.entryPrice,preserved.entryPrice);
+  assert.equal(p.qty,preserved.qty);
+  assert.equal(p.marginUSDT,preserved.marginUSDT);
+  assert.equal(p.notionalUSDT,preserved.notionalUSDT);
+  assert.equal(p.leverage,preserved.leverage);
+  assert.ok(p.stopPrice>p.entryPrice,"short FIL stop must be above entry");
+  assert.ok(p.targetPrice<p.entryPrice,"short FIL target must be below entry");
+  assert.ok(Math.abs(p.riskRewardMultiple-2)<1e-8);
+  assert.ok(p.stopDistancePct>p.sourceStopDistancePct);
+  assert.equal(p.breakEvenArmed,false);
+  assert.ok(p.legacyExitPlanMigratedAt);
+  assert.equal(overlay.state.events.some(e=>e.type==="SPOT_LEVERAGE_LEGACY_FIL_EXIT_PLAN_UPGRADED"),true);
+  assert.deepEqual(book,originalBook,"source V4 FIL position must remain byte-for-byte equivalent");
+ });
+});
+
 test("independent leverage TP closes its overlay without closing or changing the source Spot trade",async()=>{
  await withOverlay(async overlay=>{
   const now=8_000_000,book=makeBook("BTC",now-500);

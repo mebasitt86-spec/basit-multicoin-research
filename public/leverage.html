@@ -6,6 +6,7 @@
  <meta name="color-scheme" content="dark">
  <title>Leverage Trading · V4 + V8 Spot Overlay</title>
  <link rel="stylesheet" href="/leverage.css">
+ <script src="/vendor/lightweight-charts.js" defer></script>
  <script src="/leverage.js" defer></script>
 </head>
 <body>
@@ -78,6 +79,35 @@
       <span>Stop-risk cap: <b>25% of overlay margin</b></span>
      </div>
      <div id="positionGrid" class="position-grid"><div class="empty-state">Sign in to load Spot leverage positions.</div></div>
+     <section id="tradeDetailPanel" class="trade-detail-panel" hidden aria-label="Selected leverage trade chart">
+      <div class="trade-detail-head">
+       <div><p class="eyebrow">SELECTED LEVERAGE TRADE · BINANCE SPOT CANDLES</p><h2 id="tradeDetailTitle">Trade chart</h2><p id="tradeDetailSubtitle" class="muted">Select a leverage position to inspect its chart and levels.</p></div>
+       <div class="trade-detail-actions">
+        <div class="chart-timeframes" role="group" aria-label="Chart timeframe">
+         <button type="button" data-chart-tf="5m">5m</button><button type="button" data-chart-tf="15m">15m</button><button type="button" data-chart-tf="30m" class="active">30m</button><button type="button" data-chart-tf="1h">1h</button><button type="button" data-chart-tf="4h">4h</button>
+        </div>
+        <button id="closeTradeDetail" class="button secondary" type="button">Close chart</button>
+       </div>
+      </div>
+      <p id="tradeChartError" class="chart-error" role="status" aria-live="polite"></p>
+      <div class="trade-detail-grid">
+       <div class="trade-chart-main">
+        <div class="trade-chart-toolbar"><span id="tradeChartOHLC">Waiting for verified Spot candles…</span><span id="tradeChartSource">BINANCE SPOT OHLC</span></div>
+        <div id="tradeChartHost" class="trade-chart-host" role="img" aria-label="Interactive candlestick and volume chart with this leverage trade's entry, stop loss and take profit"></div>
+        <div id="tradeChartLegend" class="chart-level-legend"></div>
+       </div>
+       <aside class="trade-chart-side">
+        <div class="trade-chart-side-title"><b id="tradeChartSideTitle">Position details</b><span id="tradeChartQuoteState">Waiting for fresh quote</span></div>
+        <div class="trade-chart-stat"><small>Current Spot exit-side price</small><strong id="tradeChartSpot">—</strong></div>
+        <div class="trade-chart-stat"><small>Entry price</small><strong id="tradeChartEntry">—</strong></div>
+        <div class="trade-chart-stat"><small>Independent stop loss</small><strong id="tradeChartStop">—</strong></div>
+        <div class="trade-chart-stat"><small>Independent take profit</small><strong id="tradeChartTarget">—</strong></div>
+        <div class="trade-chart-stat"><small>Break-even protection</small><strong id="tradeChartBreakEven">—</strong></div>
+        <div class="trade-chart-progress"><div><small>Progress toward TP</small><b id="tradeChartProgressText">—</b></div><div class="trade-progress-track"><span id="tradeChartProgressBar"></span></div></div>
+        <p id="tradeChartNote" class="muted">Only saved trade levels and real Binance Spot candles are displayed. Lines are paper simulations, not exchange orders.</p>
+       </aside>
+      </div>
+     </section>
      <div id="deniedPanel" class="denied-panel" hidden>
       <h3>Trades not admitted to leverage</h3>
       <p class="muted">A source Spot position can remain open while its leverage overlay is rejected. The original strategy trade is not changed.</p>

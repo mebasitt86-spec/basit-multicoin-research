@@ -19,6 +19,12 @@ test("dedicated leverage page uses separately served same-origin assets",()=>{
  assert.match(server,/"\/leverage\.js"/);
  assert.match(server,/"\/leverage\.css"/);
  assert.ok(server.includes('"/futures-leverage-lab.js"'));
+ assert.ok(html.includes('src="/vendor/lightweight-charts.js"'));
+ assert.ok(html.includes('id="tradeDetailPanel"'));
+ assert.ok(html.includes('id="tradeChartHost"'));
+ assert.ok(html.includes('data-chart-tf="30m"'));
+ assert.ok(css.includes(".trade-chart-host"));
+ assert.ok(css.includes(".trade-progress-track"));
  assert.ok(css.includes(".position-grid"));
  assert.ok(activeHtml.includes('href="/leverage"'),"V4 dashboard must link to the standalone leverage page");
 });
@@ -46,6 +52,13 @@ test("leverage page documents existing strategy levels and paper-only execution"
  assert.ok(js.includes("INDEPENDENT SL"));
  assert.ok(js.includes("INDEPENDENT TP"));
  assert.ok(js.includes("breakEvenArmed"));
+ assert.ok(js.includes("/api/paper/v4/chart?coin="));
+ assert.ok(js.includes("function tradeProgress"));
+ assert.ok(js.includes("function openTradeChart"));
+ assert.ok(js.includes("createPriceLine"));
+ assert.ok(js.includes("createSeriesMarkers"));
+ assert.ok(js.includes("data-trade-id"));
+ assert.ok(js.includes("TRADE PROGRESS"));
  assert.ok(html.includes("NO LIVE ORDERS"));
  assert.ok(js.includes("position.stopPrice"));
  assert.ok(js.includes("position.targetPrice"));

@@ -176,10 +176,11 @@ export class SpotFootprintObserver{
   const available=Object.values(coins).filter(x=>x&&x.status==="FRESH").length;
   return {mode:"BINANCE_SPOT_AGGTRADE_FOOTPRINT_SHADOW",asOf:new Date(now).toISOString(),
    enabled:true,spotOnly:true,futuresDataUsed:false,canCreateTrades:false,canModifyLedgers:false,
+   paperOnly:true,realOrders:false,canGatePaperLeverageOverlay:true,
    markets:this.coins.length,marketsFresh:available,receivedCount:this.receivedCount,
    acceptedCount:this.acceptedCount,duplicateCount:this.duplicateCount,invalidCount:this.invalidCount,
    windows:{...WINDOWS},staleAfterMs:STALE_AFTER_MS,minimumTrades:MIN_TRADES,
    minimumNotionalUSDT:MIN_NOTIONAL_USDT,coins,
-   disclosure:"Shadow analytics only. No V4/V8 signals, open positions, exits, sizing or ledgers are changed."};
+   disclosure:"Spot trade-print flow is used only as an entry-confirmation and early-exit gate for the separate PAPER leverage overlay. It never creates, closes, sizes or modifies source V4/V8 positions or ledgers. Absorption labels remain heuristic candidates, not proof."};
  }
 }

@@ -16,10 +16,31 @@ const makeBook=(coin,entryTime,overrides={})=>({
   entryQuoteAgeMs:100,entryFee:.025,...overrides},
  trades:[]
 });
+function makeFootprint(coin,now,side=1){
+ const signal=side===1?"BUY_PRESSURE":"SELL_PRESSURE";
+ const w=()=>({complete:true,signal,deltaPct:side*35,priceChangePct:side*.12,
+  tradeCount:40,totalNotionalUSDT:5000});
+ return {coin,status:"FRESH",source:"BINANCE_SPOT_AGGTRADE",spotOnly:true,
+  futuresDataUsed:false,lastReceivedAt:new Date(now-100).toISOString(),
+  windows:{"5m":w(),"15m":w()},
+  assessment:{
+   LONG:{status:side===1?"FLOW_CONFIRMED":"FLOW_CONFLICT"},
+   SHORT:{status:side===-1?"FLOW_CONFIRMED":"FLOW_CONFLICT"}
+  }};
+}
 async function withOverlay(fn){
  const dir=await mkdtemp(join(tmpdir(),"spot-leverage-overlay-"));
  try{
   const overlay=await new SpotLeverageOverlay(dir,{clock:()=>2_000_000}).init();
+  const originalSync=overlay.sync.bind(overlay);
+  overlay.sync=({engines={},quotes=new Map(),footprints,now=2_000_000}={})=>{
+   if(footprints===undefined){
+    footprints=new Map();
+    for(const bookSet of Object.values(engines))for(const [coin,book] of Object.entries(bookSet??{}))
+     if(book?.position)footprints.set(coin,makeFootprint(coin,now,Number(book.position.side)));
+   }
+   return originalSync({engines,quotes,footprints,now});
+  };
   await fn(overlay);
  }finally{await rm(dir,{recursive:true,force:true});}
 }
@@ -69,6 +90,98 @@ test("V4 and V8 overlays are separate and never mutate source books",async()=>{
   assert.ok(snap.positions.every(x=>x.leverage>=10&&x.leverage<=50));
   assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=25));
   assert.ok(snap.positions.every(x=>x.originalSpotEntryReused===true));
+ });
+});
+
+test("new leverage overlays wait for complete aligned Spot flow and enter at the current quote",async()=>{
+ await withOverlay(async overlay=>{
+  const now=2_500_000,entryTime=now-20_000;
+  const book=makeBook("FIL",entryTime,{entry:10,qty:2,stop:9.95,target:10.2});
+  const quotes=new Map([["FIL",makeQuote("FIL",now,{bid:10.1,ask:10.11})]]);
+  await overlay.sync({engines:{V4:{FIL:book}},quotes,footprints:new Map(),now});
+  let snap=overlay.snapshot({quotes,now});
+  assert.equal(snap.open,0);
+  assert.equal(snap.denied[0].reason,"FOOTPRINT_CONFIRMATION_REQUIRED");
+
+  const later=now+1000;
+  const currentQuote=makeQuote("FIL",later,{bid:10.12,ask:10.13});
+  const currentQuotes=new Map([["FIL",currentQuote]]);
+  const footprints=new Map([["FIL",makeFootprint("FIL",later,1)]]);
+  await overlay.sync({engines:{V4:{FIL:book}},quotes:currentQuotes,footprints,now:later});
+  snap=overlay.snapshot({quotes:currentQuotes,now:later});
+  assert.equal(snap.open,1);
+  const p=snap.positions[0];
+  assert.equal(p.adoptedAtActivation,true);
+  assert.equal(p.entryFootprint5mDeltaPct,35);
+  assert.equal(p.entryFootprint15mDeltaPct,35);
+  assert.equal(p.entryAt,new Date(later).toISOString());
+  assert.ok(p.entryPrice>currentQuote.ask);
+  assert.equal(snap.executionMode,"PAPER_ONLY");
+  assert.equal(snap.liveExecutionEnabled,false);
+ });
+});
+
+test("source setups older than 15 minutes are not chased even with confirmed flow",async()=>{
+ await withOverlay(async overlay=>{
+  const now=3_000_000,oldEntry=now-16*60*1000;
+  const book=makeBook("FIL",oldEntry);
+  const quotes=new Map([["FIL",makeQuote("FIL",now)]]);
+  const footprints=new Map([["FIL",makeFootprint("FIL",now,1)]]);
+  await overlay.sync({engines:{V4:{FIL:book}},quotes,footprints,now});
+  const snap=overlay.snapshot({quotes,now});
+  assert.equal(snap.open,0);
+  assert.equal(snap.denied[0].reason,"SOURCE_SETUP_EXPIRED");
+ });
+});
+
+test("confirmed opposite Spot flow exits an overlay after 15 seconds and leaves source trade untouched",async()=>{
+ await withOverlay(async overlay=>{
+  const now=10_000_000,book=makeBook("BTC",now-500);
+  const original=structuredClone(book);
+  const quotes=new Map([["BTC",makeQuote("BTC",now)]]);
+  await overlay.sync({engines:{V4:{BTC:book}},quotes,now});
+  const candidateAt=now+2000;
+  const candidateQuote=makeQuote("BTC",candidateAt,{bid:100,ask:100.02});
+  const candidateQuotes=new Map([["BTC",candidateQuote]]);
+  const candidateFlow=new Map([["BTC",makeFootprint("BTC",candidateAt,-1)]]);
+  await overlay.sync({engines:{V4:{BTC:book}},quotes:candidateQuotes,
+   footprints:candidateFlow,now:candidateAt});
+  let snap=overlay.snapshot({quotes:candidateQuotes,now:candidateAt});
+  assert.equal(snap.open,1);
+  assert.equal(snap.positions[0].flowExitState,"REVERSAL_CONFIRMING");
+
+  const exitAt=candidateAt+16_000;
+  const exitQuote=makeQuote("BTC",exitAt,{bid:100,ask:100.02});
+  const exitQuotes=new Map([["BTC",exitQuote]]);
+  const exitFlow=new Map([["BTC",makeFootprint("BTC",exitAt,-1)]]);
+  await overlay.sync({engines:{V4:{BTC:book}},quotes:exitQuotes,
+   footprints:exitFlow,now:exitAt});
+  snap=overlay.snapshot({quotes:exitQuotes,now:exitAt});
+  assert.equal(snap.open,0);
+  assert.equal(snap.closedCount,1);
+  assert.equal(snap.closed[0].sourceExitReason,"FLOW_REVERSAL_EXIT");
+  assert.equal(snap.closed[0].flowExitConfirmMs,15_000);
+  assert.equal(snap.closed[0].realOrders,false);
+  assert.deepEqual(book,original);
+ });
+});
+
+test("an absorption candidate alone cannot trigger a paper flow exit",async()=>{
+ await withOverlay(async overlay=>{
+  const now=11_000_000,book=makeBook("ETH",now-500);
+  const quotes=new Map([["ETH",makeQuote("ETH",now)]]);
+  await overlay.sync({engines:{V4:{ETH:book}},quotes,now});
+  const candidateAt=now+2000;
+  const q=makeQuote("ETH",candidateAt,{bid:100,ask:100.02});
+  const flow=makeFootprint("ETH",candidateAt,-1);
+  flow.windows["15m"].signal="BUYERS_ABSORBED_CANDIDATE";
+  flow.assessment.SHORT.status="WAIT_FOR_FLOW";
+  const updatedQuotes=new Map([["ETH",q]]);
+  await overlay.sync({engines:{V4:{ETH:book}},quotes:updatedQuotes,
+   footprints:new Map([["ETH",flow]]),now:candidateAt});
+  const snap=overlay.snapshot({quotes:updatedQuotes,now:candidateAt});
+  assert.equal(snap.open,1);
+  assert.equal(snap.positions[0].flowExitState,"MONITORING");
  });
 });
 

@@ -14,6 +14,9 @@ const OVERLAY_REWARD_RISK_MULTIPLE=2;
 const OVERLAY_BREAK_EVEN_TRIGGER_R=1;
 const MAX_QUOTE_AGE_MS=1500;
 const MAX_SPREAD_BPS=18;
+const MAX_SETUP_AGE_MS=15*60*1000;
+const FLOW_FRESH_MS=30000;
+const FLOW_EXIT_CONFIRM_MS=15000;
 const COSTS=Object.freeze({
  V4:Object.freeze({feeBps:10,slippageBps:5}),
  V8:Object.freeze({feeBps:10,slippageBps:5})
@@ -26,7 +29,7 @@ const sourceTime=value=>{
 };
 const sourceKey=(engine,coin,entryTime)=>engine+"|"+coin+"|"+entryTime;
 const seed=now=>({
- version:1,mode:"ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY",
+ version:1,mode:"ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY",executionMode:"PAPER_ONLY",
  startedAt:new Date(now).toISOString(),paperOnly:true,realOrders:false,
  positions:{},closed:[],events:[]
 });
@@ -76,6 +79,28 @@ function validSpotQuote(quote,coin,now){
   finite(quote.bid)&&finite(quote.ask)&&quote.bid>0&&quote.ask>=quote.bid&&
   finite(quote.spreadBps)&&quote.spreadBps>=0&&quote.spreadBps<=MAX_SPREAD_BPS);
 }
+function confirmedSpotFlow(flow,side,now){
+ if(!flow||flow.source!=="BINANCE_SPOT_AGGTRADE"||flow.spotOnly!==true||
+    flow.futuresDataUsed!==false||flow.status!=="FRESH")return null;
+ const receivedAt=sourceTime(flow.lastReceivedAt);
+ if(receivedAt===null||now<receivedAt||now-receivedAt>FLOW_FRESH_MS)return null;
+ const direction=side===1?"LONG":"SHORT";
+ const expected=side===1?"BUY_PRESSURE":"SELL_PRESSURE";
+ const w5=flow.windows?.["5m"],w15=flow.windows?.["15m"];
+ if(flow.assessment?.[direction]?.status!=="FLOW_CONFIRMED"||
+    !w5||!w15||w5.complete!==true||w15.complete!==true||
+    w5.signal!==expected||w15.signal!==expected||
+    ![w5.deltaPct,w15.deltaPct,w5.priceChangePct,w15.priceChangePct].every(finite))
+  return null;
+ return {
+  status:"FLOW_CONFIRMED",receivedAt:new Date(receivedAt).toISOString(),
+  window5m:{signal:w5.signal,deltaPct:round(w5.deltaPct,2),
+   priceChangePct:round(w5.priceChangePct,4),tradeCount:w5.tradeCount},
+  window15m:{signal:w15.signal,deltaPct:round(w15.deltaPct,2),
+   priceChangePct:round(w15.priceChangePct,4),tradeCount:w15.tradeCount}
+ };
+}
+
 function freshMark(position,quote,now){
  if(!quoteIsFresh(quote,now,MAX_QUOTE_AGE_MS)||
    quote?.coin!==position.coin||quote?.symbol!==position.coin+"USDT")
@@ -163,7 +188,7 @@ function upgradeLegacyFilPosition(saved,sourcePosition,quote,now){
 
 // Independently manage new leverage overlays from fresh Binance Spot quotes.
 // This never mutates or closes the source V4/V8 paper book.
-function progressIndependentExit(position,quote,now){
+function progressIndependentExit(position,quote,footprint,now){
  if(!quoteIsFresh(quote,now,MAX_QUOTE_AGE_MS)||
     quote?.coin!==position.coin||quote?.symbol!==position.coin+"USDT"||
     !finite(quote.bid)||!finite(quote.ask)||quote.bid<=0||quote.ask<quote.bid||
@@ -172,36 +197,61 @@ function progressIndependentExit(position,quote,now){
   return {changed:false,position};
  const side=position.side;
  const executable=side===1?quote.bid:quote.ask;
- let next=position,armedNow=false;
+ let next=position,armedNow=false,flowCandidateStarted=false,flowCandidateCleared=false;
+ const reversalFlow=confirmedSpotFlow(footprint,-side,now);
+ let candidateSince=sourceTime(position.flowExitCandidateSince);
+ if(reversalFlow&&candidateSince===null){
+  candidateSince=now;
+  next={...next,flowExitCandidateSince:new Date(now).toISOString(),
+   flowExitCandidateSide:-side};
+  flowCandidateStarted=true;
+ }else if(!reversalFlow&&candidateSince!==null){
+  next={...next,flowExitCandidateSince:null,flowExitCandidateSide:null};
+  candidateSince=null;
+  flowCandidateCleared=true;
+ }
  if(position.breakEvenArmed!==true&&finite(position.breakEvenTriggerPrice)&&
     finite(position.breakEvenStopPrice)&&
     side*(executable-position.breakEvenTriggerPrice)>=0){
-  next={...position,stopPrice:position.breakEvenStopPrice,
+  next={...next,stopPrice:position.breakEvenStopPrice,
    breakEvenArmed:true,breakEvenArmedAt:new Date(quote.receivedAt).toISOString()};
   armedNow=true;
  }
  const targetHit=side*(executable-position.targetPrice)>=0;
  const stopHit=side*(executable-next.stopPrice)<=0;
  let reason=null;
- // Targets require a normal spread. Protective stops may still use the
- // observed executable side during a wide spread, just as urgent paper stops do.
+ // Price SL/TP retain priority. A flow reversal is an early paper exit only
+ // after both complete Spot windows confirm the opposite side continuously.
  if(targetHit&&quote.spreadBps<=MAX_SPREAD_BPS)reason="OVERLAY_TARGET_TOUCH";
  else if(stopHit)reason=next.breakEvenArmed?"OVERLAY_BREAKEVEN_STOP":"OVERLAY_STOP_TOUCH";
- if(!reason)return {changed:armedNow,position:next,armedNow};
+ else if(reversalFlow&&candidateSince!==null&&
+    now-candidateSince>=FLOW_EXIT_CONFIRM_MS&&quote.spreadBps<=MAX_SPREAD_BPS)
+  reason="FLOW_REVERSAL_EXIT";
+ if(!reason)return {
+  changed:armedNow||flowCandidateStarted||flowCandidateCleared,
+  position:next,armedNow,flowCandidateStarted,flowCandidateCleared
+ };
  const depth=side===1?quote.bidQty:quote.askQty;
  if(!finite(depth)||depth<position.qty)
-  return {changed:armedNow,position:next,armedNow,blocked:"INSUFFICIENT_TOP_OF_BOOK_DEPTH"};
+  return {changed:armedNow||flowCandidateStarted||flowCandidateCleared,
+   position:next,armedNow,flowCandidateStarted,flowCandidateCleared,
+   blocked:"INSUFFICIENT_TOP_OF_BOOK_DEPTH"};
  const exitPrice=executable*(1-side*position.slippageBps/10000);
  const exitFee=position.qty*exitPrice*position.feeBps/10000;
  const pnl=side*position.qty*(exitPrice-position.entryPrice)-position.entryFeeUSDT-exitFee;
  if(![exitPrice,exitFee,pnl].every(finite)||exitPrice<=0)
-  return {changed:armedNow,position:next,armedNow,blocked:"INVALID_SPOT_EXIT_ESTIMATE"};
- return {changed:true,position:null,armedNow,closed:{
+  return {changed:armedNow||flowCandidateStarted||flowCandidateCleared,
+   position:next,armedNow,flowCandidateStarted,flowCandidateCleared,
+   blocked:"INVALID_SPOT_EXIT_ESTIMATE"};
+ return {changed:true,position:null,armedNow,flowCandidateStarted,flowCandidateCleared,closed:{
   reason,exitPrice:round(exitPrice,10),exitFeeUSDT:round(exitFee,8),
   netPnlUSDT:round(pnl,6),exitQuoteAt:new Date(quote.receivedAt).toISOString(),
   exitQuoteAgeMs:now-quote.receivedAt,exitSpreadBps:round(quote.spreadBps,3),
   exitSideTopDepthQty:depth,topLevelDepthSufficient:true,
-  breakEvenArmed:next.breakEvenArmed===true
+  breakEvenArmed:next.breakEvenArmed===true,
+  flowExitCandidateSince:reason==="FLOW_REVERSAL_EXIT"?next.flowExitCandidateSince??null:null,
+  flowExitEvidence:reason==="FLOW_REVERSAL_EXIT"?reversalFlow:null,
+  flowExitConfirmMs:reason==="FLOW_REVERSAL_EXIT"?FLOW_EXIT_CONFIRM_MS:null
  }};
 }
 
@@ -217,8 +267,11 @@ export class SpotLeverageOverlay{
   try{this.state=JSON.parse(await readFile(this.file,"utf8"));}
   catch(err){if(err.code!=="ENOENT")throw err;this.state=seed(this.clock());}
   const s=this.state;
+  if(s?.executionMode===undefined&&s?.paperOnly===true&&s?.realOrders===false)
+   s.executionMode="PAPER_ONLY";
   if(s?.version!==1||s.mode!=="ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY"||
-    s.paperOnly!==true||s.realOrders!==false||!s.positions||
+    s.executionMode!=="PAPER_ONLY"||s.paperOnly!==true||s.realOrders!==false||
+    s.liveExecutionEnabled===true||!s.positions||
     !Array.isArray(s.closed)||!Array.isArray(s.events))
    throw Error("SPOT_LEVERAGE_OVERLAY_STATE_INCOMPATIBLE_NO_RESET");
   // Validate retained open records before trusting any saved exposure.
@@ -239,12 +292,12 @@ export class SpotLeverageOverlay{
   await writeFile(tmp,JSON.stringify(this.state),{mode:0o600});
   await rename(tmp,this.file);
  }
- sync({engines={},quotes=new Map(),now=this.clock()}={}){
-  const run=this.queue.then(()=>this.#sync({engines,quotes,now}));
+ sync({engines={},quotes=new Map(),footprints=new Map(),now=this.clock()}={}){
+  const run=this.queue.then(()=>this.#sync({engines,quotes,footprints,now}));
   this.queue=run.catch(()=>{});
   return run;
  }
- async #sync({engines,quotes,now}){
+ async #sync({engines,quotes,footprints,now}){
   if(!Number.isSafeInteger(now)||now<=0)throw Error("INVALID_SPOT_LEVERAGE_SYNC_TIME");
   let changed=false;
   for(const engine of ["V4","V8"]){
@@ -256,6 +309,7 @@ export class SpotLeverageOverlay{
     const savedKey=savedEntry?.[0]??null;
     let saved=savedEntry?.[1]??null;
     const sourcePosition=book?.position??null;
+    const footprint=footprints?.get?.(coin)??null;
     if(saved){
      // Migrate only the user's named, already-open V4 FIL leverage overlay.
      // Existing entry price, quantity, margin, notional and source V4 ledger stay intact.
@@ -279,10 +333,20 @@ export class SpotLeverageOverlay{
      // Version-2 overlays own their exits. Legacy positions for every other
      // coin retain their saved source-linked exit behavior and are not repriced.
      if(saved.exitPlanVersion>=2){
-      const progress=progressIndependentExit(saved,quotes?.get?.(coin)??null,now);
+      const progress=progressIndependentExit(saved,quotes?.get?.(coin)??null,footprint,now);
       if(progress.changed){
        if(progress.position){
         this.state.positions[savedKey]=progress.position;
+        if(progress.flowCandidateStarted)this.state.events.push({
+         at:progress.position.flowExitCandidateSince,type:"SPOT_LEVERAGE_FLOW_EXIT_CANDIDATE",
+         engine,coin,sourceEntryAt:saved.sourceEntryAt,
+         side:progress.position.flowExitCandidateSide===1?"LONG":"SHORT",
+         note:"Opposite 5m and 15m Spot taker flow confirmed; paper exit waits for 15 seconds of persistence."
+        });
+        if(progress.flowCandidateCleared)this.state.events.push({
+         at:new Date(now).toISOString(),type:"SPOT_LEVERAGE_FLOW_EXIT_CANDIDATE_CLEARED",
+         engine,coin,sourceEntryAt:saved.sourceEntryAt
+        });
         if(progress.armedNow)this.state.events.push({
          at:progress.position.breakEvenArmedAt,type:"SPOT_LEVERAGE_BREAK_EVEN_ARMED",
          engine,coin,sourceEntryAt:saved.sourceEntryAt,
@@ -304,6 +368,9 @@ export class SpotLeverageOverlay{
          exitSideTopDepthQty:result.exitSideTopDepthQty,
          topLevelDepthSufficient:result.topLevelDepthSufficient,
          breakEvenArmed:result.breakEvenArmed,
+         flowExitCandidateSince:result.flowExitCandidateSince??null,
+         flowExitEvidence:result.flowExitEvidence??null,
+         flowExitConfirmMs:result.flowExitConfirmMs??null,
          exitPlanVersion:saved.exitPlanVersion,
          overlayOnly:true,paperOnly:true,realOrders:false,
          note:"Independent leverage overlay exit from a fresh Spot executable-side quote with sufficient visible top-level depth. Simulated, not a broker fill. The source V4/V8 paper position is unchanged."};
@@ -389,6 +456,26 @@ export class SpotLeverageOverlay{
     // trade remains open after its independent TP/SL was reached.
     if(this.state.closed.some(row=>row.engine===engine&&row.coin===coin&&
        row.sourceEntryAt===sourceEntryAt))continue;
+    const setupAgeMs=now-sourceEntryMs;
+    if(setupAgeMs>MAX_SETUP_AGE_MS){
+     this.lastDenied[engine][coin]={reason:"SOURCE_SETUP_EXPIRED",
+      setupAgeMs,maximumSetupAgeMs:MAX_SETUP_AGE_MS,at:new Date(now).toISOString()};
+     continue;
+    }
+    const entryFlow=confirmedSpotFlow(footprint,side,now);
+    if(!entryFlow){
+     this.lastDenied[engine][coin]={
+      reason:"FOOTPRINT_CONFIRMATION_REQUIRED",
+      footprintStatus:footprint?.status??"NO_FOOTPRINT_DATA",
+      directionStatus:footprint?.assessment?.[side===1?"LONG":"SHORT"]?.status??"NO_DIRECTIONAL_ASSESSMENT",
+      window5mSignal:footprint?.windows?.["5m"]?.signal??"WARMING",
+      window15mSignal:footprint?.windows?.["15m"]?.signal??"WARMING",
+      window5mComplete:footprint?.windows?.["5m"]?.complete===true,
+      window15mComplete:footprint?.windows?.["15m"]?.complete===true,
+      at:new Date(now).toISOString()
+     };
+     continue;
+    }
     const originalEntryFresh=now>=sourceEntryMs&&now-sourceEntryMs<=MAX_QUOTE_AGE_MS&&
       quote.receivedAt>=sourceEntryMs;
     const adoptedAtActivation=!originalEntryFresh;
@@ -445,6 +532,12 @@ export class SpotLeverageOverlay{
     const entryFeeUSDT=notionalUSDT*costs.feeBps/10000;
     const position={
      id:randomUUID(),engine,coin,side,sourceEntryAt,
+     entryFootprintAt:entryFlow.receivedAt,
+     entryFootprint5mDeltaPct:entryFlow.window5m.deltaPct,
+     entryFootprint15mDeltaPct:entryFlow.window15m.deltaPct,
+     entryFootprint5mPriceChangePct:entryFlow.window5m.priceChangePct,
+     entryFootprint15mPriceChangePct:entryFlow.window15m.priceChangePct,
+     flowExitCandidateSince:null,flowExitCandidateSide:null,
      sourceEntryPrice:sourcePosition.entry,
      entryPrice,stopPrice,targetPrice,
      initialStopPrice:stopPrice,
@@ -480,6 +573,8 @@ export class SpotLeverageOverlay{
      marginUSDT,notionalUSDT,entryPrice,stopPrice,targetPrice,
      stopDistancePct,targetDistancePct,riskRewardMultiple:OVERLAY_REWARD_RISK_MULTIPLE,
      plannedStopRiskPctOfMargin:choice.plannedStopRiskPctOfMargin,
+     entryFootprint5mDeltaPct:entryFlow.window5m.deltaPct,
+     entryFootprint15mDeltaPct:entryFlow.window15m.deltaPct,
      adoptedAtActivation,sourceEntryAt});
     delete this.lastDenied[engine][coin];
     changed=true;
@@ -518,6 +613,12 @@ export class SpotLeverageOverlay{
     plannedStopLossUSDT:round(p.plannedStopLossUSDT,6),
     plannedStopRiskPctOfMargin:round(p.plannedStopRiskPctOfMargin,3),
     entryAt:p.overlayEntryAt,sourceEntryAt:p.sourceEntryAt,
+    entryFootprintAt:p.entryFootprintAt??null,
+    entryFootprint5mDeltaPct:p.entryFootprint5mDeltaPct??null,
+    entryFootprint15mDeltaPct:p.entryFootprint15mDeltaPct??null,
+    flowExitCandidateSince:p.flowExitCandidateSince??null,
+    flowExitCandidateSide:p.flowExitCandidateSide===1?"LONG":p.flowExitCandidateSide===-1?"SHORT":null,
+    flowExitState:p.flowExitCandidateSince?"REVERSAL_CONFIRMING":"MONITORING",
     adoptedAtActivation:p.adoptedAtActivation,
     originalSpotEntryReused:p.originalSpotEntryReused,
     markStatus:mark.markStatus,indicativeNetPnlUSDT:mark.indicativeNetPnlUSDT,
@@ -533,6 +634,7 @@ export class SpotLeverageOverlay{
    denied.push({engine,coin,...row});
   return {mode:"ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY",
    asOf:new Date(now).toISOString(),active:true,enabled:true,
+   executionMode:"PAPER_ONLY",liveExecutionEnabled:false,
    paperOnly:true,realOrders:false,futuresDataUsed:false,
    spotDataOnly:true,spotQuoteSource:"BINANCE_SPOT_BOOK_TICKER",
    engines:["V4","V8"],minimumLeverage:SPOT_LEVERAGE_MIN,
@@ -548,7 +650,7 @@ export class SpotLeverageOverlay{
    exitPlan:{version:2,stopBufferMultiple:OVERLAY_STOP_BUFFER_MULTIPLE,
     rewardRiskMultiple:OVERLAY_REWARD_RISK_MULTIPLE,breakEvenTriggerR:OVERLAY_BREAK_EVEN_TRIGGER_R,
     marginStopRiskCapPct:SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT},
-   note:"New overlays derive an independent stop from 1.10x the source Spot structural stop distance (with a spread/fee/slippage floor), set an independent 2R target, and move the overlay stop to fee-aware break-even after +1R. The previously open V4 FIL leverage overlay is migrated once using its existing entry/size; other version-1 open overlays retain their saved levels. Source V4/V8 books remain unchanged. Fresh Spot quotes only; sampled top-of-book exits are paper estimates, not exchange fills. Large leveraged quantities may exceed visible Spot depth."
+   note:"PAPER ONLY: no exchange orders or account connection. New leveraged overlays require fresh Binance Spot aggregate-trade flow with complete, aligned 5m and 15m directional pressure; entries are priced from the current Spot quote and source setups older than 15 minutes are rejected. Open overlays retain independent price SL/TP and +1R break-even; confirmed opposite 5m/15m flow may close an overlay after 15 seconds of persistence. The previously open V4 FIL leverage overlay keeps its saved entry and size. Source V4/V8 books remain unchanged. Spot top-of-book prices are paper estimates, not exchange fills; visible depth may be insufficient and no liquidation model is available."
   };
  }
 }

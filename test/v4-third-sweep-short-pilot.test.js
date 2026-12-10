@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
@@ -8,7 +8,6 @@ import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_SWEEP_SHORT_PILOT_RISK_PCT,V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R} from "../src/v4-portfolio-entry-slots.js";
 import {ActiveRegimeV4Paper} from "../src/active-regime-v4-paper.js";
-import {applySpotPaperEntry} from "../src/spot-paper-entry.js";
 import {advancePaper} from "../src/paper.js";
 import {v4PolicyEntryGate} from "../src/v4-entry-policy.js";
 const now=Date.UTC(2026,10,26,16,0);
@@ -42,12 +41,14 @@ async function harness(){
  p.state.books.ETH=existingShort("ETH");
  return {dir,p};
 }
-test("third short slot is trend or sweep only, half-risk, never a LONG or fourth short",()=>{
+test("third-slot sizing remains isolated, but the weak sweep-short policy is blocked",()=>{
  const normal=v4PortfolioEntrySlot([short()],book());
  assert.equal(normal.allowed,true);assert.equal(normal.pilot,false);
  const pilot=v4PortfolioEntrySlot(two,book());
  assert.equal(pilot.allowed,true);assert.equal(pilot.pilot,true);
  assert.equal(pilot.reason,V4_SWEEP_SHORT_PILOT_ID);
+ assert.equal(v4PolicyEntryGate(-1,V4_SWEEP_SHORT_PILOT_POLICY).allowed,false,
+  "policy gate must override the third-slot sizing permission");
  const trend=v4PortfolioEntrySlot(two,book("V4_TREND_RECLAIM_SHORT"));
  assert.equal(trend.allowed,true);assert.equal(trend.reason,V4_TREND_SHORT_PILOT_ID);
  assert.equal(v4PortfolioEntrySlot(two,book("UNKNOWN")).allowed,false);
@@ -67,35 +68,20 @@ test("third short slot is trend or sweep only, half-risk, never a LONG or fourth
  assert.equal(v4EntryAdmissionForSlot(original,normal).profile,original);
  assert.equal(original.riskPct,.15,"No permanent profile mutation");
 });
-test("third sweep short truly saves a fresh, fee-aware half-risk PAPER entry without disturbing BTC and ETH",async()=>{
+test("new sweep-short signal is rejected before paper entry and does not touch other books",async()=>{
  const {dir,p}=await harness();
  try{
   const btc=JSON.stringify(p.state.books.BTC),eth=JSON.stringify(p.state.books.ETH);
+  const before=JSON.stringify(p.state.books.LINK);
   const r=await p.observedQuote("LINK",quote,{},now);
-  assert.equal(r.changed,true);
-  assert.equal(r.kind,"ENTRY");
-  assert.equal(r.policy,V4_SWEEP_SHORT_PILOT_POLICY);
-  assert.equal(r.experimentalPilot.id,V4_SWEEP_SHORT_PILOT_ID);
-  const pos=p.state.books.LINK.position;
-  assert.equal(pos.side,-1);
-  assert.equal(pos.riskBudgetUSDT,.75);
-  assert.ok(pos.plannedStopLossAtEntryUSDT<=.750001);
-  assert.ok(pos.entryQuality.referenceRewardRisk>=V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R);
-  assert.ok(pos.qty*pos.entry<=25);
-  assert.equal(pos.defensiveMinimumNetReferenceR,V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R);
-  assert.equal(pos.experimentalPilot.riskPct,V4_SWEEP_SHORT_PILOT_RISK_PCT);
-  assert.equal(p.state.profiles.LINK.riskPct,.15);
-  assert.equal(p.state.profiles.LINK.maxExposurePct,5);
+  assert.equal(r.changed,false);
+  assert.equal(r.reason,"V4_SWEEP_SHORT_NEGATIVE_FORWARD_EVIDENCE");
+  assert.equal(p.state.books.LINK.position,null);
+  assert.equal(JSON.stringify(p.state.books.LINK),before);
   assert.equal(JSON.stringify(p.state.books.BTC),btc);
   assert.equal(JSON.stringify(p.state.books.ETH),eth);
-  assert.equal(p.state.books.LINK.events.at(-1).experimentalPilot.id,V4_SWEEP_SHORT_PILOT_ID);
-  const saved=JSON.parse(await readFile(join(dir,"active-regime-v4-paper.json"),"utf8"));
-  assert.equal(saved.books.LINK.position.experimentalPilot.id,V4_SWEEP_SHORT_PILOT_ID);
   const snap=p.snapshot(now);
-  assert.equal(snap.openPositions,3);
-  assert.equal(snap.maxConcurrentPositions,4);
-  assert.equal(snap.maxSameSidePositions,2);
-  assert.equal(snap.experimentalSweepShortSlot.thirdSameSideLimit,3);
+  assert.equal(snap.openPositions,2);
   assert.equal(snap.experimentalSweepShortSlot.profitabilityProven,false);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
@@ -107,7 +93,7 @@ test("unknown third SHORT and fourth total position remain blocked",async()=>{
   assert.equal(r.changed,false);
   assert.equal(r.reason,v4PolicyEntryGate(-1,"UNKNOWN").reason);
   assert.equal(p.state.books.LINK.position,null);
-  p.state.books.LINK=book();
+  p.state.books.LINK=book("V4_TREND_RECLAIM_SHORT");
   p.state.books.SOL={coin:"SOL",position:{side:1}};
   p.state.books.NEAR={coin:"NEAR",position:{side:1}};
   r=await p.observedQuote("LINK",quote,{},now);
@@ -116,28 +102,16 @@ test("unknown third SHORT and fourth total position remain blocked",async()=>{
   assert.equal(p.state.books.LINK.position,null);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
-test("pilot stricter net R can reject otherwise baseline-qualified fresh quotes without fake entries",async()=>{
+test("sweep short policy block takes precedence over any quote reward-risk calculation",async()=>{
  const {dir,p}=await harness();
  try{
-  let candidate=null;
-  for(let a=.04;a<.5;a+=.005){
-   const b=book(V4_SWEEP_SHORT_PILOT_POLICY,a);
-   const orig=applySpotPaperEntry(b,quote,p.state.profiles.LINK,{},now,
-    {maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.30});
-   const pilot=applySpotPaperEntry(b,quote,
-    v4EntryAdmissionForSlot(p.state.profiles.LINK,{allowed:true,pilot:true}).profile,
-    {},now,{maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.45});
-   if(orig.changed&&!pilot.changed){
-    candidate={a,reason:pilot.reason};break;
-   }
-  }
-  assert.ok(candidate,"Need a deterministic cost band between the two admission floors");
-  p.state.books.LINK=book(V4_SWEEP_SHORT_PILOT_POLICY,candidate.a);
+  p.state.books.LINK=book(V4_SWEEP_SHORT_PILOT_POLICY,.05);
   const before=JSON.stringify(p.state.books.LINK);
   const r=await p.observedQuote("LINK",quote,{},now);
   assert.equal(r.changed,false);
-  assert.match(r.reason,/NET_REFERENCE|REWARD|PORTFOLIO_DEFENSIVE/);
+  assert.equal(r.reason,"V4_SWEEP_SHORT_NEGATIVE_FORWARD_EVIDENCE");
   assert.equal(JSON.stringify(p.state.books.LINK),before);
+  assert.equal(p.state.books.LINK.position,null);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 test("existing SHORT stop still exits even when all four slots are occupied",async()=>{

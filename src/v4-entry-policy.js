@@ -7,7 +7,13 @@
 export const V4_POLICY_EVIDENCE_RUN="https://github.com/mebasitt86-spec/basit-multicoin-research/actions/runs/45360253199";
 export const V4_BLOCKED_POLICY="V4_TREND_RECLAIM_LONG";
 export const V4_SWEEP_LONG_POLICY="V4_SWEEP_RECLAIM_LONG";
-export const V4_BLOCKED_POLICIES=Object.freeze([V4_BLOCKED_POLICY,V4_SWEEP_LONG_POLICY]);
+export const V4_SWEEP_SHORT_POLICY="V4_SWEEP_RECLAIM_SHORT";
+// The saved forward sweep-short cohort is materially weaker than the trend-short
+// cohort. Block only NEW sweep shorts until the evidence is reviewed again.
+export const V4_BLOCKED_SWEEP_SHORT_POLICY=V4_SWEEP_SHORT_POLICY;
+export const V4_BLOCKED_POLICIES=Object.freeze([
+ V4_BLOCKED_POLICY,V4_SWEEP_LONG_POLICY,V4_BLOCKED_SWEEP_SHORT_POLICY
+]);
 const KNOWN=Object.freeze([
  "V4_TREND_RECLAIM_LONG","V4_TREND_RECLAIM_SHORT",
  "V4_SWEEP_RECLAIM_LONG","V4_SWEEP_RECLAIM_SHORT"
@@ -22,6 +28,9 @@ export function v4PolicyEntryGate(direction,policy){
  if(policy===V4_SWEEP_LONG_POLICY)
   return {allowed:false,reason:"V4_SWEEP_LONG_NEGATIVE_HISTORICAL_AND_FORWARD_EVIDENCE",
    source:"28_COIN_CLOSED_OHLC_PLUS_FIRST_TWO_QUOTE_EXITS_2026_11_25"};
+ if(policy===V4_BLOCKED_SWEEP_SHORT_POLICY)
+  return {allowed:false,reason:"V4_SWEEP_SHORT_NEGATIVE_FORWARD_EVIDENCE",
+   source:"SAVED_V4_FORWARD_POLICY_ATTRIBUTION_2026_12_10"};
  if(policy.endsWith("_LONG")&&side!==1||
     policy.endsWith("_SHORT")&&side!==-1)
   return {allowed:false,reason:"POLICY_SIDE_MISMATCH_FAIL_CLOSED"};
@@ -40,11 +49,17 @@ export function v4PolicyEntryGuardStatus(){
    savedObservedQuoteExits:{sample:2,wins:0,losses:2,netUSDT:-1.8481},
    reviewWasPositive:true,smallForwardSample:true,
    allEarlierHistoricalPeriodsNowDevelopmentData:true},
+  sweepShortForwardEvidence:{
+   closed:8,wins:2,losses:6,netUSDT:-1.6813,
+   profitFactor:0.281,expectancyUSDT:-0.21016,
+   stopExits:5,targetExits:1,timeExits:2,
+   quoteObservedExits:6,sampleQualifiedForProfitClaims:false,
+   decision:"TEMPORARILY_BLOCK_NEW_SWEEP_SHORTS_PENDING_FRESH_FORWARD_REVIEW"},
   validForNewEntries:KNOWN.filter(x=>!V4_BLOCKED_POLICIES.includes(x)),
   onlyNewPaperEntries:true,existingStopsTargetsAndExitsUnchanged:true,
   noArchivedTradeDataImported:true,noRealOrders:true,
-  researchDecision:"DEFENSIVELY_BLOCK_NEW_V4_TREND_LONG_AND_SWEEP_LONG",
+  researchDecision:"DEFENSIVELY_BLOCK_NEW_V4_TREND_LONG_AND_BOTH_SWEEP_DIRECTIONS",
   modifiedCandidateHoldoutNoLongerUntouched:true,
   profitabilityProven:false,
-  warning:"Blocking two losing LONG patterns is capital preservation, not reversal or proof of profit. Sweep LONG review was positive, forward sample is only two trades, and previous holdouts are now development data. Existing exits remain untouched; validate on new forward quote-observed data."};
+  warning:"Entry-only defensive gate: new trend LONG and both sweep directions are blocked; new trend SHORT remains experimental. Sweep SHORT is blocked after 8 saved forward closes (2 wins, 6 losses, -1.6813 USDT, PF 0.281), a small and unqualified sample. This is capital preservation, not proof of a profitable alternative. Existing positions, stops, targets and exits are unchanged. Review again only against fresh forward quote-observed evidence."};
 }

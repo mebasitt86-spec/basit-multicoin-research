@@ -259,7 +259,7 @@ test("legacy version-1 saved overlays retain source-linked close behavior",async
 
 
 
-test("existing V4 FIL version-1 leverage overlay migrates once without changing entry or size",async()=>{
+test("versionless legacy FIL overlay migrates from persisted source refs and verifies actual margin risk",async()=>{
  await withOverlay(async overlay=>{
   const now=7_500_000,entryTime=now-500;
   const book=makeBook("FIL",entryTime,{side:-1,entry:100,qty:.2,stop:101.48,target:96});
@@ -269,20 +269,24 @@ test("existing V4 FIL version-1 leverage overlay migrates once without changing 
   const key=Object.keys(overlay.state.positions)[0];
   const created=overlay.state.positions[key];
   const legacy={...created,stopPrice:book.position.stop,targetPrice:book.position.target};
-  for(const field of ["exitPlanVersion","initialStopPrice","sourceStopPrice","sourceTargetPrice",
-   "stopDistancePct","sourceStopDistancePct","targetDistancePct","riskRewardMultiple",
+  for(const field of ["exitPlanVersion","initialStopPrice","stopDistancePct",
+   "sourceStopDistancePct","targetDistancePct","riskRewardMultiple",
    "breakEvenTriggerPrice","breakEvenStopPrice","breakEvenArmed","breakEvenArmedAt",
    "modeledCostBps","modeledCostPct","effectiveStopPct","riskCapExceededAtUpgrade",
    "legacyExitPlanMigratedAt","legacyExitPlanMigration","marginStopRiskCapPct"])
    delete legacy[field];
-  legacy.exitPlanVersion=1;
-  overlay.state.positions[key]=legacy;
+  assert.equal(legacy.exitPlanVersion,undefined,
+   "legacy records have no version property at all");
   const preserved={entryPrice:legacy.entryPrice,qty:legacy.qty,marginUSDT:legacy.marginUSDT,
    notionalUSDT:legacy.notionalUSDT,leverage:legacy.leverage,entryFeeUSDT:legacy.entryFeeUSDT};
+  overlay.state.positions[key]=legacy;
   const later=now+1000;
   const quote=makeQuote("FIL",later,{bid:100.02,ask:100.04,spreadBps:2});
   quote.receivedAt=later-100;
-  await overlay.sync({engines:{V4:{FIL:book}},quotes:new Map([["FIL",quote]]),now:later});
+  const rotatedBook=makeBook("FIL",entryTime+60_000,
+   {side:-1,entry:102,qty:.2,stop:103.48,target:98});
+  const originalRotatedBook=structuredClone(rotatedBook);
+  await overlay.sync({engines:{V4:{FIL:rotatedBook}},quotes:new Map([["FIL",quote]]),now:later});
   const snap=overlay.snapshot({quotes:new Map([["FIL",quote]]),now:later});
   const p=snap.positions.find(x=>x.coin==="FIL"&&x.engine==="V4");
   assert.ok(p,"the existing FIL overlay remains open");
@@ -294,12 +298,42 @@ test("existing V4 FIL version-1 leverage overlay migrates once without changing 
   assert.equal(p.leverage,preserved.leverage);
   assert.ok(p.stopPrice>p.entryPrice,"short FIL stop must be above entry");
   assert.ok(p.targetPrice<p.entryPrice,"short FIL target must be below entry");
+  assert.equal(p.sourceStopPrice,book.position.stop,
+   "migration must retain the saved source stop, not the rotated source stop");
+  assert.equal(p.sourceTargetPrice,book.position.target,
+   "migration must retain the saved source target, not the rotated source target");
   assert.ok(Math.abs(p.riskRewardMultiple-2)<1e-8);
   assert.ok(p.stopDistancePct>p.sourceStopDistancePct);
   assert.equal(p.breakEvenArmed,false);
   assert.ok(p.legacyExitPlanMigratedAt);
-  assert.equal(overlay.state.events.some(e=>e.type==="SPOT_LEVERAGE_LEGACY_FIL_EXIT_PLAN_UPGRADED"),true);
-  assert.deepEqual(book,originalBook,"source V4 FIL position must remain byte-for-byte equivalent");
+  assert.equal(p.riskCapExceededAtUpgrade,false);
+  assert.ok(p.plannedStopLossUSDT<=p.marginUSDT*0.25+1e-8,
+   "planned stop loss must fit the actual 25% margin cap");
+  assert.ok(p.plannedStopRiskPctOfMargin<=25,
+   "actual stop-risk percentage must stay inside the cap");
+  assert.ok(Math.abs(p.plannedStopRiskPctOfMargin-
+   (p.plannedStopLossUSDT/p.marginUSDT*100))<0.001);
+  assert.equal(overlay.state.events.some(e=>
+   e.type==="SPOT_LEVERAGE_LEGACY_FIL_EXIT_PLAN_UPGRADED"),true);
+  assert.deepEqual(book,originalBook,"original source V4 FIL position remains untouched");
+  assert.deepEqual(rotatedBook,originalRotatedBook,"rotated source V4 FIL position remains untouched");
+ });
+});
+
+test("legacy snapshot derives stop risk from planned loss divided by actual margin",async()=>{
+ await withOverlay(async overlay=>{
+  const now=5_750_000,book=makeBook("FIL",now-500,
+   {side:-1,entry:100,qty:.2,stop:101,target:96});
+  const quote=makeQuote("FIL",now);
+  await overlay.sync({engines:{V4:{FIL:book}},quotes:new Map([["FIL",quote]]),now});
+  const key=Object.keys(overlay.state.positions)[0],saved=overlay.state.positions[key];
+  saved.plannedStopLossUSDT=8.6634;
+  saved.plannedStopRiskPctOfMargin=25; // stale, incorrect legacy value
+  const p=overlay.snapshot({quotes:new Map([["FIL",quote]]),now}).positions[0];
+  const actual=saved.plannedStopLossUSDT/saved.marginUSDT*100;
+  assert.ok(actual>25);
+  assert.ok(Math.abs(p.plannedStopRiskPctOfMargin-actual)<0.001);
+  assert.equal(p.riskCapExceeded,true);
  });
 });
 

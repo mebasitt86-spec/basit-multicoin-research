@@ -135,23 +135,41 @@ function freshMark(position,quote,now){
 // old inherited source TP/SL with the independent overlay plan.
 function upgradeLegacyFilPosition(saved,sourcePosition,quote,now){
  if(saved?.exitPlanVersion>=2||saved?.engine!=="V4"||saved?.coin!=="FIL"||
-    !sourcePosition||sourcePosition.side!==saved.side||
-    !finite(sourcePosition.entry)||!finite(sourcePosition.stop)||
-    !finite(sourcePosition.target)||sourcePosition.entry<=0||
-    sourcePosition.stop<=0||sourcePosition.target<=0||
-    saved.side*(sourcePosition.entry-sourcePosition.stop)<=0||
-    saved.side*(sourcePosition.target-sourcePosition.entry)<=0||
-    !finite(saved.entryPrice)||saved.entryPrice<=0)return null;
- const sourceEntryMs=sourceTime(sourcePosition.entryTime);
+    ![-1,1].includes(saved?.side)||!finite(saved.entryPrice)||saved.entryPrice<=0)
+  return null;
+ const sourceEntryMs=sourceTime(saved.sourceEntryAt);
  if(!sourceEntryMs||new Date(sourceEntryMs).toISOString()!==saved.sourceEntryAt)return null;
+
+ // Prefer the original structural reference persisted with this overlay. The
+ // active V4 FIL book may have rotated to another trade since the overlay was
+ // adopted; never migrate from a different source entry by matching coin alone.
+ const storedSourceValid=[
+  saved.sourceEntryPrice,saved.sourceStopPrice,saved.sourceTargetPrice
+ ].every(finite)&&saved.sourceEntryPrice>0&&saved.sourceStopPrice>0&&
+  saved.sourceTargetPrice>0&&
+  saved.side*(saved.sourceEntryPrice-saved.sourceStopPrice)>0&&
+  saved.side*(saved.sourceTargetPrice-saved.sourceEntryPrice)>0;
+ const liveEntryMs=sourceTime(sourcePosition?.entryTime);
+ const matchingLiveSource=sourcePosition&&liveEntryMs===sourceEntryMs&&
+  sourcePosition.side===saved.side&&
+  [sourcePosition.entry,sourcePosition.stop,sourcePosition.target].every(finite)&&
+  sourcePosition.entry>0&&sourcePosition.stop>0&&sourcePosition.target>0&&
+  saved.side*(sourcePosition.entry-sourcePosition.stop)>0&&
+  saved.side*(sourcePosition.target-sourcePosition.entry)>0?
+  sourcePosition:null;
+ const source=storedSourceValid?{
+  side:saved.side,entry:saved.sourceEntryPrice,
+  stop:saved.sourceStopPrice,target:saved.sourceTargetPrice
+ }:matchingLiveSource;
+ if(!source||source.side!==saved.side)return null;
+
  const feeBps=finite(saved.feeBps)?saved.feeBps:COSTS.V4.feeBps;
  const slippageBps=finite(saved.slippageBps)?saved.slippageBps:COSTS.V4.slippageBps;
  const observedSpread=validSpotQuote(quote,"FIL",now)?quote.spreadBps:null;
  const spreadBps=observedSpread??(finite(saved.entrySpreadBps)&&
    saved.entrySpreadBps>=0&&saved.entrySpreadBps<=MAX_SPREAD_BPS?
    saved.entrySpreadBps:MAX_SPREAD_BPS);
- const sourceStopDistancePct=Math.abs(sourcePosition.entry-sourcePosition.stop)/
-   sourcePosition.entry*100;
+ const sourceStopDistancePct=Math.abs(source.entry-source.stop)/source.entry*100;
  const minimumStopDistancePct=Math.max(0.25,
    (3*spreadBps+2*(feeBps+slippageBps))/100);
  const stopDistancePct=Math.max(sourceStopDistancePct*OVERLAY_STOP_BUFFER_MULTIPLE,
@@ -161,13 +179,26 @@ function upgradeLegacyFilPosition(saved,sourcePosition,quote,now){
  const targetPrice=saved.entryPrice*(1+saved.side*targetDistancePct/100);
  if(![sourceStopDistancePct,stopDistancePct,targetDistancePct,stopPrice,targetPrice]
    .every(finite)||stopPrice<=0||targetPrice<=0)return null;
+
+ const marginUSDT=saved.marginUSDT,notionalUSDT=saved.notionalUSDT;
+ if(!finite(marginUSDT)||marginUSDT<=0||!finite(notionalUSDT)||notionalUSDT<=0||
+    !finite(saved.leverage)||saved.leverage<SPOT_LEVERAGE_MIN||
+    saved.leverage>SPOT_LEVERAGE_MAX)return null;
  const modeledCostBps=2*feeBps+2*slippageBps+spreadBps;
  const effectiveStopPct=stopDistancePct+modeledCostBps/100;
- const riskPctOfMargin=saved.leverage*effectiveStopPct;
+ const plannedStopLossUSDT=notionalUSDT*effectiveStopPct/100;
+ // Calculate risk from actual saved margin and notional, not an assumed
+ // leverage multiplier. Do not mark a legacy position "protected" if it
+ // cannot meet the cap without resizing the user's existing exposure.
+ const plannedStopRiskPctOfMargin=plannedStopLossUSDT/marginUSDT*100;
+ if(![modeledCostBps,effectiveStopPct,plannedStopLossUSDT,
+      plannedStopRiskPctOfMargin].every(finite)||
+    plannedStopRiskPctOfMargin>SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT+1e-6)
+  return null;
  return {
   ...saved,
   stopPrice,targetPrice,initialStopPrice:stopPrice,
-  sourceStopPrice:sourcePosition.stop,sourceTargetPrice:sourcePosition.target,
+  sourceStopPrice:source.stop,sourceTargetPrice:source.target,
   exitPlanVersion:2,stopDistancePct,sourceStopDistancePct,targetDistancePct,
   riskRewardMultiple:OVERLAY_REWARD_RISK_MULTIPLE,
   breakEvenTriggerPrice:saved.entryPrice*(1+saved.side*stopDistancePct*OVERLAY_BREAK_EVEN_TRIGGER_R/100),
@@ -175,13 +206,13 @@ function upgradeLegacyFilPosition(saved,sourcePosition,quote,now){
   breakEvenArmed:false,breakEvenArmedAt:null,
   modeledCostBps,modeledCostPct:modeledCostBps/100,
   effectiveStopPct,
-  plannedStopRiskPctOfMargin:riskPctOfMargin,
-  plannedStopLossUSDT:saved.notionalUSDT*effectiveStopPct/100,
+  plannedStopRiskPctOfMargin,
+  plannedStopLossUSDT,
   feeBps,slippageBps,entrySpreadBps:spreadBps,
   marginStopRiskCapPct:SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT,
-  riskCapExceededAtUpgrade:riskPctOfMargin>SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT,
+  riskCapExceededAtUpgrade:false,
   legacyExitPlanMigratedAt:new Date(now).toISOString(),
-  legacyExitPlanMigration:"V4_FIL_OPEN_OVERLAY_TO_INDEPENDENT_ADAPTIVE_TP_SL",
+  legacyExitPlanMigration:"V4_FIL_OPEN_OVERLAY_TO_INDEPENDENT_TP_SL_RISK_VERIFIED",
   overlayOnly:true,paperOnly:true,realOrders:false
  };
 }
@@ -313,7 +344,7 @@ export class SpotLeverageOverlay{
     if(saved){
      // Migrate only the user's named, already-open V4 FIL leverage overlay.
      // Existing entry price, quantity, margin, notional and source V4 ledger stay intact.
-     if(engine==="V4"&&coin==="FIL"&&saved.exitPlanVersion<2){
+     if(engine==="V4"&&coin==="FIL"&&Number(saved.exitPlanVersion??1)<2){
       const upgraded=upgradeLegacyFilPosition(saved,sourcePosition,
        quotes?.get?.(coin)??null,now);
       if(upgraded){
@@ -326,7 +357,7 @@ export class SpotLeverageOverlay{
         stopPrice:saved.stopPrice,targetPrice:saved.targetPrice,
         leverage:saved.leverage,plannedStopRiskPctOfMargin:saved.plannedStopRiskPctOfMargin,
         riskCapExceeded:saved.riskCapExceededAtUpgrade,
-        note:"Migrated the existing FIL leverage overlay to independent 1.10x structural stop, 2R target and +1R fee-aware break-even. Existing leverage, size and entry are preserved."});
+        note:"Migrated the existing FIL leverage overlay from its saved source structural levels to independent 1.10x stop, 2R target and +1R fee-aware break-even. Saved entry, quantity, margin and notional are preserved; modeled stop loss was checked against actual margin and notional before migration."});
        changed=true;
       }
      }
@@ -591,6 +622,13 @@ export class SpotLeverageOverlay{
  snapshot({quotes=new Map(),now=this.clock()}={}){
   const positions=Object.values(this.state?.positions??{}).map(p=>{
    const mark=freshMark(p,quotes?.get?.(p.coin)??null,now);
+   const calculatedStopRiskPct=finite(p.marginUSDT)&&p.marginUSDT>0&&
+    finite(p.plannedStopLossUSDT)?
+    p.plannedStopLossUSDT/p.marginUSDT*100:
+    (finite(p.plannedStopRiskPctOfMargin)?p.plannedStopRiskPctOfMargin:null);
+   const riskCapExceeded=p.riskCapExceededAtUpgrade===true||
+    (finite(calculatedStopRiskPct)&&
+     calculatedStopRiskPct>SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT+1e-6);
    return {id:p.id,engine:p.engine,coin:p.coin,side:p.side===1?"LONG":"SHORT",
     leverage:p.leverage,marginUSDT:round(p.marginUSDT,6),
     notionalUSDT:round(p.notionalUSDT,6),qty:round(p.qty,8),
@@ -611,7 +649,8 @@ export class SpotLeverageOverlay{
     breakEvenArmed:p.breakEvenArmed===true,
     breakEvenArmedAt:p.breakEvenArmedAt??null,
     plannedStopLossUSDT:round(p.plannedStopLossUSDT,6),
-    plannedStopRiskPctOfMargin:round(p.plannedStopRiskPctOfMargin,3),
+    plannedStopRiskPctOfMargin:round(calculatedStopRiskPct,3),
+    riskCapExceeded,
     entryAt:p.overlayEntryAt,sourceEntryAt:p.sourceEntryAt,
     entryFootprintAt:p.entryFootprintAt??null,
     entryFootprint5mDeltaPct:p.entryFootprint5mDeltaPct??null,

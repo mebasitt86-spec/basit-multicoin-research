@@ -1502,14 +1502,19 @@ const server=http.createServer(async(req,res)=>{
       await syncSpotLeverageOverlay();
       const now=Date.now();
       const leverage=spotLeverageOverlay.snapshot({quotes:quoteObserver.quotes,now});
+      const footprint=quoteObserver.footprint.report(now,quoteObserver.quotes);
       if(leverage.mode!=="ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY"||
         leverage.paperOnly!==true||leverage.realOrders!==false||
         leverage.futuresDataUsed!==false||leverage.spotDataOnly!==true)
         return json(res,503,{error:"Spot-only leverage snapshot failed safety validation"});
+      if(footprint.mode!=="BINANCE_SPOT_AGGTRADE_FOOTPRINT_SHADOW"||
+        footprint.spotOnly!==true||footprint.futuresDataUsed!==false||
+        footprint.canCreateTrades!==false||footprint.canModifyLedgers!==false)
+        return json(res,503,{error:"Spot footprint shadow failed safety validation"});
       return json(res,200,{
         mode:"ACTIVE_SPOT_LEVERAGE_TRADING_PAGE",
         asOf:leverage.asOf,paperOnly:true,realOrders:false,futuresDataUsed:false,
-        engines:["V4","V8"],leverage
+        engines:["V4","V8"],leverage,footprint
       });
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/overview"){

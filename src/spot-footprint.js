@@ -130,7 +130,9 @@ export class SpotFootprintObserver{
   this.lastReceivedAt.set(trade.coin,receivedAt);
   this.receivedCount++;this.acceptedCount++;
   if(list.length>this.maxTradesPerCoin){
-   const remove=list.length-this.maxTradesPerCoin;
+   // Batch-prune 10% of the bounded buffer to avoid an O(n) shift per trade.
+   const remove=Math.max(list.length-this.maxTradesPerCoin,
+    Math.ceil(this.maxTradesPerCoin*.1));
    const removed=list.splice(0,remove);
    const lastDropped=Math.max(...removed.map(x=>x.tradeTime));
    this.droppedThroughTradeTime.set(trade.coin,Math.max(

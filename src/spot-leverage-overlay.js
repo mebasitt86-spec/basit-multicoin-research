@@ -158,9 +158,13 @@ export class SpotLeverageOverlay{
       delete this.lastDenied[engine][coin];
       continue;
      }
-     const closedSource=(book?.trades??[]).find(t=>
-       t?.entryTime===saved.sourceEntryAt&&
-       t?.coin===coin&&t?.side===(saved.side===1?"LONG":"SHORT")&&finite(t?.exitPrice));
+     const savedEntryMs=sourceTime(saved.sourceEntryAt);
+     const closedSource=(book?.trades??[]).find(t=>{
+      const tradeEntryMs=sourceTime(t?.entryTime),exitMs=sourceTime(t?.exitTime);
+      return tradeEntryMs===savedEntryMs&&exitMs!==null&&exitMs>=tradeEntryMs&&
+       exitMs<=now&&t?.coin===coin&&t?.side===(saved.side===1?"LONG":"SHORT")&&
+       finite(t?.exitPrice);
+     });
      if(closedSource){
       const exitPrice=Number(closedSource.exitPrice);
       const exitFee=saved.qty*exitPrice*saved.feeBps/10000;
@@ -202,6 +206,10 @@ export class SpotLeverageOverlay{
     const side=Number(sourcePosition.side);
     const sourceEntryMs=sourceTime(sourcePosition.entryTime);
     const sourceEntryAt=sourceEntryMs?new Date(sourceEntryMs).toISOString():null;
+    if(sourceEntryMs!==null&&sourceEntryMs>now){
+     this.lastDenied[engine][coin]={reason:"SOURCE_ENTRY_TIMESTAMP_IN_FUTURE",at:new Date(now).toISOString()};
+     continue;
+    }
     if(![-1,1].includes(side)||!sourceEntryAt||
        sourcePosition.entryQuoteSource!=="OBSERVED_SPOT_BOOK"||
        ![sourcePosition.entry,sourcePosition.qty,sourcePosition.stop,sourcePosition.target].every(finite)||

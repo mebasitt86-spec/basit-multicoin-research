@@ -1099,6 +1099,46 @@ async function runMissingLedgerFallback(browser){
    liquidityZones:actual.liquidity.length,errors:[]}));
  await ctx.close();
 }
+async function runLeveragePageGuest(browser){
+ const results=[];
+ for(const mobile of [false,true]){
+  const device=mobile?"mobile":"desktop",viewport=mobile?{width:390,height:844}:{width:1440,height:900};
+  const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
+  const page=await ctx.newPage(),errors=[],assets={};
+  page.on("pageerror",error=>errors.push(String(error.message).slice(0,240)));
+  page.on("response",response=>{
+   const path=new URL(response.url()).pathname;
+   if(path==="/leverage.js"||path==="/leverage.css")assets[path]=response.status();
+  });
+  const response=await page.goto(origin+"/leverage",{waitUntil:"domcontentloaded",timeout:20000});
+  await page.waitForSelector("#authGate",{state:"visible",timeout:5000});
+  await page.waitForTimeout(300);
+  const row={
+   device,status:response?.status()??null,title:await page.title(),
+   authGate:await page.locator("#authGate").isVisible(),
+   tradingAppHidden:await page.locator("#tradingApp").evaluate(el=>el.hidden),
+   passwordInputCount:await page.locator("#adminToken[type=password]").count(),
+   leverageLink:await page.locator('a[href="/leverage"]').count(),
+   assets,mobileBreakpoint:await page.evaluate(()=>matchMedia("(max-width:720px)").matches),
+   horizontalOverflow:await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),
+   errors
+  };
+  const anon=await page.request.get(origin+"/api/paper/v4/leverage",{timeout:8000});
+  row.anonymousApiStatus=anon.status();
+  row.anonymousApiRejected=anon.status()===401;
+  await page.screenshot({path:"reports/live-browser/leverage-guest-"+device+".png",
+   fullPage:true,animations:"disabled"});
+  if(row.status!==200||!row.title.includes("Leverage Trading")||
+   !row.authGate||!row.tradingAppHidden||row.passwordInputCount!==1||
+   row.assets["/leverage.js"]!==200||row.assets["/leverage.css"]!==200||
+   row.anonymousApiStatus!==401||!row.anonymousApiRejected||
+   (mobile&&!row.mobileBreakpoint)||row.horizontalOverflow||errors.length)
+    throw Error("Leverage page guest QA failed: "+JSON.stringify(row));
+  results.push(row);console.log("LEVERAGE_PAGE_GUEST_QA "+JSON.stringify(row));
+  await ctx.close();
+ }
+ return results;
+}
 let browser;
 try{
  await ready();await mkdir("reports/live-browser",{recursive:true});
@@ -1106,8 +1146,9 @@ try{
  const results=[];
  for(const device of ["desktop","mobile"])results.push(await runDevice(browser,device));
  await runMissingLedgerFallback(browser);
+ const leveragePage=await runLeveragePageGuest(browser);
  await writeFile("reports/live-browser/interactive-monitor-results.json",
-  JSON.stringify({source:"LOCAL_DEVELOPMENT_SERVER_SYNTHETIC_UI_FIXTURE",results},null,2));
+  JSON.stringify({source:"LOCAL_DEVELOPMENT_SERVER_SYNTHETIC_UI_FIXTURE",results,leveragePage},null,2));
 }finally{
  if(browser)await browser.close().catch(()=>{});
  server.kill("SIGTERM");

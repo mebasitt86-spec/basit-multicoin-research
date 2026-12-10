@@ -40,6 +40,6 @@ test("leverage UI rejects stale marks and never presents partial portfolio PnL a
 test("leverage page documents existing strategy levels and paper-only execution",()=>{
  assert.ok(html.includes("All entries, stops and targets remain sourced"));
  assert.ok(html.includes("NO LIVE ORDERS"));
- assert.ok(js.includes("leverage.stopPrice"));
- assert.ok(js.includes("leverage.targetPrice"));
+ assert.ok(js.includes("position.stopPrice"));
+ assert.ok(js.includes("position.targetPrice"));
 });

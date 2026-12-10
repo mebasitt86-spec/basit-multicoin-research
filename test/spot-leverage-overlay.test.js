@@ -68,20 +68,21 @@ test("V4 and V8 overlays are separate and never mutate source books",async()=>{
   assert.deepEqual(snap.positions.map(x=>x.engine).sort(),["V4","V8"]);
   assert.ok(snap.positions.every(x=>x.leverage>=10&&x.leverage<=50));
   assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=25));
-  assert.ok(snap.positions.every(x=>x.originalSpotEntryReused===undefined));
+  assert.ok(snap.positions.every(x=>x.originalSpotEntryReused===true));
  });
 });
 
 test("existing source position is adopted at current Spot price and is not backdated",async()=>{
  await withOverlay(async overlay=>{
   const now=3_000_000,oldEntry=now-20_000;
-  const book=makeBook("FIL",oldEntry,{entry:10,stop:9.8,target:10.6,qty:2});
+  const book=makeBook("FIL",oldEntry,{entry:10,stop:9.95,target:10.6,qty:2});
   const quote=makeQuote("FIL",now,{bid:10.1,ask:10.11,spreadBps:9});
   await overlay.sync({engines:{V4:{FIL:book}},quotes:new Map([["FIL",quote]]),now});
   const p=overlay.snapshot({quotes:new Map([["FIL",quote]]),now}).positions[0];
   assert.equal(p.adoptedAtActivation,true);
   assert.equal(p.sourceEntryAt,new Date(oldEntry).toISOString());
   assert.ok(p.entryAt!==p.sourceEntryAt);
+  assert.equal(p.originalSpotEntryReused,false);
   assert.ok(p.entryPrice>quote.ask);
   assert.equal(p.spotPrice,quote.bid);
  });

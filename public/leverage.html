@@ -77,6 +77,7 @@
       <span>Quote age limit: <b>1.5 seconds</b></span>
       <span>Maximum spread: <b>18 bps</b></span>
       <span>Stop-risk cap: <b>25% of overlay margin</b></span>
+       <span>Footprint: <b>Binance Spot aggTrade · shadow only</b></span>
      </div>
      <div id="positionGrid" class="position-grid"><div class="empty-state">Sign in to load Spot leverage positions.</div></div>
      <section id="tradeDetailPanel" class="trade-detail-panel" hidden aria-label="Selected leverage trade chart">
@@ -104,6 +105,12 @@
         <div class="trade-chart-stat"><small>Independent take profit</small><strong id="tradeChartTarget">—</strong></div>
         <div class="trade-chart-stat"><small>Break-even protection</small><strong id="tradeChartBreakEven">—</strong></div>
         <div class="trade-chart-progress"><div><small>Progress toward TP</small><b id="tradeChartProgressText">—</b></div><div class="trade-progress-track"><span id="tradeChartProgressBar"></span></div></div>
+        <section class="trade-chart-footprint" aria-label="Binance Spot trade footprint, shadow mode">
+         <div class="footprint-heading"><b>SPOT FOOTPRINT · SHADOW</b><span id="tradeChartFootprintState">Waiting for Spot trades</span></div>
+         <div id="tradeChartFootprint"></div>
+         <div id="tradeChartFootprintLevels" class="footprint-levels"></div>
+         <p class="muted">Executed Spot taker volume only. Price levels are not resting orders. Absorption is a candidate, not proof. This layer never changes entries or exits.</p>
+        </section>
         <p id="tradeChartNote" class="muted">Only saved trade levels and real Binance Spot candles are displayed. Lines are paper simulations, not exchange orders.</p>
        </aside>
       </div>

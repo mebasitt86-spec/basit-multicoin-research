@@ -554,9 +554,13 @@ async function syncSpotLeverageOverlay(){
  if(!spotLeverageOverlay||spotLeverageSyncBusy||!activeV4Paper||!v8Paper)return;
  spotLeverageSyncBusy=true;
  try{
+  const now=Date.now();
+  const footprints=new Map((quoteObserver.footprint?.coins??[]).map(coin=>[
+   coin,quoteObserver.footprint.snapshot(coin,now,quoteObserver.quotes.get(coin)??null)
+  ]));
   await spotLeverageOverlay.sync({
    engines:{V4:activeV4Paper.state.books,V8:v8Paper.state.books},
-   quotes:quoteObserver.quotes,now:Date.now()
+   quotes:quoteObserver.quotes,footprints,now
   });
  }catch(err){console.warn("SPOT_LEVERAGE_OVERLAY_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
  finally{spotLeverageSyncBusy=false;}
@@ -1513,7 +1517,8 @@ const server=http.createServer(async(req,res)=>{
         return json(res,503,{error:"Spot footprint shadow failed safety validation"});
       return json(res,200,{
         mode:"ACTIVE_SPOT_LEVERAGE_TRADING_PAGE",
-        asOf:leverage.asOf,paperOnly:true,realOrders:false,futuresDataUsed:false,
+        asOf:leverage.asOf,executionMode:"PAPER_ONLY",liveExecutionEnabled:false,
+        paperOnly:true,realOrders:false,futuresDataUsed:false,
         engines:["V4","V8"],leverage,footprint
       });
     }

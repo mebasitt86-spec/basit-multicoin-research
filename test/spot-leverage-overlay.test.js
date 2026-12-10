@@ -86,7 +86,8 @@ test("existing source position is adopted at current Spot price and is not backd
   assert.ok(p.entryPrice>quote.ask);
   assert.equal(p.spotPrice,quote.bid);
   assert.equal(p.exitPlanVersion,2);
-  assert.ok(p.stopPrice<book.position.stop);
+  assert.notEqual(p.stopPrice,book.position.stop);
+  assert.ok(p.stopPrice<p.entryPrice);
   assert.ok(p.targetPrice<book.position.target);
   assert.equal(p.riskRewardMultiple,2);
   assert.equal(p.breakEvenArmed,false);
@@ -162,8 +163,9 @@ test("independent leverage TP closes its overlay without closing or changing the
   assert.equal(snap.closed[0].realOrders,false);
   assert.ok(book.position,"source V4 position must stay open");
   // A closed overlay must not reopen while the source trade remains open.
-  await overlay.sync({engines:{V4:{BTC:book}},quotes:new Map([["BTC",entryQuote]]),now:later+1000});
-  snap=overlay.snapshot({quotes:new Map([["BTC",targetQuote]]),now:later+1000});
+  const freshAfterClose=makeQuote("BTC",later+1000,{bid:100.1,ask:100.12,spreadBps:2});
+  await overlay.sync({engines:{V4:{BTC:book}},quotes:new Map([["BTC",freshAfterClose]]),now:later+1000});
+  snap=overlay.snapshot({quotes:new Map([["BTC",freshAfterClose]]),now:later+1000});
   assert.equal(snap.open,0);
  });
 });

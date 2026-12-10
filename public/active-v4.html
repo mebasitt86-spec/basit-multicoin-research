@@ -63,7 +63,7 @@
      <button type="button" data-desk-tab="closed">Closed trades <span id="deskClosedCount">—</span></button>
      <button type="button" data-desk-tab="watch">★ My follow list</button>
     </div>
-    <select id="deskEngine" aria-label="Filter trading engine"><option value="all">All engines</option><option>V4</option><option>V5</option><option>FAILED LONG</option><option>V8</option><option>V8A</option><option>V9</option><option>V10</option><option>V11</option></select>
+    <select id="deskEngine" aria-label="Filter trading engine"><option value="all">All engines</option><option>V4</option><option>V5</option><option>FAILED LONG</option><option>V8</option><option>V8A</option><option>V8B</option><option>V9</option><option>V10</option><option>V11</option></select>
     <input id="deskSearch" type="search" placeholder="Search symbol" aria-label="Search trades">
    </div>
    <div id="deskRows" class="desk-rows"><p class="empty">Sign in to view saved positions and exits.</p></div>
@@ -114,6 +114,9 @@
 <details class="panel research-panel"><summary><strong>V8A · anchored-entry execution challenger</strong> <span id="v8aStatus">Sign in to view</span></summary>
 <p class="fine">Independent eight-wallet paper ledger. Uses the exact V8 closed-candle signal, but saves a fixed structural stop/target and waits for a fresh observed quote at or better than the anchored price. A crossed structure invalidates the setup permanently. Same virtual risk limits as V8; no leverage, funding or real orders. Compare separately against V8.</p>
 <div class="history-wrap"><table><thead><tr><th>Coin</th><th>Pending / open</th><th>Entry / stop / target</th><th>Unrealized</th><th>Closed / realized</th><th>Last gate</th></tr></thead><tbody id="v8aRows"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div></details>
+<details class="panel research-panel"><summary><strong>V8B · 5m + order-book confirmed entry challenger</strong> <span id="v8bStatus">Sign in to view</span></summary>
+<p class="fine">Separate eight-wallet forward paper test. Reuses V8 signals and anchored structural levels, but waits for a completed 5m trend confirmation and three persistent, fresh order-book observations before entry. Experimental gates only; no leverage, funding, live orders or automatic promotion.</p>
+<div class="history-wrap"><table><thead><tr><th>Coin</th><th>Pending / open</th><th>Entry / stop / target</th><th>Unrealized</th><th>Closed / realized</th><th>Entry confirmation / last gate</th></tr></thead><tbody id="v8bRows"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div></details>
 <details class="panel research-panel">
  <summary><strong>Futures leverage lab · aggressive margin scenarios</strong></summary>
  <p class="fine">Read-only arithmetic for future USDT-M Futures research. It does not change V4/V8 position size, touch any paper ledger, or send orders. The same notional at higher leverage needs less margin but has the same stop loss. Holding a fixed margin while increasing leverage increases notional and stop risk.</p>

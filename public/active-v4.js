@@ -43,14 +43,14 @@ function renderDesk(){
  const match=r=>(filter==="all"||r.engine===filter)&&(!search||(r.coin+"USDT").includes(search));
  const display=r=>{
   const m=r.displayMark,age=Number.isFinite(m?.ageMs)?m.ageMs+deskRequestMs+Math.max(0,performance.now()-deskReceipt):NaN;
-  return m?.displayOnly===true&&m.executionEligible===false&&Number.isFinite(m.netUnrealizedUSDT)&&Number.isFinite(age)&&age>=0&&age<=15000?{...m,age}:null;
+  return m?.displayOnly===true&&m.executionEligible===false&&Number.isFinite(m.netUnrealizedUSDT)&&Number.isFinite(age)&&age>=0&&age<=1500?{...m,age}:null;
  };
  const priced=r=>!!display(r);
  const currentPnL=r=>display(r)?.netUnrealizedUSDT??null;
  const deskPnl=v=>Number.isFinite(v)?(v>0?"+":"")+f(v,4)+" USDT":"UNAVAILABLE";
  $("deskOpenCount").textContent=d.open.length;$("deskClosedCount").textContent=d.closed.length;
- const snapshotAge=deskRequestMs+Math.max(0,performance.now()-deskReceipt),snapshotFresh=Number.isFinite(snapshotAge)&&snapshotAge<=10000;
- $("deskUpdated").textContent=(deskError?"RECONNECTING":snapshotFresh?"● LIVE · 1s refresh":"STALE")+" · "+new Date(d.asOf).toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh",hour12:false})+" Riyadh";
+ const snapshotAge=deskRequestMs+Math.max(0,performance.now()-deskReceipt),snapshotFresh=Number.isFinite(snapshotAge)&&snapshotAge<=1500;
+ $("deskUpdated").textContent=(deskError?"RECONNECTING":snapshotFresh?"● FRESH · quote ≤1.5s":"STALE / WAITING FOR FRESH QUOTE")+" · "+new Date(d.asOf).toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh",hour12:false})+" Riyadh";
  const stats=d.engines.map(g=>{
   const positions=d.open.filter(r=>r.engine===g.engine);
   const marked=positions.filter(priced).length;
@@ -382,7 +382,7 @@ function renderSpotVenues(r){
  rows.innerHTML=r.rows.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b> · '+e(x.venue)+'</td><td>'+e(Number.isFinite(x.bid)?px(x.bid)+" / "+px(x.ask):"—")+'</td><td>'+e(fmt(x.spreadBps))+'</td><td>'+e(fmt(x.bidTopUSDT)+" / "+fmt(x.askTopUSDT))+'</td><td>'+e(fmt(x.modeledImmediateRoundTripBps))+'</td><td>'+e(fmt(x.sampleAgeMs/1000,1)+"s · "+(x.error??x.freshness??"UNKNOWN")+(x.depthComplete===false?" · INSUFFICIENT DEPTH":""))+'</td></tr>').join("")||'<tr><td colspan="6">Waiting for first samples.</td></tr>';
 }
 function renderV8ForwardResearch(r,variant="V8"){
- const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V8A:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
+ const prefix=variant.toLowerCase(),mode={V8:"V8_MARKET_RETEST_FORWARD_PAPER",V8A:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",V8B:"V8B_CONFIRMED_EXECUTION_FORWARD_PAPER",V9:"V9_TRANSITION_SWEEP_FORWARD_PAPER",V10:"V10_ADAPTIVE_FORWARD_PAPER",V11:"V11_STRUCTURE_FORWARD_PAPER"}[variant];
  const status=$(prefix+"Status"),rows=$(prefix+"Rows");if(!status||!rows)return;
  if(authRequired||r?.mode!==mode||r.realOrders!==false||!Array.isArray(r.coins)){status.textContent="Unavailable";rows.innerHTML='<tr><td colspan="6">No verified forward records.</td></tr>';return;}
  const entryGate=r.entryPaused===true?"PAPER NEW ENTRIES PAUSED · exits stay active":r.entriesEnabled===true?"PAPER NEW ENTRIES ENABLED":"PAPER ENTRY STATE UNKNOWN";
@@ -451,6 +451,7 @@ function renderSummary(){
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");
+ renderV8ForwardResearch(s.v8bForwardResearch,"V8B");
  renderV8ForwardResearch(s.v9ForwardResearch,"V9");
  renderV8ForwardResearch(s.v10ForwardResearch,"V10");
  renderV8ForwardResearch(s.v11ForwardResearch,"V11");

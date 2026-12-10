@@ -38,11 +38,14 @@ test("leverage UI rejects stale marks and never presents partial portfolio PnL a
  assert.ok(js.includes("age<=Number(model.snapshot?.maximumQuoteAgeMs??1500)"));
  assert.ok(js.includes("freshCount===all.length"));
  assert.ok(js.includes(':null;'));
- assert.ok(html.includes("No liquidation claim"));
+ assert.ok(html.includes("Simulation limits"));
 });
 
 test("leverage page documents existing strategy levels and paper-only execution",()=>{
- assert.ok(html.includes("All entries, stops and targets remain sourced"));
+ assert.ok(html.includes("Each new overlay gets its own Spot-derived stop, 2R target"));
+ assert.ok(js.includes("INDEPENDENT SL"));
+ assert.ok(js.includes("INDEPENDENT TP"));
+ assert.ok(js.includes("breakEvenArmed"));
  assert.ok(html.includes("NO LIVE ORDERS"));
  assert.ok(js.includes("position.stopPrice"));
  assert.ok(js.includes("position.targetPrice"));

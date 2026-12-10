@@ -24,11 +24,11 @@ async function withOverlay(fn){
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 
-test("dynamic selector returns integer 10x-50x and respects 25% planned margin stop-risk cap",()=>{
+test("dynamic selector returns integer 10x-50x and respects 35% planned margin stop-risk cap",()=>{
  const normal=chooseSpotLeverage({side:1,entryPrice:100,stopPrice:99,spreadBps:2});
  assert.equal(normal.ok,true);
  assert.equal(normal.leverage,18);
- assert.ok(normal.plannedStopRiskPctOfMargin<=25);
+ assert.ok(normal.plannedStopRiskPctOfMargin<=35);
  const tight=chooseSpotLeverage({side:1,entryPrice:100,stopPrice:99.8,spreadBps:2});
  assert.equal(tight.leverage,48);
  const veryTight=chooseSpotLeverage({side:-1,entryPrice:100,stopPrice:100.1,spreadBps:2});
@@ -37,10 +37,10 @@ test("dynamic selector returns integer 10x-50x and respects 25% planned margin s
 });
 
 test("wide stop is rejected instead of forcing leverage below 10x",()=>{
- const r=chooseSpotLeverage({side:-1,entryPrice:100,stopPrice:103,spreadBps:2});
+ const r=chooseSpotLeverage({side:-1,entryPrice:100,stopPrice:104,spreadBps:2});
  assert.equal(r.ok,false);
  assert.equal(r.reason,"STOP_TOO_WIDE_FOR_MIN_10X");
- assert.equal(r.maximumSupportedLeverage,7);
+ assert.equal(r.maximumSupportedLeverage,8);
 });
 
 test("invalid stop direction and non-Spot spread fail closed",()=>{

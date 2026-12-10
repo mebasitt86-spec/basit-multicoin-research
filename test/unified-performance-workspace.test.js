@@ -12,7 +12,8 @@ test("unified desk preserves legacy scope, shows new wallets, recognizes duplica
  const groups={V4:{books:{},costs},V9:{books:{DOGE:book},costs},V10:{books:{DOGE:{...book,trades:[{...trade,entryTime:new Date(now-3599999).toISOString()}]}},costs}};
  const before=JSON.stringify(groups),legacy=activeTradeDesk(groups,new Map(),now),all=activeTradeDesk(groups,new Map(),now,null,{includeResearch:true});
  assert.equal(legacy.engines.length,3);assert.equal(legacy.closed.length,0);
- assert.equal(all.engines.length,7);assert.equal(all.closed.length,2);assert.equal(all.overlappingClosedGroups,1);
+ assert.equal(all.engines.length,9);assert.equal(all.closed.length,2);assert.equal(all.overlappingClosedGroups,1);
+ assert.ok(["V8","V8A","V8B","V9","V10","V11"].every(name=>all.engines.some(x=>x.engine===name)));
  const v=all.engines.find(x=>x.engine==="V10");assert.equal(v.performance.recordedFeesUSDT,.2);assert.equal(v.performance.historyReconciled,true);
  assert.equal(v.performance.closedDrawdownUSDT,2.2);assert.equal(v.performance.expectancyUSDT,-2.2);assert.equal(v.performance.qualified,false);
  assert.equal(JSON.stringify(groups),before);

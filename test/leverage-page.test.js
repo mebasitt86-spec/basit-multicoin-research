@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+const [html,js,css,server] = await Promise.all([
+ readFile(new URL("../public/leverage.html",import.meta.url),"utf8"),
+ readFile(new URL("../public/leverage.js",import.meta.url),"utf8"),
+ readFile(new URL("../public/leverage.css",import.meta.url),"utf8"),
+ readFile(new URL("../src/server.js",import.meta.url),"utf8")
+]);
+
+test("dedicated leverage page uses separately served same-origin assets",()=>{
+ assert.match(html,/<title>Leverage Trading/);
+ assert.match(html,/href="\/leverage\.css"/);
+ assert.match(html,/src="\/leverage\.js"/);
+ assert.match(server,/url\.pathname==="\/leverage"/);
+ assert.match(server,/url\.pathname==="\/leverage-trading"/);
+ assert.match(server,/"\/leverage\.js"/);
+ assert.match(server,/"\/leverage\.css"/);
+ assert.ok(css.includes(".position-grid"));
+});
+
+test("leverage page calls protected Spot-only endpoint with same dashboard token",()=>{
+ assert.ok(js.includes('"/api/paper/v4/leverage"'));
+ assert.ok(js.includes('sessionStorage.getItem("basitAdminToken")'));
+ assert.ok(js.includes('Authorization:"Bearer "+model.token'));
+ assert.ok(js.includes('payload.mode!=="ACTIVE_SPOT_LEVERAGE_TRADING_PAGE"'));
+ assert.ok(js.includes("payload.futuresDataUsed!==false"));
+ assert.ok(js.includes("payload.leverage?.spotDataOnly!==true"));
+});
+
+test("leverage UI rejects stale marks and never presents partial portfolio PnL as total",()=>{
+ assert.ok(js.includes('position.markStatus==="FRESH_SPOT_TOP_OF_BOOK_INDICATIVE"'));
+ assert.ok(js.includes("age<=Number(model.snapshot?.maximumQuoteAgeMs??1500)"));
+ assert.ok(js.includes("freshCount===all.length"));
+ assert.ok(js.includes(':null;'));
+ assert.ok(html.includes("No liquidation claim"));
+});
+
+test("leverage page documents existing strategy levels and paper-only execution",()=>{
+ assert.ok(html.includes("All entries, stops and targets remain sourced"));
+ assert.ok(html.includes("NO LIVE ORDERS"));
+ assert.ok(js.includes("leverage.stopPrice"));
+ assert.ok(js.includes("leverage.targetPrice"));
+});

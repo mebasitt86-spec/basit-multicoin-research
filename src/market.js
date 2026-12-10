@@ -3,9 +3,11 @@ import {COINS,INTERVAL_MS,NON_BINANCE,TIMEFRAMES} from "./config.js";
 const cache=new Map();
 const BASE="https://data-api.binance.vision/api/v3/klines";
 const MAX_BARS=6000;
+// 5m is an internal confirmation feed for V8B, not a selectable strategy timeframe.
+const FETCH_TIMEFRAMES=new Set([...TIMEFRAMES,"5m"]);
 
 export function validateCandles(bars, tf) {
-  if(!TIMEFRAMES.includes(tf))throw new Error("Invalid timeframe");
+  if(!FETCH_TIMEFRAMES.has(tf))throw new Error("Invalid timeframe");
   if(!Array.isArray(bars)||bars.length<2)throw new Error("Not enough candles");
   let previous=-1;
   for(const [i,b] of bars.entries()) {
@@ -19,7 +21,7 @@ export function validateCandles(bars, tf) {
 
 export async function fetchCandles(coin, timeframe, bars=1500, opts={}) {
   if(!COINS.includes(coin)||NON_BINANCE.has(coin))throw new Error(`${coin} unavailable on Binance spot; a verified data-provider adapter is required`);
-  if(!TIMEFRAMES.includes(timeframe))throw new Error("Invalid timeframe");
+  if(!FETCH_TIMEFRAMES.has(timeframe))throw new Error("Invalid timeframe");
   if(!Number.isInteger(bars)||bars<100||bars>MAX_BARS)throw new Error("bars must be 100–6000");
   const key=`${coin}_${timeframe}_${bars}`;
   const now=opts.now??Date.now();

@@ -6,6 +6,7 @@ import {mkdir,writeFile} from "node:fs/promises";
 const base=new URL((process.env.TRADING_PAPER_BASE_URL||
   "https://paper-dashboard-production-38bafbd3.up.railway.app").replace(/\/+$/,"")+"/");
 const target=new URL("/",base);
+const verifyProductionLeverage=process.env.GITHUB_EVENT_NAME==="push";
 await mkdir("reports/live-browser",{recursive:true});
 const browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox"]});
 const results=[];
@@ -92,6 +93,29 @@ try{
    await page.screenshot({
     path:"reports/live-browser/"+row.screenshot,fullPage:true,animations:"disabled"
    });
+
+   if(verifyProductionLeverage){
+    const leverageResponse=await page.goto(new URL("/leverage",base).href,
+     {waitUntil:"domcontentloaded",timeout:25000});
+    await page.waitForTimeout(500);
+    row.leveragePageStatus=leverageResponse?.status()??null;
+    row.leveragePageTitle=await page.title();
+    row.leverageAuthGate=await page.locator("#authGate").isVisible().catch(()=>false);
+    row.leverageAppHidden=await page.locator("#tradingApp").evaluate(el=>el.hidden).catch(()=>false);
+    row.leverageTokenInputCount=await page.locator("#adminToken[type=password]").count();
+    row.leverageAssets={};
+    for(const path of ["/leverage.js","/leverage.css"]){
+     const asset=await page.request.get(new URL(path,base).href,{timeout:10000});
+     row.leverageAssets[path]=asset.status();
+    }
+    const leverageApi=await page.request.get(new URL("/api/paper/v4/leverage",base).href,{timeout:10000});
+    row.leverageAnonymousApiStatus=leverageApi.status();
+    row.leverageAnonymousApiRejected=row.leverageAnonymousApiStatus===401;
+    row.leverageHorizontalOverflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
+    row.leverageScreenshot="leverage-guest-"+device+".png";
+    await page.screenshot({path:"reports/live-browser/"+row.leverageScreenshot,
+     fullPage:true,animations:"disabled"});
+   }else row.leveragePageSkippedUntilMainDeploy=true;
   }catch(error){
    row.error=String(error?.message||error).slice(0,400);
   }
@@ -125,6 +149,16 @@ for(const r of results){
  if(r.device==="mobile"&&!r.mobileMediaQuery)failures.push("mobile breakpoint not active");
  if(r.horizontalOverflow)failures.push("horizontal page overflow");
  if(!r.chartContainerVisible||!r.chartRuntimeLoaded||!r.chartScriptPresent)failures.push("self-hosted chart shell/runtime missing");
+ if(verifyProductionLeverage){
+  if(r.leveragePageStatus!==200||!r.leveragePageTitle?.includes("Leverage Trading")||
+      !r.leverageAuthGate||!r.leverageAppHidden||r.leverageTokenInputCount!==1)
+   failures.push("dedicated leverage page guest/auth shell mismatch");
+  if(r.leverageAssets?.["/leverage.js"]!==200||r.leverageAssets?.["/leverage.css"]!==200)
+   failures.push("dedicated leverage page assets missing");
+  if(r.leverageAnonymousApiStatus!==401||!r.leverageAnonymousApiRejected)
+   failures.push("anonymous leverage API was not rejected");
+  if(r.leverageHorizontalOverflow)failures.push("leverage page horizontal overflow");
+  }
  if(!r.oldClassicTabsAbsent)failures.push("retired classic tabs are visible");
  if(r.errors.some(e=>e.type==="js"))failures.push("browser JavaScript exception");
  if(failures.length){

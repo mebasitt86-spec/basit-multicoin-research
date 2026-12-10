@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="color-scheme" content="dark">
+ <title>Leverage Trading · V4 + V8 Spot Overlay</title>
+ <link rel="stylesheet" href="/leverage.css">
+ <script src="/leverage.js" defer></script>
+</head>
+<body>
+ <div class="app-shell">
+  <header class="topbar">
+   <a class="brand" href="/" aria-label="Back to main trading terminal">
+    <span class="brand-mark">B</span>
+    <span><b>BASIT <em>TRADING</em></b><small>SPOT-BASED LEVERAGE</small></span>
+   </a>
+   <nav class="main-nav" aria-label="Main navigation">
+    <a href="/">V4 Trading Terminal</a>
+    <a class="active" href="/leverage" aria-current="page">Leverage Trading</a>
+   </nav>
+   <div class="top-actions">
+    <span id="connectionStatus" class="status-pill">● CONNECTING</span>
+    <button id="refreshButton" class="button secondary" type="button">Refresh</button>
+    <button id="logoutButton" class="button secondary" type="button" hidden>Sign out</button>
+   </div>
+  </header>
+
+  <main class="page">
+   <section class="hero">
+    <div>
+     <p class="eyebrow">V4 + V8 · INDEPENDENT PAPER OVERLAYS</p>
+     <h1>Leverage Trading</h1>
+     <p class="hero-copy">Automatic 10×–50× leverage, selected separately for every eligible V4 and V8 trade. All entries, stops and targets remain sourced from the existing Spot strategies.</p>
+    </div>
+    <div class="hero-tags">
+     <span class="tag good">SPOT DATA ONLY</span>
+     <span class="tag">PAPER SIMULATION</span>
+     <span class="tag warn">NO LIVE ORDERS</span>
+    </div>
+   </section>
+
+   <section id="authGate" class="panel auth-panel" aria-label="Secure sign in">
+    <div>
+     <p class="eyebrow">SECURE DASHBOARD ACCESS</p>
+     <h2>Unlock leverage positions</h2>
+     <p class="muted">Use the same Railway ADMIN_TOKEN as the main V4 dashboard. The key stays in this browser tab and is sent only in the authorization header.</p>
+    </div>
+    <form id="authForm" class="auth-form" autocomplete="off">
+     <label for="adminToken">Administrator access key</label>
+     <input id="adminToken" type="password" minlength="32" required autocomplete="off" spellcheck="false" placeholder="Paste your Railway ADMIN_TOKEN">
+     <button class="button primary" type="submit">Unlock Leverage Trading</button>
+     <p id="authError" class="error" role="status" aria-live="polite"></p>
+    </form>
+   </section>
+
+   <section id="tradingApp" hidden>
+    <section class="kpi-grid" aria-label="Leverage overview">
+     <article class="kpi"><small>OPEN LEVERAGED OVERLAYS</small><strong id="openCount">—</strong><span id="openMeta">V4 and V8 tracked separately</span></article>
+     <article class="kpi"><small>MODELED MARGIN ALLOCATED</small><strong id="marginTotal">—</strong><span>USDT · display sum across independent wallets</span></article>
+     <article class="kpi"><small>MODELED NOTIONAL</small><strong id="notionalTotal">—</strong><span>USDT · not exchange exposure</span></article>
+     <article class="kpi"><small>LIVE INDICATIVE NET P&amp;L</small><strong id="livePnl">—</strong><span id="markCoverage">Only fresh Spot marks are counted</span></article>
+    </section>
+
+    <section class="panel live-panel">
+     <div class="section-heading">
+      <div><p class="eyebrow">LIVE POSITION MONITOR</p><h2>Leveraged positions</h2></div>
+      <div class="filters">
+       <label class="sr-only" for="engineFilter">Filter engine</label>
+       <select id="engineFilter"><option value="ALL">All engines</option><option value="V4">V4 only</option><option value="V8">V8 only</option></select>
+       <label class="sr-only" for="coinSearch">Search coin</label>
+       <input id="coinSearch" type="search" placeholder="Search coin…">
+      </div>
+     </div>
+     <div class="legend-line">
+      <span>Quote age limit: <b>1.5 seconds</b></span>
+      <span>Maximum spread: <b>18 bps</b></span>
+      <span>Stop-risk cap: <b>35% of overlay margin</b></span>
+     </div>
+     <div id="positionGrid" class="position-grid"><div class="empty-state">Sign in to load Spot leverage positions.</div></div>
+     <div id="deniedPanel" class="denied-panel" hidden>
+      <h3>Trades not admitted to leverage</h3>
+      <p class="muted">A source Spot position can remain open while its leverage overlay is rejected. The original strategy trade is not changed.</p>
+      <div id="deniedRows" class="denied-list"></div>
+     </div>
+    </section>
+
+    <section class="lower-grid">
+     <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">OVERLAY-ONLY RECORDS</p><h2>Closed leveraged simulations</h2></div><span id="closedCount" class="count-pill">0 closed</span></div>
+      <div class="table-scroll">
+       <table>
+        <thead><tr><th>Engine / coin</th><th>Side</th><th>Leverage</th><th>Margin</th><th>Entry → exit</th><th>Net P&amp;L</th><th>Reason / time</th></tr></thead>
+        <tbody id="closedRows"><tr><td colspan="7">No leveraged overlay exits yet.</td></tr></tbody>
+       </table>
+      </div>
+     </section>
+     <section class="panel method-panel">
+      <p class="eyebrow">AUTOMATIC RISK ENGINE</p>
+      <h2>How leverage is selected</h2>
+      <div class="formula">Leverage = min(50, floor(35 ÷ effective stop distance %))</div>
+      <p class="muted">Effective stop distance includes the source trade's Spot entry-to-stop distance, assumed round-trip fees, slippage and observed spread.</p>
+      <div class="rule-row"><span>Minimum leverage</span><b>10×</b></div>
+      <div class="rule-row"><span>Maximum leverage</span><b>50×</b></div>
+      <div class="rule-row"><span>Stop-risk ceiling</span><b>35% of margin</b></div>
+      <div class="rule-row"><span>Modeled fee</span><b>10 bps per side</b></div>
+      <div class="rule-row"><span>Modeled slippage</span><b>5 bps per side</b></div>
+      <div class="rule-row"><span>Source quote</span><b>Binance Spot</b></div>
+      <p class="warning-note">A trade whose stop is too wide to support 10× is rejected. Leverage is never forced just to create a position.</p>
+     </section>
+    </section>
+
+    <section class="panel safety-panel">
+     <div class="section-heading"><div><p class="eyebrow">EXECUTION &amp; RISK BOUNDARIES</p><h2>What this page does — and does not do</h2></div><span class="tag good">SOURCE STRATEGIES UNCHANGED</span></div>
+     <div class="safety-grid">
+      <div><b>Spot-only pricing</b><p>Entry and mark prices come from the existing Binance Spot quote stream. No Futures prices or candle look-ahead are used for the leverage overlay.</p></div>
+      <div><b>Independent overlay</b><p>V4 and V8 leverage records are stored separately from their source paper positions. Original entry signals, quantities, stops, targets and ledgers are not edited.</p></div>
+      <div><b>Freshness and depth</b><p>Stale quotes are shown as NOT PRICED. The page also reports when the visible Spot top-of-book quantity is smaller than the simulated leveraged quantity.</p></div>
+      <div><b>No liquidation claim</b><p>Funding, maintenance margin, liquidation tiers and exchange order execution are not modeled. This is not a Binance Futures position or a guaranteed stop.</p></div>
+     </div>
+     <p id="dataStamp" class="data-stamp">Waiting for authenticated Spot snapshot…</p>
+    </section>
+   </section>
+   <footer><a href="/">← Back to V4 Trading Terminal</a><span>Separate V4 / V8 paper overlays · no broker connection</span></footer>
+  </main>
+ </div>
+</body>
+</html>

@@ -299,6 +299,7 @@ export class SpotLeverageOverlay{
     plannedStopRiskPctOfMargin:round(p.plannedStopRiskPctOfMargin,3),
     entryAt:p.overlayEntryAt,sourceEntryAt:p.sourceEntryAt,
     adoptedAtActivation:p.adoptedAtActivation,
+    originalSpotEntryReused:p.originalSpotEntryReused,
     markStatus:mark.markStatus,indicativeNetPnlUSDT:mark.indicativeNetPnlUSDT,
     quoteAgeMs:mark.quoteAgeMs,spreadBps:mark.spreadBps??null,
     exitSideTopDepthQty:mark.exitSideTopDepthQty??null,

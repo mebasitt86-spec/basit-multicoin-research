@@ -8,7 +8,10 @@ import {quoteIsFresh} from "./spot-quotes.js";
 
 export const SPOT_LEVERAGE_MIN=10;
 export const SPOT_LEVERAGE_MAX=50;
-export const SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT=35;
+export const SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT=25;
+const OVERLAY_STOP_BUFFER_MULTIPLE=1.10;
+const OVERLAY_REWARD_RISK_MULTIPLE=2;
+const OVERLAY_BREAK_EVEN_TRIGGER_R=1;
 const MAX_QUOTE_AGE_MS=1500;
 const MAX_SPREAD_BPS=18;
 const COSTS=Object.freeze({
@@ -32,7 +35,7 @@ const seed=now=>({
  * Chooses integer leverage from 10x to 50x from the current Spot entry-to-stop
  * distance, observed Spot spread, and the existing paper engine's fee/slippage
  * assumptions. The planned stop loss (including these modeled costs) is capped
- * at 35% of the overlay margin. This is a simulation guard, not a liquidation
+ * at 25% of the overlay margin. This is a simulation guard, not a liquidation
  * guarantee; gaps and exchange maintenance margin are not modeled.
  */
 export function chooseSpotLeverage({
@@ -102,6 +105,51 @@ function freshMark(position,quote,now){
   executableFillProven:false};
 }
 
+
+// Independently manage new leverage overlays from fresh Binance Spot quotes.
+// This never mutates or closes the source V4/V8 paper book.
+function progressIndependentExit(position,quote,now){
+ if(!quoteIsFresh(quote,now,MAX_QUOTE_AGE_MS)||
+    quote?.coin!==position.coin||quote?.symbol!==position.coin+"USDT"||
+    !finite(quote.bid)||!finite(quote.ask)||quote.bid<=0||quote.ask<quote.bid||
+    !finite(quote.spreadBps)||quote.spreadBps<0||
+    quote.receivedAt<sourceTime(position.overlayEntryAt))
+  return {changed:false,position};
+ const side=position.side;
+ const executable=side===1?quote.bid:quote.ask;
+ let next=position,armedNow=false;
+ if(position.breakEvenArmed!==true&&finite(position.breakEvenTriggerPrice)&&
+    finite(position.breakEvenStopPrice)&&
+    side*(executable-position.breakEvenTriggerPrice)>=0){
+  next={...position,stopPrice:position.breakEvenStopPrice,
+   breakEvenArmed:true,breakEvenArmedAt:new Date(quote.receivedAt).toISOString()};
+  armedNow=true;
+ }
+ const targetHit=side*(executable-position.targetPrice)>=0;
+ const stopHit=side*(executable-next.stopPrice)<=0;
+ let reason=null;
+ // Targets require a normal spread. Protective stops may still use the
+ // observed executable side during a wide spread, just as urgent paper stops do.
+ if(targetHit&&quote.spreadBps<=MAX_SPREAD_BPS)reason="OVERLAY_TARGET_TOUCH";
+ else if(stopHit)reason=next.breakEvenArmed?"OVERLAY_BREAKEVEN_STOP":"OVERLAY_STOP_TOUCH";
+ if(!reason)return {changed:armedNow,position:next,armedNow};
+ const depth=side===1?quote.bidQty:quote.askQty;
+ if(!finite(depth)||depth<position.qty)
+  return {changed:armedNow,position:next,armedNow,blocked:"INSUFFICIENT_TOP_OF_BOOK_DEPTH"};
+ const exitPrice=executable*(1-side*position.slippageBps/10000);
+ const exitFee=position.qty*exitPrice*position.feeBps/10000;
+ const pnl=side*position.qty*(exitPrice-position.entryPrice)-position.entryFeeUSDT-exitFee;
+ if(![exitPrice,exitFee,pnl].every(finite)||exitPrice<=0)
+  return {changed:armedNow,position:next,armedNow,blocked:"INVALID_SPOT_EXIT_ESTIMATE"};
+ return {changed:true,position:null,armedNow,closed:{
+  reason,exitPrice:round(exitPrice,10),exitFeeUSDT:round(exitFee,8),
+  netPnlUSDT:round(pnl,6),exitQuoteAt:new Date(quote.receivedAt).toISOString(),
+  exitQuoteAgeMs:now-quote.receivedAt,exitSpreadBps:round(quote.spreadBps,3),
+  exitSideTopDepthQty:depth,topLevelDepthSufficient:true,
+  breakEvenArmed:next.breakEvenArmed===true
+ }};
+}
+
 export class SpotLeverageOverlay{
  constructor(dir,{clock=Date.now}={}){
   this.dir=resolve(dir);
@@ -153,6 +201,49 @@ export class SpotLeverageOverlay{
     const savedKey=savedEntry?.[0]??null,saved=savedEntry?.[1]??null;
     const sourcePosition=book?.position??null;
     if(saved){
+     // Version-2 overlays own their exits. Legacy version-1 positions retain
+     // their saved source-linked exit behavior and are not silently repriced.
+     if(saved.exitPlanVersion>=2){
+      const progress=progressIndependentExit(saved,quotes?.get?.(coin)??null,now);
+      if(progress.changed){
+       if(progress.position){
+        this.state.positions[savedKey]=progress.position;
+        if(progress.armedNow)this.state.events.push({
+         at:progress.position.breakEvenArmedAt,type:"SPOT_LEVERAGE_BREAK_EVEN_ARMED",
+         engine,coin,sourceEntryAt:saved.sourceEntryAt,
+         stopPrice:progress.position.stopPrice,
+         note:"After +1R, the overlay stop moved to estimated fee-aware break-even."
+        });
+       }else{
+        const result=progress.closed;
+        const closed={id:saved.id,engine,coin,
+         side:saved.side===1?"LONG":"SHORT",leverage:saved.leverage,
+         marginUSDT:saved.marginUSDT,notionalUSDT:saved.notionalUSDT,qty:saved.qty,
+         entryPrice:saved.entryPrice,exitPrice:result.exitPrice,
+         entryAt:saved.overlayEntryAt,sourceEntryAt:saved.sourceEntryAt,
+         exitAt:result.exitQuoteAt,netPnlUSDT:result.netPnlUSDT,
+         entryFeeUSDT:saved.entryFeeUSDT,exitFeeUSDT:result.exitFeeUSDT,
+         executionSource:"BINANCE_SPOT_BEST_BID_ASK",
+         sourceExitReason:result.reason,exitQuoteAgeMs:result.exitQuoteAgeMs,
+         exitSpreadBps:result.exitSpreadBps,
+         exitSideTopDepthQty:result.exitSideTopDepthQty,
+         topLevelDepthSufficient:result.topLevelDepthSufficient,
+         breakEvenArmed:result.breakEvenArmed,
+         exitPlanVersion:saved.exitPlanVersion,
+         overlayOnly:true,paperOnly:true,realOrders:false,
+         note:"Independent leverage overlay exit from a fresh Spot executable-side quote with sufficient visible top-level depth. Simulated, not a broker fill. The source V4/V8 paper position is unchanged."};
+        this.state.closed.push(closed);
+        this.state.events.push({at:result.exitQuoteAt,type:"SPOT_LEVERAGE_PAPER_EXIT",
+         engine,coin,sourceEntryAt:saved.sourceEntryAt,
+         reason:result.reason,netPnlUSDT:result.netPnlUSDT,
+         executionSource:"BINANCE_SPOT_BEST_BID_ASK"});
+        delete this.state.positions[savedKey];
+       }
+       changed=true;
+      }
+      // Do not recreate this overlay while its source trade remains open.
+      continue;
+     }
      if(sourcePosition&&sourceTime(sourcePosition.entryTime)&&
         new Date(sourceTime(sourcePosition.entryTime)).toISOString()===saved.sourceEntryAt){
       delete this.lastDenied[engine][coin];
@@ -219,6 +310,10 @@ export class SpotLeverageOverlay{
      this.lastDenied[engine][coin]={reason:"SOURCE_SPOT_POSITION_INVALID",at:new Date(now).toISOString()};
      continue;
     }
+    // A completed overlay must not reopen merely because the source paper
+    // trade remains open after its independent TP/SL was reached.
+    if(this.state.closed.some(row=>row.engine===engine&&row.coin===coin&&
+       row.sourceEntryAt===sourceEntryAt))continue;
     const originalEntryFresh=now>=sourceEntryMs&&now-sourceEntryMs<=MAX_QUOTE_AGE_MS&&
       quote.receivedAt>=sourceEntryMs;
     const adoptedAtActivation=!originalEntryFresh;
@@ -247,7 +342,24 @@ export class SpotLeverageOverlay{
      continue;
     }
     const costs=COSTS[engine];
-    const choice=chooseSpotLeverage({side,entryPrice,stopPrice:sourcePosition.stop,
+    // Keep the source ATR/structure stop distance as the per-trade volatility
+    // anchor, but give the leverage overlay its own buffered stop and 2R target.
+    // The minimum floor prevents extremely tight source stops being dominated
+    // by Spot spread, fees and slippage.
+    const sourceStopDistancePct=Math.abs(sourcePosition.entry-sourcePosition.stop)/
+      sourcePosition.entry*100;
+    const minimumStopDistancePct=Math.max(0.25,
+      (3*spreadBps+2*(costs.feeBps+costs.slippageBps))/100);
+    const stopDistancePct=Math.max(sourceStopDistancePct*OVERLAY_STOP_BUFFER_MULTIPLE,
+      minimumStopDistancePct);
+    const stopPrice=entryPrice*(1-side*stopDistancePct/100);
+    const targetDistancePct=stopDistancePct*OVERLAY_REWARD_RISK_MULTIPLE;
+    const targetPrice=entryPrice*(1+side*targetDistancePct/100);
+    if(!(finite(stopPrice)&&stopPrice>0&&finite(targetPrice)&&targetPrice>0)){
+     this.lastDenied[engine][coin]={reason:"OVERLAY_EXIT_LEVELS_INVALID",at:new Date(now).toISOString()};
+     continue;
+    }
+    const choice=chooseSpotLeverage({side,entryPrice,stopPrice,
       spreadBps,feeBps:costs.feeBps,slippageBps:costs.slippageBps});
     if(!choice.ok){
      this.lastDenied[engine][coin]={...choice,at:new Date(now).toISOString()};
@@ -259,10 +371,20 @@ export class SpotLeverageOverlay{
     const position={
      id:randomUUID(),engine,coin,side,sourceEntryAt,
      sourceEntryPrice:sourcePosition.entry,
-     entryPrice,stopPrice:sourcePosition.stop,targetPrice:sourcePosition.target,
+     entryPrice,stopPrice,targetPrice,
+     initialStopPrice:stopPrice,
+     sourceStopPrice:sourcePosition.stop,sourceTargetPrice:sourcePosition.target,
+     exitPlanVersion:2,
+     stopDistancePct:choice.stopDistancePct,
+     sourceStopDistancePct,
+     targetDistancePct,
+     riskRewardMultiple:OVERLAY_REWARD_RISK_MULTIPLE,
+     breakEvenTriggerPrice:entryPrice*(1+side*stopDistancePct*OVERLAY_BREAK_EVEN_TRIGGER_R/100),
+     breakEvenStopPrice:entryPrice*(1+side*choice.modeledCostBps/10000),
+     breakEvenArmed:false,
      overlayEntryAt:new Date(now).toISOString(),
      marginUSDT,notionalUSDT,qty,leverage:choice.leverage,
-     stopDistancePct:choice.stopDistancePct,modeledCostBps:choice.modeledCostBps,
+     modeledCostBps:choice.modeledCostBps,
      effectiveStopPct:choice.effectiveStopPct,
      plannedStopRiskPctOfMargin:choice.plannedStopRiskPctOfMargin,
      plannedStopLossUSDT:notionalUSDT*choice.effectiveStopPct/100,
@@ -280,7 +402,8 @@ export class SpotLeverageOverlay{
     this.state.positions[sourceKey(engine,coin,sourceEntryAt)]=position;
     this.state.events.push({at:new Date(now).toISOString(),type:"SPOT_LEVERAGE_PAPER_ENTRY",
      engine,coin,side:side===1?"LONG":"SHORT",leverage:choice.leverage,
-     marginUSDT,notionalUSDT,entryPrice,stopPrice:sourcePosition.stop,
+     marginUSDT,notionalUSDT,entryPrice,stopPrice,targetPrice,
+     stopDistancePct,targetDistancePct,riskRewardMultiple:OVERLAY_REWARD_RISK_MULTIPLE,
      plannedStopRiskPctOfMargin:choice.plannedStopRiskPctOfMargin,
      adoptedAtActivation,sourceEntryAt});
     delete this.lastDenied[engine][coin];
@@ -303,6 +426,18 @@ export class SpotLeverageOverlay{
     notionalUSDT:round(p.notionalUSDT,6),qty:round(p.qty,8),
     entryPrice:p.entryPrice,spotPrice:mark.spotPrice,
     stopPrice:p.stopPrice,targetPrice:p.targetPrice,
+    initialStopPrice:p.initialStopPrice??p.stopPrice,
+    sourceStopPrice:p.sourceStopPrice??null,
+    sourceTargetPrice:p.sourceTargetPrice??null,
+    exitPlanVersion:p.exitPlanVersion??1,
+    stopDistancePct:round(p.stopDistancePct,6),
+    sourceStopDistancePct:round(p.sourceStopDistancePct,6),
+    targetDistancePct:round(p.targetDistancePct,6),
+    riskRewardMultiple:round(p.riskRewardMultiple,4),
+    breakEvenTriggerPrice:round(p.breakEvenTriggerPrice,10),
+    breakEvenStopPrice:round(p.breakEvenStopPrice,10),
+    breakEvenArmed:p.breakEvenArmed===true,
+    breakEvenArmedAt:p.breakEvenArmedAt??null,
     plannedStopLossUSDT:round(p.plannedStopLossUSDT,6),
     plannedStopRiskPctOfMargin:round(p.plannedStopRiskPctOfMargin,3),
     entryAt:p.overlayEntryAt,sourceEntryAt:p.sourceEntryAt,
@@ -333,7 +468,10 @@ export class SpotLeverageOverlay{
    closedCount:this.state?.closed?.length??0,
    totalMarginUSDT:round(positions.reduce((sum,p)=>sum+p.marginUSDT,0),6),
    aggregationWarning:"V4 and V8 are independent hypothetical overlays. Total margin is a display sum only, not one funded portfolio or shared wallet.",
-   note:"Per-trade leverage is selected from the existing Spot entry-to-stop distance and observed Spot spread. Existing source entries/stops/targets/signals/ledgers remain unchanged. Previously open source positions are adopted at a fresh current Spot quote, never backdated. P&L is indicative Spot top-of-book math, not a Futures fill or liquidation estimate. Large leveraged quantities may exceed visible top-level Spot depth."
+   exitPlan:{version:2,stopBufferMultiple:OVERLAY_STOP_BUFFER_MULTIPLE,
+    rewardRiskMultiple:OVERLAY_REWARD_RISK_MULTIPLE,breakEvenTriggerR:OVERLAY_BREAK_EVEN_TRIGGER_R,
+    marginStopRiskCapPct:SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT},
+   note:"New overlays derive an independent stop from 1.10x the source Spot structural stop distance (with a spread/fee/slippage floor), set an independent 2R target, and move the overlay stop to fee-aware break-even after +1R. Existing version-1 open overlays retain their saved levels; new rules apply to new overlay entries only. Source V4/V8 books remain unchanged. Fresh Spot quotes only; sampled top-of-book exits are paper estimates, not exchange fills. Large leveraged quantities may exceed visible Spot depth."
   };
  }
 }

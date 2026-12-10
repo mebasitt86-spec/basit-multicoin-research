@@ -193,7 +193,7 @@ function showSignIn(){
   history.innerHTML='<tr><td colspan="7">Sign in to view saved V4 exits. No trade count is available while signed out.</td></tr>';
  const notice=$("v4AuthNotice");if(notice)notice.hidden=false;
  for(const k of ["v10","v11","exitStudy"]){put(k+"Status","Sign in to view");if($(k+"Rows"))$(k+"Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';}
- put("serverStatus","SIGN-IN REQUIRED");put("v9Status","Sign in to view");if($("v9Rows"))$("v9Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8Status","Sign in to view");if($("v8Rows"))$("v8Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("lossDefenseStatus","Sign in to view V4 risk mode");
+ put("serverStatus","SIGN-IN REQUIRED");put("v9Status","Sign in to view");if($("v9Rows"))$("v9Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8Status","Sign in to view");if($("v8Rows"))$("v8Rows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("v8bStatus","Sign in to view");if($("v8bRows"))$("v8bRows").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';put("lossDefenseStatus","Sign in to view V4 risk mode");
  put("liveStatus","PLEASE SIGN IN");
  put("chartError","Sign in to load protected chart and trading data.");
 }

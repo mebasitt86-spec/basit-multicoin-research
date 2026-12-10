@@ -83,7 +83,8 @@
    if(!model.snapshot){
     $("positionGrid").innerHTML='<div class="empty-state">'+esc(error.message)+'</div>';
    }else{
-    $("dataStamp").textContent="Latest fetch failed. Existing snapshot is not being treated as current: "+String(error.message).slice(0,140);
+    render(); // Re-age every mark so a failed refresh cannot leave stale P&L on screen.
+    $("dataStamp").textContent="Latest fetch failed. Existing snapshot is not current: "+String(error.message).slice(0,140);
    }
   }finally{model.busy=false;}
  }

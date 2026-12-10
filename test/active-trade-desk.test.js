@@ -37,16 +37,14 @@ test("protected route and local follow controls exist, and no live orders are ro
  assert.doesNotMatch(js,/placeOrder|createOrder/);
 });
 
-test("display-only mark remains available after strict expiry and expires at bounded age",()=>{
- const old={...q,receivedAt:now-4000};
- const d=activeTradeDesk({V4:{books:{UNI:b},costs}},new Map([["UNI",old]]),now);
+test("open trade display hides marks older than the 1.5-second freshness limit",()=>{
+ const stale={...q,receivedAt:now-1600};
+ const d=activeTradeDesk({V4:{books:{UNI:b},costs}},new Map([["UNI",stale]]),now);
  assert.equal(d.open[0].mark.markStatus,"STALE_QUOTE");
  assert.equal(d.engines[0].unrealizedNetUSDT,null);
- assert.equal(d.open[0].displayMark.displayOnly,true);
- assert.equal(d.open[0].displayMark.executionEligible,false);
- assert.equal(d.open[0].displayMark.ageMs,4000);
- assert.ok(d.open[0].displayMark.netUnrealizedUSDT>0);
- assert.equal(deskIndicativeMark("UNI",p,{...q,receivedAt:now-15001},null,costs,now),null);
+ assert.equal(d.open[0].displayMark,null);
+ assert.equal(deskIndicativeMark("UNI",p,{...q,receivedAt:now-1500},null,costs,now).maxAgeMs,1500);
+ assert.equal(deskIndicativeMark("UNI",p,{...q,receivedAt:now-1501},null,costs,now),null);
 });
 test("display chooses newest same-symbol observation and flags wide spread and shallow depth",()=>{
  const rest={...q,bid:97,ask:98,askQty:.01,receivedAt:now-50};
@@ -109,9 +107,9 @@ test("runtime desk audit uses indicative valuations without pretending strict ma
  const groups={V4:{books:{UNI:{...b,capital:1000,realizedEquity:1003}},costs},V5:{books:{},costs},"FAILED LONG":{books:{},costs}};
  const before=JSON.stringify(groups),ws=new Map([["UNI",{...q,receivedAt:now-4000}]]);
  const r=deskLiveCoverage(activeTradeDesk(groups,ws,now));
- assert.equal(r.open,1);assert.equal(r.displayMarked,1);assert.equal(r.strictMarked,0);
- assert.equal(r.realized,3);assert.ok(r.unrealized>0);assert.ok(Math.abs(r.combined-(3+r.unrealized))<1e-10);
- assert.equal(r.rows[0].currentPrice,q.ask);assert.equal(r.rows[0].strictStatus,"STALE_QUOTE");
+ assert.equal(r.open,1);assert.equal(r.displayMarked,0);assert.equal(r.strictMarked,0);
+ assert.equal(r.realized,3);assert.equal(r.unrealized,null);assert.equal(r.combined,null);
+ assert.equal(r.rows[0].currentPrice,null);assert.equal(r.rows[0].strictStatus,"STALE_QUOTE");
  assert.equal(r.realOrders,false);assert.equal(JSON.stringify(groups),before);
  const stale=deskLiveCoverage(activeTradeDesk(groups,new Map(),now));
  assert.equal(stale.displayMarked,0);assert.equal(stale.unrealized,null);assert.equal(stale.combined,null);

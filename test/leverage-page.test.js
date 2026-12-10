@@ -27,6 +27,7 @@ test("leverage page calls protected Spot-only endpoint with same dashboard token
  assert.ok(js.includes('payload.mode!=="ACTIVE_SPOT_LEVERAGE_TRADING_PAGE"'));
  assert.ok(js.includes("payload.futuresDataUsed!==false"));
  assert.ok(js.includes("payload.leverage?.spotDataOnly!==true"));
+ assert.ok(js.includes('$("authError").textContent="";void loadSnapshot();startPolling();'));
 });
 
 test("leverage UI rejects stale marks and never presents partial portfolio PnL as total",()=>{

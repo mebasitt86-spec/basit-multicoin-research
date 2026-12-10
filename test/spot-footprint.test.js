@@ -86,7 +86,7 @@ test("duplicate aggregate IDs are ignored and bounded buffers disclose lost wind
  }
  assert.equal(observer.receive(agg(101,now,"SELL",.4),now-1),false);
  const out=observer.snapshot("FIL",now);
- assert.equal(out.droppedRows,1);
+ assert.equal(out.droppedRows,10);
  assert.equal(out.windows["5m"].complete,false);
  assert.equal(out.bufferCompleteFor60m,false);
 });

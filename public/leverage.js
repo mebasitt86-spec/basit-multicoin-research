@@ -189,7 +189,6 @@
   const pnlLabel=mark.fresh?money(mark.pnl):"NOT PRICED";
   const pnlTone=mark.fresh?signClass(mark.pnl):"";
   const exposure=Number(position.notionalUSDT);
-  const margin=Number(position.marginUSDT);
   const marginRoe=mark.fresh&&margin>0?mark.pnl/margin*100:null;
   const equityAtMark=mark.fresh&&margin>0?margin+mark.pnl:null;
   const onePctAdverseMarginImpact=Number(position.leverage);

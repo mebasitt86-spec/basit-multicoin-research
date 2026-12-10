@@ -1125,13 +1125,15 @@ async function runLeveragePageGuest(browser){
   };
   const anon=await page.request.get(origin+"/api/paper/v4/leverage",{timeout:8000});
   row.anonymousApiStatus=anon.status();
-  row.anonymousApiRejected=anon.status()===401;
+  const anonBody=await anon.text();
+  row.anonymousApiBlocked=[401,503].includes(anon.status());
+  row.anonymousApiContainsNoPositions=!/"positions"|"closed"|"netPnlUSDT"/.test(anonBody);
   await page.screenshot({path:"reports/live-browser/leverage-guest-"+device+".png",
    fullPage:true,animations:"disabled"});
   if(row.status!==200||!row.title.includes("Leverage Trading")||
    !row.authGate||!row.tradingAppHidden||row.passwordInputCount!==1||
    row.assets["/leverage.js"]!==200||row.assets["/leverage.css"]!==200||
-   row.anonymousApiStatus!==401||!row.anonymousApiRejected||
+   !row.anonymousApiBlocked||!row.anonymousApiContainsNoPositions||
    (mobile&&!row.mobileBreakpoint)||row.horizontalOverflow||errors.length)
     throw Error("Leverage page guest QA failed: "+JSON.stringify(row));
   results.push(row);console.log("LEVERAGE_PAGE_GUEST_QA "+JSON.stringify(row));

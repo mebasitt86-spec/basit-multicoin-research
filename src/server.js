@@ -43,6 +43,7 @@ import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
+import {SpotLeverageOverlay} from "./spot-leverage-overlay.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {originalLossRiskReport} from "./original-loss-risk-guard.js";
@@ -157,6 +158,13 @@ if(V5_SHADOW_ENABLED){
 }
 let v8Paper=null,v8InitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){try{v8Paper=await new V8ForwardShadow(process.env.DATA_DIR,{expand:true,entriesEnabled:process.env.V8_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v8InitError=String(err?.message??err).slice(0,120);console.warn("V8_INIT_WARNING "+v8InitError);}}
+// New V4 + baseline V8 leverage overlay: Spot quotes only, separate persisted state.
+let spotLeverageOverlay=null,spotLeverageOverlayInitError=null;
+if(activeV4Paper&&v8Paper){
+ try{spotLeverageOverlay=await new SpotLeverageOverlay(process.env.DATA_DIR).init();}
+ catch(err){spotLeverageOverlayInitError=String(err?.message??err).slice(0,150);
+  console.warn("SPOT_LEVERAGE_OVERLAY_INIT_WARNING "+spotLeverageOverlayInitError);}
+}
 let v8aPaper=null,v8aInitError=null;
 const V8A_FORWARD_PAPER_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT&&process.env.V8A_FORWARD_PAPER_ENABLED==="true";
 if(V8A_FORWARD_PAPER_ENABLED){try{v8aPaper=await new V8ForwardShadow(process.env.DATA_DIR,{variant:"V8A",entriesEnabled:process.env.V8A_FORWARD_PAPER_ENTRIES_ENABLED==="true"}).init();}catch(err){v8aInitError=String(err?.message??err).slice(0,150);console.warn("V8A_INIT_WARNING "+v8aInitError);}}
@@ -541,6 +549,18 @@ async function persistBtcMomentum(){
 const exactExitDepth=new ExactExitDepthObserver();
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
 const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_COSTS},V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},"FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS},V8:{books:v8Paper?.state?.books,costs:V8_COSTS},V8A:{books:v8aPaper?.state?.books,costs:V8_COSTS},V8B:{books:v8bPaper?.state?.books,costs:V8_COSTS},V9:{books:v9Paper?.state?.books,costs:V8_COSTS},V10:{books:v10Paper?.state?.books,costs:V8_COSTS},V11:{books:v11Paper?.state?.books,costs:V8_COSTS}});
+let spotLeverageSyncBusy=false;
+async function syncSpotLeverageOverlay(){
+ if(!spotLeverageOverlay||spotLeverageSyncBusy||!activeV4Paper||!v8Paper)return;
+ spotLeverageSyncBusy=true;
+ try{
+  await spotLeverageOverlay.sync({
+   engines:{V4:activeV4Paper.state.books,V8:v8Paper.state.books},
+   quotes:quoteObserver.quotes,now:Date.now()
+  });
+ }catch(err){console.warn("SPOT_LEVERAGE_OVERLAY_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
+ finally{spotLeverageSyncBusy=false;}
+}
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
 try{
   const saved=JSON.parse(await readFile(leadLagPath,"utf8"));
@@ -1470,9 +1490,11 @@ const server=http.createServer(async(req,res)=>{
     // any Original/Challenger trade or any historical backtest fill.
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/overview"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
+      await syncSpotLeverageOverlay();
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
         telegramNotifications:v4Telegram?.health()??null,
+        activeSpotLeverage:spotLeverageOverlay?.snapshot({quotes:quoteObserver.quotes,now:Date.now()})??null,activeSpotLeverageInitError:spotLeverageOverlayInitError,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v8aForwardResearch:v8aPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8aInitError,v8bForwardResearch:v8bPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8bInitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
         matchedExitReview,closedTradeReview,blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,extendedResearch:extendedResearch?.report()??null,extendedResearchInitError,structuralResearch:structuralResearch?.report()??null,structuralResearchInitError,executionResearch:executionResearch?.report()??null,executionResearchInitError,silverQuoteHealth:silverStream.health(),exactExitDepth:exactExitDepth.report(),spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,bitgetSilverPaper:bitgetSilverPaper?.report()??null,bitgetSilverInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
@@ -1996,6 +2018,11 @@ server.listen(PORT,HOST,()=>{
   }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
+    if(spotLeverageOverlay){
+      void syncSpotLeverageOverlay();
+      setInterval(()=>void syncSpotLeverageOverlay(),1000).unref();
+      console.log("V4 + V8 dynamic 10x-50x leverage overlay enabled; Binance Spot prices only; no Futures data or orders.");
+    }
     if(activeV4Paper){
       // Independently scan CLOSED 30m bars every 2.5 minutes, including after
       // resume. Quotes may only create V4 entries in the NEXT live bar.

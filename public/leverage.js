@@ -98,6 +98,7 @@
  }
  function card(position){
   const mark=evaluatedMark(position),risk=Number(position.plannedStopRiskPctOfMargin);
+  const independent=Number(position.exitPlanVersion)>=2;
   const riskWidth=Math.max(0,Math.min(100,finite(risk)?risk/Number(model.snapshot.marginStopRiskCapPct??35)*100:0));
   const depth=position.topLevelDepthSufficient===true?"TOP DEPTH OK":
    position.exitSideTopDepthQty==null?"DEPTH UNKNOWN":"TOP DEPTH SHORT";
@@ -115,6 +116,10 @@
    Math.abs(position.stopPrice-position.entryPrice)/position.entryPrice*100:null;
   const targetMove=finite(position.entryPrice)&&finite(position.targetPrice)?
    Math.abs(position.targetPrice-position.entryPrice)/position.entryPrice*100:null;
+  const shownStopDistance=independent&&finite(position.stopDistancePct)?position.stopDistancePct:stopMove;
+  const shownTargetDistance=independent&&finite(position.targetDistancePct)?position.targetDistancePct:targetMove;
+  const protection=independent?(position.breakEvenArmed?"BREAK-EVEN LOCKED":"LOCKS AT +1R"):
+   "LEGACY SOURCE LEVELS";
   return `<article class="position-card">
    <div class="card-head">
     <div>
@@ -141,12 +146,12 @@
     <div class="stat"><small>Modelled risk cap</small><b>${fmt(model.snapshot.marginStopRiskCapPct,0)}% margin</b></div>
    </div>
    <div class="card-levels">
-    <div class="level"><small>Inherited stop</small><b>${price(position.stopPrice)}</b></div>
-    <div class="level"><small>Inherited target</small><b>${price(position.targetPrice)}</b></div>
-    <div class="level"><small>Move to stop</small><b>${finite(stopMove)?fmt(stopMove,3)+"%":"—"}</b></div>
+    <div class="level"><small>${independent?"INDEPENDENT SL · CURRENT":"LEGACY SOURCE SL"}</small><b>${price(position.stopPrice)}</b></div>
+    <div class="level"><small>${independent?"INDEPENDENT TP · "+fmt(position.riskRewardMultiple,1)+"R":"LEGACY SOURCE TP"}</small><b>${price(position.targetPrice)}</b></div>
+    <div class="level"><small>Initial SL distance</small><b>${finite(shownStopDistance)?fmt(shownStopDistance,3)+"%":"—"}</b></div>
+    <div class="level"><small>TP distance</small><b>${finite(shownTargetDistance)?fmt(shownTargetDistance,3)+"%":"—"}</b></div>
     <div class="level"><small>Planned stop loss</small><b>${money(position.plannedStopLossUSDT,4)}</b></div>
-    <div class="level"><small>Margin stop risk</small><b>${finite(risk)?fmt(risk,2)+"%":"—"}</b></div>
-    <div class="level"><small>Move to target</small><b>${finite(targetMove)?fmt(targetMove,3)+"%":"—"}</b></div>
+    <div class="level"><small>Exit protection</small><b>${esc(protection)}</b></div>
    </div>
    <div class="risk-bar" role="img" aria-label="Modeled stop risk against the margin risk cap"><span style="width:${riskWidth}%"></span></div>
    <div class="card-footer">
@@ -157,6 +162,7 @@
     <span>Source entry: ${esc(riyadh(position.sourceEntryAt))}</span>
     <span>Overlay entry: ${esc(riyadh(position.entryAt))}</span>
    </div>
+   ${independent?'<div class="card-footer"><span>Source SL / TP: '+price(position.sourceStopPrice)+' / '+price(position.sourceTargetPrice)+' · reference only</span><span>Overlay-only exits · no source ledger changes</span></div>':""}
   </article>`;
  }
  function renderDenied(){

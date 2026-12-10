@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node src/server.js",
-    "test": "node --check public/app.js && node --test test/*.test.js",
+    "test": "node --check public/app.js && node --check public/leverage.js && node --test test/*.test.js",
     "audit": "node scripts/research-audit.mjs",
     "audit:summary": "node scripts/summarize-audit.mjs",
     "postinstall": "node scripts/install-charts.mjs"

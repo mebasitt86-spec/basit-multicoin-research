@@ -18,7 +18,7 @@
    timeZone:"Asia/Riyadh",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"
   })+" Riyadh":"—";
  };
- const model={token:sessionStorage.getItem("basitAdminToken")||"",snapshot:null,
+ const model={token:sessionStorage.getItem("basitAdminToken")||"",snapshot:null,footprint:null,
   receivedAt:0,busy:false,denied:[],timer:null,lastAsOf:0,
   chart:null,chartCandles:null,chartVolume:null,chartMarkers:null,chartLines:[],
   chartPositionId:null,chartTimeframe:"30m",chartLoading:false,chartSeq:0,
@@ -46,7 +46,7 @@
  }
  function clearPrivate(){
   clearChart();
-  model.snapshot=null;model.denied=[];model.receivedAt=0;model.lastAsOf=0;
+  model.snapshot=null;model.footprint=null;model.denied=[];model.receivedAt=0;model.lastAsOf=0;
   $("positionGrid").innerHTML='<div class="empty-state">Sign in to load Spot leverage positions.</div>';
   $("closedRows").innerHTML='<tr><td colspan="7">Sign in to view closed leverage simulations.</td></tr>';
   $("deniedPanel").hidden=true;
@@ -76,13 +76,18 @@
      payload.leverage?.spotDataOnly!==true||payload.leverage?.realOrders!==false||
      !Array.isArray(payload.leverage?.positions)||
      !Array.isArray(payload.leverage?.denied)||
-     !Array.isArray(payload.leverage?.closed))
+     !Array.isArray(payload.leverage?.closed)||
+     payload.footprint?.mode!=="BINANCE_SPOT_AGGTRADE_FOOTPRINT_SHADOW"||
+     payload.footprint?.spotOnly!==true||payload.footprint?.futuresDataUsed!==false||
+     payload.footprint?.canCreateTrades!==false||payload.footprint?.canModifyLedgers!==false||
+     !payload.footprint?.coins||typeof payload.footprint.coins!=="object")
     throw Error("Leverage response failed Spot-only safety validation.");
    const asOf=Date.parse(payload.asOf||payload.leverage.asOf||"");
    if(!Number.isFinite(asOf)||asOf>Date.now()+1000)throw Error("Invalid or future-dated Spot snapshot.");
    if(asOf<model.lastAsOf)return;
    model.lastAsOf=asOf;
    model.snapshot=payload.leverage;
+   model.footprint=payload.footprint;
    model.receivedAt=Date.now();
    model.denied=payload.leverage.denied;
    showApp();render();
@@ -122,8 +127,49 @@
   return {fresh:true,pct,bar:Math.max(0,Math.min(100,pct)),label,
    moveLabel:(movePct>0?"+":"")+fmt(movePct,3)+"% Spot move from entry"};
  }
+ function footprintFor(position){
+  return model.footprint?.coins?.[position?.coin]??null;
+ }
+ function footprintCard(position){
+  const flow=footprintFor(position);
+  if(!flow)return {text:"Footprint waiting for Spot trade prints",tone:"warn"};
+  if(flow.status!=="FRESH")return {text:"Footprint "+String(flow.status).replaceAll("_"," ").toLowerCase(),tone:"warn"};
+  const side=String(position.side).toUpperCase();
+  const assessment=flow.assessment?.[side]??{status:"WAIT_FOR_FLOW",label:"Waiting for directional confirmation"};
+  const w5=flow.windows?.["5m"],w15=flow.windows?.["15m"];
+  const delta=w=>w?.complete&&finite(w.deltaPct)?(w.deltaPct>0?"+":"")+fmt(w.deltaPct,1)+"%":"warming";
+  const tone=assessment.status==="FLOW_CONFIRMED"?"good":
+   assessment.status==="FLOW_CONFLICT"?"bad":"warn";
+  return {text:assessment.status.replaceAll("_"," ")+" · Δ5m "+delta(w5)+" · Δ15m "+delta(w15),tone};
+ }
+ function renderChartFootprint(position){
+  const host=$("tradeChartFootprint"),state=$("tradeChartFootprintState");
+  const levelsHost=$("tradeChartFootprintLevels");
+  if(!host||!state||!levelsHost)return;
+  const flow=footprintFor(position);
+  if(!flow){
+   state.textContent="WAITING";host.innerHTML='<p class="muted">No Spot aggregate trades received yet.</p>';
+   levelsHost.innerHTML="";return;
+  }
+  state.textContent=flow.status+" · "+(finite(flow.receiptAgeMs)?fmt(flow.receiptAgeMs,0)+" ms":"no prints");
+  const side=String(position.side).toUpperCase();
+  const assessment=flow.assessment?.[side]??{status:"WAIT_FOR_FLOW",label:"No directional reading"};
+  const windowRows=["5m","15m","60m"].map(name=>{
+   const w=flow.windows?.[name];if(!w)return "";
+   const delta=w.complete&&finite(w.deltaPct)?(w.deltaPct>0?"+":"")+fmt(w.deltaPct,1)+"%":"warming";
+   const priceMove=w.complete&&finite(w.priceChangePct)?(w.priceChangePct>0?"+":"")+fmt(w.priceChangePct,3)+"%":"—";
+   const status=w.complete?w.signal.replaceAll("_"," "):"WINDOW WARMING";
+   return '<div class="footprint-window"><small>'+name+' · '+esc(status)+'</small><b class="'+signClass(w.deltaPct)+'">'+esc(delta)+' delta</b><span>Price '+esc(priceMove)+' · '+esc(fmt(w.tradeCount,0))+' trades</span></div>';
+  }).join("");
+  host.innerHTML='<div class="footprint-assessment '+(assessment.status==="FLOW_CONFIRMED"?"good":assessment.status==="FLOW_CONFLICT"?"bad":"warn")+'"><b>'+esc(assessment.status.replaceAll("_"," "))+'</b><span>'+esc(assessment.label)+'</span></div><div class="footprint-windows">'+windowRows+'</div>';
+  const w15=flow.windows?.["15m"];
+  const rows=(w15?.levels??[]).slice().sort((a,b)=>a.price-b.price);
+  levelsHost.innerHTML='<div class="footprint-level-head"><span>Price</span><span>Buy taker</span><span>Sell taker</span><span>Delta</span></div>'+
+   (rows.length?rows.map(x=>'<div class="footprint-level-row"><span>'+esc(price(x.price))+'</span><span>'+esc(fmt(x.buyQty,0))+'</span><span>'+esc(fmt(x.sellQty,0))+'</span><b class="'+signClass(x.deltaQty)+'">'+esc((x.deltaQty>0?"+":"")+fmt(x.deltaQty,0))+'</b></div>').join(""):'<p class="muted">No price levels in the current 15-minute sample.</p>');
+ }
  function card(position){
   const mark=evaluatedMark(position),risk=Number(position.plannedStopRiskPctOfMargin);
+  const footprint=footprintCard(position);
   const progress=tradeProgress(position,mark);
   const independent=Number(position.exitPlanVersion)>=2;
   const riskWidth=Math.max(0,Math.min(100,finite(risk)?risk/Number(model.snapshot.marginStopRiskCapPct??35)*100:0));
@@ -172,6 +218,7 @@
     <div class="trade-progress-track"><span style="width:${progress.bar}%"></span></div>
     <small class="trade-progress-note">${esc(progress.moveLabel)}${position.breakEvenArmed?" · break-even locked":""}</small>
    </div>
+   <div class="footprint-card ${footprint.tone}"><small>SPOT FOOTPRINT · SHADOW</small><b>${esc(footprint.text)}</b></div>
    <div class="stat-grid">
     <div class="stat"><small>Overlay margin</small><b>${money(position.marginUSDT,4)}</b></div>
     <div class="stat"><small>Leveraged notional</small><b>${money(exposure,4)}</b></div>
@@ -395,6 +442,7 @@
   $("tradeDetailPanel").hidden=false;
   document.querySelectorAll("[data-chart-tf]").forEach(x=>x.classList.toggle("active",x.dataset.chartTf===model.chartTimeframe));
   updateChartSummary(position);
+  renderChartFootprint(position);
   $("tradeDetailPanel").scrollIntoView?.({behavior:"smooth",block:"start"});
   void loadTradeChart(position,true);
  }
@@ -430,6 +478,7 @@
   const selected=model.chartPositionId?all.find(p=>p.id===model.chartPositionId):null;
   if(selected){
    updateChartLevels(selected);
+   renderChartFootprint(selected);
    if(!$("tradeDetailPanel").hidden&&!model.chartLoading&&Date.now()-model.chartLastFetchAt>15000)
     void loadTradeChart(selected,false);
   }

@@ -1,0 +1,185 @@
+// Read-only Binance Spot aggregate-trade footprint observer.
+// Aggressor side comes from Binance aggTrade buyer-is-maker flag:
+// buyer-is-maker=true means the taker was a SELL; false means BUY.
+// This is trade-print flow, NOT a full resting-order book or a broker fill.
+const WINDOWS=Object.freeze({"5m":300000,"15m":900000,"60m":3600000});
+const MAX_TRADES_PER_COIN=12000;
+const STALE_AFTER_MS=30000;
+const MIN_TRADES=8;
+const MIN_NOTIONAL_USDT=500;
+const finite=Number.isFinite;
+
+export function parseSpotAggTrade(payload,receivedAt=Date.now()){
+ const d=payload?.data??payload;
+ if(!d||typeof d!=="object"||d.e!=="aggTrade")return null;
+ const symbol=String(d.s??"");
+ if(!/^[A-Z0-9]{2,20}USDT$/.test(symbol))return null;
+ const price=Number(d.p),qty=Number(d.q),tradeTime=Number(d.T),aggId=Number(d.a);
+ if(![price,qty,tradeTime,aggId,receivedAt].every(finite)||
+    !(price>0&&qty>0&&Number.isSafeInteger(tradeTime)&&tradeTime>0&&
+      Number.isSafeInteger(aggId)&&aggId>=0&&Number.isSafeInteger(receivedAt)&&receivedAt>0)||
+    typeof d.m!=="boolean")return null;
+ // Reject severely future-dated exchange events but tolerate small clock skew.
+ if(tradeTime>receivedAt+60000)return null;
+ return {symbol,coin:symbol.slice(0,-4),price,qty,tradeTime,aggId,
+  aggressorSide:d.m?"SELL":"BUY",buyerIsMaker:d.m,receivedAt};
+}
+
+function emptyWindow(name,startAt,now){
+ return {window:name,startAt:new Date(startAt).toISOString(),endAt:new Date(now).toISOString(),
+  coverageMs:0,coveragePct:0,complete:false,tradeCount:0,buyQty:0,sellQty:0,
+  deltaQty:0,deltaPct:null,buySharePct:null,buyNotionalUSDT:0,sellNotionalUSDT:0,
+  deltaNotionalUSDT:0,totalNotionalUSDT:0,vwap:null,firstPrice:null,lastPrice:null,
+  high:null,low:null,priceChangePct:null,signal:"INSUFFICIENT_ACTIVITY",
+  absorptionCandidate:null,levels:[]};
+}
+function summarizeWindow(rows,name,startAt,now,coverageStart){
+ const out=emptyWindow(name,startAt,now);
+ const effectiveStart=Math.max(startAt,coverageStart);
+ out.coverageMs=Math.max(0,now-effectiveStart);
+ out.coveragePct=Math.min(100,out.coverageMs/WINDOWS[name]*100);
+ out.complete=effectiveStart<=startAt;
+ const selected=rows.filter(t=>t.tradeTime>=startAt&&t.tradeTime<=now);
+ if(!selected.length)return out;
+ let buy=0,sell=0,buyNotional=0,sellNotional=0,high=-Infinity,low=Infinity;
+ const levels=new Map();
+ for(const t of selected){
+  const notional=t.price*t.qty,side=t.aggressorSide;
+  if(side==="BUY"){buy+=t.qty;buyNotional+=notional;}
+  else{sell+=t.qty;sellNotional+=notional;}
+  high=Math.max(high,t.price);low=Math.min(low,t.price);
+  const key=t.price.toFixed(8);
+  const level=levels.get(key)??{price:Number(key),buyQty:0,sellQty:0,buyNotionalUSDT:0,sellNotionalUSDT:0,trades:0};
+  if(side==="BUY"){level.buyQty+=t.qty;level.buyNotionalUSDT+=notional;}
+  else{level.sellQty+=t.qty;level.sellNotionalUSDT+=notional;}
+  level.trades++;levels.set(key,level);
+ }
+ const total=buy+sell,notional=buyNotional+sellNotional;
+ const first=selected[0].price,last=selected.at(-1).price;
+ const delta=buy-sell,deltaPct=total>0?delta/total*100:null;
+ const buyShare=total>0?buy/total*100:null;
+ const changePct=first>0?(last/first-1)*100:null;
+ const signal=classifyFlow({count:selected.length,notional,deltaPct,changePct});
+ out.tradeCount=selected.length;out.buyQty=buy;out.sellQty=sell;out.deltaQty=delta;
+ out.deltaPct=deltaPct;out.buySharePct=buyShare;
+ out.buyNotionalUSDT=buyNotional;out.sellNotionalUSDT=sellNotional;
+ out.deltaNotionalUSDT=buyNotional-sellNotional;out.totalNotionalUSDT=notional;
+ out.vwap=total>0?notional/total:null;
+ out.firstPrice=first;out.lastPrice=last;out.high=high;out.low=low;
+ out.priceChangePct=changePct;out.signal=signal;
+ out.absorptionCandidate=signal==="BUYERS_ABSORBED_CANDIDATE"||
+  signal==="SELLERS_ABSORBED_CANDIDATE"?signal:null;
+ out.levels=[...levels.values()].map(x=>{
+  const totalLevel=x.buyQty+x.sellQty;
+  const deltaLevel=x.buyQty-x.sellQty;
+  const dominant=Math.max(x.buyQty,x.sellQty),minor=Math.min(x.buyQty,x.sellQty);
+  return {...x,totalQty:totalLevel,deltaQty:deltaLevel,
+   buySharePct:totalLevel>0?x.buyQty/totalLevel*100:null,
+   imbalanceRatio:minor>0?dominant/minor:x.buyQty+x.sellQty>0?null:null};
+ }).sort((a,b)=>b.totalQty-a.totalQty).slice(0,12);
+ return out;
+}
+function classifyFlow({count,notional,deltaPct,changePct}){
+ if(count<MIN_TRADES||notional<MIN_NOTIONAL_USDT||
+    !finite(deltaPct)||!finite(changePct))return "INSUFFICIENT_ACTIVITY";
+ const buy=deltaPct>=20,sell=deltaPct<=-20;
+ if(buy&&changePct>=.04)return "BUY_PRESSURE";
+ if(sell&&changePct<=-.04)return "SELL_PRESSURE";
+ // Aggressive takers trade into the book but price fails to follow.
+ if(buy&&changePct<=.02)return "BUYERS_ABSORBED_CANDIDATE";
+ if(sell&&changePct>=-.02)return "SELLERS_ABSORBED_CANDIDATE";
+ if(buy)return "BUY_DELTA_UNCONFIRMED";
+ if(sell)return "SELL_DELTA_UNCONFIRMED";
+ return "MIXED";
+}
+function assessmentForSide(side,w5,w15){
+ if(![-1,1].includes(Number(side)))return {status:"NO_SIDE",label:"No directional setup"};
+ if(!w5.complete||!w15.complete)return {status:"WARMING",label:"Waiting for a complete Spot footprint window"};
+ const aligned=side===-1?
+  w5.signal==="SELL_PRESSURE"&&w15.signal==="SELL_PRESSURE":
+  w5.signal==="BUY_PRESSURE"&&w15.signal==="BUY_PRESSURE";
+ if(aligned)return {status:"FLOW_CONFIRMED",label:side===-1?
+  "Selling pressure agrees with SHORT":"Buying pressure agrees with LONG"};
+ const adverse=new Set(side===-1?
+  ["BUY_PRESSURE","SELLERS_ABSORBED_CANDIDATE"]:
+  ["SELL_PRESSURE","BUYERS_ABSORBED_CANDIDATE"]);
+ if(adverse.has(w5.signal)||adverse.has(w15.signal))
+  return {status:"FLOW_CONFLICT",label:side===-1?
+   "Buying / seller-absorption warning against SHORT":"Selling / buyer-absorption warning against LONG"};
+ return {status:"WAIT_FOR_FLOW",label:"Footprint does not yet confirm direction"};
+}
+
+export class SpotFootprintObserver{
+ constructor({coins=[],clock=Date.now,maxTradesPerCoin=MAX_TRADES_PER_COIN}={}){
+  this.coins=coins.filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
+  this.clock=clock;
+  this.maxTradesPerCoin=Number.isSafeInteger(maxTradesPerCoin)&&maxTradesPerCoin>=100?
+   maxTradesPerCoin:MAX_TRADES_PER_COIN;
+  this.startedAt=this.clock();this.rows=new Map(this.coins.map(c=>[c,[]]));
+  this.lastAggId=new Map();this.lastReceivedAt=new Map();this.droppedRows=new Map();
+  this.droppedThroughTradeTime=new Map();
+  this.receivedCount=0;this.acceptedCount=0;this.duplicateCount=0;this.invalidCount=0;
+ }
+ receive(payload,receivedAt=this.clock()){
+  const trade=parseSpotAggTrade(payload,receivedAt);
+  if(!trade||!this.rows.has(trade.coin)){this.invalidCount++;return false;}
+  const prior=this.lastAggId.get(trade.coin);
+  if(prior!==undefined&&trade.aggId<=prior){this.duplicateCount++;return false;}
+  const list=this.rows.get(trade.coin);
+  list.push(trade);this.lastAggId.set(trade.coin,trade.aggId);
+  this.lastReceivedAt.set(trade.coin,receivedAt);
+  this.receivedCount++;this.acceptedCount++;
+  if(list.length>this.maxTradesPerCoin){
+   // Batch-prune 10% of the bounded buffer to avoid an O(n) shift per trade.
+   const remove=Math.max(list.length-this.maxTradesPerCoin,
+    Math.ceil(this.maxTradesPerCoin*.1));
+   const removed=list.splice(0,remove);
+   const lastDropped=Math.max(...removed.map(x=>x.tradeTime));
+   this.droppedThroughTradeTime.set(trade.coin,Math.max(
+    this.droppedThroughTradeTime.get(trade.coin)??0,lastDropped));
+   this.droppedRows.set(trade.coin,(this.droppedRows.get(trade.coin)??0)+remove);
+  }
+  return true;
+ }
+ snapshot(coin,now=this.clock(),quote=null){
+  if(!this.rows.has(coin))return null;
+  const rows=this.rows.get(coin),lastReceivedAt=this.lastReceivedAt.get(coin)??null;
+  const age=lastReceivedAt===null?null:now-lastReceivedAt;
+  const status=age===null?"WAITING_FOR_TRADES":age<0?"CLOCK_INVALID":
+   age<=STALE_AFTER_MS?"FRESH":"STALE";
+  const windows={};
+  for(const [name,duration] of Object.entries(WINDOWS)){
+   const start=now-duration;
+   windows[name]=summarizeWindow(rows,name,start,now,this.startedAt);
+   const droppedThrough=this.droppedThroughTradeTime.get(coin)??0;
+   if(droppedThrough>start)windows[name].complete=false;
+  }
+  const mid=quote&&finite(quote.bid)&&finite(quote.ask)?(quote.bid+quote.ask)/2:null;
+  const w5=windows["5m"],w15=windows["15m"];
+  const byPrice=[...new Set([1,-1])].map(side=>[side,
+   status==="FRESH"?assessmentForSide(side,w5,w15):
+   {status:status==="STALE"?"STALE_DATA":"NO_FRESH_DATA",
+    label:status==="STALE"?"Spot aggregate-trade stream is stale":"Waiting for fresh Spot trades"}]);
+  return {coin,status,source:"BINANCE_SPOT_AGGTRADE",stream:coin.toLowerCase()+"usdt@aggTrade",
+   spotOnly:true,futuresDataUsed:false,canCreateTrades:false,canModifyLedgers:false,
+   lastTradeAt:rows.length?new Date(rows.at(-1).tradeTime).toISOString():null,
+   lastReceivedAt:lastReceivedAt?new Date(lastReceivedAt).toISOString():null,
+   receiptAgeMs:age,bufferedTrades:rows.length,
+   droppedRows:this.droppedRows.get(coin)??0,
+   bufferCompleteFor60m:windows["60m"].complete,
+   currentSpot:mid,windows,
+   assessment:{LONG:byPrice.find(x=>x[0]===1)[1],SHORT:byPrice.find(x=>x[0]===-1)[1]},
+   disclosure:"Aggressor-side trade prints only. Price-level volumes are executed trades, not resting bids/asks. Absorption labels are heuristic candidates, not verified hidden-liquidity or order-book proof."};
+ }
+ report(now=this.clock(),quotes=new Map()){
+  const coins=Object.fromEntries(this.coins.map(c=>[c,this.snapshot(c,now,quotes?.get?.(c)??null)]));
+  const available=Object.values(coins).filter(x=>x&&x.status==="FRESH").length;
+  return {mode:"BINANCE_SPOT_AGGTRADE_FOOTPRINT_SHADOW",asOf:new Date(now).toISOString(),
+   enabled:true,spotOnly:true,futuresDataUsed:false,canCreateTrades:false,canModifyLedgers:false,
+   markets:this.coins.length,marketsFresh:available,receivedCount:this.receivedCount,
+   acceptedCount:this.acceptedCount,duplicateCount:this.duplicateCount,invalidCount:this.invalidCount,
+   windows:{...WINDOWS},staleAfterMs:STALE_AFTER_MS,minimumTrades:MIN_TRADES,
+   minimumNotionalUSDT:MIN_NOTIONAL_USDT,coins,
+   disclosure:"Shadow analytics only. No V4/V8 signals, open positions, exits, sizing or ledgers are changed."};
+ }
+}

@@ -1,5 +1,6 @@
 // Read-only Binance SPOT best-bid/ask observer. Never creates or closes a paper trade.
 // Spot bookTicker supplies no exchange-event timestamp: receivedAt is the local receipt time.
+import {SpotFootprintObserver} from "./spot-footprint.js";
 export function parseBookTicker(payload,receivedAt=Date.now()){
   const d=payload?.data??payload;
   if(!d||typeof d!=="object")return null;
@@ -35,13 +36,20 @@ export class SpotQuoteObserver{
     this.coins=coins.filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
     this.getPosition=getPosition;this.WS=WebSocketClass;
     this.quotes=new Map();this.touches=new Map();this.latestUpdates=new Map();
+    this.footprint=new SpotFootprintObserver({coins:this.coins});
     this.startedAt=null;this.connected=false;this.enabled=false;this.error=null;
-    this.messageCount=0;this.validCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
+    this.messageCount=0;this.validCount=0;this.aggTradeCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
     this.lastValidReceivedAt=null;this.lastConnectedAt=null;this.watchdogTimer=null;
     this.stalledReconnects=0;
   }
   receive(raw,receivedAt=Date.now()){
     let decoded;try{decoded=typeof raw==="string"?JSON.parse(raw):raw;}catch{return false;}
+    const data=decoded?.data??decoded;
+    if(data?.e==="aggTrade"){
+      const accepted=this.footprint.receive(data,receivedAt);
+      if(accepted){this.aggTradeCount++;this.lastValidReceivedAt=receivedAt;}
+      return accepted;
+    }
     const q=parseBookTicker(decoded,receivedAt);
     if(!q||!this.coins.includes(q.coin))return false;
     const previous=this.quotes.get(q.coin);
@@ -66,7 +74,10 @@ export class SpotQuoteObserver{
   connect(){
     if(!this.enabled)return;
     if(!this.WS){this.error="WEBSOCKET_UNAVAILABLE";return;}
-    const streams=this.coins.map(c=>c.toLowerCase()+"usdt@bookTicker").join("/");
+    const streams=this.coins.flatMap(c=>{
+      const symbol=c.toLowerCase()+"usdt";
+      return [symbol+"@bookTicker",symbol+"@aggTrade"];
+    }).join("/");
     if(!streams){this.error="NO_ENABLED_SPOT_MARKETS";return;}
     const url="wss://data-stream.binance.vision:443/stream?streams="+streams;
     try{
@@ -131,11 +142,12 @@ export class SpotQuoteObserver{
       marketsDisplayFresh:Object.values(quotes).filter(q=>q?.displayFresh).length,
       staleForExecution,staleForDisplay,
       freshnessThresholdsMs:{transport:3000,strictExecutionAdmission:1500,displayOnly:1500},
-      messageCount:this.messageCount,validCount:this.validCount,reconnectCount:this.reconnectCount,
+      messageCount:this.messageCount,validCount:this.validCount,aggTradeCount:this.aggTradeCount,reconnectCount:this.reconnectCount,
       stalledReconnects:this.stalledReconnects,lastValidReceivedAt:this.lastValidReceivedAt,
       lastConnectedAt:this.lastConnectedAt,
       allStreamSilenceMs:this.lastValidReceivedAt===null?null:now-this.lastValidReceivedAt,
       quotes,touches:[...this.touches.values()].slice(-40),
+      footprint:this.footprint.report(now,this.quotes),
       disclosure:"Binance Spot bookTicker has no exchange event timestamp; local receipt times only. Quote touches are NOT executed exits."};
   }
 }

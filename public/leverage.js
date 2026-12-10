@@ -171,11 +171,16 @@
    (rows.length?rows.map(x=>'<div class="footprint-level-row"><span>'+esc(price(x.price))+'</span><span>'+esc(fmt(x.buyQty,0))+'</span><span>'+esc(fmt(x.sellQty,0))+'</span><b class="'+signClass(x.deltaQty)+'">'+esc((x.deltaQty>0?"+":"")+fmt(x.deltaQty,0))+'</b></div>').join(""):'<p class="muted">No price levels in the current 15-minute sample.</p>');
  }
  function card(position){
-  const mark=evaluatedMark(position),risk=Number(position.plannedStopRiskPctOfMargin);
+  const mark=evaluatedMark(position),margin=Number(position.marginUSDT);
+  const risk=margin>0&&finite(position.plannedStopLossUSDT)?
+   Number(position.plannedStopLossUSDT)/margin*100:Number(position.plannedStopRiskPctOfMargin);
+  const riskCap=Number(model.snapshot?.marginStopRiskCapPct??25);
+  const riskExceeded=position.riskCapExceeded===true||position.riskCapExceededAtUpgrade===true||
+   (finite(risk)&&risk>riskCap+0.01);
   const footprint=footprintCard(position);
   const progress=tradeProgress(position,mark);
   const independent=Number(position.exitPlanVersion)>=2;
-  const riskWidth=Math.max(0,Math.min(100,finite(risk)?risk/Number(model.snapshot.marginStopRiskCapPct??35)*100:0));
+  const riskWidth=Math.max(0,Math.min(100,finite(risk)?risk/riskCap*100:0));
   const depth=position.topLevelDepthSufficient===true?"TOP DEPTH OK":
    position.exitSideTopDepthQty==null?"DEPTH UNKNOWN":"TOP DEPTH SHORT";
   const entryMode=position.adoptedAtActivation?"ADOPTED AT CURRENT SPOT":"SOURCE SPOT ENTRY";
@@ -196,8 +201,7 @@
   const shownTargetDistance=independent&&finite(position.targetDistancePct)?position.targetDistancePct:targetMove;
   const protection=independent?(position.breakEvenArmed?"BREAK-EVEN LOCKED":"LOCKS AT +1R"):
    "LEGACY SOURCE LEVELS";
-  const riskCapText=position.riskCapExceededAtUpgrade===true?
-   "EXISTING EXPOSURE ABOVE 25% CAP":fmt(model.snapshot.marginStopRiskCapPct,0)+"% margin";
+  const riskCapText=riskExceeded?"STOP RISK ABOVE "+fmt(riskCap,0)+"% CAP":fmt(riskCap,0)+"% margin · within cap";
   return `<article class="position-card position-card-clickable" role="button" tabindex="0"
    data-trade-id="${esc(position.id)}" aria-controls="tradeDetailPanel"
    aria-label="Open ${esc(position.coin)} ${esc(position.side)} leverage chart">
@@ -231,7 +235,8 @@
     <div class="stat"><small>Margin ROE · indicative</small><b class="${signClass(marginRoe)}">${finite(marginRoe)?fmt(marginRoe,2)+"%":"NOT PRICED"}</b></div>
     <div class="stat"><small>Margin equity at mark</small><b>${finite(equityAtMark)?money(equityAtMark,4):"NOT PRICED"}</b></div>
     <div class="stat"><small>1% adverse Spot move</small><b>≈ ${fmt(onePctAdverseMarginImpact,1)}% margin*</b></div>
-    <div class="stat"><small>Modelled risk cap</small><b>${esc(riskCapText)}</b></div>
+    <div class="stat"><small>Planned stop risk · margin</small><b class="${riskExceeded?"negative":""}">${finite(risk)?fmt(risk,2)+"% / "+fmt(riskCap,0)+"%":"—"}</b></div>
+    <div class="stat"><small>Modelled risk cap</small><b class="${riskExceeded?"negative":""}">${esc(riskCapText)}</b></div>
    </div>
    <div class="card-levels">
     <div class="level"><small>${independent?"INDEPENDENT SL · CURRENT":"LEGACY SOURCE SL"}</small><b>${price(position.stopPrice)}</b></div>

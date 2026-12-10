@@ -1464,12 +1464,19 @@ const server=http.createServer(async(req,res)=>{
        quoteFresh:!!goldForward.freshQuote(),
        source:"BINANCE_XAU_FUTURES",realOrders:false
       }});
+    if((url.pathname==="/leverage"||url.pathname==="/leverage-trading")&&req.method==="GET"){
+      const html=await readFile(join(ROOT,"public","leverage.html"));
+      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
+        "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+        "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
+      return res.end(html);
+    }
     if(url.pathname==="/"&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public",V4_CUTOVER?"active-v4.html":"index.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
       return res.end(html);
     }
-    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js","/active-v4.js","/active-v4.css"].includes(url.pathname)&&req.method==="GET"){
+    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js","/active-v4.js","/active-v4.css","/leverage.js","/leverage.css"].includes(url.pathname)&&req.method==="GET"){
       let asset;
       if(url.pathname==="/vendor/lightweight-charts.js"){
         // Self-hosted chart bundle. Nixpacks/build providers do not always run
@@ -1488,6 +1495,23 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     // Protected active V4-only API. It never includes archived records,
     // any Original/Challenger trade or any historical backtest fill.
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/leverage"){
+      if(!activeV4Paper||!v8Paper||!spotLeverageOverlay)
+        return json(res,503,{error:"V4/V8 Spot leverage overlay is unavailable",
+          initError:spotLeverageOverlayInitError,v8InitError});
+      await syncSpotLeverageOverlay();
+      const now=Date.now();
+      const leverage=spotLeverageOverlay.snapshot({quotes:quoteObserver.quotes,now});
+      if(leverage.mode!=="ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY"||
+        leverage.paperOnly!==true||leverage.realOrders!==false||
+        leverage.futuresDataUsed!==false||leverage.spotDataOnly!==true)
+        return json(res,503,{error:"Spot-only leverage snapshot failed safety validation"});
+      return json(res,200,{
+        mode:"ACTIVE_SPOT_LEVERAGE_TRADING_PAGE",
+        asOf:leverage.asOf,paperOnly:true,realOrders:false,futuresDataUsed:false,
+        engines:["V4","V8"],leverage
+      });
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/overview"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
       await syncSpotLeverageOverlay();

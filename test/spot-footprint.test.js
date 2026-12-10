@@ -60,7 +60,8 @@ test("footprint identifies aggressive-flow/price disagreement as absorption cand
  const out=observer.snapshot("FIL",now);
  assert.equal(out.windows["5m"].signal,"BUYERS_ABSORBED_CANDIDATE");
  assert.equal(out.windows["5m"].absorptionCandidate,"BUYERS_ABSORBED_CANDIDATE");
- assert.equal(out.assessment.SHORT.status,"FLOW_CONFLICT");
+ assert.equal(out.assessment.SHORT.status,"WAIT_FOR_FLOW",
+  "absorbed aggressive buying is a bearish candidate but not enough by itself to confirm a short");
  assert.match(out.disclosure,/heuristic candidates/);
 });
 

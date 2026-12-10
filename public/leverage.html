@@ -31,7 +31,7 @@
     <div>
      <p class="eyebrow">V4 + V8 · INDEPENDENT PAPER OVERLAYS</p>
      <h1>Leverage Trading</h1>
-     <p class="hero-copy">Automatic 10×–50× leverage, selected separately for every eligible V4 and V8 trade. All entries, stops and targets remain sourced from the existing Spot strategies.</p>
+     <p class="hero-copy">Automatic 10×–50× leverage for eligible V4 and V8 trades. Each new overlay gets its own Spot-derived stop, 2R target and fee-aware break-even lock; the source strategies remain untouched.</p>
     </div>
     <div class="hero-tags">
      <span class="tag good">SPOT DATA ONLY</span>
@@ -75,7 +75,7 @@
      <div class="legend-line">
       <span>Quote age limit: <b>1.5 seconds</b></span>
       <span>Maximum spread: <b>18 bps</b></span>
-      <span>Stop-risk cap: <b>35% of overlay margin</b></span>
+      <span>Stop-risk cap: <b>25% of overlay margin</b></span>
      </div>
      <div id="positionGrid" class="position-grid"><div class="empty-state">Sign in to load Spot leverage positions.</div></div>
      <div id="deniedPanel" class="denied-panel" hidden>
@@ -98,15 +98,18 @@
      <section class="panel method-panel">
       <p class="eyebrow">AUTOMATIC RISK ENGINE</p>
       <h2>How leverage is selected</h2>
-      <div class="formula">Leverage = min(50, floor(35 ÷ effective stop distance %))</div>
-      <p class="muted">Effective stop distance includes the source trade's Spot entry-to-stop distance, assumed round-trip fees, slippage and observed spread.</p>
+      <div class="formula">Leverage = min(50, floor(25 ÷ effective stop distance %))</div>
+      <p class="muted">The overlay stop starts at 1.10× the source Spot structural stop distance, subject to a spread/fee/slippage floor. Leverage is then capped so estimated stop risk stays within 25% of overlay margin.</p>
       <div class="rule-row"><span>Minimum leverage</span><b>10×</b></div>
       <div class="rule-row"><span>Maximum leverage</span><b>50×</b></div>
-      <div class="rule-row"><span>Stop-risk ceiling</span><b>35% of margin</b></div>
+      <div class="rule-row"><span>Overlay stop distance</span><b>1.10× source structural risk</b></div>
+      <div class="rule-row"><span>Take-profit</span><b>2.0R · per trade</b></div>
+      <div class="rule-row"><span>Break-even protection</span><b>Arms at +1R</b></div>
+      <div class="rule-row"><span>Stop-risk ceiling</span><b>25% of margin</b></div>
       <div class="rule-row"><span>Modeled fee</span><b>10 bps per side</b></div>
       <div class="rule-row"><span>Modeled slippage</span><b>5 bps per side</b></div>
       <div class="rule-row"><span>Source quote</span><b>Binance Spot</b></div>
-      <p class="warning-note">A trade whose stop is too wide to support 10× is rejected. Leverage is never forced just to create a position.</p>
+      <p class="warning-note">A trade whose overlay stop is too wide to support 10× is rejected. Existing open legacy overlays keep their saved levels; the new exit plan applies to new overlay entries. Leverage is never forced just to create a position.</p>
      </section>
     </section>
 
@@ -114,9 +117,9 @@
      <div class="section-heading"><div><p class="eyebrow">EXECUTION &amp; RISK BOUNDARIES</p><h2>What this page does — and does not do</h2></div><span class="tag good">SOURCE STRATEGIES UNCHANGED</span></div>
      <div class="safety-grid">
       <div><b>Spot-only pricing</b><p>Entry and mark prices come from the existing Binance Spot quote stream. No Futures prices or candle look-ahead are used for the leverage overlay.</p></div>
-      <div><b>Independent overlay</b><p>V4 and V8 leverage records are stored separately from their source paper positions. Original entry signals, quantities, stops, targets and ledgers are not edited.</p></div>
+      <div><b>Independent overlay exits</b><p>New leverage overlays calculate their own stop and 2R target from each trade's Spot structural risk. At +1R, the overlay stop moves to fee-aware break-even. Source V4/V8 entries, signals, exits and ledgers are not edited.</p></div>
       <div><b>Freshness and depth</b><p>Stale quotes are shown as NOT PRICED. The page also reports when the visible Spot top-of-book quantity is smaller than the simulated leveraged quantity.</p></div>
-      <div><b>No liquidation claim</b><p>Funding, maintenance margin, liquidation tiers and exchange order execution are not modeled. This is not a Binance Futures position or a guaranteed stop.</p></div>
+      <div><b>Simulation limits</b><p>Funding, maintenance margin, liquidation tiers and exchange order execution are not modeled. Stops/targets are sampled from Spot top-of-book quotes, not guaranteed fills. Existing version-1 open overlays retain their saved levels.</p></div>
      </div>
      <p id="dataStamp" class="data-stamp">Waiting for authenticated Spot snapshot…</p>
     </section>

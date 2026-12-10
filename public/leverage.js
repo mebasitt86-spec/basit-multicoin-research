@@ -442,6 +442,7 @@
   $("tradeDetailPanel").hidden=false;
   document.querySelectorAll("[data-chart-tf]").forEach(x=>x.classList.toggle("active",x.dataset.chartTf===model.chartTimeframe));
   updateChartSummary(position);
+  renderChartFootprint(position);
   $("tradeDetailPanel").scrollIntoView?.({behavior:"smooth",block:"start"});
   void loadTradeChart(position,true);
  }

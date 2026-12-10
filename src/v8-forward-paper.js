@@ -187,7 +187,7 @@ export class V8ForwardShadow {
     const again=applySpotPaperEntry(current,quote,profile(coin),V8_COSTS,Math.max(now,this.clock()),{...limits,...anchorLimits(current)});
     if(again.reason!=="ANCHOR_STRUCTURE_INVALIDATED")return candidate;
     plan.invalidatedAt=Math.max(now,this.clock());
-    current.events=[...(current.events??[]),{time:new Date(plan.invalidatedAt).toISOString(),type:"V8A_ENTRY_PLAN_INVALIDATED",signalTime:plan.signalAt,reason:candidate.reason}].slice(-800);
+    current.events=[...(current.events??[]),{time:new Date(plan.invalidatedAt).toISOString(),type:this.variant+"_ENTRY_PLAN_INVALIDATED",signalTime:plan.signalAt,reason:candidate.reason}].slice(-800);
     return {changed:true,coin,kind:"ENTRY_PLAN_INVALIDATED",reason:candidate.reason,researchOnly:true,realOrders:false};
    });
    return Promise.resolve(candidate);
@@ -223,7 +223,7 @@ export class V8ForwardShadow {
      const plan=current.pendingEntryPlan;
      if(plan&&plan.invalidatedAt===null&&plan.signalAt===current.pendingSignalTime){
       plan.invalidatedAt=commitAt;
-      current.events=[...(current.events??[]),{time:new Date(commitAt).toISOString(),type:"V8A_ENTRY_PLAN_INVALIDATED",signalTime:plan.signalAt,reason:result.reason}].slice(-800);
+      current.events=[...(current.events??[]),{time:new Date(commitAt).toISOString(),type:this.variant+"_ENTRY_PLAN_INVALIDATED",signalTime:plan.signalAt,reason:result.reason}].slice(-800);
       return {changed:true,coin,kind:"ENTRY_PLAN_INVALIDATED",reason:result.reason,researchOnly:true,realOrders:false};
      }
     }

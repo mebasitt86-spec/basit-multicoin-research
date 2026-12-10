@@ -24,23 +24,23 @@ async function withOverlay(fn){
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 
-test("dynamic selector returns integer 10x-50x and respects 35% planned margin stop-risk cap",()=>{
+test("dynamic selector returns integer 10x-50x and respects 25% planned margin stop-risk cap",()=>{
  const normal=chooseSpotLeverage({side:1,entryPrice:100,stopPrice:99,spreadBps:2});
  assert.equal(normal.ok,true);
- assert.equal(normal.leverage,26);
- assert.ok(normal.plannedStopRiskPctOfMargin<=35);
- const tight=chooseSpotLeverage({side:1,entryPrice:100,stopPrice:99.8,spreadBps:2});
+ assert.equal(normal.leverage,18);
+ assert.ok(normal.plannedStopRiskPctOfMargin<=25);
+ const tight=chooseSpotLeverage({side:1,entryPrice:100,stopPrice:99.95,spreadBps:2});
  assert.equal(tight.leverage,50);
  const veryTight=chooseSpotLeverage({side:-1,entryPrice:100,stopPrice:100.1,spreadBps:2});
  assert.equal(veryTight.leverage,50);
- assert.ok(veryTight.plannedStopRiskPctOfMargin<=35);
+ assert.ok(veryTight.plannedStopRiskPctOfMargin<=25);
 });
 
 test("wide stop is rejected instead of forcing leverage below 10x",()=>{
  const r=chooseSpotLeverage({side:-1,entryPrice:100,stopPrice:104,spreadBps:2});
  assert.equal(r.ok,false);
  assert.equal(r.reason,"STOP_TOO_WIDE_FOR_MIN_10X");
- assert.equal(r.maximumSupportedLeverage,8);
+ assert.equal(r.maximumSupportedLeverage,5);
 });
 
 test("invalid stop direction and non-Spot spread fail closed",()=>{
@@ -67,7 +67,7 @@ test("V4 and V8 overlays are separate and never mutate source books",async()=>{
   assert.equal(snap.open,2);
   assert.deepEqual(snap.positions.map(x=>x.engine).sort(),["V4","V8"]);
   assert.ok(snap.positions.every(x=>x.leverage>=10&&x.leverage<=50));
-  assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=35));
+  assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=25));
   assert.ok(snap.positions.every(x=>x.originalSpotEntryReused===true));
  });
 });
@@ -85,6 +85,11 @@ test("existing source position is adopted at current Spot price and is not backd
   assert.equal(p.originalSpotEntryReused,false);
   assert.ok(p.entryPrice>quote.ask);
   assert.equal(p.spotPrice,quote.bid);
+  assert.equal(p.exitPlanVersion,2);
+  assert.ok(p.stopPrice<book.position.stop);
+  assert.ok(p.targetPrice<book.position.target);
+  assert.equal(p.riskRewardMultiple,2);
+  assert.equal(p.breakEvenArmed,false);
  });
 
 });
@@ -117,11 +122,13 @@ test("live PnL is spot-only indicative, and insufficient top depth is disclosed"
  });
 });
 
-test("matching saved Spot exit closes only the overlay at the recorded Spot exit price",async()=>{
+test("legacy version-1 saved overlays retain source-linked close behavior",async()=>{
  await withOverlay(async overlay=>{
   const now=6_000_000,entryTime=now-500,book=makeBook("BTC",entryTime);
   const quotes=new Map([["BTC",makeQuote("BTC",now)]]);
   await overlay.sync({engines:{V4:{BTC:book}},quotes,now});
+  const key=Object.keys(overlay.state.positions)[0];
+  delete overlay.state.positions[key].exitPlanVersion; // Simulate an existing v1 persisted overlay.
   const entryAt=new Date(entryTime).toISOString();
   const closedSource={coin:"BTC",side:"LONG",entryTime:entryAt,exitTime:new Date(now+1000).toISOString(),
     exitPrice:101,reason:"TARGET",executionSource:"BINANCE_SPOT_BEST_BID_ASK"};
@@ -133,6 +140,73 @@ test("matching saved Spot exit closes only the overlay at the recorded Spot exit
   assert.equal(snap.closed[0].exitPrice,101);
   assert.equal(snap.closed[0].executionSource,"BINANCE_SPOT_BEST_BID_ASK");
   assert.equal(snap.closed[0].realOrders,false);
+ });
+});
+
+
+
+test("independent leverage TP closes its overlay without closing or changing the source Spot trade",async()=>{
+ await withOverlay(async overlay=>{
+  const now=8_000_000,book=makeBook("BTC",now-500);
+  const entryQuote=makeQuote("BTC",now);
+  await overlay.sync({engines:{V4:{BTC:book}},quotes:new Map([["BTC",entryQuote]]),now});
+  const opened=overlay.snapshot({quotes:new Map([["BTC",entryQuote]]),now}).positions[0];
+  const later=now+5000;
+  const targetQuote=makeQuote("BTC",later,{bid:opened.targetPrice+0.01,ask:opened.targetPrice+0.03,spreadBps:2});
+  await overlay.sync({engines:{V4:{BTC:book}},quotes:new Map([["BTC",targetQuote]]),now:later});
+  let snap=overlay.snapshot({quotes:new Map([["BTC",targetQuote]]),now:later});
+  assert.equal(snap.open,0);
+  assert.equal(snap.closedCount,1);
+  assert.equal(snap.closed[0].sourceExitReason,"OVERLAY_TARGET_TOUCH");
+  assert.equal(snap.closed[0].executionSource,"BINANCE_SPOT_BEST_BID_ASK");
+  assert.equal(snap.closed[0].realOrders,false);
+  assert.ok(book.position,"source V4 position must stay open");
+  // A closed overlay must not reopen while the source trade remains open.
+  await overlay.sync({engines:{V4:{BTC:book}},quotes:new Map([["BTC",entryQuote]]),now:later+1000});
+  snap=overlay.snapshot({quotes:new Map([["BTC",targetQuote]]),now:later+1000});
+  assert.equal(snap.open,0);
+ });
+});
+
+test("independent leverage SL closes at the Spot executable side only",async()=>{
+ await withOverlay(async overlay=>{
+  const now=8_500_000,book=makeBook("SOL",now-500);
+  const entryQuote=makeQuote("SOL",now);
+  await overlay.sync({engines:{V4:{SOL:book}},quotes:new Map([["SOL",entryQuote]]),now});
+  const opened=overlay.snapshot({quotes:new Map([["SOL",entryQuote]]),now}).positions[0];
+  const later=now+5000;
+  const stopQuote=makeQuote("SOL",later,{bid:opened.stopPrice-0.01,ask:opened.stopPrice+0.01,spreadBps:2});
+  await overlay.sync({engines:{V4:{SOL:book}},quotes:new Map([["SOL",stopQuote]]),now:later});
+  const snap=overlay.snapshot({quotes:new Map([["SOL",stopQuote]]),now:later});
+  assert.equal(snap.open,0);
+  assert.equal(snap.closed[0].sourceExitReason,"OVERLAY_STOP_TOUCH");
+  assert.equal(snap.closed[0].executionSource,"BINANCE_SPOT_BEST_BID_ASK");
+  assert.ok(book.position,"source V4 trade must remain untouched");
+ });
+});
+
+test("independent stop moves to fee-aware break-even after +1R",async()=>{
+ await withOverlay(async overlay=>{
+  const now=9_000_000,book=makeBook("ETH",now-500);
+  const entryQuote=makeQuote("ETH",now);
+  await overlay.sync({engines:{V4:{ETH:book}},quotes:new Map([["ETH",entryQuote]]),now});
+  const opened=overlay.snapshot({quotes:new Map([["ETH",entryQuote]]),now}).positions[0];
+  const favorableAt=now+5000;
+  const favorable=makeQuote("ETH",favorableAt,{bid:opened.breakEvenTriggerPrice+0.02,
+   ask:opened.breakEvenTriggerPrice+0.04,spreadBps:2});
+  await overlay.sync({engines:{V4:{ETH:book}},quotes:new Map([["ETH",favorable]]),now:favorableAt});
+  let snap=overlay.snapshot({quotes:new Map([["ETH",favorable]]),now:favorableAt});
+  assert.equal(snap.open,1);
+  assert.equal(snap.positions[0].breakEvenArmed,true);
+  assert.equal(snap.positions[0].stopPrice,opened.breakEvenStopPrice);
+  assert.ok(snap.positions[0].stopPrice>opened.entryPrice);
+  const retraceAt=now+7000;
+  const retrace=makeQuote("ETH",retraceAt,{bid:opened.breakEvenStopPrice-0.01,
+   ask:opened.breakEvenStopPrice+0.01,spreadBps:2});
+  await overlay.sync({engines:{V4:{ETH:book}},quotes:new Map([["ETH",retrace]]),now:retraceAt});
+  snap=overlay.snapshot({quotes:new Map([["ETH",retrace]]),now:retraceAt});
+  assert.equal(snap.open,0);
+  assert.equal(snap.closed[0].sourceExitReason,"OVERLAY_BREAKEVEN_STOP");
  });
 });
 

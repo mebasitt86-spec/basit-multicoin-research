@@ -106,6 +106,10 @@
   const pnlLabel=mark.fresh?money(mark.pnl):"NOT PRICED";
   const pnlTone=mark.fresh?signClass(mark.pnl):"";
   const exposure=Number(position.notionalUSDT);
+  const margin=Number(position.marginUSDT);
+  const marginRoe=mark.fresh&&margin>0?mark.pnl/margin*100:null;
+  const equityAtMark=mark.fresh&&margin>0?margin+mark.pnl:null;
+  const onePctAdverseMarginImpact=Number(position.leverage);
   const stopMove=finite(position.entryPrice)&&finite(position.stopPrice)?
    Math.abs(position.stopPrice-position.entryPrice)/position.entryPrice*100:null;
   const targetMove=finite(position.entryPrice)&&finite(position.targetPrice)?
@@ -130,6 +134,10 @@
     <div class="stat"><small>Leveraged notional</small><b>${money(exposure,4)}</b></div>
     <div class="stat"><small>Simulated quantity</small><b>${fmt(position.qty,6)}</b></div>
     <div class="stat"><small>Entry price</small><b>${price(position.entryPrice)}</b></div>
+    <div class="stat"><small>Margin ROE · indicative</small><b class="${signClass(marginRoe)}">${finite(marginRoe)?fmt(marginRoe,2)+"%":"NOT PRICED"}</b></div>
+    <div class="stat"><small>Margin equity at mark</small><b>${finite(equityAtMark)?money(equityAtMark,4):"NOT PRICED"}</b></div>
+    <div class="stat"><small>1% adverse Spot move</small><b>≈ ${fmt(onePctAdverseMarginImpact,1)}% margin*</b></div>
+    <div class="stat"><small>Modelled risk cap</small><b>${fmt(model.snapshot.marginStopRiskCapPct,0)}% margin</b></div>
    </div>
    <div class="card-levels">
     <div class="level"><small>Inherited stop</small><b>${price(position.stopPrice)}</b></div>
@@ -207,7 +215,7 @@
   $("dataStamp").textContent="Spot snapshot: "+riyadh(s.asOf)+
    " · quote age checked in browser · source: "+s.spotQuoteSource+
    " · max leverage "+s.maximumLeverage+"× · stop-risk cap "+s.marginStopRiskCapPct+
-   "% · funding and liquidation unavailable.";
+   "% · funding and liquidation unavailable. *Approximate linear exposure before fees, gaps and liquidation rules.";
  }
  function startPolling(){
   if(model.timer)clearInterval(model.timer);

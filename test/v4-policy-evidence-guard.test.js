@@ -8,9 +8,9 @@ import {v4PolicyEntryGate,v4PolicyEntryGuardStatus,
 import {v4SavedForwardAttribution} from "../src/v4-forward-attribution.js";
 import {ActiveRegimeV4Paper} from "../src/active-regime-v4-paper.js";
 
-test("V4 defensively blocks two long setups for NEW forward paper entries only",()=>{
+test("V4 blocks negative LONG setups and weak sweep SHORTs for NEW entries only",()=>{
  const status=v4PolicyEntryGuardStatus();
- assert.deepEqual(status.disabledForNewEntries,[V4_BLOCKED_POLICY,V4_SWEEP_LONG_POLICY]);
+ assert.deepEqual(status.disabledForNewEntries,[V4_BLOCKED_POLICY,V4_SWEEP_LONG_POLICY,V4_BLOCKED_SWEEP_SHORT_POLICY]);
  assert.equal(v4PolicyEntryGate(1,V4_BLOCKED_POLICY).allowed,false);
  assert.equal(v4PolicyEntryGate(1,V4_BLOCKED_POLICY).reason,
   "V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
@@ -19,9 +19,16 @@ test("V4 defensively blocks two long setups for NEW forward paper entries only",
   "V4_SWEEP_LONG_NEGATIVE_HISTORICAL_AND_FORWARD_EVIDENCE");
  assert.equal(status.sweepLongDecisionEvidence.savedObservedQuoteExits.sample,2);
  assert.equal(status.sweepLongDecisionEvidence.reviewWasPositive,true);
- for(const [side,policy] of [[-1,"V4_TREND_RECLAIM_SHORT"],
-  [-1,"V4_SWEEP_RECLAIM_SHORT"]])
-  assert.equal(v4PolicyEntryGate(side,policy).allowed,true,policy);
+ assert.equal(v4PolicyEntryGate(-1,"V4_TREND_RECLAIM_SHORT").allowed,true);
+ assert.equal(v4PolicyEntryGate(-1,V4_BLOCKED_SWEEP_SHORT_POLICY).allowed,false);
+ assert.equal(v4PolicyEntryGate(-1,V4_BLOCKED_SWEEP_SHORT_POLICY).reason,
+  "V4_SWEEP_SHORT_NEGATIVE_FORWARD_EVIDENCE");
+ assert.equal(status.sweepShortForwardEvidence.closed,8);
+ assert.equal(status.sweepShortForwardEvidence.wins,2);
+ assert.equal(status.sweepShortForwardEvidence.losses,6);
+ assert.equal(status.sweepShortForwardEvidence.netUSDT,-1.6813);
+ assert.equal(status.sweepShortForwardEvidence.profitFactor,.281);
+ assert.deepEqual(status.validForNewEntries,["V4_TREND_RECLAIM_SHORT"]);
  assert.equal(v4PolicyEntryGate(1,"V4_TREND_RECLAIM_SHORT").allowed,false);
  assert.equal(v4PolicyEntryGate(1,"OLD_ORIGINAL_LONG").allowed,false);
  assert.equal(v4PolicyEntryGate(0,"V4_SWEEP_RECLAIM_LONG").allowed,false);

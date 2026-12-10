@@ -135,3 +135,26 @@ test("matching saved Spot exit closes only the overlay at the recorded Spot exit
   assert.equal(snap.closed[0].realOrders,false);
  });
 });
+
+test("future-dated Spot entries and exits are never consumed",async()=>{
+ await withOverlay(async overlay=>{
+  const now=7_000_000;
+  const futureBook=makeBook("SOL",now+10_000);
+  const quote=makeQuote("SOL",now);
+  await overlay.sync({engines:{V4:{SOL:futureBook}},quotes:new Map([["SOL",quote]]),now});
+  let snap=overlay.snapshot({quotes:new Map([["SOL",quote]]),now});
+  assert.equal(snap.open,0);
+  assert.equal(snap.denied[0].reason,"SOURCE_ENTRY_TIMESTAMP_IN_FUTURE");
+
+  const entryTime=now-500,openBook=makeBook("BTC",entryTime);
+  await overlay.sync({engines:{V4:{BTC:openBook}},quotes:new Map([["BTC",quote]]),now});
+  const futureExit={coin:"BTC",side:"LONG",entryTime:new Date(entryTime).toISOString(),
+   exitTime:new Date(now+10_000).toISOString(),exitPrice:101,
+   reason:"TARGET",executionSource:"BINANCE_SPOT_BEST_BID_ASK"};
+  const closedBook={coin:"BTC",position:null,trades:[futureExit]};
+  await overlay.sync({engines:{V4:{BTC:closedBook}},quotes:new Map([["BTC",quote]]),now:now+1000});
+  snap=overlay.snapshot({quotes:new Map([["BTC",quote]]),now:now+1000});
+  assert.equal(snap.open,1);
+  assert.equal(snap.closedCount,0);
+ });
+});

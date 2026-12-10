@@ -231,7 +231,7 @@
   const token=$("adminToken").value.trim();$("adminToken").value="";
   if(token.length<32){$("authError").textContent="Enter the complete access key.";return;}
   sessionStorage.setItem("basitAdminToken",token);model.token=token;
-  $("authError").textContent="";void loadSnapshot();
+  $("authError").textContent="";void loadSnapshot();startPolling();
  });
  $("refreshButton").addEventListener("click",()=>void loadSnapshot());
  $("logoutButton").addEventListener("click",logout);

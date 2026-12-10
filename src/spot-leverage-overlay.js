@@ -105,6 +105,61 @@ function freshMark(position,quote,now){
   executableFillProven:false};
 }
 
+// One-time, FIL-only migration for the already-open V4 leverage overlay.
+// Preserve its saved entry, quantity, margin and notional; only replace the
+// old inherited source TP/SL with the independent overlay plan.
+function upgradeLegacyFilPosition(saved,sourcePosition,quote,now){
+ if(saved?.exitPlanVersion>=2||saved?.engine!=="V4"||saved?.coin!=="FIL"||
+    !sourcePosition||sourcePosition.side!==saved.side||
+    !finite(sourcePosition.entry)||!finite(sourcePosition.stop)||
+    !finite(sourcePosition.target)||sourcePosition.entry<=0||
+    sourcePosition.stop<=0||sourcePosition.target<=0||
+    saved.side*(sourcePosition.entry-sourcePosition.stop)<=0||
+    saved.side*(sourcePosition.target-sourcePosition.entry)<=0||
+    !finite(saved.entryPrice)||saved.entryPrice<=0)return null;
+ const sourceEntryMs=sourceTime(sourcePosition.entryTime);
+ if(!sourceEntryMs||new Date(sourceEntryMs).toISOString()!==saved.sourceEntryAt)return null;
+ const feeBps=finite(saved.feeBps)?saved.feeBps:COSTS.V4.feeBps;
+ const slippageBps=finite(saved.slippageBps)?saved.slippageBps:COSTS.V4.slippageBps;
+ const observedSpread=validSpotQuote(quote,"FIL",now)?quote.spreadBps:null;
+ const spreadBps=observedSpread??(finite(saved.entrySpreadBps)&&
+   saved.entrySpreadBps>=0&&saved.entrySpreadBps<=MAX_SPREAD_BPS?
+   saved.entrySpreadBps:MAX_SPREAD_BPS);
+ const sourceStopDistancePct=Math.abs(sourcePosition.entry-sourcePosition.stop)/
+   sourcePosition.entry*100;
+ const minimumStopDistancePct=Math.max(0.25,
+   (3*spreadBps+2*(feeBps+slippageBps))/100);
+ const stopDistancePct=Math.max(sourceStopDistancePct*OVERLAY_STOP_BUFFER_MULTIPLE,
+   minimumStopDistancePct);
+ const targetDistancePct=stopDistancePct*OVERLAY_REWARD_RISK_MULTIPLE;
+ const stopPrice=saved.entryPrice*(1-saved.side*stopDistancePct/100);
+ const targetPrice=saved.entryPrice*(1+saved.side*targetDistancePct/100);
+ if(![sourceStopDistancePct,stopDistancePct,targetDistancePct,stopPrice,targetPrice]
+   .every(finite)||stopPrice<=0||targetPrice<=0)return null;
+ const modeledCostBps=2*feeBps+2*slippageBps+spreadBps;
+ const effectiveStopPct=stopDistancePct+modeledCostBps/100;
+ const riskPctOfMargin=saved.leverage*effectiveStopPct;
+ return {
+  ...saved,
+  stopPrice,targetPrice,initialStopPrice:stopPrice,
+  sourceStopPrice:sourcePosition.stop,sourceTargetPrice:sourcePosition.target,
+  exitPlanVersion:2,stopDistancePct,sourceStopDistancePct,targetDistancePct,
+  riskRewardMultiple:OVERLAY_REWARD_RISK_MULTIPLE,
+  breakEvenTriggerPrice:saved.entryPrice*(1+saved.side*stopDistancePct*OVERLAY_BREAK_EVEN_TRIGGER_R/100),
+  breakEvenStopPrice:saved.entryPrice*(1+saved.side*modeledCostBps/10000),
+  breakEvenArmed:false,breakEvenArmedAt:null,
+  modeledCostBps,modeledCostPct:modeledCostBps/100,
+  effectiveStopPct,
+  plannedStopRiskPctOfMargin:riskPctOfMargin,
+  plannedStopLossUSDT:saved.notionalUSDT*effectiveStopPct/100,
+  feeBps,slippageBps,entrySpreadBps:spreadBps,
+  marginStopRiskCapPct:SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT,
+  riskCapExceededAtUpgrade:riskPctOfMargin>SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT,
+  legacyExitPlanMigratedAt:new Date(now).toISOString(),
+  legacyExitPlanMigration:"V4_FIL_OPEN_OVERLAY_TO_INDEPENDENT_ADAPTIVE_TP_SL",
+  overlayOnly:true,paperOnly:true,realOrders:false
+ };
+}
 
 // Independently manage new leverage overlays from fresh Binance Spot quotes.
 // This never mutates or closes the source V4/V8 paper book.
@@ -198,11 +253,31 @@ export class SpotLeverageOverlay{
    for(const [coin,book]of Object.entries(books)){
     const keyForEngine=engine+"|"+coin+"|";
     const savedEntry=Object.entries(this.state.positions).find(([key])=>key.startsWith(keyForEngine));
-    const savedKey=savedEntry?.[0]??null,saved=savedEntry?.[1]??null;
+    const savedKey=savedEntry?.[0]??null;
+    let saved=savedEntry?.[1]??null;
     const sourcePosition=book?.position??null;
     if(saved){
-     // Version-2 overlays own their exits. Legacy version-1 positions retain
-     // their saved source-linked exit behavior and are not silently repriced.
+     // Migrate only the user's named, already-open V4 FIL leverage overlay.
+     // Existing entry price, quantity, margin, notional and source V4 ledger stay intact.
+     if(engine==="V4"&&coin==="FIL"&&saved.exitPlanVersion<2){
+      const upgraded=upgradeLegacyFilPosition(saved,sourcePosition,
+       quotes?.get?.(coin)??null,now);
+      if(upgraded){
+       saved=upgraded;
+       this.state.positions[savedKey]=saved;
+       this.state.events.push({at:saved.legacyExitPlanMigratedAt,
+        type:"SPOT_LEVERAGE_LEGACY_FIL_EXIT_PLAN_UPGRADED",engine,coin,
+        sourceEntryAt:saved.sourceEntryAt,entryPrice:saved.entryPrice,
+        previousStopPrice:saved.sourceStopPrice,previousTargetPrice:saved.sourceTargetPrice,
+        stopPrice:saved.stopPrice,targetPrice:saved.targetPrice,
+        leverage:saved.leverage,plannedStopRiskPctOfMargin:saved.plannedStopRiskPctOfMargin,
+        riskCapExceeded:saved.riskCapExceededAtUpgrade,
+        note:"Migrated the existing FIL leverage overlay to independent 1.10x structural stop, 2R target and +1R fee-aware break-even. Existing leverage, size and entry are preserved."});
+       changed=true;
+      }
+     }
+     // Version-2 overlays own their exits. Legacy positions for every other
+     // coin retain their saved source-linked exit behavior and are not repriced.
      if(saved.exitPlanVersion>=2){
       const progress=progressIndependentExit(saved,quotes?.get?.(coin)??null,now);
       if(progress.changed){
@@ -434,6 +509,8 @@ export class SpotLeverageOverlay{
     sourceStopDistancePct:round(p.sourceStopDistancePct,6),
     targetDistancePct:round(p.targetDistancePct,6),
     riskRewardMultiple:round(p.riskRewardMultiple,4),
+    riskCapExceededAtUpgrade:p.riskCapExceededAtUpgrade===true,
+    legacyExitPlanMigratedAt:p.legacyExitPlanMigratedAt??null,
     breakEvenTriggerPrice:round(p.breakEvenTriggerPrice,10),
     breakEvenStopPrice:round(p.breakEvenStopPrice,10),
     breakEvenArmed:p.breakEvenArmed===true,
@@ -471,7 +548,7 @@ export class SpotLeverageOverlay{
    exitPlan:{version:2,stopBufferMultiple:OVERLAY_STOP_BUFFER_MULTIPLE,
     rewardRiskMultiple:OVERLAY_REWARD_RISK_MULTIPLE,breakEvenTriggerR:OVERLAY_BREAK_EVEN_TRIGGER_R,
     marginStopRiskCapPct:SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT},
-   note:"New overlays derive an independent stop from 1.10x the source Spot structural stop distance (with a spread/fee/slippage floor), set an independent 2R target, and move the overlay stop to fee-aware break-even after +1R. Existing version-1 open overlays retain their saved levels; new rules apply to new overlay entries only. Source V4/V8 books remain unchanged. Fresh Spot quotes only; sampled top-of-book exits are paper estimates, not exchange fills. Large leveraged quantities may exceed visible Spot depth."
+   note:"New overlays derive an independent stop from 1.10x the source Spot structural stop distance (with a spread/fee/slippage floor), set an independent 2R target, and move the overlay stop to fee-aware break-even after +1R. The previously open V4 FIL leverage overlay is migrated once using its existing entry/size; other version-1 open overlays retain their saved levels. Source V4/V8 books remain unchanged. Fresh Spot quotes only; sampled top-of-book exits are paper estimates, not exchange fills. Large leveraged quantities may exceed visible Spot depth."
   };
  }
 }

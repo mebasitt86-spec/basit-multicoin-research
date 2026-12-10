@@ -373,7 +373,8 @@
     time:entryCandle,position:position.side==="LONG"?"belowBar":"aboveBar",
     shape:position.side==="LONG"?"arrowUp":"arrowDown",color:"#70c9ec",text:"LEV ENTRY",size:2});
    markers.sort((a,b)=>a.time-b.time);
-   model.chartMarkers=window.LightweightCharts.createSeriesMarkers(model.chartCandles,markers);
+   if(model.chartMarkers?.setMarkers)model.chartMarkers.setMarkers(markers);
+   else model.chartMarkers=window.LightweightCharts.createSeriesMarkers(model.chartCandles,markers);
    if(reset||model.chartLastFetchAt===0){
     model.chart.timeScale().fitContent();
     model.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,points.length-110),to:points.length+6});

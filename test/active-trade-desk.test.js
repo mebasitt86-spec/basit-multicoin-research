@@ -97,7 +97,7 @@ test("open cards show actual observed side price separately from estimated exit 
  assert.notEqual(l.observedSidePrice,l.indicativeExitPrice);
  assert.notEqual(s.observedSidePrice,s.indicativeExitPrice);
  const js=await readFile(new URL("../public/active-v4.js",import.meta.url),"utf8");
- assert.ok(js.includes("Current price · ")&&js.includes("px(m.observedSidePrice)"));
+ assert.ok(js.includes("Exit-side quote · ")&&js.includes("px(m.observedSidePrice)"));
  assert.ok(js.includes("Est. exit incl. slippage")&&js.includes("px(m.indicativeExitPrice)"));
  assert.ok(js.includes('r.side==="SHORT"?"Spot ask":"Spot bid"'));
  assert.ok(js.includes("No recent valid quote"));

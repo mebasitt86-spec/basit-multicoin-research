@@ -1138,9 +1138,10 @@ async function scanV8(){
     const book=v8bPaper.state.books[coin];
     if(!book?.pendingSignal||book.position)continue;
     try{
-     const bars=await fetchCandles(coin,"5m",100,{noCache:true,now:Date.now()});
-     assertLatestClosedBars(bars,"5m",Date.now());
-     v8bPaper.updateShortTermBars(coin,bars,Date.now());
+     const requestAt=Date.now();
+     const bars=await fetchCandles(coin,"5m",100,{noCache:true,now:requestAt});
+     assertLatestClosedBars(bars,"5m",requestAt);
+     v8bPaper.updateShortTermBars(coin,bars,requestAt);
     }catch(err){console.warn("V8B_5M_CONTEXT_WARNING "+coin+" "+String(err?.message??err).slice(0,120));}
    }
   }

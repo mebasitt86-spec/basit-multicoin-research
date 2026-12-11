@@ -3,7 +3,8 @@
 // buyer-is-maker=true means the taker was a SELL; false means BUY.
 // This is trade-print flow, NOT a full resting-order book or a broker fill.
 const WINDOWS=Object.freeze({"5m":300000,"15m":900000,"60m":3600000});
-const MAX_TRADES_PER_COIN=12000;
+// Keep enough observed Spot trades to cover full 5m/15m footprint windows on busy symbols.
+const MAX_TRADES_PER_COIN=36000;
 const STALE_AFTER_MS=30000;
 const MIN_TRADES=8;
 const MIN_NOTIONAL_USDT=500;

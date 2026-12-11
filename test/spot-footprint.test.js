@@ -78,6 +78,21 @@ test("footprint windows remain warming until enough post-start history exists an
  assert.equal(observer.snapshot("FIL",now+31000).status,"STALE");
 });
 
+test("default footprint buffer retains complete 5m and 15m windows for a busy symbol",()=>{
+ const observer=new SpotFootprintObserver({coins:["FIL"],clock:()=>now-3600000});
+ for(let i=0;i<13000;i++){
+  const tradeTime=now-14*60*1000+i*64;
+  observer.receive(agg(i+1,tradeTime,"SELL",.4-i*0.0000001,1000),now-1);
+ }
+ const out=observer.snapshot("FIL",now);
+ assert.equal(out.droppedRows,0);
+ assert.equal(out.bufferedTrades,13000);
+ assert.equal(out.windows["5m"].complete,true);
+ assert.equal(out.windows["15m"].complete,true);
+ assert.equal(out.windows["15m"].tradeCount,13000);
+ assert.equal(out.windows["5m"].signal,"SELL_PRESSURE");
+});
+
 test("duplicate aggregate IDs are ignored and bounded buffers disclose lost window coverage",()=>{
  const observer=new SpotFootprintObserver({coins:["FIL"],clock:()=>now-3600000,maxTradesPerCoin:100});
  for(let i=0;i<101;i++){

@@ -30,6 +30,7 @@ function telegramFake(){
   calls.push({method,data});
   if(results.length){
    const response=results.shift();
+   if(response instanceof Error)throw response;
    if(response===false)return {ok:false,status:502,json:async()=>({ok:false,description:"temporary gateway"})};
   }
   if(method==="getUpdates")return {ok:true,status:200,
@@ -192,11 +193,13 @@ test("failed Telegram polling does not prevent saved trade delivery and recovers
  const env=await setup({pairCode:"paired-code"});try{
   await env.notifier.tick();
   env.snapshot.coins[0].open=opened;
-  env.tg.results.push(false);
+  // Three consecutive transient failures exhaust the bounded getUpdates retry.
+  env.tg.results.push(false,false,false);
   const result=await env.notifier.tick();
   assert.equal(result.ok,false);
   assert.match(env.notifier.health().lastPollError,/getUpdates_HTTP_502/);
   assert.equal(env.notifier.health().pollFailures,1);
+  assert.equal(env.notifier.health().pollRetryAttempts,2);
   assert.equal(env.notifier.health().lastTradeError,null);
   assert.equal(env.notifier.health().tradeAlertsSent,1);
   assert.equal(env.tg.calls.filter(c=>c.method==="sendMessage").length,2);
@@ -313,5 +316,50 @@ test("failed LONG pilot delivers distinct saved entry and exit with restart dedu
   assert.throws(()=>failedLongTelegramEvents({...p,historyImported:true},books),/SOURCE_ISOLATION/);
   assert.throws(()=>failedLongTelegramEvents({...p,startedAt:new Date(when+2000).toISOString()},books),/INVALID_EXIT/);
   assert.throws(()=>failedLongTelegramEvents({...p,coins:p.coins.slice(1)},books),/SOURCE_ISOLATION/);
+ }finally{await env.cleanup();}
+});
+
+test("transient Telegram poll transport errors retry only getUpdates and recover",async()=>{
+ const env=await setup({pairCode:"paired-code"});try{
+  await env.notifier.tick();
+  const before=env.tg.calls.length;
+  const cause=Object.assign(new Error("socket hang up"),{code:"ECONNRESET",syscall:"connect",address:"149.154.166.110",port:443});
+  env.tg.results.push(new TypeError("fetch failed",{cause}));
+  await env.notifier.tick();
+  const attempts=env.tg.calls.slice(before).map(x=>x.method);
+  assert.deepEqual(attempts,["getUpdates","getUpdates"]);
+  const health=env.notifier.health();
+  assert.equal(health.pollHealthy,true);
+  assert.equal(health.pollFailures,0);
+  assert.equal(health.pollRetryAttempts,1);
+  assert.equal(health.pollRetryRecoveries,1);
+  assert.equal(health.lastPollError,null);
+  assert.equal(health.lastPollFailureCode,null);
+  assert.equal(health.lastTradeError,null);
+  assert.doesNotMatch(JSON.stringify(health),/AAThisIsAnExample|123456789/);
+ }finally{await env.cleanup();}
+});
+
+test("permanent Telegram poll transport failure exposes safe cause code and still scans saved trades",async()=>{
+ const env=await setup({pairCode:"paired-code"});try{
+  await env.notifier.tick();
+  env.snapshot.coins[0].open=opened;
+  const failures=Array.from({length:3},()=>new TypeError("fetch failed",{cause:
+   Object.assign(new Error("socket reset"),{code:"UND_ERR_SOCKET",syscall:"connect"})}));
+  env.tg.results.push(...failures);
+  const result=await env.notifier.tick();
+  assert.equal(result.ok,false);
+  const health=env.notifier.health();
+  assert.equal(health.pollHealthy,false);
+  assert.equal(health.pollFailures,1);
+  assert.equal(health.pollRetryAttempts,2);
+  assert.equal(health.pollRetryRecoveries,0);
+  assert.equal(health.lastPollFailureCode,"UND_ERR_SOCKET");
+  assert.equal(health.lastPollFailureName,"TypeError");
+  assert.match(health.lastPollError,/NETWORK name=TypeError code=UND_ERR_SOCKET syscall=connect/);
+  assert.equal(health.lastTradeError,null);
+  assert.equal(health.tradeAlertsSent,1);
+  assert.equal(env.tg.calls.filter(x=>x.method==="sendMessage").length,2);
+  assert.doesNotMatch(JSON.stringify(health),/AAThisIsAnExample|123456789/);
  }finally{await env.cleanup();}
 });

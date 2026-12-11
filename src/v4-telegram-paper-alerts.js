@@ -31,7 +31,7 @@ function pollErrorDetails(error){
  const code=causes.map(x=>safeAtom(x?.code)).find(Boolean)??null;
  const syscall=causes.map(x=>safeAtom(x?.syscall)).find(Boolean)??null;
  const message=String(error?.message??"");
- const http=message.match(/^TELEGRAM_getUpdates_HTTP_(\\d{3})_/);
+ const http=message.match(/^TELEGRAM_getUpdates_HTTP_(\d{3})_/);
  const category=http?"HTTP_"+http[1]:
   code||/fetch failed|network error|socket|timeout|aborted/i.test(message)||
   ["AbortError","TimeoutError"].includes(error?.name)?"NETWORK":"APPLICATION";
@@ -344,7 +344,7 @@ export class V4TelegramPaperAlerts {
      await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh 28-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
     }else if(String(chat.id)===String(this.state.chatId)){
      if(cmd==="/test"||cmd==="/start"||cmd==="/start "+this.pairCode){
-      await this.send("✅ V4 PAPER TELEGRAM TEST DELIVERED\\nMarkets: 28\\nPaper-only: YES\\nPaired: YES\\nNo synthetic trade was opened.\\n"+new Date(this.clock()).toISOString());
+      await this.send("✅ V4 PAPER TELEGRAM TEST DELIVERED\nMarkets: 28\nPaper-only: YES\nPaired: YES\nNo synthetic trade was opened.\n"+new Date(this.clock()).toISOString());
      }else if(cmd==="/status")await this.send(this.statusMessage());
     }
    }

@@ -44,15 +44,12 @@ export function buildLeveragePortfolioAnalytics({
  const avgTradePnl=history.length?realizedNetPnl/history.length:null;
  const avgWinPnl=winners.length?grossWins/winners.length:null;
  const avgLossPnl=losers.length?sum(losers,row=>row.netPnlUSDT)/losers.length:null;
- const averageHoldMinutes=history.length?sum(history,row=>{
-  const entry=Date.parse(row.entryAt??"");
-  const exit=Date.parse(row.exitAt??"");
-  return Number.isFinite(entry)&&Number.isFinite(exit)&&exit>=entry?
-   (exit-entry)/60000:null;
- })/history.filter(row=>{
+ const validHoldRows=history.filter(row=>{
   const entry=Date.parse(row.entryAt??""),exit=Date.parse(row.exitAt??"");
   return Number.isFinite(entry)&&Number.isFinite(exit)&&exit>=entry;
- }).length:null;
+ });
+ const averageHoldMinutes=validHoldRows.length?sum(validHoldRows,row=>
+  (Date.parse(row.exitAt)-Date.parse(row.entryAt))/60000)/validHoldRows.length:null;
  const margin=sum(open,row=>row.marginUSDT);
  const notional=sum(open,row=>row.notionalUSDT);
  const unrealizedNetPnl=freshCount?sum(open.map((p,i)=>({p,m:marks[i]})).filter(x=>x.m.fresh),x=>x.m.pnl):

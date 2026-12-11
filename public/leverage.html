@@ -136,7 +136,7 @@
       <p class="eyebrow">AUTOMATIC RISK ENGINE</p>
       <h2>How leverage is selected</h2>
       <div class="formula">Leverage = min(50, floor(25 ÷ effective stop distance %))</div>
-      <p class="muted">The overlay stop starts at 1.10× the source Spot structural stop distance, subject to a spread/fee/slippage floor. Leverage is then capped so estimated stop risk stays within 25% of overlay margin.</p>
+      <p class="muted">The overlay stop starts at 1.10× the source Spot structural stop distance, subject to a spread/fee/slippage floor. Leverage is then capped so estimated stop risk stays within 25% of overlay margin. An already-open V4/V8 source trade may be adopted at the current Spot quote for up to 4 hours, but only while price remains between its saved source stop/target and fresh same-direction 5m/15m Spot flow confirms.</p>
       <div class="rule-row"><span>Minimum leverage</span><b>10×</b></div>
       <div class="rule-row"><span>Maximum leverage</span><b>50×</b></div>
       <div class="rule-row"><span>Overlay stop distance</span><b>1.10× source structural risk</b></div>

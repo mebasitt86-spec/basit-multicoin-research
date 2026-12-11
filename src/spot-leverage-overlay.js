@@ -14,7 +14,10 @@ const OVERLAY_REWARD_RISK_MULTIPLE=2;
 const OVERLAY_BREAK_EVEN_TRIGGER_R=1;
 const MAX_QUOTE_AGE_MS=1500;
 const MAX_SPREAD_BPS=18;
-const MAX_SETUP_AGE_MS=15*60*1000;
+// Existing open V4/V8 source positions may be adopted at today's price for up to four hours.
+// They are never backdated: current Spot price must remain between the saved source SL/TP
+// and fresh same-direction 5m + 15m Spot flow is still required.
+const MAX_SETUP_AGE_MS=4*60*60*1000;
 const FLOW_FRESH_MS=30000;
 const FLOW_EXIT_CONFIRM_MS=15000;
 const COSTS=Object.freeze({
@@ -689,7 +692,7 @@ export class SpotLeverageOverlay{
    exitPlan:{version:2,stopBufferMultiple:OVERLAY_STOP_BUFFER_MULTIPLE,
     rewardRiskMultiple:OVERLAY_REWARD_RISK_MULTIPLE,breakEvenTriggerR:OVERLAY_BREAK_EVEN_TRIGGER_R,
     marginStopRiskCapPct:SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT},
-   note:"PAPER ONLY: no exchange orders or account connection. New leveraged overlays require fresh Binance Spot aggregate-trade flow with complete, aligned 5m and 15m directional pressure; entries are priced from the current Spot quote and source setups older than 15 minutes are rejected. Open overlays retain independent price SL/TP and +1R break-even; confirmed opposite 5m/15m flow may close an overlay after 15 seconds of persistence. The previously open V4 FIL leverage overlay keeps its saved entry and size. Source V4/V8 books remain unchanged. Spot top-of-book prices are paper estimates, not exchange fills; visible depth may be insufficient and no liquidation model is available."
+   note:"PAPER ONLY: no exchange orders or account connection. New leveraged overlays require fresh Binance Spot aggregate-trade flow with complete, aligned 5m and 15m directional pressure; entries are priced from the current Spot quote and existing source setups older than 4 hours are rejected. A later adoption always opens at the current Spot quote, only while price remains between the saved source SL/TP and fresh same-direction 5m/15m Spot flow is confirmed. Open overlays retain independent price SL/TP and +1R break-even; confirmed opposite 5m/15m flow may close an overlay after 15 seconds of persistence. The previously open V4 FIL leverage overlay keeps its saved entry and size. Source V4/V8 books remain unchanged. Spot top-of-book prices are paper estimates, not exchange fills; visible depth may be insufficient and no liquidation model is available."
   };
  }
 }

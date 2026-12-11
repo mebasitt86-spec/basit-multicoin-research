@@ -121,9 +121,39 @@ test("new leverage overlays wait for complete aligned Spot flow and enter at the
  });
 });
 
-test("source setups older than 15 minutes are not chased even with confirmed flow",async()=>{
+test("an existing source setup remains eligible for current-price adoption up to four hours",async()=>{
  await withOverlay(async overlay=>{
-  const now=3_000_000,oldEntry=now-16*60*1000;
+  const now=20_000_000,oldEntry=now-3.5*60*60*1000;
+  const book=makeBook("ATOM",oldEntry,{
+   side:-1,entry:0.992504,qty:25.17906059,stop:1.002791,target:0.967814
+  });
+  const quote=makeQuote("ATOM",now,{
+   bid:0.9918,ask:0.9919,bidQty:100000,askQty:100000,spreadBps:1
+  });
+  const quotes=new Map([["ATOM",quote]]);
+  const footprints=new Map([["ATOM",makeFootprint("ATOM",now,-1)]]);
+  await overlay.sync({engines:{V8:{ATOM:book}},quotes,footprints,now});
+  const snap=overlay.snapshot({quotes,now});
+  assert.equal(snap.open,1);
+  const p=snap.positions[0];
+  assert.equal(p.engine,"V8");
+  assert.equal(p.coin,"ATOM");
+  assert.equal(p.side,"SHORT");
+  assert.equal(p.adoptedAtActivation,true);
+  assert.equal(p.originalSpotEntryReused,false);
+  const saved=Object.values(overlay.state.positions)[0];
+  assert.equal(saved.sourceEntryPrice,0.992504);
+  assert.equal(p.entryAt,new Date(now).toISOString());
+  assert.notEqual(p.entryPrice,p.sourceEntryPrice,
+   "late adoption must use today's Spot quote, never the old source entry");
+  assert.ok(p.plannedStopRiskPctOfMargin<=25);
+  assert.equal(snap.realOrders,false);
+ });
+});
+
+test("late adoption still expires after four hours",async()=>{
+ await withOverlay(async overlay=>{
+  const now=20_000_000,oldEntry=now-4*60*60*1000-1;
   const book=makeBook("FIL",oldEntry);
   const quotes=new Map([["FIL",makeQuote("FIL",now)]]);
   const footprints=new Map([["FIL",makeFootprint("FIL",now,1)]]);
@@ -131,6 +161,24 @@ test("source setups older than 15 minutes are not chased even with confirmed flo
   const snap=overlay.snapshot({quotes,now});
   assert.equal(snap.open,0);
   assert.equal(snap.denied[0].reason,"SOURCE_SETUP_EXPIRED");
+ });
+});
+
+test("late adoption is blocked when current Spot has crossed the saved source stop",async()=>{
+ await withOverlay(async overlay=>{
+  const now=20_000_000,oldEntry=now-2*60*60*1000;
+  const book=makeBook("ATOM",oldEntry,{
+   side:-1,entry:0.992504,qty:25.17906059,stop:1.002791,target:0.967814
+  });
+  const quote=makeQuote("ATOM",now,{
+   bid:1.0040,ask:1.0041,bidQty:100000,askQty:100000,spreadBps:1
+  });
+  const quotes=new Map([["ATOM",quote]]);
+  const footprints=new Map([["ATOM",makeFootprint("ATOM",now,-1)]]);
+  await overlay.sync({engines:{V8:{ATOM:book}},quotes,footprints,now});
+  const snap=overlay.snapshot({quotes,now});
+  assert.equal(snap.open,0);
+  assert.equal(snap.denied[0].reason,"SPOT_ALREADY_OUTSIDE_SOURCE_LEVELS");
  });
 });
 

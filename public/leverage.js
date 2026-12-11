@@ -1,3 +1,4 @@
+import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
 "use strict";
 (() => {
  const $=id=>document.getElementById(id);
@@ -48,11 +49,24 @@
   clearChart();
   model.snapshot=null;model.footprint=null;model.denied=[];model.receivedAt=0;model.lastAsOf=0;
   $("positionGrid").innerHTML='<div class="empty-state">Sign in to load Spot leverage positions.</div>';
-  $("closedRows").innerHTML='<tr><td colspan="7">Sign in to view closed leverage simulations.</td></tr>';
+  $("closedRows").innerHTML='<tr><td colspan="9">Sign in to view closed leverage simulations.</td></tr>';
   $("deniedPanel").hidden=true;
   $("openCount").textContent="—";$("marginTotal").textContent="—";
   $("notionalTotal").textContent="—";$("livePnl").textContent="—";
   $("markCoverage").textContent="Private data hidden until authenticated.";
+  for(const id of ["realizedNetPnl","unrealizedNetPnl","combinedNetPnl","winRatePct",
+   "profitFactor","closedReturnPct","maxRealizedDrawdown","closedAverage",
+   "portfolioMarginValue","portfolioNotionalValue","portfolioLeverageValue",
+   "portfolioStopRiskValue","portfolioAdverseMoveValue","portfolioUnpricedValue",
+   "portfolioClosedFees","portfolioOpenFees","portfolioRiskCoverage",
+   "realizedPnlMeta","unrealizedPnlMeta","combinedPnlMeta","winRateMeta",
+   "profitFactorMeta","closedReturnMeta","maxRealizedDrawdownMeta","closedAverageMeta",
+   "portfolioCurveCount","portfolioCurveStart","portfolioCurveEnd"])
+   if($(id))$(id).textContent="—";
+  if($("portfolioCurve"))$("portfolioCurve").innerHTML="";
+  if($("engineAllocation"))$("engineAllocation").innerHTML="";
+  if($("sideAllocation"))$("sideAllocation").innerHTML="";
+  if($("coinExposureRows"))$("coinExposureRows").innerHTML='<tr><td colspan="5">Private data hidden.</td></tr>';
  }
  async function loadSnapshot(){
   if(!model.token||model.busy)return;
@@ -274,23 +288,149 @@
   }).join("");
  }
  function renderClosed(){
-  const rows=[...model.snapshot.closed].sort((a,b)=>Date.parse(b.exitAt||0)-Date.parse(a.exitAt||0));
+  const rows=[...model.snapshot.closed].filter(row=>finite(row.netPnlUSDT))
+   .sort((a,b)=>Date.parse(b.exitAt||0)-Date.parse(a.exitAt||0));
   $("closedCount").textContent=rows.length+" closed";
   const filtered=rows.filter(row=>{
    const engine=$("engineFilter").value,search=$("coinSearch").value.trim().toUpperCase();
    return (engine==="ALL"||row.engine===engine)&&(!search||String(row.coin).includes(search));
   }).slice(0,60);
   $("closedRows").innerHTML=filtered.length?filtered.map(row=>{
-   const pnl=Number(row.netPnlUSDT);
+   const pnl=row.netPnlUSDT;
+   const margin=finite(row.marginUSDT)&&row.marginUSDT>0?row.marginUSDT:null;
+   const roi=margin===null?null:pnl/margin*100;
+   const fees=(finite(row.entryFeeUSDT)?row.entryFeeUSDT:0)+
+    (finite(row.exitFeeUSDT)?row.exitFeeUSDT:0);
    return '<tr><td><b>'+esc(row.engine+" · "+row.coin)+'</b></td>'+
     '<td>'+esc(row.side)+'</td><td><b>'+esc(row.leverage+"×")+'</b></td>'+
     '<td>'+esc(money(row.marginUSDT,4))+'</td>'+
     '<td>'+esc(price(row.entryPrice)+" → "+price(row.exitPrice))+'</td>'+
     '<td class="'+signClass(pnl)+'">'+esc(money(pnl,4))+'</td>'+
+    '<td class="'+signClass(roi)+'">'+(finite(roi)?esc(fmt(roi,2)+"%"):"—")+'</td>'+
+    '<td>'+esc(money(fees,4))+'</td>'+
     '<td>'+esc((row.sourceExitReason||"EXIT")+" · "+riyadh(row.exitAt))+'</td></tr>';
-  }).join(""):'<tr><td colspan="7">No closed leverage simulations match this filter.</td></tr>';
+  }).join(""):'<tr><td colspan="9">No closed leverage simulations match this filter.</td></tr>';
  }
 
+ function setPortfolioValue(id,value,detail="",tone=null){
+  const valueNode=$(id),detailNode=$(id+"Meta");
+  if(valueNode){valueNode.textContent=value;valueNode.className=tone??signClass(null);}
+  if(detailNode)detailNode.textContent=detail;
+ }
+ function renderPortfolio(){
+  const s=model.snapshot;if(!s)return;
+  const stats=buildLeveragePortfolioAnalytics({
+   positions:s.positions,closed:s.closed,snapshotReceivedAt:model.receivedAt,
+   now:Date.now(),maximumQuoteAgeMs:Number(s.maximumQuoteAgeMs??1500)
+  });
+  setPortfolioValue("realizedNetPnl",money(stats.realizedNetPnl,4),
+   stats.closedCount+" closed overlays · gross "+money(stats.realizedGrossPnl,4),
+   signClass(stats.realizedNetPnl));
+  const openPnlText=stats.unrealizedNetPnl===null?"NOT PRICED":
+   (!stats.unrealizedComplete?"PARTIAL · ":"")+money(stats.unrealizedNetPnl,4);
+  setPortfolioValue("unrealizedNetPnl",openPnlText,
+   stats.freshCount+"/"+stats.openCount+" open positions freshly marked",
+   stats.unrealizedComplete?signClass(stats.unrealizedNetPnl):"");
+  setPortfolioValue("combinedNetPnl",stats.combinedNetPnl===null?
+   "NOT PRICED":money(stats.combinedNetPnl,4),
+   stats.combinedNetPnl===null?"Requires a fresh mark for every open overlay":
+    "Realized net + fully priced open net P&L",
+   stats.combinedNetPnl===null?"":signClass(stats.combinedNetPnl));
+  setPortfolioValue("winRatePct",finite(stats.winRatePct)?fmt(stats.winRatePct,1)+"%":"—",
+   stats.winnerCount+" wins · "+stats.loserCount+" losses · "+stats.breakEvenCount+" breakeven");
+  const pf=finite(stats.profitFactor)?fmt(stats.profitFactor,2):
+   (stats.profitFactorHasNoNetLosses?"∞":"—");
+  setPortfolioValue("profitFactor",pf,
+   stats.profitFactorHasNoNetLosses?"No net losing closes in saved sample":
+    "Calculated from closed net winners and net losers");
+  setPortfolioValue("closedReturnPct",finite(stats.closedReturnOnMargin)?
+   fmt(stats.closedReturnOnMargin,2)+"%":"—",
+   money(stats.closedMargin,4)+" cumulative closed margin allocations",
+   signClass(stats.closedReturnOnMargin));
+  setPortfolioValue("maxRealizedDrawdown",money(stats.maxDrawdown,4),
+   finite(stats.maxDrawdownPct)?fmt(stats.maxDrawdownPct,2)+"% of closed margin turnover":
+    "Peak-to-trough realized P&L");
+  setPortfolioValue("closedAverage",money(stats.avgTradePnl,4),
+   "Average hold "+(finite(stats.averageHoldMinutes)?fmt(stats.averageHoldMinutes,1)+" min":"—"),
+   signClass(stats.avgTradePnl));
+
+  $("portfolioMarginValue").textContent=money(stats.margin,4);
+  $("portfolioNotionalValue").textContent=money(stats.notional,4);
+  $("portfolioLeverageValue").textContent=finite(stats.averageLeverage)?
+   fmt(stats.averageLeverage,2)+"× weighted":"—";
+  $("portfolioStopRiskValue").textContent=stats.stopRiskComplete?
+   money(stats.stopRisk,4)+(finite(stats.stopRiskPctOfMargin)?" · "+fmt(stats.stopRiskPctOfMargin,2)+"% margin":""):
+   "PARTIAL · "+money(stats.stopRisk,4);
+  $("portfolioRiskCoverage").textContent=stats.stopRiskCoverageCount+"/"+stats.openCount+
+   " open positions have a saved modeled stop-risk amount"+
+   (stats.stopRiskComplete?"":"; missing risk is not assumed to be zero.");
+  $("portfolioAdverseMoveValue").textContent=money(stats.onePercentAdverseLoss,4);
+  $("portfolioUnpricedValue").textContent=stats.unpricedCount+" / "+stats.openCount;
+  $("portfolioClosedFees").textContent=money(stats.closedFees,4);
+  $("portfolioOpenFees").textContent=stats.freshCount?
+   money(stats.estimatedOpenExitFees,4):"NOT PRICED";
+  $("portfolioCurveCount").textContent=stats.closedCount+" closes";
+  renderPortfolioCurve(stats.curve);
+  renderAllocation("engineAllocation",stats.byEngine,stats.notional);
+  renderAllocation("sideAllocation",stats.bySide,stats.notional);
+  $("coinExposureRows").innerHTML=stats.byCoin.length?stats.byCoin.map(row=>
+   '<tr><td><b>'+esc(row.key)+'USDT</b></td>'+
+   '<td>'+esc(money(row.notional,4))+'</td>'+
+   '<td>'+esc(money(row.margin,4))+'</td>'+
+   '<td>'+esc(fmt(row.sharePct,1)+"%")+'</td>'+
+   '<td class="'+(row.pnl===null?"":signClass(row.pnl))+'">'+
+    (row.pnl===null?"PARTIAL / NOT PRICED":esc(money(row.pnl,4)))+'</td></tr>'
+  ).join(""):'<tr><td colspan="5">No open overlay exposure.</td></tr>';
+ }
+ function renderAllocation(id,rows,total){
+  const host=$(id);
+  host.innerHTML=rows.length?rows.map(row=>{
+   const share=total>0?row.notional/total*100:0;
+   const name=esc(row.key);
+   const cls=(row.key==="V4"||row.key==="LONG")?"allocation-fill primary":
+    (row.key==="V8"||row.key==="SHORT")?"allocation-fill secondary":"allocation-fill";
+   return '<div class="allocation-row"><div class="allocation-label"><b>'+name+'</b>'+
+    '<span>'+esc(money(row.notional,4))+' · '+fmt(share,1)+'% · '+row.count+' open</span></div>'+
+    '<div class="allocation-track"><span class="'+cls+'" style="width:'+Math.max(0,Math.min(100,share))+'%"></span></div></div>';
+  }).join(""):'<p class="muted">No open leveraged exposure.</p>';
+ }
+ function renderPortfolioCurve(curve){
+  const host=$("portfolioCurve");
+  if(!curve.length){
+   host.innerHTML='<div class="empty-state">No closed leverage simulations yet. The curve starts when the first overlay closes.</div>';
+   $("portfolioCurveStart").textContent="—";$("portfolioCurveEnd").textContent="—";
+   return;
+  }
+  const width=760,height=190,pad=18;
+  const values=curve.map(point=>point.cumulativeNetPnlUSDT);
+  const min=Math.min(0,...values),max=Math.max(0,...values);
+  const range=max-min||1;
+  const x=i=>pad+(curve.length===1?(width-pad*2)/2:i/(curve.length-1)*(width-pad*2));
+  const y=value=>height-pad-(value-min)/range*(height-pad*2);
+  const points=curve.map((point,i)=>x(i).toFixed(1)+","+y(point.cumulativeNetPnlUSDT).toFixed(1)).join(" ");
+  const zero=y(0),last=curve[curve.length-1];
+  host.innerHTML='<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" aria-hidden="true">'+
+   '<line x1="'+pad+'" y1="'+zero.toFixed(1)+'" x2="'+(width-pad)+'" y2="'+zero.toFixed(1)+'" class="curve-zero"/>'+
+   '<polyline points="'+points+'" class="curve-line"/>'+
+   '<circle cx="'+x(curve.length-1).toFixed(1)+'" cy="'+y(last.cumulativeNetPnlUSDT).toFixed(1)+'" r="4" class="curve-last"/>'+
+   '</svg><div class="curve-current '+signClass(last.cumulativeNetPnlUSDT)+'">'+
+    esc(money(last.cumulativeNetPnlUSDT,4))+' cumulative realized net</div>';
+  $("portfolioCurveStart").textContent=riyadh(curve[0].at);
+  $("portfolioCurveEnd").textContent=riyadh(last.at);
+ }
+ function exportClosedCsv(){
+  const rows=[...(model.snapshot?.closed??[])].filter(row=>finite(row.netPnlUSDT));
+  if(!rows.length){$("dataStamp").textContent="No closed leverage simulations are available to export.";return;}
+  const columns=["exitAt","engine","coin","side","leverage","marginUSDT","notionalUSDT",
+   "qty","entryPrice","exitPrice","netPnlUSDT","entryFeeUSDT","exitFeeUSDT",
+   "plannedStopLossUSDT","plannedStopRiskPctOfMargin","sourceExitReason","executionSource"];
+  const csvValue=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
+  const csv=[columns.join(","),...rows.map(row=>columns.map(key=>csvValue(row[key])).join(","))].join("\r\n");
+  const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download="leverage-closed-trades-"+new Date().toISOString().slice(0,10)+".csv";
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
  function chartError(message=""){
   const e=$("tradeChartError");if(e)e.textContent=message;
  }
@@ -495,7 +635,7 @@
    if(!$("tradeDetailPanel").hidden&&!model.chartLoading&&Date.now()-model.chartLastFetchAt>15000)
     void loadTradeChart(selected,false);
   }
-  renderDenied();renderClosed();
+  renderDenied();renderClosed();renderPortfolio();
   $("dataStamp").textContent="Spot snapshot: "+riyadh(s.asOf)+
    " · quote age checked in browser · source: "+s.spotQuoteSource+
    " · max leverage "+s.maximumLeverage+"× · stop-risk cap "+s.marginStopRiskCapPct+
@@ -517,6 +657,7 @@
   $("authError").textContent="";void loadSnapshot();startPolling();
  });
  $("refreshButton").addEventListener("click",()=>void loadSnapshot());
+ $("exportClosedCsv").addEventListener("click",exportClosedCsv);
  $("logoutButton").addEventListener("click",logout);
  $("engineFilter").addEventListener("change",render);
  $("coinSearch").addEventListener("input",render);

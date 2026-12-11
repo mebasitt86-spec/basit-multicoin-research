@@ -183,3 +183,62 @@ footer a{color:#84cfe8;text-decoration:none}
 .footprint-level-row b{text-align:right}
 .footprint-level-row span:nth-child(n+2){text-align:right}
 @media(max-width:600px){.footprint-windows{grid-template-columns:1fr}.footprint-level-head,.footprint-level-row{font-size:7px;gap:3px}}
+
+/* Leverage portfolio analytics */
+.portfolio-panel{margin:0 0 14px}
+.portfolio-panel>.section-heading{align-items:flex-start}
+.portfolio-metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.portfolio-metric{min-width:0;padding:12px;border:1px solid #294555;border-radius:9px;background:#0b1b26}
+.portfolio-metric small{display:block;color:var(--muted);font-size:8px;font-weight:900;letter-spacing:.1em;line-height:1.4}
+.portfolio-metric strong{display:block;margin:7px 0 4px;font-size:19px;line-height:1.2;letter-spacing:-.025em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.portfolio-metric strong.positive{color:var(--good)}.portfolio-metric strong.negative{color:var(--bad)}
+.portfolio-metric span{display:block;color:#7893a5;font-size:9px;line-height:1.4;min-height:24px}
+.portfolio-main-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.8fr);gap:10px;margin-top:10px}
+.portfolio-chart-panel,.portfolio-risk-panel,.portfolio-breakdown{min-width:0;padding:12px;border:1px solid #294555;border-radius:9px;background:#0b1b26}
+.portfolio-subhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px}
+.portfolio-subhead b{display:block;color:#dcebf2;font-size:9px;font-weight:900;letter-spacing:.1em}
+.portfolio-subhead span{display:block;margin-top:4px;color:var(--muted);font-size:9px}
+.portfolio-curve{height:190px;min-width:0;position:relative;overflow:hidden;border:1px solid #203c4b;border-radius:8px;background:linear-gradient(180deg,#0b1b26,#091721)}
+.portfolio-curve svg{width:100%;height:100%;display:block}
+.curve-zero{stroke:#405968;stroke-width:1;stroke-dasharray:4 5}
+.curve-line{fill:none;stroke:#5bd8b4;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.curve-last{fill:#8ce8d0;stroke:#0b1b26;stroke-width:2;vector-effect:non-scaling-stroke}
+.curve-current{position:absolute;right:10px;top:8px;padding:5px 7px;border:1px solid #345566;border-radius:6px;background:#0a1b26d9;color:#d9edf4;font-size:10px;font-weight:800}
+.curve-axis-labels{display:flex;justify-content:space-between;gap:12px;margin-top:7px;color:var(--muted);font-size:8px}
+.portfolio-risk-panel{display:flex;flex-direction:column;gap:0}
+.portfolio-detail-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid #223947;font-size:10px}
+.portfolio-detail-row span{color:var(--muted)}
+.portfolio-detail-row b{color:#e4f1f7;font-variant-numeric:tabular-nums;text-align:right}
+.portfolio-detail-note{margin:8px 0;color:#7992a2;font-size:9px;line-height:1.5}
+.portfolio-breakdown-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.coin-breakdown{grid-column:1/-1}
+.allocation-list{display:grid;gap:12px}
+.allocation-row{min-width:0}
+.allocation-label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;font-size:10px}
+.allocation-label b{color:#e3eff5}
+.allocation-label span{color:var(--muted);font-size:9px;text-align:right}
+.allocation-track{height:8px;border-radius:10px;background:#1b3442;overflow:hidden}
+.allocation-fill{height:100%;display:block;border-radius:10px;background:#6e9ab0;min-width:0}
+.allocation-fill.primary{background:linear-gradient(90deg,#338ab2,#70c9ec)}
+.allocation-fill.secondary{background:linear-gradient(90deg,#266d5c,#56cfac)}
+.coin-exposure-table{min-width:540px;font-size:9px}
+.coin-exposure-table th,.coin-exposure-table td{padding:8px 7px}
+.portfolio-footnote{margin:10px 1px 0;color:#7690a0;font-size:9px;line-height:1.55}
+@media(max-width:1150px){
+ .portfolio-metric-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .portfolio-main-grid{grid-template-columns:minmax(0,1fr) minmax(250px,.85fr)}
+}
+@media(max-width:900px){
+ .portfolio-main-grid{grid-template-columns:1fr}
+ .portfolio-breakdown-grid{grid-template-columns:1fr 1fr}
+ .coin-breakdown{grid-column:1/-1}
+}
+@media(max-width:720px){
+ .portfolio-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .portfolio-metric{padding:10px}
+ .portfolio-metric strong{font-size:17px}
+ .portfolio-breakdown-grid{grid-template-columns:1fr}
+ .coin-breakdown{grid-column:auto}
+ .portfolio-panel>.section-heading{display:flex}
+ .portfolio-panel>.section-heading .button{width:100%}
+}

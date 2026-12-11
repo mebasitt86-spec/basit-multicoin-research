@@ -12,6 +12,8 @@ const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
  seen:{},lastScanAt:null,delivered:0,tradeAlertsSent:0,lastDeliveryAt:null,lastPollAt:null,
  lastError:null,firstConnectedSent:false,baselineAt:null,
  lastPollError:null,pollFailures:0,lastTradeError:null,
+ pollRetryAttempts:0,pollRetryRecoveries:0,lastPollFailureAt:null,
+ lastPollFailureCode:null,lastPollFailureName:null,lastPollDurationMs:null,
  v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
@@ -22,6 +24,28 @@ const num=(n,d=6)=>Number.isFinite(Number(n))&&n!=null?
 const validSide=x=>x==="LONG"||x==="SHORT";
 const identifier=parts=>parts.map(x=>String(x??"")).join("|");
 const redact=x=>String(x??"UNKNOWN").replace(/\d{8,}:[A-Za-z0-9_-]{30,}/g,"[REDACTED_BOT_TOKEN]").slice(0,150);
+const safeAtom=x=>typeof x==="string"&&/^[A-Za-z0-9_.:-]{1,48}$/.test(x)?x:null;
+function pollErrorDetails(error){
+ const causes=[error,error?.cause,...(Array.isArray(error?.cause?.errors)?error.cause.errors:[])].filter(Boolean);
+ const name=safeAtom(error?.name)??"Error";
+ const code=causes.map(x=>safeAtom(x?.code)).find(Boolean)??null;
+ const syscall=causes.map(x=>safeAtom(x?.syscall)).find(Boolean)??null;
+ const message=String(error?.message??"");
+ const http=message.match(/^TELEGRAM_getUpdates_HTTP_(\\d{3})_/);
+ const category=http?"HTTP_"+http[1]:
+  code||/fetch failed|network error|socket|timeout|aborted/i.test(message)||
+  ["AbortError","TimeoutError"].includes(error?.name)?"NETWORK":"APPLICATION";
+ const safeMessage=[category,"name="+name,...(code?["code="+code]:[]),
+  ...(syscall?["syscall="+syscall]:[])].join(" ");
+ return {category,name,code,syscall,message:safeMessage.slice(0,140)};
+}
+function retryablePollError(error){
+ const details=pollErrorDetails(error);
+ return details.category==="NETWORK"||
+  /^TELEGRAM_getUpdates_HTTP_(502|503|504)_/.test(String(error?.message??""));
+}
+const pollDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
 
 export function v4TelegramEntryText(coin,p,engine="V4"){
  return ["🟢 "+engine+" PAPER TRADE OPENED — "+coin+"USDT",
@@ -215,6 +239,9 @@ export class V4TelegramPaperAlerts {
    paired:!!this.state.chatId,ready:!!this.token&&!!this.state.chatId&&
     !!this.state.lastDeliveryAt&&!this.state.lastTradeError,
    pollHealthy:!this.state.lastPollError, pollFailures:this.state.pollFailures,
+   pollRetryAttempts:this.state.pollRetryAttempts,pollRetryRecoveries:this.state.pollRetryRecoveries,
+   lastPollFailureAt:this.state.lastPollFailureAt,lastPollFailureCode:this.state.lastPollFailureCode,
+   lastPollFailureName:this.state.lastPollFailureName,lastPollDurationMs:this.state.lastPollDurationMs,
    lastPollError:this.state.lastPollError,lastTradeError:this.state.lastTradeError,
    v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,goldTradeAlertsSent:this.state.goldTradeAlertsSent,goldBaselineEstablished:!!this.state.goldBaselineAt,researchTradeAlertsSent:{...this.state.researchTradeAlertsSent},researchBaselines:{...this.state.researchBaselines},
    statusIntervalMinutes:this.statusIntervalMs/60000,
@@ -278,10 +305,33 @@ export class V4TelegramPaperAlerts {
  }
  async poll(){
   if(!this.pairCode)return;
-  const updates=await this.api("getUpdates",{offset:this.state.offset,
-   timeout:0,limit:20,allowed_updates:["message"]});
-  if(!Array.isArray(updates))throw Error("TELEGRAM_UPDATES_INVALID");
-  this.state.lastPollAt=new Date(this.clock()).toISOString();
+  const startedAt=this.clock(),payload={offset:this.state.offset,
+   timeout:0,limit:20,allowed_updates:["message"]};
+  let updates=null;
+  for(let attempt=0;attempt<3;attempt++){
+   try{
+    updates=await this.api("getUpdates",payload);
+    if(!Array.isArray(updates))throw Error("TELEGRAM_UPDATES_INVALID");
+    if(attempt>0)this.state.pollRetryRecoveries++;
+    this.state.lastPollAt=new Date(this.clock()).toISOString();
+    this.state.lastPollDurationMs=Math.max(0,this.clock()-startedAt);
+    this.state.lastPollFailureAt=null;this.state.lastPollFailureCode=null;
+    this.state.lastPollFailureName=null;this.state.lastPollError=null;
+    break;
+   }catch(err){
+    const details=pollErrorDetails(err),retry=attempt<2&&retryablePollError(err);
+    if(!retry){
+     this.state.lastPollDurationMs=Math.max(0,this.clock()-startedAt);
+     this.state.lastPollFailureAt=new Date(this.clock()).toISOString();
+     this.state.lastPollFailureCode=details.code;
+     this.state.lastPollFailureName=details.name;
+     this.state.lastPollError=details.message;
+     throw Error(details.message);
+    }
+    this.state.pollRetryAttempts++;
+    await pollDelay(attempt===0?350:900);
+   }
+  }
   for(const u of updates){
    if(!Number.isSafeInteger(u.update_id)||u.update_id<this.state.offset)continue;
    const message=u.message,chat=message?.chat,cmd=String(message?.text??"").trim();
@@ -294,7 +344,7 @@ export class V4TelegramPaperAlerts {
      await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh 28-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
     }else if(String(chat.id)===String(this.state.chatId)){
      if(cmd==="/test"||cmd==="/start"||cmd==="/start "+this.pairCode){
-      await this.send("✅ V4 PAPER TELEGRAM TEST DELIVERED\nMarkets: 28\nPaper-only: YES\nPaired: YES\nNo synthetic trade was opened.\n"+new Date(this.clock()).toISOString());
+      await this.send("✅ V4 PAPER TELEGRAM TEST DELIVERED\\nMarkets: 28\\nPaper-only: YES\\nPaired: YES\\nNo synthetic trade was opened.\\n"+new Date(this.clock()).toISOString());
      }else if(cmd==="/status")await this.send(this.statusMessage());
     }
    }

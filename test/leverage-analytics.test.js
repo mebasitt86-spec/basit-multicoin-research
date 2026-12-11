@@ -4,7 +4,7 @@ import {buildLeveragePortfolioAnalytics,buildCumulativePnlCurve} from "../public
 
 const now=Date.UTC(2026,11,11,12,0,0);
 function close(id,net,entryAt,exitAt,margin=10){
- return {id,engine:"V4",coin:"BTC",side:net>=0?"LONG":"SHORT",
+ return {id,engine:"V4",coin:"BTC",side:"LONG",
   leverage:10,marginUSDT:margin,notionalUSDT:margin*10,qty:1,
   entryPrice:100,exitPrice:100+net,entryAt:new Date(entryAt).toISOString(),
   exitAt:new Date(exitAt).toISOString(),netPnlUSDT:net,

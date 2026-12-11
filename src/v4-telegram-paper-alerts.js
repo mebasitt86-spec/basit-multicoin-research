@@ -32,7 +32,7 @@ function pollErrorDetails(error){
  const syscall=causes.map(x=>safeAtom(x?.syscall)).find(Boolean)??null;
  const message=String(error?.message??"");
  const http=message.match(/^TELEGRAM_getUpdates_HTTP_(\d{3})_/);
- const category=http?"HTTP_"+http[1]:
+ const category=http?"TELEGRAM_getUpdates_HTTP_"+http[1]:
   code||/fetch failed|network error|socket|timeout|aborted/i.test(message)||
   ["AbortError","TimeoutError"].includes(error?.name)?"NETWORK":"APPLICATION";
  const safeMessage=[category,"name="+name,...(code?["code="+code]:[]),

@@ -63,6 +63,67 @@
      <article class="kpi"><small>LIVE INDICATIVE NET P&amp;L</small><strong id="livePnl">—</strong><span id="markCoverage">Only fresh Spot marks are counted</span></article>
     </section>
 
+    <section class="panel portfolio-panel" aria-label="Leverage portfolio performance and risk">
+     <div class="section-heading">
+      <div><p class="eyebrow">PAPER PORTFOLIO · V4 + V8 OVERLAYS</p><h2>Portfolio performance</h2>
+       <p class="muted">Closed results are realized. Open P&amp;L is included only when every open position has a fresh Spot mark.</p>
+      </div>
+      <button id="exportClosedCsv" class="button secondary" type="button">Export closed trades CSV</button>
+     </div>
+     <div class="portfolio-metric-grid">
+      <article class="portfolio-metric"><small>REALIZED NET P&amp;L</small><strong id="realizedNetPnl">—</strong><span id="realizedPnlMeta">Closed overlay simulations only</span></article>
+      <article class="portfolio-metric"><small>OPEN NET P&amp;L</small><strong id="unrealizedNetPnl">—</strong><span id="unrealizedPnlMeta">Waiting for fresh marks</span></article>
+      <article class="portfolio-metric"><small>COMBINED NET P&amp;L</small><strong id="combinedNetPnl">—</strong><span id="combinedPnlMeta">Not an account equity balance</span></article>
+      <article class="portfolio-metric"><small>CLOSED WIN RATE</small><strong id="winRatePct">—</strong><span id="winRateMeta">No closed sample yet</span></article>
+      <article class="portfolio-metric"><small>PROFIT FACTOR</small><strong id="profitFactor">—</strong><span id="profitFactorMeta">Net winning / losing trades</span></article>
+      <article class="portfolio-metric"><small>RETURN ON CLOSED MARGIN</small><strong id="closedReturnPct">—</strong><span id="closedReturnMeta">Margin turnover denominator</span></article>
+      <article class="portfolio-metric"><small>MAX REALIZED DRAWDOWN</small><strong id="maxRealizedDrawdown">—</strong><span id="maxRealizedDrawdownMeta">Peak-to-trough closed P&amp;L</span></article>
+      <article class="portfolio-metric"><small>AVERAGE CLOSED TRADE</small><strong id="closedAverage">—</strong><span id="closedAverageMeta">Average net result per close</span></article>
+     </div>
+     <div class="portfolio-main-grid">
+      <section class="portfolio-chart-panel">
+       <div class="portfolio-subhead"><div><b>CUMULATIVE REALIZED P&amp;L</b><span>Closed trade sequence · USDT</span></div><span id="portfolioCurveCount" class="count-pill">0 closes</span></div>
+       <div id="portfolioCurve" class="portfolio-curve" role="img" aria-label="Cumulative realized profit and loss curve">
+        <div class="empty-state">No closed leverage simulations yet. The curve starts when the first overlay closes.</div>
+       </div>
+       <div class="curve-axis-labels"><span id="portfolioCurveStart">—</span><span id="portfolioCurveEnd">—</span></div>
+      </section>
+      <aside class="portfolio-risk-panel">
+       <div class="portfolio-subhead"><div><b>CAPITAL &amp; RISK</b><span>Overlay simulation estimates</span></div></div>
+       <div class="portfolio-detail-row"><span>Allocated margin</span><b id="portfolioMarginValue">—</b></div>
+       <div class="portfolio-detail-row"><span>Leveraged notional</span><b id="portfolioNotionalValue">—</b></div>
+       <div class="portfolio-detail-row"><span>Weighted leverage</span><b id="portfolioLeverageValue">—</b></div>
+       <div class="portfolio-detail-row"><span>Loss at saved stops</span><b id="portfolioStopRiskValue">—</b></div>
+       <p id="portfolioRiskCoverage" class="portfolio-detail-note">Stop-risk coverage pending.</p>
+       <div class="portfolio-detail-row"><span>1% adverse Spot move</span><b id="portfolioAdverseMoveValue">—</b></div>
+       <div class="portfolio-detail-row"><span>Open positions not priced</span><b id="portfolioUnpricedValue">—</b></div>
+       <div class="portfolio-detail-row"><span>Fees on closed trades</span><b id="portfolioClosedFees">—</b></div>
+       <div class="portfolio-detail-row"><span>Estimated open exit fees</span><b id="portfolioOpenFees">—</b></div>
+       <p class="portfolio-detail-note">This combines separate V4 and V8 paper overlays for display. It is not one funded wallet. No starting balance, funding cost or liquidation model is assumed.</p>
+      </aside>
+     </div>
+     <div class="portfolio-breakdown-grid">
+      <section class="portfolio-breakdown">
+       <div class="portfolio-subhead"><div><b>ENGINE ALLOCATION</b><span>Current open overlay exposure</span></div></div>
+       <div id="engineAllocation" class="allocation-list"></div>
+      </section>
+      <section class="portfolio-breakdown">
+       <div class="portfolio-subhead"><div><b>DIRECTION ALLOCATION</b><span>Long vs short notional</span></div></div>
+       <div id="sideAllocation" class="allocation-list"></div>
+      </section>
+      <section class="portfolio-breakdown coin-breakdown">
+       <div class="portfolio-subhead"><div><b>COIN EXPOSURE</b><span>Largest simulated notional first</span></div></div>
+       <div class="table-scroll">
+        <table class="coin-exposure-table">
+         <thead><tr><th>Coin</th><th>Notional</th><th>Margin</th><th>Portfolio share</th><th>Open P&amp;L</th></tr></thead>
+         <tbody id="coinExposureRows"><tr><td colspan="5">No open overlay exposure.</td></tr></tbody>
+        </table>
+       </div>
+      </section>
+     </div>
+     <p class="portfolio-footnote">Net P&amp;L includes modeled entry and exit fees. Closed return divides realized net P&amp;L by the sum of each closed trade's margin allocation (trade-margin turnover), not by a wallet balance. Unrealized P&amp;L is indicative from fresh Binance Spot top-of-book prices, not an executable broker fill. Filters below do not change the portfolio-wide figures.</p>
+    </section>
+
     <section class="panel live-panel">
      <div class="section-heading">
       <div><p class="eyebrow">LIVE POSITION MONITOR</p><h2>Leveraged positions</h2></div>
@@ -127,8 +188,8 @@
       <div class="section-heading"><div><p class="eyebrow">OVERLAY-ONLY RECORDS</p><h2>Closed leveraged simulations</h2></div><span id="closedCount" class="count-pill">0 closed</span></div>
       <div class="table-scroll">
        <table>
-        <thead><tr><th>Engine / coin</th><th>Side</th><th>Leverage</th><th>Margin</th><th>Entry → exit</th><th>Net P&amp;L</th><th>Reason / time</th></tr></thead>
-        <tbody id="closedRows"><tr><td colspan="7">No leveraged overlay exits yet.</td></tr></tbody>
+        <thead><tr><th>Engine / coin</th><th>Side</th><th>Leverage</th><th>Margin</th><th>Entry → exit</th><th>Net P&amp;L</th><th>Return</th><th>Modeled fees</th><th>Reason / time</th></tr></thead>
+        <tbody id="closedRows"><tr><td colspan="9">No leveraged overlay exits yet.</td></tr></tbody>
        </table>
       </div>
      </section>

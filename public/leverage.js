@@ -54,6 +54,19 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
   $("openCount").textContent="—";$("marginTotal").textContent="—";
   $("notionalTotal").textContent="—";$("livePnl").textContent="—";
   $("markCoverage").textContent="Private data hidden until authenticated.";
+  for(const id of ["realizedNetPnl","unrealizedNetPnl","combinedNetPnl","winRatePct",
+   "profitFactor","closedReturnPct","maxRealizedDrawdown","closedAverage",
+   "portfolioMarginValue","portfolioNotionalValue","portfolioLeverageValue",
+   "portfolioStopRiskValue","portfolioAdverseMoveValue","portfolioUnpricedValue",
+   "portfolioClosedFees","portfolioOpenFees","portfolioRiskCoverage",
+   "realizedPnlMeta","unrealizedPnlMeta","combinedPnlMeta","winRateMeta",
+   "profitFactorMeta","closedReturnMeta","maxRealizedDrawdownMeta","closedAverageMeta",
+   "portfolioCurveCount","portfolioCurveStart","portfolioCurveEnd"])
+   if($(id))$(id).textContent="—";
+  if($("portfolioCurve"))$("portfolioCurve").innerHTML="";
+  if($("engineAllocation"))$("engineAllocation").innerHTML="";
+  if($("sideAllocation"))$("sideAllocation").innerHTML="";
+  if($("coinExposureRows"))$("coinExposureRows").innerHTML='<tr><td colspan="5">Private data hidden.</td></tr>';
  }
  async function loadSnapshot(){
   if(!model.token||model.busy)return;
@@ -406,17 +419,17 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
   $("portfolioCurveEnd").textContent=riyadh(last.at);
  }
  function exportClosedCsv(){
-  const rows=[...model.snapshot?.closed??[]].filter(row=>finite(row.netPnlUSDT));
+  const rows=[...(model.snapshot?.closed??[])].filter(row=>finite(row.netPnlUSDT));
   if(!rows.length){$("dataStamp").textContent="No closed leverage simulations are available to export.";return;}
   const columns=["exitAt","engine","coin","side","leverage","marginUSDT","notionalUSDT",
    "qty","entryPrice","exitPrice","netPnlUSDT","entryFeeUSDT","exitFeeUSDT",
    "plannedStopLossUSDT","plannedStopRiskPctOfMargin","sourceExitReason","executionSource"];
   const csvValue=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
   const csv=[columns.join(","),...rows.map(row=>columns.map(key=>csvValue(row[key])).join(","))].join("\r\n");
-  const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8"});
+  const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"});
   const url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download="leverage-closed-trades-"+new Date().toISOString().slice(0,10)+".csv";
-  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  function chartError(message=""){
   const e=$("tradeChartError");if(e)e.textContent=message;

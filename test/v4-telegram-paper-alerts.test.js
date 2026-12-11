@@ -193,11 +193,13 @@ test("failed Telegram polling does not prevent saved trade delivery and recovers
  const env=await setup({pairCode:"paired-code"});try{
   await env.notifier.tick();
   env.snapshot.coins[0].open=opened;
-  env.tg.results.push(false);
+  // Three consecutive transient failures exhaust the bounded getUpdates retry.
+  env.tg.results.push(false,false,false);
   const result=await env.notifier.tick();
   assert.equal(result.ok,false);
   assert.match(env.notifier.health().lastPollError,/getUpdates_HTTP_502/);
   assert.equal(env.notifier.health().pollFailures,1);
+  assert.equal(env.notifier.health().pollRetryAttempts,2);
   assert.equal(env.notifier.health().lastTradeError,null);
   assert.equal(env.notifier.health().tradeAlertsSent,1);
   assert.equal(env.tg.calls.filter(c=>c.method==="sendMessage").length,2);

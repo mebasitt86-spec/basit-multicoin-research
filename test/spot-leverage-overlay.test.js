@@ -141,7 +141,8 @@ test("an existing source setup remains eligible for current-price adoption up to
   assert.equal(p.side,"SHORT");
   assert.equal(p.adoptedAtActivation,true);
   assert.equal(p.originalSpotEntryReused,false);
-  assert.equal(p.sourceEntryPrice,0.992504);
+  const saved=Object.values(overlay.state.positions)[0];
+  assert.equal(saved.sourceEntryPrice,0.992504);
   assert.equal(p.entryAt,new Date(now).toISOString());
   assert.notEqual(p.entryPrice,p.sourceEntryPrice,
    "late adoption must use today's Spot quote, never the old source entry");

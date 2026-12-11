@@ -565,6 +565,54 @@ async function syncSpotLeverageOverlay(){
  }catch(err){console.warn("SPOT_LEVERAGE_OVERLAY_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
  finally{spotLeverageSyncBusy=false;}
 }
+function printSpotLeverageAdmissionAudit(){
+ if(!spotLeverageOverlay||!activeV4Paper||!v8Paper||!quoteObserver)return;
+ try{
+  const now=Date.now(),sourceOpen=[];
+  for(const [engine,books] of [["V4",activeV4Paper.state.books],["V8",v8Paper.state.books]]){
+   for(const [coin,book] of Object.entries(books??{})){
+    const p=book?.position;
+    if(!p)continue;
+    const quote=quoteObserver.quotes.get(coin)??null;
+    const fp=quoteObserver.footprint?.snapshot(coin,now,quote)??null;
+    const side=p.side===1?"LONG":p.side===-1?"SHORT":"UNKNOWN";
+    const entryMs=typeof p.entryTime==="number"?p.entryTime:Date.parse(p.entryTime??"");
+    const window=(name)=>({
+     complete:fp?.windows?.[name]?.complete===true,
+     signal:fp?.windows?.[name]?.signal??"NO_DATA",
+     tradeCount:fp?.windows?.[name]?.tradeCount??0,
+     coveragePct:fp?.windows?.[name]?.coveragePct??0
+    });
+    sourceOpen.push({
+     engine,coin,side,entryAt:p.entryTime??null,
+     ageMinutes:Number.isFinite(entryMs)?Math.round((now-entryMs)/60000):null,
+     quoteAgeMs:Number.isFinite(quote?.receivedAt)?now-quote.receivedAt:null,
+     spreadBps:quote?.spreadBps??null,
+     footprintStatus:fp?.status??"NO_FOOTPRINT_DATA",
+     flowAgeMs:fp?.receiptAgeMs??null,
+     bufferedTrades:fp?.bufferedTrades??0,droppedRows:fp?.droppedRows??0,
+     directionStatus:fp?.assessment?.[side==="SHORT"?"SHORT":"LONG"]?.status??"UNKNOWN",
+     w5:window("5m"),w15:window("15m")
+    });
+   }
+  }
+  const snap=spotLeverageOverlay.snapshot({quotes:quoteObserver.quotes,now});
+  console.log("SPOT_LEVERAGE_ADMISSION_AUDIT "+JSON.stringify({
+   at:new Date(now).toISOString(),
+   open:snap.positions.map(p=>({engine:p.engine,coin:p.coin,side:p.side,entryAt:p.entryAt})),
+   sourceOpen,
+   denied:snap.denied.map(d=>({
+    engine:d.engine,coin:d.coin,reason:d.reason,
+    setupAgeMs:d.setupAgeMs,maximumSetupAgeMs:d.maximumSetupAgeMs,
+    footprintStatus:d.footprintStatus,directionStatus:d.directionStatus,
+    window5mSignal:d.window5mSignal,window15mSignal:d.window15mSignal,
+    window5mComplete:d.window5mComplete,window15mComplete:d.window15mComplete
+   }))
+  }));
+ }catch(err){
+  console.warn("SPOT_LEVERAGE_ADMISSION_AUDIT_WARNING "+String(err?.message??err).slice(0,150));
+ }
+}
 const leadLagPath=join(process.env.DATA_DIR??join(ROOT,"data"),"leadlag-shadow.json");
 try{
   const saved=JSON.parse(await readFile(leadLagPath,"utf8"));
@@ -2057,6 +2105,8 @@ server.listen(PORT,HOST,()=>{
       void syncSpotLeverageOverlay();
       setInterval(()=>void syncSpotLeverageOverlay(),1000).unref();
       console.log("V4 + V8 dynamic 10x-50x leverage overlay enabled; Binance Spot prices only; no Futures data or orders.");
+      setTimeout(printSpotLeverageAdmissionAudit,15000).unref();
+      setInterval(printSpotLeverageAdmissionAudit,60000).unref();
     }
     if(activeV4Paper){
       // Independently scan CLOSED 30m bars every 2.5 minutes, including after

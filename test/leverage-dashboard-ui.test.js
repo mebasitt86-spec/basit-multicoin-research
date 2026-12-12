@@ -43,6 +43,15 @@ test("portfolio data is cleared when the protected session signs out",()=>{
  assert.match(block,/portfolioCurve/);
 });
 
+test("leverage sign-in displays API failures instead of hiding them in the private panel",()=>{
+ const block=js.slice(js.indexOf("async function loadSnapshot"),js.indexOf("function evaluatedMark"));
+ assert.match(block,/HTTP \"\+response\.status/);
+ assert.match(block,/gate&&!gate\.hidden/);
+ assert.match(block,/authError/);
+ assert.match(block,/not rejected as an invalid key/);
+ assert.match(block,/401\/403/);
+});
+
 test("portfolio analytics layouts adapt to tablet and mobile widths",()=>{
  assert.match(css,/@media\(max-width:900px\)/);
  assert.match(css,/@media\(max-width:720px\)/);

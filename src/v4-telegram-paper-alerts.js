@@ -83,7 +83,7 @@ export function spotLeverageOpenText(p,recovered=false){
  return [
   (recovered?"🟠 ":"🟢 ")+p.engine+" "+label+" — "+p.coin+"USDT",
   "Side: "+p.side+" | Leverage: "+num(p.leverage,0)+"×",
-  "Entry: "+num(p.entryPrice)+" | SL: "+num(p.stopPrice)+" | TP: "+num(p.targetPrice),
+  "Entry: "+num(p.entryPrice)+" | SL: "+num(p.stopPrice??p.initialStopPrice??p.stopPriceAtExit)+" | TP: "+num(p.targetPrice),
   "Margin: "+num(p.marginUSDT,4)+" USDT | Notional: "+num(p.notionalUSDT,4)+" USDT",
   "Planned stop risk: "+num(p.plannedStopRiskPctOfMargin,2)+"% of margin",
   "Spot footprint Δ5m / Δ15m: "+num(p.entryFootprint5mDeltaPct,2)+"% / "+num(p.entryFootprint15mDeltaPct,2)+"%",

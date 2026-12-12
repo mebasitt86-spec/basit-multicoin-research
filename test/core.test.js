@@ -19,8 +19,8 @@ function candles(n=1200){
   }return out;
 }
 
-test("30 coin profiles, four independent timeframes and unsupported metals protected",()=>{
-  assert.equal(COINS.length,31);assert.equal(new Set(COINS).size,31);assert.equal(TIMEFRAMES.length,4);
+test("35 coin profiles, four independent timeframes and unsupported metals protected",()=>{
+  assert.equal(COINS.length,35);assert.equal(new Set(COINS).size,35);assert.equal(TIMEFRAMES.length,4);
   const btc=defaultCoinConfig("BTC"),eth=defaultCoinConfig("ETH");btc.stopAtr=4;assert.notEqual(eth.stopAtr,4);
   assert.equal(defaultCoinConfig("XAU").enabled,false);
   assert.throws(()=>validateCoinConfig("XAG",{enabled:true}),/no verified/);

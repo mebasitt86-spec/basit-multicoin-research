@@ -447,7 +447,7 @@ test("Spot leverage Telegram recovers an overlay that opens and closes between n
   now=when+61000;
   await env.notifier.tick();
   const msgs=env.tg.calls.filter(x=>x.method==="sendMessage").map(x=>x.data.text);
-  assert.equal(msgs.filter(x=>/LEVERAGE PAPER/.test(x)).length,2);
+  assert.equal(msgs.filter(x=>/PAPER ENTRY RECOVERED|LEVERAGE PAPER OVERLAY/.test(x)).length,2);
   assert.match(msgs.at(-2),/ENTRY RECOVERED AFTER CLOSE/);
   assert.match(msgs.at(-1),/LEVERAGE PAPER OVERLAY CLOSED/);
   assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,2);

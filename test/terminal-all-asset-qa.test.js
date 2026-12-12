@@ -47,15 +47,15 @@ test("normal SUI selection stays on forward-live chart until user chooses histor
  api.returnToLiveSui();
  assert.equal(api.getStatus().suiHistoricalFocus,false);
 });
-test("all 31 markets expose independent sample and cost-evidence labels",()=>{
+test("all 35 markets expose independent sample and cost-evidence labels",()=>{
  const records=COINS.map(coin=>{
   const kind=NON_BINANCE.has(coin)?"FUTURES_PAPER":
    ["SUI","NIGHT"].includes(coin)?"DEDICATED_4H":"SPOT";
   return paperCoinCoverageRow(coin,kind,buildCoinHistory(coin,[]));
  });
  const coverage=paperCoinCoverageReport(COINS,records);
- assert.equal(coverage.checked,31);
- assert.equal(coverage.rows.length,31);
+ assert.equal(coverage.checked,35);
+ assert.equal(coverage.rows.length,35);
  assert.deepEqual(coverage.unavailable,[]);
  assert.equal(coverage.rows.find(r=>r.coin==="SUI").engines.baseline,undefined);
  assert.equal(coverage.rows.find(r=>r.coin==="XAU").engines.challenger,undefined);

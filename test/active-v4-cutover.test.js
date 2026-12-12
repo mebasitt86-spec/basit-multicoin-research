@@ -4,7 +4,7 @@ import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {activeRegimeV4Signals} from "../src/active-regime-v4-signals.js";
-import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "../src/active-regime-v4-paper.js";
+import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS} from "../src/active-regime-v4-paper.js";
 import {archivePriorPaperStrategies} from "../src/active-v4-archive.js";
 const now=Date.UTC(2026,10,24,9,0);
 const bars=(count=240)=>Array.from({length:count},(_,i)=>{
@@ -31,11 +31,17 @@ test("V4 scans only newest closed 30m candle, creates no retrospective entries o
  const dir=await mkdtemp(join(tmpdir(),"v4-paper-"));
  try{
   const pilot=await new ActiveRegimeV4Paper(dir).init();
-  assert.equal(ACTIVE_V4_COINS.length,28);
-  assert.equal(pilot.snapshot(now).coinsConfigured,28);
+  assert.equal(ACTIVE_V4_COINS.length,32);
+  assert.equal(pilot.snapshot(now).coinsConfigured,32);
   assert.equal(pilot.snapshot(now).closedTradesRetained,0);
   assert.equal(pilot.state.profiles.NIGHT.enabled,true);
   assert.equal(pilot.state.profiles.LINK.riskPct,.15);
+  for(const coin of ACTIVE_V4_EXPANSION_COINS){
+   assert.equal(pilot.state.profiles[coin].riskPct,.075);
+   assert.equal(pilot.state.profiles[coin].maxExposurePct,2.5);
+   assert.equal(pilot.state.profiles[coin].entryCohort,"V4_LEVERAGE_EXPANSION_PILOT");
+   assert.equal(pilot.state.books[coin],null);
+  }
   const data=bars();
   const out=await pilot.scan("BTC",data,{},now);
   assert.equal(out.changed,true);
@@ -94,5 +100,36 @@ test("cutover fails closed without source records; no invented archive",async()=
   await writeFile(join(dir,"state.json"),"{}");
   await assert.rejects(()=>archivePriorPaperStrategies(dir),
    /Cannot archive required live paper file: coin-challengers.json/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+
+test("V4 adds the four expansion books to a legacy 28-coin file without changing old trades or open positions",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v4-expansion-migration-"));
+ try{
+  const initial=await new ActiveRegimeV4Paper(dir,{retestEntries:true,anchoredEntries:true}).init();
+  const legacy=structuredClone(initial.state);
+  for(const coin of ACTIVE_V4_EXPANSION_COINS){
+   delete legacy.books[coin];
+   delete legacy.profiles[coin];
+  }
+  const retained={coin:"BTC",timeframe:"30m",lastProcessedTime:now-1800000,
+   position:{side:-1,entry:100,stop:102,target:96,qty:.2,entryTime:now-120000},
+   trades:[{coin:"BTC",entryPrice:100,exitPrice:99,qty:.2,netPnl:-.25,
+    entryTime:new Date(now-7200000).toISOString(),exitTime:new Date(now-3600000).toISOString()}],
+   customMarker:"must remain unchanged"};
+  legacy.books.BTC=retained;
+  await writeFile(initial.file,JSON.stringify(legacy));
+  const migrated=await new ActiveRegimeV4Paper(dir,{retestEntries:true,anchoredEntries:true}).init();
+  assert.equal(migrated.snapshot(now).coinsConfigured,32);
+  assert.deepEqual(migrated.state.books.BTC,retained);
+  assert.equal(migrated.state.books.ZEC,null);
+  assert.equal(migrated.state.books.HYPE,null);
+  assert.equal(migrated.state.books.ENA,null);
+  assert.equal(migrated.state.books.TAO,null);
+  assert.deepEqual(migrated.state.expansionMigrations.at(-1).addedCoins,
+   [...ACTIVE_V4_EXPANSION_COINS]);
+  assert.equal(migrated.state.expansionMigrations.at(-1).existingBooksUnchanged,true);
+  assert.equal(migrated.state.expansionMigrations.at(-1).historyImported,false);
  }finally{await rm(dir,{recursive:true,force:true});}
 });

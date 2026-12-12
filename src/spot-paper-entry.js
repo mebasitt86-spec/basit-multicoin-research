@@ -70,7 +70,8 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   // loses after fees/slippage has no structural modeled reward.
   // A trailing setup uses its arming move as reference, never a fixed TP.
   const trailing=profile.exitMode==="atr_trail";
-  const referenceDistance=plan?side*(plan.target-entry):trailing?stopDist*Number(profile.trailActivateR):Number(profile.targetAtr)*atr;
+  const targetR=Number.isFinite(profile.targetR)&&profile.targetR>0?Number(profile.targetR):null;
+  const referenceDistance=plan?side*(plan.target-entry):trailing?stopDist*Number(profile.trailActivateR):targetR!==null?stopDist*targetR:Number(profile.targetAtr)*atr;
   const quality=evaluatePaperEntryQuality({
     side,entry,qty,entryFee:size.entryFee,referenceDistance,
     plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
@@ -103,7 +104,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     entryCohort:profile.entryCohort??"V4_CORE",
     entryBarTime:Math.floor(quote.receivedAt/interval)*interval,
     entryIndex:null,stop:plan?plan.stop:entry-side*stopDist,
-    target:plan?plan.target:entry+side*Number(profile.targetAtr)*atr,
+    target:plan?plan.target:targetR!==null?entry+side*stopDist*targetR:entry+side*Number(profile.targetAtr)*atr,
     ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
     riskDistance:stopDist,exitMode:profile.exitMode??"fixed",
     trailActive:false,trailAtr:profile.trailAtr??2.2,

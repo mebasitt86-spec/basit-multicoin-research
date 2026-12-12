@@ -100,3 +100,17 @@ test("paper entry records REST fallback provenance without changing Spot-book id
  assert.equal(r.book.events.at(-1).entryQuoteTransport,"REST_FALLBACK");
  assert.equal(b.position,null);
 });
+
+
+test("V4 expansion uses an exact 2R target from the actual stop distance",()=>{
+ const b=book(),quote=q(),profile={...p,exitMode:"fixed",stopAtr:1.7,
+  targetAtr:3.1,targetR:2,entryCohort:"V4_EXPANSION_TREND_SHORT_2R_PILOT"};
+ const r=applySpotPaperEntry(b,quote,profile,{feeBps:10,slippageBps:5},quote.receivedAt);
+ assert.equal(r.changed,true,JSON.stringify(r));
+ const risk=Math.abs(r.position.entry-r.position.stop);
+ const reward=Math.abs(r.position.target-r.position.entry);
+ assert.ok(Math.abs(reward/risk-2)<1e-10);
+ assert.equal(r.position.entryCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
+ assert.ok(r.position.entryQuality.referenceRewardRisk>1.8,
+  "the after-cost reference reward must still clear a meaningful R multiple");
+});

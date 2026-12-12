@@ -5,6 +5,8 @@ export const STRATEGIES = ["trend_pullback","channel_breakout","rsi_reversion","
 export const DIRECTIONS = ["normal","reverse"];
 export const EXIT_MODES = ["fixed","atr_trail"];
 export const NON_BINANCE = new Set(["XAU","XAG"]);
+export const V4_EXPANSION_ONLY_COINS = Object.freeze(["ZEC","HYPE","ENA","TAO"]);
+const V4_EXPANSION_ONLY = new Set(V4_EXPANSION_ONLY_COINS);
 const DEFAULT_BY_GROUP = {
   trend: ["BTC","ETH","BNB","SOL","LINK","AVAX","ZEC","HYPE","ENA","TAO","SUI","NEAR","LTC","BCH","DOT","ICP","TON"],
   volatile: ["DOGE","PEPE","SHIB","ARB","OP","FIL","ADA","XRP","AAVE","UNI","ATOM","ETC","HBAR","TRX","XLM"]
@@ -13,7 +15,7 @@ const DEFAULT_BY_GROUP = {
 export function defaultCoinConfig(coin) {
   if (!COINS.includes(coin)) throw new Error("Unsupported coin");
   return {
-    coin, enabled: !NON_BINANCE.has(coin)&&coin!=="NIGHT", symbol: NON_BINANCE.has(coin) ? null : `${coin}USDT`,
+    coin, enabled: !NON_BINANCE.has(coin)&&coin!=="NIGHT"&&!V4_EXPANSION_ONLY.has(coin), symbol: NON_BINANCE.has(coin) ? null : `${coin}USDT`,
     timeframe: "30m", strategy: DEFAULT_BY_GROUP.trend.includes(coin) ? "trend_pullback" : "channel_breakout",
     direction: "normal", riskPct: 0.75, maxExposurePct: 15,
     stopAtr: 1.8, targetAtr: 2.8, maxHoldingBars: 32,

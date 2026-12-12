@@ -35,7 +35,7 @@ const time=value=>{
 const iso=value=>new Date(value).toISOString();
 function validSourcePosition(p,coin,now){
  const entered=time(p?.entryTime),side=Number(p?.side);
- return !!(p&&p.coin===coin&&[-1,1].includes(side)&&entered!==null&&entered<=now&&
+ return !!(p&&[-1,1].includes(side)&&entered!==null&&entered<=now&&
   p.entryQuoteSource==="OBSERVED_SPOT_BOOK"&&
   [p.entry,p.qty,p.stop,p.target].every(finite)&&p.entry>0&&p.qty>0&&
   p.stop>0&&p.target>0&&side*(p.entry-p.stop)>0&&side*(p.target-p.entry)>0);

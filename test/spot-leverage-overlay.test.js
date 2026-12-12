@@ -89,6 +89,8 @@ test("V4 and V8 overlays are separate and never mutate source books",async()=>{
   assert.deepEqual(snap.positions.map(x=>x.engine).sort(),["V4","V8"]);
   assert.ok(snap.positions.every(x=>x.leverage>=10&&x.leverage<=50));
   assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=25));
+  assert.ok(snap.positions.every(x=>Math.abs(x.targetDistancePct/x.stopDistancePct-2)<1e-9),
+   "leverage overlay baseline target must be exactly 2R from its buffered stop");
   assert.ok(snap.positions.every(x=>x.originalSpotEntryReused===true));
  });
 });

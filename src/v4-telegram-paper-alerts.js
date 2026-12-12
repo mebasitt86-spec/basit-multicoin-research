@@ -114,42 +114,46 @@ export function spotLeverageTelegramEvents(snapshot,seen={},baselineAt=null){
     snapshot.futuresDataUsed!==false||snapshot.spotDataOnly!==true||
     !Array.isArray(snapshot.positions)||!Array.isArray(snapshot.closed))
   throw Error("SPOT_LEVERAGE_TELEGRAM_SOURCE_ISOLATION_FAILED");
- const previous=epoch(baselineAt),events=[],baselineKeys=[],ids=new Set();
+ const previous=epoch(baselineAt),events=[],baselineKeys=[];
+ const validOpen=p=>!!(p&&typeof p.id==="string"&&p.id&&["V4","V8"].includes(p.engine)&&
+   typeof p.coin==="string"&&/^[A-Z0-9]{2,15}$/.test(p.coin)&&validSide(p.side)&&
+   epoch(p.entryAt)!==null&&
+   [p.entryPrice,p.stopPrice,p.targetPrice,p.leverage,p.marginUSDT,p.notionalUSDT].every(Number.isFinite)&&
+   p.entryPrice>0&&p.stopPrice>0&&p.targetPrice>0&&p.leverage>=10&&p.leverage<=50&&
+   p.marginUSDT>0&&p.notionalUSDT>0);
+ const validClose=t=>!!(t&&typeof t.id==="string"&&t.id&&["V4","V8"].includes(t.engine)&&
+   typeof t.coin==="string"&&/^[A-Z0-9]{2,15}$/.test(t.coin)&&validSide(t.side)&&
+   epoch(t.entryAt)!==null&&epoch(t.exitAt)!==null&&epoch(t.exitAt)>=epoch(t.entryAt)&&
+   [t.entryPrice,t.exitPrice,t.leverage,t.marginUSDT,t.notionalUSDT,t.netPnlUSDT].every(Number.isFinite)&&
+   t.entryPrice>0&&t.exitPrice>0&&t.leverage>=10&&t.leverage<=50&&t.marginUSDT>0&&t.notionalUSDT>0);
  for(const p of snapshot.positions){
-  if(!p||typeof p.id!=="string"||!p.id||!["V4","V8"].includes(p.engine)||
-     typeof p.coin!=="string"||!/^[A-Z0-9]{2,15}$/.test(p.coin)||
-     !validSide(p.side)||epoch(p.entryAt)===null||
-     ![p.entryPrice,p.stopPrice,p.targetPrice,p.leverage,p.marginUSDT,p.notionalUSDT].every(Number.isFinite)||
-     !(p.entryPrice>0&&p.stopPrice>0&&p.targetPrice>0&&p.leverage>=10&&p.leverage<=50&&p.marginUSDT>0&&p.notionalUSDT>0))
-   throw Error("SPOT_LEVERAGE_TELEGRAM_INVALID_OPEN_POSITION");
-  if(ids.has(p.id))throw Error("SPOT_LEVERAGE_TELEGRAM_DUPLICATE_ID");
-  ids.add(p.id);
-  const key="SPOT_LEVERAGE_OPEN|"+p.id,entryAt=epoch(p.entryAt);
+  // Old persisted rows are baseline-only. New rows must pass the full schema.
+  if(!p||typeof p.id!=="string"||!p.id)continue;
+  const key="SPOT_LEVERAGE_OPEN|"+p.id;
   baselineKeys.push(key);
-  if(previous!==null&&entryAt>=previous&&!seen[key])
-   events.push({key,at:entryAt,message:spotLeverageOpenText(p),kind:"ENTRY",coin:p.coin});
+  const entryAt=epoch(p.entryAt);
+  if(previous===null||entryAt===null||entryAt<previous)continue;
+  if(!validOpen(p))throw Error("SPOT_LEVERAGE_TELEGRAM_INVALID_OPEN_POSITION");
+  if(!seen[key])events.push({key,at:entryAt,message:spotLeverageOpenText(p),kind:"ENTRY",coin:p.coin});
  }
  for(const t of snapshot.closed){
-  if(!t||typeof t.id!=="string"||!t.id||!["V4","V8"].includes(t.engine)||
-     typeof t.coin!=="string"||!/^[A-Z0-9]{2,15}$/.test(t.coin)||
-     !validSide(t.side)||epoch(t.entryAt)===null||epoch(t.exitAt)===null||
-     epoch(t.exitAt)<epoch(t.entryAt)||
-     ![t.entryPrice,t.exitPrice,t.leverage,t.marginUSDT,t.notionalUSDT,t.netPnlUSDT].every(Number.isFinite)||
-     !(t.entryPrice>0&&t.exitPrice>0&&t.leverage>=10&&t.leverage<=50&&t.marginUSDT>0&&t.notionalUSDT>0))
-   throw Error("SPOT_LEVERAGE_TELEGRAM_INVALID_CLOSED_TRADE");
-  const openKey="SPOT_LEVERAGE_OPEN|"+t.id,exitKey="SPOT_LEVERAGE_EXIT|"+t.id+"|"+t.exitAt;
+  // Existing rows may have been saved before the current diagnostic schema.
+  // Keep identifiable legacy rows out of new alerts rather than breaking the scanner.
+  if(!t||typeof t.id!=="string"||!t.id)continue;
+  const openKey="SPOT_LEVERAGE_OPEN|"+t.id;
+  const exitAt=epoch(t.exitAt);
+  const exitKey="SPOT_LEVERAGE_EXIT|"+t.id+"|"+(t.exitAt??"LEGACY");
   baselineKeys.push(openKey,exitKey);
-  const entryAt=epoch(t.entryAt),exitAt=epoch(t.exitAt);
-  if(previous!==null&&exitAt>=previous&&!seen[exitKey]){
-   if(entryAt>=previous&&!seen[openKey]&&!events.some(e=>e.key===openKey))
-    events.push({key:openKey,at:entryAt,message:spotLeverageOpenText(t,true),kind:"RECOVERED_ENTRY",coin:t.coin});
-   events.push({key:exitKey,at:exitAt,message:spotLeverageExitText(t),kind:"EXIT",coin:t.coin});
-  }
+  if(previous===null||exitAt===null||exitAt<previous||seen[exitKey])continue;
+  if(!validClose(t))throw Error("SPOT_LEVERAGE_TELEGRAM_INVALID_CLOSED_TRADE");
+  const entryAt=epoch(t.entryAt);
+  if(entryAt>=previous&&!seen[openKey]&&!events.some(e=>e.key===openKey))
+   events.push({key:openKey,at:entryAt,message:spotLeverageOpenText(t,true),kind:"RECOVERED_ENTRY",coin:t.coin});
+  events.push({key:exitKey,at:exitAt,message:spotLeverageExitText(t),kind:"EXIT",coin:t.coin});
  }
  events.sort((a,b)=>a.at-b.at||a.kind.localeCompare(b.kind));
  return {events,baselineKeys};
 }
-
 export function v4TelegramRecoveredEntryText(coin,t,engine="V4"){
  return ["🟠 "+engine+" PAPER ENTRY RECOVERED AFTER CLOSE — "+coin+"USDT",
   "Side: "+t.side+" | Policy: "+String(t.policy??t.signalPolicy??"NOT_RECORDED"),

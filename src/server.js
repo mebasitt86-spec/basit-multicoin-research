@@ -557,7 +557,13 @@ async function persistBtcMomentum(){
  finally{btcMomentumSaveBusy=false;}
 }
 const exactExitDepth=new ExactExitDepthObserver();
+const PAPER_REST_QUOTE_FALLBACK=process.env.PAPER_REST_QUOTE_FALLBACK!=="false";
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
+function paperSpotExecutionQuote(coin,now=Date.now()){
+ const websocketQuote=quoteObserver.quotes.get(coin)??null;
+ if(!PAPER_REST_QUOTE_FALLBACK)return websocketQuote;
+ return restQuoteShadow.paperExecutionQuote(coin,websocketQuote,now)??websocketQuote;
+}
 const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_COSTS},V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},"FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS},V8:{books:v8Paper?.state?.books,costs:V8_COSTS},V8A:{books:v8aPaper?.state?.books,costs:V8_COSTS},V8B:{books:v8bPaper?.state?.books,costs:V8_COSTS},V9:{books:v9Paper?.state?.books,costs:V8_COSTS},V10:{books:v10Paper?.state?.books,costs:V8_COSTS},V11:{books:v11Paper?.state?.books,costs:V8_COSTS}});
 let spotLeverageSyncBusy=false;
 let lastSpotLeverageOutcomeSignature=null;
@@ -896,7 +902,8 @@ async function researchCoin(coin,days,update){
 }
 
 async function sweepSpotPaperExits(){
-  if(!PAPER_SPOT_INTRABAR_EXIT||spotExitSweepBusy||!quoteObserver.connected)return;
+  if(!PAPER_SPOT_INTRABAR_EXIT||spotExitSweepBusy||
+     (!quoteObserver.connected&&!PAPER_REST_QUOTE_FALLBACK))return;
   spotExitSweepBusy=true;
   try{
     spotExitStats.checks++;
@@ -1052,10 +1059,11 @@ async function sweepSpotPaperExits(){
     // V4 is the only engine allowed to create NEW saved Spot paper entries.
     if(activeV4Paper){
       for(const coin of ACTIVE_V4_COINS){
-        const quote=quoteObserver.quotes.get(coin);
+        const quoteAt=Date.now();
+        const quote=paperSpotExecutionQuote(coin,quoteAt);
         if(!quote)continue;
         try{
-          const result=await activeV4Paper.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
+          const result=await activeV4Paper.observedQuote(coin,quote,DEFAULT_COSTS,quoteAt);
           if(result.changed){
             console.log("ACTIVE_V4_FORWARD_PAPER_"+result.kind+" "+JSON.stringify(result));
             // Saved trade is already committed. Telegram failure never rolls
@@ -2272,6 +2280,7 @@ server.listen(PORT,HOST,()=>{
   }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
+    if(PAPER_REST_QUOTE_FALLBACK)console.log("V4 paper-only stale-quote recovery enabled: WebSocket preferred; REST requires <=500ms age, <=700ms request latency, <=5bps recent WebSocket agreement and no-cache response; leverage overlay remains WebSocket/footprint-only.");
     if(spotLeverageOverlay){
       void syncSpotLeverageOverlay();
       setInterval(()=>void syncSpotLeverageOverlay(),1000).unref();
@@ -2367,10 +2376,11 @@ server.listen(PORT,HOST,()=>{
           rateLimitEvents:a.rateLimitEvents,comparedSymbols:a.comparedSymbols,
           lastError:a.lastError,pausedUntil:a.pausedUntil,
           recoveryEvidence:a.recoveryEvidence,
+          paperExecutionFallback:a.paperExecutionFallback,
           latest:a.rows.slice(0,18).map(x=>({coin:x.coin,restAgeMs:x.restAgeMs,
             restLatencyMs:x.restLatencyMs,wsAgeMs:x.streamQuoteAgeMsAtComparison,
             midDiffBps:x.midDifferenceFromLastStreamBps})),
-          noPaperFillsOrWebSocketWrites:true
+          noWebSocketWrites:true,liveOrders:false
         }).slice(0,3700));
       }catch(e){console.warn("REST_QUOTE_SHADOW_LOG_WARNING "+String(e?.message||e).slice(0,120));}
     };

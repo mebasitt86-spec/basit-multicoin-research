@@ -85,3 +85,32 @@ test("forward paper entry saves quote source, spread and local receipt age for f
  assert.equal(out.position.entryQuoteAgeMs,100);
  assert.equal(b.position,null);
 });
+
+
+test("paper entry records REST fallback provenance without changing Spot-book identity",()=>{
+ const b=book(),quote={...q(),source:"BINANCE_SPOT_REST_BOOK_TICKER",
+  executionSource:"REST_FALLBACK",paperExecutionFallback:true,
+  sourceTimestampVerified:false};
+ const r=applySpotPaperEntry(b,quote,p,{feeBps:10,slippageBps:5},quote.receivedAt);
+ assert.equal(r.changed,true);
+ assert.equal(r.position.entryQuoteSource,"OBSERVED_SPOT_BOOK");
+ assert.equal(r.position.entryQuoteTransport,"REST_FALLBACK");
+ assert.equal(r.position.entryQuoteDataSource,"BINANCE_SPOT_REST_BOOK_TICKER");
+ assert.equal(r.position.entryQuoteSourceTimestampVerified,false);
+ assert.equal(r.book.events.at(-1).entryQuoteTransport,"REST_FALLBACK");
+ assert.equal(b.position,null);
+});
+
+
+test("V4 expansion uses an exact 2R target from the actual stop distance",()=>{
+ const b=book(),quote=q(),profile={...p,exitMode:"fixed",stopAtr:1.7,
+  targetAtr:3.1,targetR:2,entryCohort:"V4_EXPANSION_TREND_SHORT_2R_PILOT"};
+ const r=applySpotPaperEntry(b,quote,profile,{feeBps:10,slippageBps:5},quote.receivedAt);
+ assert.equal(r.changed,true,JSON.stringify(r));
+ const risk=Math.abs(r.position.entry-r.position.stop);
+ const reward=Math.abs(r.position.target-r.position.entry);
+ assert.ok(Math.abs(reward/risk-2)<1e-10);
+ assert.equal(r.position.entryCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
+ assert.ok(r.position.entryQuality.referenceRewardRisk>1.4,
+  "the after-cost reference reward must still clear a meaningful R multiple");
+});

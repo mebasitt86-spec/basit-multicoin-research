@@ -70,7 +70,8 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   // loses after fees/slippage has no structural modeled reward.
   // A trailing setup uses its arming move as reference, never a fixed TP.
   const trailing=profile.exitMode==="atr_trail";
-  const referenceDistance=plan?side*(plan.target-entry):trailing?stopDist*Number(profile.trailActivateR):Number(profile.targetAtr)*atr;
+  const targetR=Number.isFinite(profile.targetR)&&profile.targetR>0?Number(profile.targetR):null;
+  const referenceDistance=plan?side*(plan.target-entry):trailing?stopDist*Number(profile.trailActivateR):targetR!==null?stopDist*targetR:Number(profile.targetAtr)*atr;
   const quality=evaluatePaperEntryQuality({
     side,entry,qty,entryFee:size.entryFee,referenceDistance,
     plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
@@ -92,22 +93,28 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   if(!Number.isFinite(topQty)||topQty<qty)
     return {changed:false,book,reason:"INSUFFICIENT_TOP_OF_BOOK_DEPTH"};
   const time=new Date(quote.receivedAt).toISOString();
+  const quoteTransport=quote.paperExecutionFallback===true?"REST_FALLBACK":"WEBSOCKET";
+  const quoteDataSource=quote.source??"BINANCE_SPOT_WEBSOCKET_BOOK_TICKER";
   const position={side,qty,entry,entryFee:size.entryFee,entryTime:quote.receivedAt,
     feeAwareRiskSizing:true,riskBudgetUSDT:size.riskBudgetUSDT,
     effectiveRiskBudgetUSDT:size.effectiveRiskBudgetUSDT,riskReservePct:size.riskReservePct,
     plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
     plannedStopLossPct:size.plannedStopLossPct,
     riskModelNote:size.riskModelNote,entryQuality:quality,
+    entryCohort:profile.entryCohort??"V4_CORE",
     entryBarTime:Math.floor(quote.receivedAt/interval)*interval,
     entryIndex:null,stop:plan?plan.stop:entry-side*stopDist,
-    target:plan?plan.target:entry+side*Number(profile.targetAtr)*atr,
+    target:plan?plan.target:targetR!==null?entry+side*stopDist*targetR:entry+side*Number(profile.targetAtr)*atr,
     ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
     riskDistance:stopDist,exitMode:profile.exitMode??"fixed",
     trailActive:false,trailAtr:profile.trailAtr??2.2,
     trailActivateR:profile.trailActivateR??1.5,
     maxHoldingBars:profile.maxHoldingBars,
     defensiveMinimumNetReferenceR:minimumNetR,
-    entryQuoteSource:"OBSERVED_SPOT_BOOK",signalCandleStart:signalTime,
+    entryQuoteSource:"OBSERVED_SPOT_BOOK",
+    entryQuoteTransport:quoteTransport,entryQuoteDataSource:quoteDataSource,
+    entryQuoteSourceTimestampVerified:quote.sourceTimestampVerified===true,
+    signalCandleStart:signalTime,
     entrySpreadBps:quote.spreadBps,entryQuoteAgeMs:now-quote.receivedAt,
     signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
     simulated:true,leverageModeled:false,fundingModeled:false};
@@ -125,6 +132,8 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       defensiveMinimumNetReferenceR:minimumNetR,
       signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       source:"OBSERVED_SPOT_BEST_BID_ASK",
+      entryQuoteTransport:quoteTransport,entryQuoteDataSource:quoteDataSource,
+      entryQuoteSourceTimestampVerified:quote.sourceTimestampVerified===true,
       signalTime:new Date(signalTime).toISOString(),
       ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
       note:"Forward PAPER fill after candle close; never a broker order."}].slice(-800)};

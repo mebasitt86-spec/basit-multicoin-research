@@ -67,7 +67,7 @@ test("Challenger dynamic spread policy is reused when comparing coin setups",()=
 });
 
 test("all 26 active baseline crypto coins can be considered; archived SUI/NIGHT and unready TON excluded",()=>{
- const all=COINS.filter(c=>!NON_BINANCE.has(c)&&!["TON","SUI","NIGHT"].includes(c));
+ const all=COINS.filter(c=>!NON_BINANCE.has(c)&&!["TON","SUI","NIGHT"].includes(c)&&defaultCoinConfig(c).enabled);
  assert.equal(all.length,26);
  const books=Object.fromEntries(all.map(c=>[c,book(c)]));
  const profiles=Object.fromEntries(all.map(c=>[c,profile(c)]));

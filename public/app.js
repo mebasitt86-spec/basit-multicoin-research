@@ -4,7 +4,7 @@
 // API calls stay on the authenticated SAME origin. No backend token is exposed.
 const PORTAL_SESSION_DESK=location.pathname==="/desk"||location.pathname.startsWith("/desk/");
 const API_BASE=PORTAL_SESSION_DESK?"/desk":"";
-const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
+const COINS=["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","ZEC","HYPE","ENA","TAO","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
 // Fixed, dated READ-ONLY NIGHT multiframe research. NOT live forward P&L.
 // Source: GitHub Actions run 43588967142, 2026-11-14 UTC.
 // 15m/30m/1h use 60 days; 4h uses 240 days and a different strategy
@@ -969,7 +969,7 @@ function renderSignalFrequencyAudit(){
  if(!host)return;
  const audit=model?.signalFrequency;
  if(audit?.mode!=="READ_ONLY_SAVED_SIGNAL_FREQUENCY_AUDIT"||
-    !Array.isArray(audit.rows)||audit.rows.length!==31||
+    !Array.isArray(audit.rows)||audit.rows.length!==35||
     audit.liveOrders!==false){
   host.innerHTML='<p class="monitor-empty">Saved per-coin signal counts are not yet verified.</p>';
   if(summary)summary.textContent="NOT VERIFIED";

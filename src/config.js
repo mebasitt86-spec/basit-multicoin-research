@@ -1,19 +1,21 @@
-export const COINS = ["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
+export const COINS = ["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","ZEC","HYPE","ENA","TAO","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
 export const TIMEFRAMES = ["15m", "30m", "1h", "4h"];
 export const INTERVAL_MS = {"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000};
 export const STRATEGIES = ["trend_pullback","channel_breakout","rsi_reversion","regime_adaptive"];
 export const DIRECTIONS = ["normal","reverse"];
 export const EXIT_MODES = ["fixed","atr_trail"];
 export const NON_BINANCE = new Set(["XAU","XAG"]);
+export const V4_EXPANSION_ONLY_COINS = Object.freeze(["ZEC","HYPE","ENA","TAO"]);
+const V4_EXPANSION_ONLY = new Set(V4_EXPANSION_ONLY_COINS);
 const DEFAULT_BY_GROUP = {
-  trend: ["BTC","ETH","BNB","SOL","LINK","AVAX","SUI","NEAR","LTC","BCH","DOT","ICP","TON"],
+  trend: ["BTC","ETH","BNB","SOL","LINK","AVAX","ZEC","HYPE","ENA","TAO","SUI","NEAR","LTC","BCH","DOT","ICP","TON"],
   volatile: ["DOGE","PEPE","SHIB","ARB","OP","FIL","ADA","XRP","AAVE","UNI","ATOM","ETC","HBAR","TRX","XLM"]
 };
 
 export function defaultCoinConfig(coin) {
   if (!COINS.includes(coin)) throw new Error("Unsupported coin");
   return {
-    coin, enabled: !NON_BINANCE.has(coin)&&coin!=="NIGHT", symbol: NON_BINANCE.has(coin) ? null : `${coin}USDT`,
+    coin, enabled: !NON_BINANCE.has(coin)&&coin!=="NIGHT"&&!V4_EXPANSION_ONLY.has(coin), symbol: NON_BINANCE.has(coin) ? null : `${coin}USDT`,
     timeframe: "30m", strategy: DEFAULT_BY_GROUP.trend.includes(coin) ? "trend_pullback" : "channel_breakout",
     direction: "normal", riskPct: 0.75, maxExposurePct: 15,
     stopAtr: 1.8, targetAtr: 2.8, maxHoldingBars: 32,

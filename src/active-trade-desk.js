@@ -52,6 +52,10 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
      open.push({id:tradeId(engine,coin,side,t),engine,coin,side,entryAt:new Date(t).toISOString(),
       timeframe:b.timeframe,policy:p.signalPolicy??null,entry:p.entry,qty:p.qty,notional:p.qty*p.entry,
       stop:p.stop,target:p.target,riskBudgetUSDT:safe(p.riskBudgetUSDT),entryFee:safe(p.entryFee),
+      entryCohort:p.entryCohort??"V4_CORE",
+       entryExecutionSource:p.entryQuoteSource??"LEGACY_OR_UNVERIFIED_ENTRY",
+      entryQuoteTransport:p.entryQuoteTransport??null,
+      entryQuoteDataSource:p.entryQuoteDataSource??null,
       mark,displayMark:deskIndicativeMark(coin,p,quotes?.get?.(coin),restQuotes?.get?.(coin),group.costs,now),experimental:!!p.experimentalPilot||engine!=="V4"});
      stats.open++;
      if(mark.markStatus==="FRESH_EXECUTABLE_SIDE_ESTIMATE"&&finite(mark.netUnrealizedUSDT))stats.markedOpen++;
@@ -67,7 +71,12 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
     closed.push({id,engine,coin,side:v.side,entryAt:new Date(start).toISOString(),exitAt:new Date(end).toISOString(),
      timeframe:v.timeframe??b.timeframe,policy:v.signalPolicy??null,entry:v.entryPrice,exit:v.exitPrice,qty:v.qty,
      stop:safe(v.savedStopAtExit),target:safe(v.savedTargetAtExit),netPnl:v.netPnl,reason:v.reason??"UNKNOWN",
-     entryFee:safe(v.entryFee),exitFee:safe(v.exitFee),entryExecutionSource:v.entryExecutionSource??"LEGACY_OR_UNVERIFIED_ENTRY",executionSource:v.executionSource??"UNKNOWN",experimental:!!v.experimentalPilot||engine!=="V4"});
+     entryFee:safe(v.entryFee),exitFee:safe(v.exitFee),
+     entryCohort:v.entryCohort??"V4_CORE",
+      entryExecutionSource:v.entryExecutionSource??"LEGACY_OR_UNVERIFIED_ENTRY",
+     entryQuoteTransport:v.entryQuoteTransport??null,
+     entryQuoteDataSource:v.entryQuoteDataSource??null,
+     executionSource:v.executionSource??"UNKNOWN",experimental:!!v.experimentalPilot||engine!=="V4"});
     stats.closed++;stats.realizedNetUSDT+=v.netPnl;if(v.netPnl>0)stats.wins++;if(v.netPnl<0)stats.losses++;
    }
   }
@@ -95,6 +104,8 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
      expectancyUSDT:rows.length?total/rows.length:null,
      recordedFeesUSDT:sourceFeeRows===rows.length?sourceFees:null,feeKnown:sourceFeeRows,
      observedEntryCount:rows.filter(row=>row.entryExecutionSource==="OBSERVED_SPOT_BOOK").length,
+     websocketEntryCount:rows.filter(row=>row.entryExecutionSource==="OBSERVED_SPOT_BOOK"&&row.entryQuoteTransport!=="REST_FALLBACK").length,
+     restFallbackEntryCount:rows.filter(row=>row.entryExecutionSource==="OBSERVED_SPOT_BOOK"&&row.entryQuoteTransport==="REST_FALLBACK").length,
      unverifiedEntryCount:rows.filter(row=>row.entryExecutionSource!=="OBSERVED_SPOT_BOOK").length};
    };
    const observedQuoteExits=trades.filter(row=>row.executionSource==="BINANCE_SPOT_BEST_BID_ASK");
@@ -157,6 +168,7 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
 // Bounded aggregate counters, no new orders, no book mutation.
 export function deskLiveCoverage(d){
  const rows=d.open.map(r=>({engine:r.engine,coin:r.coin,side:r.side,entry:r.entry,stop:r.stop,target:r.target,
+  entryExecutionSource:r.entryExecutionSource??null,entryQuoteTransport:r.entryQuoteTransport??null,
   currentPrice:r.displayMark?.observedSidePrice??null,displayAgeMs:r.displayMark?.ageMs??null,
   displaySource:r.displayMark?.source??null,netUnrealizedUSDT:r.displayMark?.netUnrealizedUSDT??null,
   strictStatus:r.mark?.markStatus??"UNKNOWN",wideSpread:r.displayMark?.wideSpread??null}));

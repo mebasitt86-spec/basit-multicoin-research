@@ -19,11 +19,11 @@ const original=()=>{
  return {coins,paper:Object.fromEntries(COINS.filter(c=>
   !["XAU","XAG","SUI","NIGHT","TON"].includes(c)).map(c=>[c,book([])]))};
 };
-test("31 asset signal audit never interprets TON/metal/SUI as ordinary Spot entries",()=>{
+test("35 asset signal audit never interprets TON/metal/SUI as ordinary Spot entries",()=>{
  const a=savedSignalFrequencyAudit(original(),{coins:{}},null,null,now);
- assert.equal(a.coins,31);
- assert.equal(a.rows.length,31);
- assert.equal(new Set(a.rows.map(x=>x.coin)).size,31);
+ assert.equal(a.coins,35);
+ assert.equal(a.rows.length,35);
+ assert.equal(new Set(a.rows.map(x=>x.coin)).size,35);
  assert.equal(a.rows.find(x=>x.coin==="TON").code,"SCANNER_DISABLED");
  assert.equal(a.rows.find(x=>x.coin==="XAU").code,"INDEPENDENT_FUTURES_SOURCE");
  assert.equal(a.rows.find(x=>x.coin==="XAG").engines.length,0);

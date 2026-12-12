@@ -6,13 +6,13 @@ import {makeForwardChallenger} from "../src/coin-challengers.js";
 const trade=(pnl,index)=>({entryTime:new Date(Date.UTC(2026,10,12,0,index)).toISOString(),
  exitTime:new Date(Date.UTC(2026,10,12,1,index)).toISOString(),
  entryPrice:100,exitPrice:100+pnl,netPnl:pnl,reason:pnl<0?"STOP":"TARGET"});
-test("coin-by-coin research keeps all 30 separate and never promotes failed holdouts",()=>{
+test("coin-by-coin research keeps all 35 separate and never promotes failed holdouts",()=>{
  const base=defaultState(),before=JSON.stringify(base);
  const shadow={coins:{BTC:{...makeForwardChallenger("BTC"),
   book:{coin:"BTC",timeframe:"1h",capital:1000,realizedEquity:998,
    trades:[trade(-2,0)],events:[],position:null}}}};
  const result=perCoinStrategyHealth(base,shadow,Date.UTC(2026,10,13));
- assert.equal(result.coins.length,31);
+ assert.equal(result.coins.length,35);
  assert.equal(result.autoStrategyPromotion,false);
  const btc=result.coins.find(x=>x.coin==="BTC");
  assert.equal(btc.historical.holdoutNet,-52.8);

@@ -4,7 +4,7 @@ import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-test("local HTTP app exposes 30 profiles but no live-trading order route",async()=>{
+test("local HTTP app exposes 35 configured assets but no live-trading order route",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"basit-lab-api-"));
   process.env.DATA_DIR=dir;process.env.NODE_ENV="development";process.env.PORT="31847";process.env.AUTO_SCAN_INTERVAL_MINUTES="1";
   const {server}=await import("../src/server.js");
@@ -29,8 +29,8 @@ test("local HTTP app exposes 30 profiles but no live-trading order route",async(
     assert.deepEqual(leadLag.windowsSeconds,[5,10,30]);
     assert.equal(leadLag.signals,0,"no fabricated past signals when observer is disabled");
     const status=await (await fetch(origin+"/api/status")).json();
-    assert.equal(status.coins.length,31);assert.equal(status.liveOrderIntegration,false);
-    assert.equal(status.strategyHealth.coins.length,31);
+    assert.equal(status.coins.length,35);assert.equal(status.liveOrderIntegration,false);
+    assert.equal(status.strategyHealth.coins.length,35);
     assert.equal(status.marketQuotes.mode,"READ_ONLY_SPOT_BEST_BID_ASK");
     assert.equal(status.marketQuotes.liveOrders,false);
     assert.equal(status.riskRadar.mode,"READ_ONLY_INDEPENDENT_PAPER_RISK_RADAR");

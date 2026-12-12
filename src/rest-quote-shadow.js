@@ -1,9 +1,17 @@
-// Research-only fallback comparison of REST best bid/ask vs websocket bookTicker.
-// Source: Binance Spot market-data-only REST /api/v3/ticker/bookTicker.
-// This module NEVER inserts a quote into the trading WebSocket observer and NEVER
-// creates, closes, or updates any paper position.
+// Bounded Binance Spot REST quote recovery for PAPER execution only.
+// WebSocket remains preferred. REST quotes are returned separately and are never
+// inserted into the trading WebSocket observer or used for live/exchange orders.
+// The endpoint does not expose an exchange-event timestamp; local receipt time and
+// a recent WebSocket mid-price cross-check are therefore mandatory.
 const URL="https://data-api.binance.vision/api/v3/ticker/bookTicker";
 const age=(q,now)=>q?.receivedAt!=null?now-q.receivedAt:null;
+function validQuote(q,coin,now,maxAgeMs){
+ return !!(q&&q.coin===coin&&q.symbol===coin+"USDT"&&
+  Number.isSafeInteger(q.receivedAt)&&q.receivedAt>0&&q.receivedAt<=now&&
+  now-q.receivedAt<=maxAgeMs&&
+  [q.bid,q.ask,q.bidQty,q.askQty,q.spreadBps].every(Number.isFinite)&&
+  q.bid>0&&q.ask>=q.bid&&q.bidQty>=0&&q.askQty>=0&&q.spreadBps>=0);
+}
 export function parseRestBookTicker(data,coin,receivedAt){
  if(typeof coin!=="string"||!/^[A-Z0-9]{2,16}$/.test(coin)||data?.symbol!==coin+"USDT")return null;
  const bid=Number(data.bidPrice),ask=Number(data.askPrice),
@@ -20,8 +28,8 @@ export class RestQuoteShadow{
   this.lastAttempts=new Map();this.latest=new Map();this.startedAt=null;
   this.attempts=0;this.successes=0;this.failures=0;this.rateLimitEvents=0;
   this.pausedUntil=0;this.active=false;this.lastError=null;
-  // Process-local observational counters; no quote is promoted to execution.
   this.recoveryEvidence=new Map();
+  this.fallbackUses=0;this.lastFallbackUse=null;
  }
  async sweep(coins,websocketQuotes,{openCoins=[]}={}){
   const at=this.clock();
@@ -43,13 +51,23 @@ export class RestQuoteShadow{
      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),2300);
      let res;
      try{
-      res=await this.fetcher(URL+"?symbol="+coin+"USDT",
-       {headers:{"Accept":"application/json"},signal:controller.signal});
+      res=await this.fetcher(URL+"?symbol="+coin+"USDT",{
+       cache:"no-store",signal:controller.signal,
+       headers:{
+        "Accept":"application/json",
+        "Cache-Control":"no-cache, no-store, max-age=0",
+        "Pragma":"no-cache"
+       }
+      });
      if(res.status===429||res.status===418){
        this.rateLimitEvents++;this.pausedUntil=this.clock()+60000;
        throw Error("BINANCE_REST_RATE_LIMIT_"+res.status);
      }
      if(!res.ok)throw Error("BINANCE_REST_HTTP_"+res.status);
+     const ageHeader=res.headers?.get?.("age");
+     const cacheAgeSeconds=ageHeader===null||ageHeader===undefined?null:Number(ageHeader);
+     if(cacheAgeSeconds!==null&&(!Number.isFinite(cacheAgeSeconds)||cacheAgeSeconds>0))
+      throw Error("BINANCE_REST_RESPONSE_CACHED");
      const data=await res.json();
      const quote=parseRestBookTicker(data,coin,this.clock());
      if(!quote)throw Error("INVALID_OR_MISMATCHED_BOOK_TICKER");
@@ -59,6 +77,7 @@ export class RestQuoteShadow{
      const restMid=(quote.bid+quote.ask)/2;
      const deltaBps=oldMid==null?null:(restMid/oldMid-1)*10000;
      this.latest.set(coin,{...quote,restLatencyMs:quote.receivedAt-start,
+      restCacheAgeSeconds:cacheAgeSeconds,
       streamQuoteAgeMs:age(old,quote.receivedAt),
       midDifferenceFromLastStreamBps:deltaBps});
      const evidence=this.recoveryEvidence.get(coin)??{observations:0,restTimelyReceipts:0,wsStillStaleAtReceipt:0,timelyReceiptWhileWsStale:0,contemporaneousPairs:0,pairedMidWithin5Bps:0,pairedMidOutside5Bps:0};
@@ -84,6 +103,33 @@ export class RestQuoteShadow{
   return {requested:candidates.length,successes:results.filter(x=>x.ok).length,
    errors:results.filter(x=>!x.ok).length,results};
  }
+ paperExecutionQuote(coin,websocketQuote,now=this.clock(),{
+  maxWebSocketAgeMs=1500,maxRestAgeMs=500,maxRestLatencyMs=700,
+  maxReferenceAgeMs=10000,maxMidDifferenceBps=5
+ }={}){
+  // A current WebSocket quote always wins over the REST fallback.
+  if(validQuote(websocketQuote,coin,now,maxWebSocketAgeMs))return websocketQuote;
+  const rest=this.latest.get(coin);
+  if(!validQuote(rest,coin,now,maxRestAgeMs))return null;
+  if(!Number.isFinite(rest.restLatencyMs)||rest.restLatencyMs<0||
+     rest.restLatencyMs>maxRestLatencyMs)return null;
+  // Binance bookTicker has no event timestamp. Only accept a REST response
+  // corroborated against a recent, stale-but-not-old WebSocket observation.
+  const referenceAge=rest.streamQuoteAgeMs;
+  if(!Number.isFinite(referenceAge)||referenceAge<maxWebSocketAgeMs||
+     referenceAge>maxReferenceAgeMs)return null;
+  if(!Number.isFinite(rest.midDifferenceFromLastStreamBps)||
+     Math.abs(rest.midDifferenceFromLastStreamBps)>maxMidDifferenceBps)return null;
+  this.fallbackUses++;
+  this.lastFallbackUse={coin,at:new Date(now).toISOString(),
+   restAgeMs:now-rest.receivedAt,restLatencyMs:rest.restLatencyMs,
+   websocketReferenceAgeMs:referenceAge,
+   midDifferenceBps:rest.midDifferenceFromLastStreamBps};
+  return {...rest,executionSource:"REST_FALLBACK",paperExecutionFallback:true,
+   sourceTimestampVerified:false,localReceiptTimeOnly:true,
+   websocketReferenceAgeMs:referenceAge,maxRestAgeMs,
+   maxRestLatencyMs,maxMidDifferenceBps,leverageOverlayEligible:false};
+ }
  report(now=this.clock()){
   const rows=[...this.latest.values()].map(q=>({
    coin:q.coin,restQuoteAt:new Date(q.receivedAt).toISOString(),
@@ -93,8 +139,12 @@ export class RestQuoteShadow{
    freshRestNow:now>=q.receivedAt&&now-q.receivedAt<=1500,
    recoveryEvidence:{...this.recoveryEvidence.get(q.coin)}
   })).sort((a,b)=>a.coin.localeCompare(b.coin));
-  return {mode:"READ_ONLY_REST_QUOTE_FRESHNESS_COMPARISON",liveOrders:false,
+  return {mode:"PAPER_ONLY_WS_PREFERRED_REST_QUOTE_RECOVERY",liveOrders:false,
    canWritePaperLedgers:false,canReplaceWebSocketQuotes:false,
+   paperExecutionFallback:{enabled:true,uses:this.fallbackUses,
+    lastUse:this.lastFallbackUse,maxRestAgeMs:500,maxRestLatencyMs:700,
+    maxWebSocketReferenceAgeMs:10000,maxMidDifferenceBps:5,
+    sourceTimestampVerified:false,leverageOverlayEligible:false,liveOrders:false},
    source:"Binance Spot market-data-only REST /api/v3/ticker/bookTicker",
    localReceiptTimestampOnly:true,startedAt:this.startedAt,attempts:this.attempts,
    successes:this.successes,failures:this.failures,rateLimitEvents:this.rateLimitEvents,

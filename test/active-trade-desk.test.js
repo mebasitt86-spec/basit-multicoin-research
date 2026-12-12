@@ -167,3 +167,26 @@ test("authenticated strategy desk exposes quote-vs-fallback execution evidence a
  assert.match(js,/This is a research comparison, not funded portfolio PnL/);
  assert.doesNotThrow(()=>new Function(js));
 });
+
+
+test("research desk separates WebSocket and paper-only REST fallback entry provenance",()=>{
+ const makeTrade=(n,transport)=>({
+  side:"SHORT",entryTime:new Date(now-(n+1)*60000).toISOString(),
+  exitTime:new Date(now-n*60000).toISOString(),entryPrice:100,
+  exitPrice:99,qty:1,netPnl:.5,entryFee:.05,exitFee:.05,
+  entryExecutionSource:"OBSERVED_SPOT_BOOK",entryQuoteTransport:transport,
+  entryQuoteDataSource:transport==="REST_FALLBACK"?
+   "BINANCE_SPOT_REST_BOOK_TICKER":"BINANCE_SPOT_WEBSOCKET_BOOK_TICKER",
+  executionSource:"BINANCE_SPOT_BEST_BID_ASK"
+ });
+ const trades=[makeTrade(2,"WEBSOCKET"),makeTrade(1,"REST_FALLBACK")];
+ const book={coin:"BTC",timeframe:"30m",capital:1000,realizedEquity:1001,
+  position:null,trades};
+ const d=activeTradeDesk({V4:{books:{BTC:book},costs}},new Map(),now,null,{includeResearch:true});
+ const perf=d.engines.find(x=>x.engine==="V4").performance.executionBreakdown.observedQuoteExit;
+ assert.equal(perf.closed,2);
+ assert.equal(perf.observedEntryCount,2);
+ assert.equal(perf.websocketEntryCount,1);
+ assert.equal(perf.restFallbackEntryCount,1);
+ assert.equal(perf.unverifiedEntryCount,0);
+});

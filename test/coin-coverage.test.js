@@ -10,8 +10,8 @@ const exit=(coin,engine,pnl,n)=>({coin,engine,side:"LONG",
  entryPrice:100,exitPrice:100+pnl,quantity:1,netPnl:pnl,
  reason:pnl<0?"STOP":"TARGET",executionSource:"BINANCE_SPOT_BEST_BID_ASK"});
 
-test("all 31 configured assets appear in exact order, even if many have no paper ledger",()=>{
- assert.equal(COINS.length,31);
+test("all 35 configured assets appear in exact order, even if many have no paper ledger",()=>{
+ assert.equal(COINS.length,35);
  assert.equal(COINS.filter(c=>NON_BINANCE.has(c)).length,2);
  const rows=COINS.map(coin=>{
   const kind=NON_BINANCE.has(coin)?"FUTURES_PAPER":
@@ -20,9 +20,9 @@ test("all 31 configured assets appear in exact order, even if many have no paper
    scannerEnabled:coin!=="TON"});
  });
  const result=paperCoinCoverageReport(COINS,rows);
- assert.equal(result.configured,31);assert.equal(result.checked,31);
- assert.equal(result.rows.length,31);assert.deepEqual(result.unavailable,[]);
- assert.equal(new Set(result.rows.map(x=>x.coin)).size,31);
+ assert.equal(result.configured,35);assert.equal(result.checked,35);
+ assert.equal(result.rows.length,35);assert.deepEqual(result.unavailable,[]);
+ assert.equal(new Set(result.rows.map(x=>x.coin)).size,35);
  for(const row of result.rows)assert.equal(row.state,"NO_SAVED_LEDGER");
  assert.equal(result.paperOnly,true);assert.equal(result.liveOrders,false);
  assert.throws(()=>paperCoinCoverageReport(COINS,rows.slice(1)),/Missing/);
@@ -68,11 +68,11 @@ test("unreachable metals provider remains explicitly unavailable rather than fab
   NON_BINANCE.has(c)?"FUTURES_PAPER":
   ["SUI","NIGHT"].includes(c)?"DEDICATED_4H":"SPOT",buildCoinHistory(c,[])));
  const report=paperCoinCoverageReport(COINS,others);
- assert.equal(report.checked,30);assert.deepEqual(report.unavailable,["XAU"]);
+ assert.equal(report.checked,34);assert.deepEqual(report.unavailable,["XAU"]);
  assert.equal(report.rows.find(x=>x.coin==="XAG").state,"NO_SAVED_LEDGER");
 });
 
-test("independent V3 paper ledger never hides any of the 31 asset coverage rows",()=>{
+test("independent V3 paper ledger never hides any of the 35 asset coverage rows",()=>{
  const coin="LINK",base=exit(coin,"baseline",-4,0),
   challenger=exit(coin,"challenger",2,1),
   v3=exit(coin,"selective_v3_forward",1,2);
@@ -94,8 +94,8 @@ test("independent V3 paper ledger never hides any of the 31 asset coverage rows"
    ["SUI","NIGHT"].includes(c)?"DEDICATED_4H":"SPOT",
   c===coin?history:buildCoinHistory(c,[])));
  const all=paperCoinCoverageReport(COINS,rows);
- assert.equal(all.configured,31);
- assert.equal(all.checked,31);
+ assert.equal(all.configured,35);
+ assert.equal(all.checked,35);
  assert.deepEqual(all.unavailable,[]);
 });
 test("V3 research engine cannot silently attach to BTC or archived SUI",()=>{

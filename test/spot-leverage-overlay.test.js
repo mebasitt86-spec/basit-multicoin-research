@@ -89,6 +89,8 @@ test("V4 and V8 overlays are separate and never mutate source books",async()=>{
   assert.deepEqual(snap.positions.map(x=>x.engine).sort(),["V4","V8"]);
   assert.ok(snap.positions.every(x=>x.leverage>=10&&x.leverage<=50));
   assert.ok(snap.positions.every(x=>x.plannedStopRiskPctOfMargin<=25));
+  assert.ok(snap.positions.every(x=>Math.abs(x.targetDistancePct/x.stopDistancePct-2)<1e-9),
+   "leverage overlay baseline target must be exactly 2R from its buffered stop");
   assert.ok(snap.positions.every(x=>x.originalSpotEntryReused===true));
  });
 });
@@ -471,5 +473,24 @@ test("future-dated Spot entries and exits are never consumed",async()=>{
   snap=overlay.snapshot({quotes:new Map([["BTC",btcQuote]]),now:now+1000});
   assert.equal(snap.open,1);
   assert.equal(snap.closedCount,0);
+ });
+});
+
+
+test("V4 expansion source cohort is visible on the separate leverage overlay",async()=>{
+ await withOverlay(async overlay=>{
+  const now=9_500_000,book=makeBook("ZEC",now-500,{side:-1,entry:100,qty:.25,stop:101,target:96});
+  book.position.entryCohort="V4_EXPANSION_TREND_SHORT_2R_PILOT";
+  const quote=makeQuote("ZEC",now);
+  const quotes=new Map([["ZEC",quote]]);
+  const footprints=new Map([["ZEC",makeFootprint("ZEC",now,-1)]]);
+  await overlay.sync({engines:{V4:{ZEC:book}},quotes,footprints,now});
+  const position=overlay.snapshot({quotes,now}).positions[0];
+  assert.equal(position.engine,"V4");
+  assert.equal(position.coin,"ZEC");
+  assert.equal(position.sourceCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
+  assert.equal(position.paperOnly,true);
+  assert.equal(position.realOrders,false);
+  assert.ok(book.position,"the source V4 trade must remain unchanged");
  });
 });

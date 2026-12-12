@@ -234,6 +234,7 @@ const v4Telegram=activeV4Paper?
   getResearchSnapshots:()=>Object.fromEntries([["V8",v8Paper],["V8A",v8aPaper],["V8B",v8bPaper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.snapshot(Date.now(),quoteObserver.quotes)??null])),
   getResearchBooks:()=>Object.fromEntries([["V8",v8Paper],["V8A",v8aPaper],["V8B",v8bPaper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.state?.books??null])),
   getSilverSnapshot:()=>bitgetSilverPaper?.report()??null,
+  getSpotLeverageSnapshot:()=>spotLeverageOverlay?.snapshot({quotes:quoteObserver.quotes,now:Date.now()})??null,
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
   pairCode:process.env.TELEGRAM_PAIR_CODE,
@@ -550,6 +551,7 @@ const exactExitDepth=new ExactExitDepthObserver();
 const restQuoteShadow=new RestQuoteShadow({maxPerSweep:6,minIntervalMs:10000,staleAfterMs:1500});
 const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_COSTS},V5:{books:v5Shadow?.state?.books,costs:DEFAULT_COSTS},"FAILED LONG":{books:failedLongPilot?.state?.books,costs:DEFAULT_COSTS},V8:{books:v8Paper?.state?.books,costs:V8_COSTS},V8A:{books:v8aPaper?.state?.books,costs:V8_COSTS},V8B:{books:v8bPaper?.state?.books,costs:V8_COSTS},V9:{books:v9Paper?.state?.books,costs:V8_COSTS},V10:{books:v10Paper?.state?.books,costs:V8_COSTS},V11:{books:v11Paper?.state?.books,costs:V8_COSTS}});
 let spotLeverageSyncBusy=false;
+let lastSpotLeverageOutcomeSignature=null;
 async function syncSpotLeverageOverlay(){
  if(!spotLeverageOverlay||spotLeverageSyncBusy||!activeV4Paper||!v8Paper)return;
  spotLeverageSyncBusy=true;
@@ -609,6 +611,50 @@ function printSpotLeverageAdmissionAudit(){
     window5mComplete:d.window5mComplete,window15mComplete:d.window15mComplete
    }))
   }));
+  const closed=(snap.closed??[]).filter(t=>t?.overlayOnly===true&&
+   t.paperOnly===true&&t.realOrders===false&&Number.isFinite(t.netPnlUSDT));
+  const groups=new Map(),overall={count:0,wins:0,losses:0,net:0,grossWin:0,grossLoss:0};
+  const add=(g,pnl)=>{
+   g.count++;g.net+=pnl;
+   if(pnl>0){g.wins++;g.grossWin+=pnl;}
+   else if(pnl<0){g.losses++;g.grossLoss+=Math.abs(pnl);}
+  };
+  for(const t of closed){
+   const key=(t.engine??"UNKNOWN")+":"+(t.sourceExitReason??"UNKNOWN");
+   if(!groups.has(key))groups.set(key,{count:0,wins:0,losses:0,net:0,grossWin:0,grossLoss:0});
+   add(groups.get(key),t.netPnlUSDT);add(overall,t.netPnlUSDT);
+  }
+  const stats=g=>({count:g.count,wins:g.wins,losses:g.losses,
+   winRatePct:g.count?Number((g.wins/g.count*100).toFixed(2)):null,
+   netUSDT:Number(g.net.toFixed(6)),
+   profitFactor:g.grossLoss?Number((g.grossWin/g.grossLoss).toFixed(4)):null});
+  const signature=closed.length+"|"+(closed.at(-1)?.id??"")+"|"+(closed.at(-1)?.exitAt??"");
+  if(signature!==lastSpotLeverageOutcomeSignature){
+   lastSpotLeverageOutcomeSignature=signature;
+   console.log("SPOT_LEVERAGE_OUTCOME_AUDIT "+JSON.stringify({
+    at:new Date(now).toISOString(),closedRetained:closed.length,
+    overall:stats(overall),byEngineReason:[...groups.entries()].map(([key,g])=>({group:key,...stats(g)})),
+    exitPlanRecorded:closed.filter(t=>Number.isFinite(t.stopDistancePct)&&Number.isFinite(t.targetPrice)).length,
+    exitPlanMissing:closed.filter(t=>!Number.isFinite(t.stopDistancePct)||!Number.isFinite(t.targetPrice)).length,
+    open:snap.positions.map(t=>({engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
+     entryAt:t.entryAt,entryPrice:t.entryPrice,stopPrice:t.stopPrice,targetPrice:t.targetPrice,
+     stopDistancePct:t.stopDistancePct,sourceStopDistancePct:t.sourceStopDistancePct,
+     entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct,entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct,
+     plannedStopRiskPctOfMargin:t.plannedStopRiskPctOfMargin,breakEvenArmed:t.breakEvenArmed})),
+    recent:closed.slice(-8).reverse().map(t=>({
+     engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
+     entryAt:t.entryAt,exitAt:t.exitAt,entryPrice:t.entryPrice,exitPrice:t.exitPrice,
+     initialStopPrice:t.initialStopPrice??null,stopPriceAtExit:t.stopPriceAtExit??null,targetPrice:t.targetPrice??null,
+     stopDistancePct:t.stopDistancePct??null,sourceStopDistancePct:t.sourceStopDistancePct??null,
+     reason:t.sourceExitReason,netPnlUSDT:t.netPnlUSDT,breakEvenArmed:t.breakEvenArmed??false,
+     entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct??null,
+     entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct??null,
+     entrySpreadBps:t.entrySpreadBps??null,exitSpreadBps:t.exitSpreadBps??null,
+     exitQuoteAgeMs:t.exitQuoteAgeMs??null
+    })),
+    note:"Separate V4/V8 leverage overlay records only; legacy closed rows may predate full stop/footprint evidence. Paper simulations, not exchange fills."
+   }));
+  }
  }catch(err){
   console.warn("SPOT_LEVERAGE_ADMISSION_AUDIT_WARNING "+String(err?.message??err).slice(0,150));
  }

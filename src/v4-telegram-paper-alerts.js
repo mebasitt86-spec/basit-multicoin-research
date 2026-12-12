@@ -14,7 +14,7 @@ const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
  lastPollError:null,pollFailures:0,lastTradeError:null,
  pollRetryAttempts:0,pollRetryRecoveries:0,lastPollFailureAt:null,
  lastPollFailureCode:null,lastPollFailureName:null,lastPollDurationMs:null,
- v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0});
+ v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0,spotLeverageBaselineAt:null,spotLeverageTradeAlertsSent:0});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
 const iso=x=>epoch(x)===null?"UNRECORDED":new Date(epoch(x)).toLocaleString(
@@ -76,6 +76,83 @@ export function v4TelegramExitText(coin,t,engine="V4"){
   "Exit evidence: "+String(t.executionSource??"NOT_RECORDED"),
   "Opened: "+iso(t.entryTime)+" | Closed: "+iso(t.exitTime),
   "NEW "+engine+" LEDGER ONLY · PAPER FILL, NOT A REAL ORDER"].join("\n");
+}
+
+export function spotLeverageOpenText(p,recovered=false){
+ const label=recovered?"PAPER ENTRY RECOVERED AFTER CLOSE":"LEVERAGE PAPER OVERLAY OPENED";
+ return [
+  (recovered?"🟠 ":"🟢 ")+p.engine+" "+label+" — "+p.coin+"USDT",
+  "Side: "+p.side+" | Leverage: "+num(p.leverage,0)+"×",
+  "Entry: "+num(p.entryPrice)+" | SL: "+num(p.stopPrice??p.initialStopPrice??p.stopPriceAtExit)+" | TP: "+num(p.targetPrice),
+  "Margin: "+num(p.marginUSDT,4)+" USDT | Notional: "+num(p.notionalUSDT,4)+" USDT",
+  "Planned stop risk: "+num(p.plannedStopRiskPctOfMargin,2)+"% of margin",
+  "Spot footprint Δ5m / Δ15m: "+num(p.entryFootprint5mDeltaPct,2)+"% / "+num(p.entryFootprint15mDeltaPct,2)+"%",
+  "Source "+p.engine+" entry: "+iso(p.sourceEntryAt),
+  "Overlay opened: "+iso(p.entryAt),
+  recovered?"Already closed; a separate saved close alert follows.":"Independent leverage overlay · saved separately from the source trade.",
+  "PAPER ONLY · Binance Spot quote simulation · NOT an exchange order or fill."
+ ].join("\n");
+}
+export function spotLeverageExitText(t){
+ const fees=(Number(t.entryFeeUSDT)||0)+(Number(t.exitFeeUSDT)||0);
+ return [
+  (Number(t.netPnlUSDT)<0?"🔴 ":Number(t.netPnlUSDT)>0?"🎯 ":"⚪ ")+t.engine+" LEVERAGE PAPER OVERLAY CLOSED — "+t.coin+"USDT",
+  "Side: "+t.side+" | Leverage: "+num(t.leverage,0)+"× | Reason: "+String(t.sourceExitReason??"UNKNOWN"),
+  "Entry: "+num(t.entryPrice)+" | Exit: "+num(t.exitPrice),
+  "Initial SL: "+num(t.initialStopPrice??t.stopPriceAtExit)+" | Stop used at exit: "+num(t.stopPriceAtExit)+" | TP: "+num(t.targetPrice),
+  "Margin: "+num(t.marginUSDT,4)+" USDT | Notional: "+num(t.notionalUSDT,4)+" USDT",
+  "SAVED NET PnL: "+num(t.netPnlUSDT,6)+" USDT | Modeled fees: "+num(fees,6)+" USDT",
+  "Break-even armed: "+(t.breakEvenArmed===true?"YES":"NO")+" | Entry footprint Δ5m / Δ15m: "+num(t.entryFootprint5mDeltaPct,2)+"% / "+num(t.entryFootprint15mDeltaPct,2)+"%",
+  "Opened: "+iso(t.entryAt)+" | Closed: "+iso(t.exitAt),
+  "Exit evidence: "+String(t.executionSource??"NOT_RECORDED")+" · quote age "+num(t.exitQuoteAgeMs,0)+" ms · spread "+num(t.exitSpreadBps,2)+" bps",
+  "PAPER SIMULATION · no broker order, no real fill, and no change to the source V4/V8 trade."
+ ].join("\n");
+}
+export function spotLeverageTelegramEvents(snapshot,seen={},baselineAt=null){
+ if(snapshot?.mode!=="ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY"||
+    snapshot.paperOnly!==true||snapshot.realOrders!==false||
+    snapshot.futuresDataUsed!==false||snapshot.spotDataOnly!==true||
+    !Array.isArray(snapshot.positions)||!Array.isArray(snapshot.closed))
+  throw Error("SPOT_LEVERAGE_TELEGRAM_SOURCE_ISOLATION_FAILED");
+ const previous=epoch(baselineAt),events=[],baselineKeys=[];
+ const validOpen=p=>!!(p&&typeof p.id==="string"&&p.id&&["V4","V8"].includes(p.engine)&&
+   typeof p.coin==="string"&&/^[A-Z0-9]{2,15}$/.test(p.coin)&&validSide(p.side)&&
+   epoch(p.entryAt)!==null&&
+   [p.entryPrice,p.stopPrice,p.targetPrice,p.leverage,p.marginUSDT,p.notionalUSDT].every(Number.isFinite)&&
+   p.entryPrice>0&&p.stopPrice>0&&p.targetPrice>0&&p.leverage>=10&&p.leverage<=50&&
+   p.marginUSDT>0&&p.notionalUSDT>0);
+ const validClose=t=>!!(t&&typeof t.id==="string"&&t.id&&["V4","V8"].includes(t.engine)&&
+   typeof t.coin==="string"&&/^[A-Z0-9]{2,15}$/.test(t.coin)&&validSide(t.side)&&
+   epoch(t.entryAt)!==null&&epoch(t.exitAt)!==null&&epoch(t.exitAt)>=epoch(t.entryAt)&&
+   [t.entryPrice,t.exitPrice,t.leverage,t.marginUSDT,t.notionalUSDT,t.netPnlUSDT].every(Number.isFinite)&&
+   t.entryPrice>0&&t.exitPrice>0&&t.leverage>=10&&t.leverage<=50&&t.marginUSDT>0&&t.notionalUSDT>0);
+ for(const p of snapshot.positions){
+  // Old persisted rows are baseline-only. New rows must pass the full schema.
+  if(!p||typeof p.id!=="string"||!p.id)continue;
+  const key="SPOT_LEVERAGE_OPEN|"+p.id;
+  baselineKeys.push(key);
+  const entryAt=epoch(p.entryAt);
+  if(previous===null||entryAt===null||entryAt<previous)continue;
+  if(!validOpen(p))throw Error("SPOT_LEVERAGE_TELEGRAM_INVALID_OPEN_POSITION");
+  if(!seen[key])events.push({key,at:entryAt,message:spotLeverageOpenText(p),kind:"ENTRY",coin:p.coin});
+ }
+ for(const t of snapshot.closed){
+  // Existing rows may have been saved before the current diagnostic schema.
+  // Keep identifiable legacy rows out of new alerts rather than breaking the scanner.
+  if(!t||typeof t.id!=="string"||!t.id)continue;
+  const openKey="SPOT_LEVERAGE_OPEN|"+t.id;
+  const exitAt=epoch(t.exitAt);
+  const exitKey="SPOT_LEVERAGE_EXIT|"+t.id+"|"+(t.exitAt??"LEGACY");
+  baselineKeys.push(openKey,exitKey);
+  if(previous===null||exitAt===null||exitAt<previous||seen[exitKey])continue;
+  if(!validClose(t))throw Error("SPOT_LEVERAGE_TELEGRAM_INVALID_CLOSED_TRADE");
+  const entryAt=epoch(t.entryAt);
+  if(entryAt>=previous&&!seen[openKey]&&!events.some(e=>e.key===openKey))
+   events.push({key:openKey,at:entryAt,message:spotLeverageOpenText(t,true),kind:"RECOVERED_ENTRY",coin:t.coin});
+  events.push({key:exitKey,at:exitAt,message:spotLeverageExitText(t),kind:"EXIT",coin:t.coin});
+ }
+ events.sort((a,b)=>a.at-b.at||a.kind.localeCompare(b.kind));
+ return {events,baselineKeys};
 }
 export function v4TelegramRecoveredEntryText(coin,t,engine="V4"){
  return ["🟠 "+engine+" PAPER ENTRY RECOVERED AFTER CLOSE — "+coin+"USDT",
@@ -196,12 +273,13 @@ export function goldTelegramEvents(g,seen={},baselineAt=null,metal="GOLD"){
 export class V4TelegramPaperAlerts {
  constructor({dir,getSnapshot,getBooks,getV5Snapshot=null,getV5Books=null,
    getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,getResearchSnapshots=null,getResearchBooks=null,getSilverSnapshot=null,
-   token="",pairCode="",chatId="",statusIntervalMinutes=0,
+   getSpotLeverageSnapshot=null,token="",pairCode="",chatId="",statusIntervalMinutes=0,
    fetchImpl=fetch,clock=Date.now}){
   this.dir=resolve(dir);this.file=join(this.dir,NOTIFIER_FILE);
   this.getSnapshot=getSnapshot;this.getBooks=getBooks;
   this.getV5Snapshot=getV5Snapshot;this.getV5Books=getV5Books;
   this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;this.getResearchSnapshots=getResearchSnapshots;this.getResearchBooks=getResearchBooks;this.getSilverSnapshot=getSilverSnapshot;
+   this.getSpotLeverageSnapshot=getSpotLeverageSnapshot;
   const minutes=Number(statusIntervalMinutes);
   this.statusIntervalMs=Number.isFinite(minutes)&&minutes>=30&&minutes<=1440?minutes*60000:0;
   this.token=String(token??"").trim();
@@ -244,6 +322,8 @@ export class V4TelegramPaperAlerts {
    lastPollFailureName:this.state.lastPollFailureName,lastPollDurationMs:this.state.lastPollDurationMs,
    lastPollError:this.state.lastPollError,lastTradeError:this.state.lastTradeError,
    v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,goldTradeAlertsSent:this.state.goldTradeAlertsSent,goldBaselineEstablished:!!this.state.goldBaselineAt,researchTradeAlertsSent:{...this.state.researchTradeAlertsSent},researchBaselines:{...this.state.researchBaselines},
+   spotLeverageBaselineEstablished:!!this.state.spotLeverageBaselineAt,
+   spotLeverageTradeAlertsSent:this.state.spotLeverageTradeAlertsSent,
    statusIntervalMinutes:this.statusIntervalMs/60000,
    lastHeartbeatAt:this.state.lastHeartbeatAt,heartbeatCount:this.state.heartbeatCount,
    baselineEstablished:this.state.baseline===true,
@@ -340,6 +420,7 @@ export class V4TelegramPaperAlerts {
      this.state.chatId=String(chat.id);
      this.state.baseline=false;this.state.seen={};this.state.firstConnectedSent=false;
      this.state.baselineAt=null;this.state.goldBaselineAt=null;this.state.researchBaselines={};
+     this.state.spotLeverageBaselineAt=null;
      await this.save();
      await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh 28-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
     }else if(String(chat.id)===String(this.state.chatId)){
@@ -364,6 +445,7 @@ export class V4TelegramPaperAlerts {
    else if(engine==="FAILED LONG")this.state.failedLongTradeAlertsSent++;
    else if(engine==="BITGET GOLD")this.state.goldTradeAlertsSent++;
    else if(["V8","V8A","V9","V10","V11","BITGET SILVER"].includes(engine))this.state.researchTradeAlertsSent[engine]=(this.state.researchTradeAlertsSent[engine]??0)+1;
+   else if(engine==="SPOT LEVERAGE")this.state.spotLeverageTradeAlertsSent++;
    else throw Error("UNKNOWN_TELEGRAM_ENGINE");
    await this.save();
    console.log(engine.replaceAll(" ","_")+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
@@ -428,6 +510,19 @@ export class V4TelegramPaperAlerts {
   if(!cutoff){goldTelegramEvents(g,{},null,"SILVER");this.state.researchBaselines[key]=new Date(this.clock()).toISOString();await this.save();return;}
   await this.deliverEvents(goldTelegramEvents(g,this.state.seen,cutoff,"SILVER"),key);
  }
+ async scanSpotLeverage(){
+  const snapshot=this.getSpotLeverageSnapshot?.();
+  if(!snapshot)return {events:0,disabled:true};
+  if(!this.state.spotLeverageBaselineAt){
+   const {baselineKeys}=spotLeverageTelegramEvents(snapshot,{},null);
+   for(const key of baselineKeys)this.state.seen[key]=true;
+   this.state.spotLeverageBaselineAt=new Date(this.clock()).toISOString();
+   await this.save();
+   return {events:0,baseline:true};
+  }
+  const {events}=spotLeverageTelegramEvents(snapshot,this.state.seen,this.state.spotLeverageBaselineAt);
+  return {events:await this.deliverEvents(events,"SPOT LEVERAGE")};
+ }
  async heartbeat(){
   if(!this.statusIntervalMs)return false;
   const last=epoch(this.state.lastHeartbeatAt),now=this.clock();
@@ -461,6 +556,7 @@ export class V4TelegramPaperAlerts {
      try{await this.scanGold();}catch(err){deliveryErrors.push("BITGET GOLD: "+redact(err?.message));}
      for(const engine of ["V8","V8A","V9","V10","V11"])try{await this.scanResearch(engine);}catch(err){deliveryErrors.push(engine+": "+redact(err?.message));}
      try{await this.scanSilver();}catch(err){deliveryErrors.push("BITGET SILVER: "+redact(err?.message));}
+     try{await this.scanSpotLeverage();}catch(err){deliveryErrors.push("SPOT LEVERAGE: "+redact(err?.message));}
      this.state.lastTradeError=deliveryErrors.length?deliveryErrors.join("; "):null;
      errors.push(...deliveryErrors);
      if(!deliveryErrors.length)try{await this.heartbeat();}

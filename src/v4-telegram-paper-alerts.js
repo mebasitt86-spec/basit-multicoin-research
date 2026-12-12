@@ -6,6 +6,7 @@
 import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
 import {join,resolve} from "node:path";
 import {randomUUID} from "node:crypto";
+import {ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
 
 const NOTIFIER_FILE="v4-telegram-notifier-state.json";
 const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
@@ -229,7 +230,8 @@ export function v4TelegramEvents(snapshot,books,seen={},lastScanAt=null){
  if(snapshot?.mode!=="ACTIVE_V4_ONLY_FORWARD_PAPER"||snapshot.version!==4||
     snapshot.paperOnly!==true||snapshot.liveOrders!==false||
     snapshot.oldDataVisible!==false||snapshot.historyImported!==false||
-    !Array.isArray(snapshot.coins)||snapshot.coins.length!==28)
+    !Array.isArray(snapshot.coins)||snapshot.coins.length!==ACTIVE_V4_COINS.length||
+    snapshot.coins.map(row=>row?.coin).join(",")!==ACTIVE_V4_COINS.join(","))
   throw Error("V4_TELEGRAM_SOURCE_ISOLATION_FAILED");
  return savedEvents(snapshot.coins,books,seen,lastScanAt,"V4");
 }

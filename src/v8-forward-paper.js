@@ -19,6 +19,7 @@ import {ema} from "./indicators.js";
 export const V8_FORWARD_COINS=Object.freeze(["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"]);
 export const V8_EXPANSION_COINS=Object.freeze(["LINK","LTC","AAVE","ETC","FIL","ATOM","BCH","NEAR"]);
 const HOUR=1800000,FIVE_MIN=300000,ID="V8_MARKET_RETEST_FORWARD_20261130";
+export const V8_ANCHORED_MAX_ENTRY_DELAY_MS=15*60*1000;
 const SPECS=Object.freeze({V8:Object.freeze({id:ID,file:"v8-market-retest-forward.json",mode:"V8_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V8A:Object.freeze({id:"V8_ANCHORED_MARKET_RETEST_FORWARD_20261209",file:"v8-anchored-market-retest-forward.json",mode:"V8_ANCHORED_MARKET_RETEST_FORWARD_PAPER",model:v8SignalSeries}),V8B:Object.freeze({id:"V8B_CONFIRMED_EXECUTION_FORWARD_20261210",file:"v8b-confirmed-execution-forward.json",mode:"V8B_CONFIRMED_EXECUTION_FORWARD_PAPER",model:v8SignalSeries}),V9:Object.freeze({id:"V9_TRANSITION_SWEEP_FORWARD_20261130",file:"v9-transition-sweep-forward.json",mode:"V9_TRANSITION_SWEEP_FORWARD_PAPER",model:v9SignalSeries}),V10:Object.freeze({id:"V10_ADAPTIVE_FORWARD_20261130",file:"v10-adaptive-forward.json",mode:"V10_ADAPTIVE_FORWARD_PAPER",model:v10SignalSeries}),V11:Object.freeze({id:"V11_STRUCTURE_FORWARD_20261130",file:"v11-structure-forward.json",mode:"V11_STRUCTURE_FORWARD_PAPER",model:v11SignalSeries})});
 const limits={maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.3};
 const profile=coin=>({...defaultCoinConfig(coin),...V8_PROFILE,coin,
@@ -174,7 +175,10 @@ export class V8ForwardShadow {
    return Promise.resolve({changed:false,reason:this.denials[coin]});
   }
   // V8A/V8B require a fixed signal-candle plan; original V8 stays unchanged.
-  const anchorLimits=book=>this.anchoredEntries?{requireAnchoredPlan:true,anchoredEntryPlan:book?.pendingEntryPlan??null}:{};
+  const anchorLimits=book=>this.anchoredEntries?{
+   requireAnchoredPlan:true,anchoredEntryPlan:book?.pendingEntryPlan??null,
+   maxAnchoredEntryDelayMs:V8_ANCHORED_MAX_ENTRY_DELAY_MS
+  }:{};
   if(this.confirmedExecution&&!b.position)this.recordV8BOrderBookSample(coin,quote,now);
   // Avoid serializing or persisting on every idle quote.
   const candidate=b.position?applySpotPaperExit(b,quote,V8_COSTS,now,limits):
@@ -290,7 +294,9 @@ export class V8ForwardShadow {
   return {mode:this.spec.mode,startedAt:new Date(this.state.startedAt).toISOString(),
    paperOnly:true,realOrders:false,autoPromoted:false,provenProfitable:false,
    entriesEnabled:this.entriesEnabled,entryPaused:!this.entriesEnabled,
-   anchoredEntries:this.anchoredEntries,entryModel:this.confirmedExecution?"ANCHORED_5M_TREND_AND_PERSISTENT_ORDERBOOK":this.anchoredEntries?"FIXED_SIGNAL_CANDLE_STRUCTURE_AND_OBSERVED_QUOTE":"V8_MARKET_RETEST_OBSERVED_QUOTE",
+   anchoredEntries:this.anchoredEntries,
+   maxAnchoredEntryDelayMs:this.anchoredEntries?V8_ANCHORED_MAX_ENTRY_DELAY_MS:null,
+   entryModel:this.confirmedExecution?"ANCHORED_5M_TREND_AND_PERSISTENT_ORDERBOOK":this.anchoredEntries?"FIXED_SIGNAL_CANDLE_STRUCTURE_AND_OBSERVED_QUOTE":"V8_MARKET_RETEST_OBSERVED_QUOTE",
    separateFromV4:true,historyImported:false,coins,
    initialized:coins.filter(c=>c.initialized).length,
    candleCoverage:Object.fromEntries(["CURRENT","LAGGING","INVALID_FUTURE","UNINITIALIZED"].map(k=>[k,coins.filter(c=>c.candleState===k).length])),

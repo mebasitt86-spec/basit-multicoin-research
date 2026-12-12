@@ -38,6 +38,15 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       return {changed:false,book,reason:"ANCHOR_PLAN_INVALID"};
     if(quote.receivedAt<plan.observedAt||now<plan.observedAt)
       return {changed:false,book,reason:"ANCHOR_QUOTE_BEFORE_OBSERVATION"};
+    if(limits.maxAnchoredEntryDelayMs!==undefined){
+      const maximumDelayMs=Number(limits.maxAnchoredEntryDelayMs);
+      const planAgeMs=Math.max(now,quote.receivedAt)-plan.observedAt;
+      if(!Number.isFinite(maximumDelayMs)||maximumDelayMs<0)
+        return {changed:false,book,reason:"INVALID_ANCHORED_ENTRY_MAX_DELAY"};
+      if(planAgeMs>maximumDelayMs)
+        return {changed:false,book,reason:"ANCHOR_ENTRY_WINDOW_EXPIRED",
+          entryDelayMs:quote.receivedAt-plan.observedAt,planAgeMs,maxEntryDelayMs:maximumDelayMs};
+    }
     const executableExit=side===1?quote.bid:quote.ask;
     if(side*(executableExit-plan.stop)<=0||side*(plan.target-executableExit)<=0)
       return {changed:false,book,reason:"ANCHOR_STRUCTURE_INVALIDATED"};

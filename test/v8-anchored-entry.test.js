@@ -7,7 +7,7 @@ import {defaultCoinConfig} from "../src/config.js";
 import {V8_COSTS,V8_PROFILE,V8_STEP,v8SignalSeries} from "../src/v8-market-retest.js";
 import {v8AnchoredEntryPlan} from "../src/v8-anchored-entry.js";
 import {V8_ANCHORED_ENTRY,validateAnchoredPlan} from "../src/v4-anchored-entry.js";
-import {V8ForwardShadow} from "../src/v8-forward-paper.js";
+import {V8ForwardShadow,V8_ANCHORED_MAX_ENTRY_DELAY_MS} from "../src/v8-forward-paper.js";
 
 const start=Date.UTC(2026,10,25),step=V8_STEP;
 function fixture(){
@@ -24,10 +24,10 @@ const quote=(coin,at,bid,ask,bidQty=100,askQty=100)=>({
  coin,symbol:coin+"USDT",bid,ask,bidQty,askQty,
  spreadBps:10000*(ask-bid)/((ask+bid)/2),receivedAt:at
 });
-async function prepared(dir){
+async function prepared(dir,variant="V8A"){
  const b=fixture(),last=b.at(-1).time;
  let now=last+1000;
- const a=await new V8ForwardShadow(dir,{clock:()=>now,variant:"V8A",entriesEnabled:true}).init();
+ const a=await new V8ForwardShadow(dir,{clock:()=>now,variant,entriesEnabled:true}).init();
  const warm=await a.scan("BTC",b.slice(0,-1),b.slice(0,-1),now);
  assert.equal(warm.pending,0,JSON.stringify(warm));
  now=last+step+1000;
@@ -91,6 +91,23 @@ test("V8A waits for a fresh observed quote at its anchored price and keeps fixed
   const legacyFile=JSON.parse(await readFile(join(dir,"v8-market-retest-forward.json"),"utf8").catch(e=>e.code==="ENOENT"?"{}":Promise.reject(e)));
   assert.equal(legacyFile.id,undefined);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("V8A and V8B reject anchored entries after the 15-minute observation window",async()=>{
+ for(const variant of ["V8A","V8B"]){
+  const dir=await mkdtemp(join(tmpdir(),"v8-anchored-expiry-"));
+  try{
+   const {a,plan}=await prepared(dir,variant);
+   const at=plan.observedAt+V8_ANCHORED_MAX_ENTRY_DELAY_MS+100;
+   const lateQuote=quote("BTC",at,plan.referenceClose-.002,plan.referenceClose);
+   const denied=await a.observedQuote("BTC",lateQuote,at+10);
+   assert.equal(denied.changed,false);
+   assert.equal(denied.reason,"ANCHOR_ENTRY_WINDOW_EXPIRED");
+   assert.equal(denied.maxEntryDelayMs,V8_ANCHORED_MAX_ENTRY_DELAY_MS);
+   assert.equal(denied.entryDelayMs,V8_ANCHORED_MAX_ENTRY_DELAY_MS+100);
+   assert.equal(a.state.books.BTC.position,null);
+  }finally{await rm(dir,{recursive:true,force:true});}
+ }
 });
 
 test("V8A permanently invalidates an anchored setup after its structural stop is touched",async()=>{

@@ -4,7 +4,7 @@ import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {activeRegimeV4Signals} from "../src/active-regime-v4-signals.js";
-import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS} from "../src/active-regime-v4-paper.js";
+import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS,v4ExpansionSignalAllowed} from "../src/active-regime-v4-paper.js";
 import {archivePriorPaperStrategies} from "../src/active-v4-archive.js";
 const now=Date.UTC(2026,10,24,9,0);
 const bars=(count=240)=>Array.from({length:count},(_,i)=>{
@@ -39,7 +39,8 @@ test("V4 scans only newest closed 30m candle, creates no retrospective entries o
   for(const coin of ACTIVE_V4_EXPANSION_COINS){
    assert.equal(pilot.state.profiles[coin].riskPct,.075);
    assert.equal(pilot.state.profiles[coin].maxExposurePct,2.5);
-   assert.equal(pilot.state.profiles[coin].entryCohort,"V4_LEVERAGE_EXPANSION_PILOT");
+   assert.equal(pilot.state.profiles[coin].entryCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
+   assert.equal(pilot.state.profiles[coin].targetR,2);
    assert.equal(pilot.state.books[coin],null);
   }
   const data=bars();
@@ -132,4 +133,18 @@ test("V4 adds the four expansion books to a legacy 28-coin file without changing
   assert.equal(migrated.state.expansionMigrations.at(-1).existingBooksUnchanged,true);
   assert.equal(migrated.state.expansionMigrations.at(-1).historyImported,false);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+
+test("expansion cohort admits trend-reclaim shorts only and leaves core policies untouched",()=>{
+ for(const coin of ACTIVE_V4_EXPANSION_COINS){
+  assert.equal(v4ExpansionSignalAllowed(coin,-1,"V4_TREND_RECLAIM_SHORT"),true);
+  assert.equal(v4ExpansionSignalAllowed(coin,1,"V4_TREND_RECLAIM_LONG"),false);
+  assert.equal(v4ExpansionSignalAllowed(coin,-1,"V4_SWEEP_RECLAIM_SHORT"),false);
+  assert.equal(v4ExpansionSignalAllowed(coin,1,"V4_SWEEP_RECLAIM_LONG"),false);
+ }
+ for(const policy of ["V4_TREND_RECLAIM_LONG","V4_TREND_RECLAIM_SHORT",
+  "V4_SWEEP_RECLAIM_LONG","V4_SWEEP_RECLAIM_SHORT"]){
+  assert.equal(v4ExpansionSignalAllowed("BTC",policy.endsWith("_SHORT")?-1:1,policy),true);
+ }
 });

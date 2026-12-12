@@ -99,3 +99,18 @@ test("wide spread STOP uses observed ask for SHORT, but never waives depth/symbo
  const bad={...q,spreadBps:-3};
  assert.equal(applySpotPaperExit(p,bad,{},when).reason,"INVALID_SPREAD");
 });
+
+
+test("REST fallback entry transport is preserved through its later paper exit",()=>{
+ const p=make(1,100,99,102);
+ p.position.entryQuoteSource="OBSERVED_SPOT_BOOK";
+ p.position.entryQuoteTransport="REST_FALLBACK";
+ p.position.entryQuoteDataSource="BINANCE_SPOT_REST_BOOK_TICKER";
+ p.position.entryQuoteSourceTimestampVerified=false;
+ const result=applySpotPaperExit(p,quote(98.9,99),{feeBps:10,slippageBps:5},when);
+ assert.equal(result.changed,true);
+ assert.equal(result.trade.entryExecutionSource,"OBSERVED_SPOT_BOOK");
+ assert.equal(result.trade.entryQuoteTransport,"REST_FALLBACK");
+ assert.equal(result.trade.entryQuoteDataSource,"BINANCE_SPOT_REST_BOOK_TICKER");
+ assert.equal(result.trade.entryQuoteSourceTimestampVerified,false);
+});

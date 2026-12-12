@@ -92,6 +92,8 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   if(!Number.isFinite(topQty)||topQty<qty)
     return {changed:false,book,reason:"INSUFFICIENT_TOP_OF_BOOK_DEPTH"};
   const time=new Date(quote.receivedAt).toISOString();
+  const quoteTransport=quote.paperExecutionFallback===true?"REST_FALLBACK":"WEBSOCKET";
+  const quoteDataSource=quote.source??"BINANCE_SPOT_WEBSOCKET_BOOK_TICKER";
   const position={side,qty,entry,entryFee:size.entryFee,entryTime:quote.receivedAt,
     feeAwareRiskSizing:true,riskBudgetUSDT:size.riskBudgetUSDT,
     effectiveRiskBudgetUSDT:size.effectiveRiskBudgetUSDT,riskReservePct:size.riskReservePct,
@@ -107,7 +109,10 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     trailActivateR:profile.trailActivateR??1.5,
     maxHoldingBars:profile.maxHoldingBars,
     defensiveMinimumNetReferenceR:minimumNetR,
-    entryQuoteSource:"OBSERVED_SPOT_BOOK",signalCandleStart:signalTime,
+    entryQuoteSource:"OBSERVED_SPOT_BOOK",
+    entryQuoteTransport:quoteTransport,entryQuoteDataSource:quoteDataSource,
+    entryQuoteSourceTimestampVerified:quote.sourceTimestampVerified===true,
+    signalCandleStart:signalTime,
     entrySpreadBps:quote.spreadBps,entryQuoteAgeMs:now-quote.receivedAt,
     signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
     simulated:true,leverageModeled:false,fundingModeled:false};
@@ -125,6 +130,8 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       defensiveMinimumNetReferenceR:minimumNetR,
       signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       source:"OBSERVED_SPOT_BEST_BID_ASK",
+      entryQuoteTransport:quoteTransport,entryQuoteDataSource:quoteDataSource,
+      entryQuoteSourceTimestampVerified:quote.sourceTimestampVerified===true,
       signalTime:new Date(signalTime).toISOString(),
       ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
       note:"Forward PAPER fill after candle close; never a broker order."}].slice(-800)};

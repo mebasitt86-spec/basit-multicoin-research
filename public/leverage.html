@@ -183,6 +183,36 @@
      </div>
     </section>
 
+    <section id="v8ChallengerPanel" class="panel v8-challenger-panel" aria-label="V8 structure leverage challenger">
+     <div class="section-heading">
+      <div><p class="eyebrow">INDEPENDENT V8 CHALLENGER · EXPERIMENTAL</p><h2>Structure-confirmed leverage challenger</h2>
+       <p class="muted">Separate paper ledger. Existing V4/V8 strategies and the current leverage overlay are unchanged.</p></div>
+      <span id="v8ChallengerStatus" class="tag warn">PAPER ONLY · NOT PROMOTED</span>
+     </div>
+     <div class="portfolio-metric-grid">
+      <article class="portfolio-metric"><small>OPEN CHALLENGER POSITIONS</small><strong id="v8ChallengerOpenCount">0</strong><span>V8 source entries only</span></article>
+      <article class="portfolio-metric"><small>WAITING FOR RETEST</small><strong id="v8ChallengerPendingCount">0</strong><span>Pullback then reclaim</span></article>
+      <article class="portfolio-metric"><small>CLOSED CHALLENGER TRADES</small><strong id="v8ChallengerClosedCount">0</strong><span>Separate saved results</span></article>
+      <article class="portfolio-metric"><small>CHALLENGER NET P&amp;L</small><strong id="v8ChallengerNet">0.0000 USDT</strong><span id="v8ChallengerWinRate">No closed sample</span></article>
+     </div>
+     <div class="challenger-method">
+      <b>Entry:</b> source V8 trade seen within 3 minutes → countertrend pullback → reclaim → aligned complete Spot 5m / 15m / 60m flow.
+      <b>Risk:</b> stop anchored to the observed pullback extreme; 2R target; +1R fee-aware break-even; maximum 20× and 15% planned stop-risk of simulated margin.
+      <b>Exit:</b> price SL/TP first; flow exit only after 60 seconds of opposite three-window flow plus at least 0.25R adverse movement.
+     </div>
+     <div class="challenger-columns">
+      <section><h3>Open challenger positions</h3><div id="v8ChallengerPositions" class="empty-state">No open challenger positions.</div></section>
+      <section><h3>Pending retests / admission gates</h3><div id="v8ChallengerPending" class="empty-state">No pending retests.</div></section>
+     </div>
+     <div class="table-scroll">
+      <h3>Recent challenger closes</h3>
+      <table><thead><tr><th>Coin / Side</th><th>Leverage</th><th>Entry → Exit</th><th>Net P&amp;L</th><th>Exit reason</th><th>Closed</th></tr></thead>
+       <tbody id="v8ChallengerClosedRows"><tr><td colspan="6">No challenger closes yet.</td></tr></tbody>
+      </table>
+     </div>
+     <p id="v8ChallengerNote" class="data-stamp">No automatic promotion. Performance must be assessed on a meaningful forward sample.</p>
+    </section>
+
     <section class="lower-grid">
      <section class="panel">
       <div class="section-heading"><div><p class="eyebrow">OVERLAY-ONLY RECORDS</p><h2>Closed leveraged simulations</h2></div><span id="closedCount" class="count-pill">0 closed</span></div>

@@ -242,3 +242,15 @@ footer a{color:#84cfe8;text-decoration:none}
  .portfolio-panel>.section-heading{display:flex}
  .portfolio-panel>.section-heading .button{width:100%}
 }
+
+.v8-challenger-panel{margin-top:18px}
+.challenger-method{display:grid;gap:7px;padding:13px 14px;margin:12px 0 15px;background:#101f2b;border:1px solid #294657;border-radius:9px;color:var(--muted);font-size:11px;line-height:1.6}
+.challenger-method b{color:var(--text)}
+.challenger-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+.challenger-columns h3,.v8-challenger-panel h3{font-size:12px;margin:0 0 9px}
+.challenger-row-list{display:grid;gap:7px}
+.challenger-row{display:grid;gap:4px;padding:10px 11px;background:#101f2b;border:1px solid #294657;border-radius:8px;font-size:10px}
+.challenger-row b{font-size:11px;color:var(--text)}
+.challenger-row span,.challenger-row small{color:var(--muted)}
+.v8-challenger-panel .tag{align-self:flex-start}
+@media(max-width:800px){.challenger-columns{grid-template-columns:1fr}}

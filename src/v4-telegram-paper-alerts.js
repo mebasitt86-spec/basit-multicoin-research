@@ -14,7 +14,7 @@ const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
  lastPollError:null,pollFailures:0,lastTradeError:null,
  pollRetryAttempts:0,pollRetryRecoveries:0,lastPollFailureAt:null,
  lastPollFailureCode:null,lastPollFailureName:null,lastPollDurationMs:null,
- v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0,spotLeverageBaselineAt:null,spotLeverageTradeAlertsSent:0});
+ v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0,spotLeverageBaselineAt:null,spotLeverageTradeAlertsSent:0,v8LeverageChallengerBaselineAt:null,v8LeverageChallengerTradeAlertsSent:0});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
 const iso=x=>epoch(x)===null?"UNRECORDED":new Date(epoch(x)).toLocaleString(
@@ -154,6 +154,68 @@ export function spotLeverageTelegramEvents(snapshot,seen={},baselineAt=null){
  events.sort((a,b)=>a.at-b.at||a.kind.localeCompare(b.kind));
  return {events,baselineKeys};
 }
+export function v8LeverageChallengerTelegramEvents(snapshot,seen={},baselineAt=null){
+ if(snapshot?.mode!=="V8_SPOT_STRUCTURE_LEVERAGE_CHALLENGER"||
+    snapshot.paperOnly!==true||snapshot.realOrders!==false||snapshot.futuresDataUsed!==false||
+    snapshot.separateFromV4!==true||snapshot.separateFromExistingLeverageOverlay!==true||
+    snapshot.historyImported!==false||snapshot.autoPromoted!==false||
+    !Array.isArray(snapshot.positions)||!Array.isArray(snapshot.closed))
+  throw Error("V8_LEVERAGE_CHALLENGER_TELEGRAM_SOURCE_ISOLATION_FAILED");
+ const previous=epoch(baselineAt),events=[],baselineKeys=[];
+ const valid=(p,closed)=>!!(p&&typeof p.id==="string"&&p.id&&p.engine==="V8"&&
+  typeof p.coin==="string"&&/^[A-Z0-9]{2,15}$/.test(p.coin)&&
+  validSide(p.side)&&epoch(p.entryAt)!==null&&
+  [p.entryPrice,p.stopPrice,p.targetPrice,p.leverage,p.marginUSDT,p.notionalUSDT].every(Number.isFinite)&&
+  p.entryPrice>0&&p.stopPrice>0&&p.targetPrice>0&&p.leverage>=10&&p.leverage<=20&&
+  p.marginUSDT>0&&p.notionalUSDT>0&&
+  (!closed||(epoch(p.exitAt)!==null&&epoch(p.exitAt)>=epoch(p.entryAt)&&
+   Number.isFinite(p.netPnlUSDT)&&Number.isFinite(p.exitPrice)&&p.exitPrice>0)));
+ const openMessage=p=>[
+  "🟢 V8 STRUCTURE LEVERAGE CHALLENGER OPEN — "+p.coin+"USDT",
+  "Side: "+p.side+" | "+num(p.leverage,0)+"× | Entry: "+num(p.entryPrice),
+  "Structure SL: "+num(p.stopPrice)+" | 2R TP: "+num(p.targetPrice),
+  "Pullback: "+num(p.pullbackPct,3)+"% | Stop risk: "+num(p.plannedStopRiskPctOfMargin,2)+"% margin",
+  "Spot footprint Δ5m / 15m / 60m: "+num(p.entryFootprint5mDeltaPct,1)+"% / "+
+   num(p.entryFootprint15mDeltaPct,1)+"% / "+num(p.entryFootprint60mDeltaPct,1)+"%",
+  "Opened: "+iso(p.entryAt),
+  "Independent V8 challenger ledger · Binance Spot only · PAPER ONLY · no live order."
+ ].join("\n");
+ const closeMessage=t=>[
+  (t.netPnlUSDT<0?"🔴 ":t.netPnlUSDT>0?"🎯 ":"⚪ ")+
+   "V8 STRUCTURE LEVERAGE CHALLENGER CLOSED — "+t.coin+"USDT",
+  "Side: "+t.side+" | "+num(t.leverage,0)+"× | Reason: "+String(t.sourceExitReason??"UNKNOWN"),
+  "Entry: "+num(t.entryPrice)+" | Exit: "+num(t.exitPrice),
+  "Structure SL at exit: "+num(t.stopPriceAtExit)+" | TP: "+num(t.targetPrice),
+  "SAVED NET PnL: "+num(t.netPnlUSDT,6)+" USDT",
+  "Opened: "+iso(t.entryAt)+" | Closed: "+iso(t.exitAt),
+  "Independent V8 challenger ledger · paper estimate, not an exchange fill."
+ ].join("\n");
+ for(const p of snapshot.positions){
+  if(!p||typeof p.id!=="string"||!p.id)continue;
+  const key="V8_LEVERAGE_CHALLENGER_OPEN|"+p.id;baselineKeys.push(key);
+  const at=epoch(p.entryAt);
+  if(previous===null||at===null||at<previous)continue;
+  if(!valid(p,false))throw Error("V8_LEVERAGE_CHALLENGER_TELEGRAM_INVALID_OPEN");
+  if(!seen[key])events.push({key,at,message:openMessage(p),kind:"ENTRY",coin:p.coin});
+ }
+ for(const t of snapshot.closed){
+  if(!t||typeof t.id!=="string"||!t.id)continue;
+  const openKey="V8_LEVERAGE_CHALLENGER_OPEN|"+t.id;
+  const exitKey="V8_LEVERAGE_CHALLENGER_EXIT|"+t.id+"|"+(t.exitAt??"LEGACY");
+  baselineKeys.push(openKey,exitKey);
+  const at=epoch(t.exitAt);
+  if(previous===null||at===null||at<previous||seen[exitKey])continue;
+  if(!valid(t,true))throw Error("V8_LEVERAGE_CHALLENGER_TELEGRAM_INVALID_CLOSE");
+  const entryAt=epoch(t.entryAt);
+  if(entryAt>=previous&&!seen[openKey]&&!events.some(e=>e.key===openKey))
+   events.push({key:openKey,at:entryAt,message:openMessage(t)+"\nAlready closed between notifier scans; a separate close alert follows.",
+    kind:"RECOVERED_ENTRY",coin:t.coin});
+  events.push({key:exitKey,at,message:closeMessage(t),kind:"EXIT",coin:t.coin});
+ }
+ events.sort((a,b)=>a.at-b.at||a.kind.localeCompare(b.kind));
+ return {events,baselineKeys};
+}
+
 export function v4TelegramRecoveredEntryText(coin,t,engine="V4"){
  return ["🟠 "+engine+" PAPER ENTRY RECOVERED AFTER CLOSE — "+coin+"USDT",
   "Side: "+t.side+" | Policy: "+String(t.policy??t.signalPolicy??"NOT_RECORDED"),
@@ -273,13 +335,14 @@ export function goldTelegramEvents(g,seen={},baselineAt=null,metal="GOLD"){
 export class V4TelegramPaperAlerts {
  constructor({dir,getSnapshot,getBooks,getV5Snapshot=null,getV5Books=null,
    getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,getResearchSnapshots=null,getResearchBooks=null,getSilverSnapshot=null,
-   getSpotLeverageSnapshot=null,token="",pairCode="",chatId="",statusIntervalMinutes=0,
+   getSpotLeverageSnapshot=null,getV8LeverageChallengerSnapshot=null,token="",pairCode="",chatId="",statusIntervalMinutes=0,
    fetchImpl=fetch,clock=Date.now}){
   this.dir=resolve(dir);this.file=join(this.dir,NOTIFIER_FILE);
   this.getSnapshot=getSnapshot;this.getBooks=getBooks;
   this.getV5Snapshot=getV5Snapshot;this.getV5Books=getV5Books;
   this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;this.getResearchSnapshots=getResearchSnapshots;this.getResearchBooks=getResearchBooks;this.getSilverSnapshot=getSilverSnapshot;
    this.getSpotLeverageSnapshot=getSpotLeverageSnapshot;
+  this.getV8LeverageChallengerSnapshot=getV8LeverageChallengerSnapshot;
   const minutes=Number(statusIntervalMinutes);
   this.statusIntervalMs=Number.isFinite(minutes)&&minutes>=30&&minutes<=1440?minutes*60000:0;
   this.token=String(token??"").trim();
@@ -324,6 +387,8 @@ export class V4TelegramPaperAlerts {
    v5TradeAlertsSent:this.state.v5TradeAlertsSent,failedLongTradeAlertsSent:this.state.failedLongTradeAlertsSent,goldTradeAlertsSent:this.state.goldTradeAlertsSent,goldBaselineEstablished:!!this.state.goldBaselineAt,researchTradeAlertsSent:{...this.state.researchTradeAlertsSent},researchBaselines:{...this.state.researchBaselines},
    spotLeverageBaselineEstablished:!!this.state.spotLeverageBaselineAt,
    spotLeverageTradeAlertsSent:this.state.spotLeverageTradeAlertsSent,
+   v8LeverageChallengerBaselineEstablished:!!this.state.v8LeverageChallengerBaselineAt,
+   v8LeverageChallengerTradeAlertsSent:this.state.v8LeverageChallengerTradeAlertsSent,
    statusIntervalMinutes:this.statusIntervalMs/60000,
    lastHeartbeatAt:this.state.lastHeartbeatAt,heartbeatCount:this.state.heartbeatCount,
    baselineEstablished:this.state.baseline===true,
@@ -420,7 +485,7 @@ export class V4TelegramPaperAlerts {
      this.state.chatId=String(chat.id);
      this.state.baseline=false;this.state.seen={};this.state.firstConnectedSent=false;
      this.state.baselineAt=null;this.state.goldBaselineAt=null;this.state.researchBaselines={};
-     this.state.spotLeverageBaselineAt=null;
+     this.state.spotLeverageBaselineAt=null;this.state.v8LeverageChallengerBaselineAt=null;
      await this.save();
      await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh 28-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
     }else if(String(chat.id)===String(this.state.chatId)){
@@ -446,6 +511,7 @@ export class V4TelegramPaperAlerts {
    else if(engine==="BITGET GOLD")this.state.goldTradeAlertsSent++;
    else if(["V8","V8A","V9","V10","V11","BITGET SILVER"].includes(engine))this.state.researchTradeAlertsSent[engine]=(this.state.researchTradeAlertsSent[engine]??0)+1;
    else if(engine==="SPOT LEVERAGE")this.state.spotLeverageTradeAlertsSent++;
+   else if(engine==="V8 LEVERAGE CHALLENGER")this.state.v8LeverageChallengerTradeAlertsSent++;
    else throw Error("UNKNOWN_TELEGRAM_ENGINE");
    await this.save();
    console.log(engine.replaceAll(" ","_")+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
@@ -523,6 +589,20 @@ export class V4TelegramPaperAlerts {
   const {events}=spotLeverageTelegramEvents(snapshot,this.state.seen,this.state.spotLeverageBaselineAt);
   return {events:await this.deliverEvents(events,"SPOT LEVERAGE")};
  }
+ async scanV8LeverageChallenger(){
+  const snapshot=this.getV8LeverageChallengerSnapshot?.();
+  if(!snapshot)return {events:0,disabled:true};
+  if(!this.state.v8LeverageChallengerBaselineAt){
+   const {baselineKeys}=v8LeverageChallengerTelegramEvents(snapshot,{},null);
+   for(const key of baselineKeys)this.state.seen[key]=true;
+   this.state.v8LeverageChallengerBaselineAt=new Date(this.clock()).toISOString();
+   await this.save();
+   return {events:0,baseline:true};
+  }
+  const {events}=v8LeverageChallengerTelegramEvents(snapshot,this.state.seen,
+   this.state.v8LeverageChallengerBaselineAt);
+  return {events:await this.deliverEvents(events,"V8 LEVERAGE CHALLENGER")};
+ }
  async heartbeat(){
   if(!this.statusIntervalMs)return false;
   const last=epoch(this.state.lastHeartbeatAt),now=this.clock();
@@ -557,6 +637,7 @@ export class V4TelegramPaperAlerts {
      for(const engine of ["V8","V8A","V9","V10","V11"])try{await this.scanResearch(engine);}catch(err){deliveryErrors.push(engine+": "+redact(err?.message));}
      try{await this.scanSilver();}catch(err){deliveryErrors.push("BITGET SILVER: "+redact(err?.message));}
      try{await this.scanSpotLeverage();}catch(err){deliveryErrors.push("SPOT LEVERAGE: "+redact(err?.message));}
+     try{await this.scanV8LeverageChallenger();}catch(err){deliveryErrors.push("V8 LEVERAGE CHALLENGER: "+redact(err?.message));}
      this.state.lastTradeError=deliveryErrors.length?deliveryErrors.join("; "):null;
      errors.push(...deliveryErrors);
      if(!deliveryErrors.length)try{await this.heartbeat();}

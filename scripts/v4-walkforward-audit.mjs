@@ -125,9 +125,10 @@ export function simulateV4OHLC(bars,profile,assumptions=BASE){
   modeledFeesBps:costs.feeBps,modeledSlippageBps:costs.slippageBps,
   noBrokerOrQuoteFills:true,noFundingOrBorrowCosts:true,
   portfolioConcurrencyNotModeled:true,quoteSpreadDepthNotModeled:true,
-  expansionPolicyFiltered:base.counts.expansionPolicyFiltered,
+  expansionPolicyFiltered:counts.expansionPolicyFiltered,
   targetR:profile.targetR??null,
   expansionCohort:profile.entryCohort??"V4_CORE",
+  targetR:profile.targetR??null,
   anchoredPlanAndSpotFootprintNotModeled:true};
 }
 function segmentSummary(result){

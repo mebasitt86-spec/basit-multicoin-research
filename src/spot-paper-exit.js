@@ -57,6 +57,9 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     // Observed exit does not prove the saved entry was quote-driven.
     entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?
       "OBSERVED_SPOT_BOOK":"LEGACY_OR_UNVERIFIED_ENTRY",
+    entryQuoteTransport:p.entryQuoteTransport??(p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?"WEBSOCKET":"UNKNOWN"),
+    entryQuoteDataSource:p.entryQuoteDataSource??(p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?"BINANCE_SPOT_WEBSOCKET_BOOK_TICKER":"UNKNOWN"),
+    entryQuoteSourceTimestampVerified:p.entryQuoteSourceTimestampVerified===true,
     entryFee:p.entryFee!=null&&Number.isFinite(Number(p.entryFee))?Number(p.entryFee):null,
     entrySpreadBps:Number.isFinite(p.entrySpreadBps)?p.entrySpreadBps:null,
     entryQuoteAgeMs:Number.isFinite(p.entryQuoteAgeMs)?p.entryQuoteAgeMs:null,

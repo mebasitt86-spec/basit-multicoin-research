@@ -654,6 +654,7 @@ function printSpotLeverageAdmissionAudit(){
       Number(((auditSourceTime(event.at)-auditSourceTime(event.sourceEntryAt))/60000).toFixed(2)):null,
      sourceEntryPrice:Number.isFinite(sourcePrice)?sourcePrice:null,
      overlayEntryPrice:event.entryPrice,
+     marginUSDT:event.marginUSDT,notionalUSDT:event.notionalUSDT,
      favorableMoveFromSourcePct:Number.isFinite(sourcePrice)&&sourcePrice>0?
       Number((side*(event.entryPrice-sourcePrice)/sourcePrice*100).toFixed(4)):null,
      stopPrice:event.stopPrice,targetPrice:event.targetPrice,
@@ -713,6 +714,8 @@ function printSpotLeverageAdmissionAudit(){
       sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
       overlayEntryEvent:matchedLeverageEntryEvent(t),
       engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
+      marginUSDT:t.marginUSDT,notionalUSDT:t.notionalUSDT,
+      netReturnOnMarginPct:Number.isFinite(t.netPnlUSDT)&&Number.isFinite(t.marginUSDT)&&t.marginUSDT>0?Number((t.netPnlUSDT/t.marginUSDT*100).toFixed(3)):null,
       entryAt:t.entryAt,exitAt:t.exitAt,
       durationMs:auditSourceTime(t.exitAt)!==null&&auditSourceTime(t.entryAt)!==null?
        auditSourceTime(t.exitAt)-auditSourceTime(t.entryAt):null,

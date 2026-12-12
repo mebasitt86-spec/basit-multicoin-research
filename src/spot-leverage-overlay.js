@@ -512,7 +512,23 @@ export class SpotLeverageOverlay{
      // overlay open and visibly unverified. Never invent an exit price.
      continue;
     }
-    if(!sourcePosition)continue;
+    if(!sourcePosition){
+     // No live source setup means there is no current admission denial to show.
+     delete this.lastDenied[engine][coin];
+     continue;
+    }
+    // A completed overlay is terminal for this exact source entry. Check this
+    // before quote validation so a later stale quote cannot resurrect an old
+    // FRESH_SPOT_QUOTE_REQUIRED denial for a trade that must not reopen.
+    const currentSourceEntryMs=sourceTime(sourcePosition.entryTime);
+    const currentSourceEntryAt=currentSourceEntryMs!==null?
+     new Date(currentSourceEntryMs).toISOString():null;
+    if(currentSourceEntryAt&&this.state.closed.some(row=>
+       row.engine===engine&&row.coin===coin&&
+       row.sourceEntryAt===currentSourceEntryAt)){
+     delete this.lastDenied[engine][coin];
+     continue;
+    }
     const quote=quotes?.get?.(coin)??null;
     const quoteOkay=validSpotQuote(quote,coin,now);
     if(!quoteOkay){
@@ -538,7 +554,10 @@ export class SpotLeverageOverlay{
     // A completed overlay must not reopen merely because the source paper
     // trade remains open after its independent TP/SL was reached.
     if(this.state.closed.some(row=>row.engine===engine&&row.coin===coin&&
-       row.sourceEntryAt===sourceEntryAt))continue;
+       row.sourceEntryAt===sourceEntryAt)){
+     delete this.lastDenied[engine][coin];
+     continue;
+    }
     const setupAgeMs=now-sourceEntryMs;
     if(setupAgeMs>MAX_SETUP_AGE_MS){
      this.lastDenied[engine][coin]={reason:"SOURCE_SETUP_EXPIRED",

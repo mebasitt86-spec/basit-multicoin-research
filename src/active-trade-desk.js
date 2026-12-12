@@ -52,7 +52,8 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
      open.push({id:tradeId(engine,coin,side,t),engine,coin,side,entryAt:new Date(t).toISOString(),
       timeframe:b.timeframe,policy:p.signalPolicy??null,entry:p.entry,qty:p.qty,notional:p.qty*p.entry,
       stop:p.stop,target:p.target,riskBudgetUSDT:safe(p.riskBudgetUSDT),entryFee:safe(p.entryFee),
-      entryExecutionSource:p.entryQuoteSource??"LEGACY_OR_UNVERIFIED_ENTRY",
+      entryCohort:p.entryCohort??"V4_CORE",
+       entryExecutionSource:p.entryQuoteSource??"LEGACY_OR_UNVERIFIED_ENTRY",
       entryQuoteTransport:p.entryQuoteTransport??null,
       entryQuoteDataSource:p.entryQuoteDataSource??null,
       mark,displayMark:deskIndicativeMark(coin,p,quotes?.get?.(coin),restQuotes?.get?.(coin),group.costs,now),experimental:!!p.experimentalPilot||engine!=="V4"});
@@ -71,7 +72,8 @@ export function activeTradeDesk(groups,quotes,now=Date.now(),restQuotes=null,{in
      timeframe:v.timeframe??b.timeframe,policy:v.signalPolicy??null,entry:v.entryPrice,exit:v.exitPrice,qty:v.qty,
      stop:safe(v.savedStopAtExit),target:safe(v.savedTargetAtExit),netPnl:v.netPnl,reason:v.reason??"UNKNOWN",
      entryFee:safe(v.entryFee),exitFee:safe(v.exitFee),
-     entryExecutionSource:v.entryExecutionSource??"LEGACY_OR_UNVERIFIED_ENTRY",
+     entryCohort:v.entryCohort??"V4_CORE",
+      entryExecutionSource:v.entryExecutionSource??"LEGACY_OR_UNVERIFIED_ENTRY",
      entryQuoteTransport:v.entryQuoteTransport??null,
      entryQuoteDataSource:v.entryQuoteDataSource??null,
      executionSource:v.executionSource??"UNKNOWN",experimental:!!v.experimentalPilot||engine!=="V4"});

@@ -641,17 +641,35 @@ function printSpotLeverageAdmissionAudit(){
      stopDistancePct:t.stopDistancePct,sourceStopDistancePct:t.sourceStopDistancePct,
      entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct,entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct,
      plannedStopRiskPctOfMargin:t.plannedStopRiskPctOfMargin,breakEvenArmed:t.breakEvenArmed})),
-    recent:closed.slice(-8).reverse().map(t=>({
-     engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
-     entryAt:t.entryAt,exitAt:t.exitAt,entryPrice:t.entryPrice,exitPrice:t.exitPrice,
-     initialStopPrice:t.initialStopPrice??null,stopPriceAtExit:t.stopPriceAtExit??null,targetPrice:t.targetPrice??null,
-     stopDistancePct:t.stopDistancePct??null,sourceStopDistancePct:t.sourceStopDistancePct??null,
-     reason:t.sourceExitReason,netPnlUSDT:t.netPnlUSDT,breakEvenArmed:t.breakEvenArmed??false,
-     entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct??null,
-     entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct??null,
-     entrySpreadBps:t.entrySpreadBps??null,exitSpreadBps:t.exitSpreadBps??null,
-     exitQuoteAgeMs:t.exitQuoteAgeMs??null
-    })),
+     recent:closed.slice(-20).reverse().map(t=>({
+      engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
+      entryAt:t.entryAt,exitAt:t.exitAt,
+      durationMs:sourceTime(t.exitAt)!==null&&sourceTime(t.entryAt)!==null?
+       sourceTime(t.exitAt)-sourceTime(t.entryAt):null,
+      entryPrice:t.entryPrice,exitPrice:t.exitPrice,
+      sourceEntryPrice:t.sourceEntryPrice??null,
+      sourceStopPrice:t.sourceStopPrice??null,sourceTargetPrice:t.sourceTargetPrice??null,
+      initialStopPrice:t.initialStopPrice??null,stopPriceAtExit:t.stopPriceAtExit??null,targetPrice:t.targetPrice??null,
+      stopDistancePct:t.stopDistancePct??null,sourceStopDistancePct:t.sourceStopDistancePct??null,
+      targetDistancePct:t.targetDistancePct??null,riskRewardMultiple:t.riskRewardMultiple??null,
+      plannedStopLossUSDT:t.plannedStopLossUSDT??null,
+      plannedStopRiskPctOfMargin:t.plannedStopRiskPctOfMargin??null,
+      reason:t.sourceExitReason,netPnlUSDT:t.netPnlUSDT,breakEvenArmed:t.breakEvenArmed??false,
+      breakEvenTriggerPrice:t.breakEvenTriggerPrice??null,breakEvenStopPrice:t.breakEvenStopPrice??null,
+      entryFootprintAt:t.entryFootprintAt??null,
+      entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct??null,
+      entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct??null,
+      entryFootprint5mPriceChangePct:t.entryFootprint5mPriceChangePct??null,
+      entryFootprint15mPriceChangePct:t.entryFootprint15mPriceChangePct??null,
+      flowExitCandidateSince:t.flowExitCandidateSince??null,
+      flowExitConfirmMs:t.flowExitConfirmMs??null,
+      flowExitEvidence:t.flowExitEvidence??null,
+      entrySpotBid:t.entrySpotBid??null,entrySpotAsk:t.entrySpotAsk??null,
+      exitSpotBid:t.exitSpotBid??null,exitSpotAsk:t.exitSpotAsk??null,
+      exitExecutablePrice:t.exitExecutablePrice??null,
+      entrySpreadBps:t.entrySpreadBps??null,exitSpreadBps:t.exitSpreadBps??null,
+      exitQuoteAgeMs:t.exitQuoteAgeMs??null,executionSource:t.executionSource??null
+     })),
     note:"Separate V4/V8 leverage overlay records only; legacy closed rows may predate full stop/footprint evidence. Paper simulations, not exchange fills."
    }));
   }

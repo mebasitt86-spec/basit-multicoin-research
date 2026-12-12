@@ -100,6 +100,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
     plannedStopLossPct:size.plannedStopLossPct,
     riskModelNote:size.riskModelNote,entryQuality:quality,
+    entryCohort:profile.entryCohort??"V4_CORE",
     entryBarTime:Math.floor(quote.receivedAt/interval)*interval,
     entryIndex:null,stop:plan?plan.stop:entry-side*stopDist,
     target:plan?plan.target:entry+side*Number(profile.targetAtr)*atr,

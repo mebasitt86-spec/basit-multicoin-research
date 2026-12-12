@@ -12,7 +12,9 @@ export function v4AnchoredEntryPlan(bars,decision,book,profile,observedAt){
  const hist=bars.slice(-22,-2);
  if(hist.length!==20||hist.some(b=>![b.low,b.high].every(finite)||b.low<=0||b.high<b.low))return null;
  const referenceClose=x.close,stop=side===1?Math.min(x.low,setup.low)-.15*a:Math.max(x.high,setup.high)+.15*a;
- const targetR=Number.isFinite(profile.targetR)&&profile.targetR>0?profile.targetR:null;\n const projection=targetR!==null?referenceClose+side*(referenceClose-stop)*targetR:\n  referenceClose+side*profile.targetAtr*a;
+ const targetR=Number.isFinite(profile.targetR)&&profile.targetR>0?profile.targetR:null;
+ const projection=targetR!==null?referenceClose+side*(referenceClose-stop)*targetR:
+  referenceClose+side*profile.targetAtr*a;
  const edge=side===1?Math.max(...hist.map(b=>b.high)):Math.min(...hist.map(b=>b.low));
  const priorEdgeAhead=side*(edge-referenceClose)>0;
  const edgeCapsTarget=priorEdgeAhead&&(side===1?edge<projection:edge>projection);

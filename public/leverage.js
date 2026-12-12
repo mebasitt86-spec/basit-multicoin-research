@@ -215,6 +215,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
   const depth=position.topLevelDepthSufficient===true?"TOP DEPTH OK":
    position.exitSideTopDepthQty==null?"DEPTH UNKNOWN":"TOP DEPTH SHORT";
   const entryMode=position.adoptedAtActivation?"ADOPTED AT CURRENT SPOT":"SOURCE SPOT ENTRY";
+  const expansionPilot=position.sourceCohort==="V4_LEVERAGE_EXPANSION_PILOT";
   const markStatus=mark.fresh?"FRESH · "+fmt(mark.age,0)+" ms":
    String(position.markStatus||"NOT PRICED").replaceAll("_"," ");
   const pnlLabel=mark.fresh?money(mark.pnl):"NOT PRICED";
@@ -240,6 +241,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
     <div>
      <div class="card-title"><strong>${esc(position.coin)}USDT</strong>
       <span class="engine-badge">${esc(position.engine)}</span>
+      ${expansionPilot?'<span class="engine-badge">EXPANSION PILOT · HALF RISK</span>':""}
       <span class="side-badge ${sideClass(position.side)}">${esc(position.side)}</span>
      </div>
      <div class="card-sub">${esc(entryMode)} · opened ${esc(riyadh(position.entryAt))}</div>
@@ -318,7 +320,8 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
    const roi=margin===null?null:pnl/margin*100;
    const fees=(finite(row.entryFeeUSDT)?row.entryFeeUSDT:0)+
     (finite(row.exitFeeUSDT)?row.exitFeeUSDT:0);
-   return '<tr><td><b>'+esc(row.engine+" · "+row.coin)+'</b></td>'+
+   return '<tr><td><b>'+esc(row.engine+" · "+row.coin)+'</b>'+
+     (row.sourceCohort==="V4_LEVERAGE_EXPANSION_PILOT"?' <small>EXPANSION PILOT</small>':'')+'</td>'+
     '<td>'+esc(row.side)+'</td><td><b>'+esc(row.leverage+"×")+'</b></td>'+
     '<td>'+esc(money(row.marginUSDT,4))+'</td>'+
     '<td>'+esc(price(row.entryPrice)+" → "+price(row.exitPrice))+'</td>'+

@@ -1415,7 +1415,14 @@ async function scanActiveV4Paper(update=()=>{}){
  activeV4ScanBusy=true;
  const summary={enabled:true,configured:ACTIVE_V4_COINS.length,
   scanned:0,upToDate:0,errors:[],newEntriesAreForwardOnly:true,
-  oldHistoryImported:false,realOrders:false};
+  oldHistoryImported:false,realOrders:false,
+  v4TrendShortVolumeCanary:{
+   id:"V4_TREND_SHORT_VOLUME_CANARY_060_20261213",
+   baselineMinimumVolumeRatio:0.75,candidateMinimumVolumeRatio:0.60,
+   candlesCompared:0,baselineTrendShortSetups:0,candidateTrendShortSetups:0,
+   additionalTrendShortSetups:0,priorSetupVolumeInRelaxedBand:0,
+   shadowOnly:true,changesActiveSignals:false,createsTrades:false,realOrders:false
+  }};
  try{
   for(const coin of ACTIVE_V4_COINS){
    if(!activeV4Paper.needsScan(coin)){summary.upToDate++;continue;}
@@ -1431,6 +1438,15 @@ async function scanActiveV4Paper(update=()=>{}){
     const result=await activeV4Paper.scan(coin,bars,DEFAULT_COSTS,Date.now());
     if(result.changed){summary.scanned++;
       if(result.latestDecision)console.log("ACTIVE_V4_CANDLE_DECISION "+JSON.stringify({coin,processed:result.processed,...result.latestDecision,pending:result.pending,readOnly:true}));
+      if(result.frequencyCanary){
+       const c=result.frequencyCanary,summaryCanary=summary.v4TrendShortVolumeCanary;
+       summaryCanary.candlesCompared++;
+       if(c.baseline.side===-1&&c.baseline.policy==="V4_TREND_RECLAIM_SHORT")summaryCanary.baselineTrendShortSetups++;
+       if(c.candidate.side===-1&&c.candidate.policy==="V4_TREND_RECLAIM_SHORT")summaryCanary.candidateTrendShortSetups++;
+       if(c.additionalTrendShortSetup)summaryCanary.additionalTrendShortSetups++;
+       if(c.priorSetupVolumeInRelaxedBand)summaryCanary.priorSetupVolumeInRelaxedBand++;
+       console.log("V4_TREND_SHORT_VOLUME_CANARY "+JSON.stringify({coin,processed:result.processed,...c}));
+      }
       if(result.pending)console.log("ACTIVE_V4_CLOSED_SIGNAL "+JSON.stringify(result));}
     else summary.upToDate++;
    }catch(err){

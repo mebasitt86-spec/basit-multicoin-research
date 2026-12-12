@@ -663,7 +663,6 @@ export class SpotLeverageOverlay{
      entrySpreadBps:spreadBps,entryQuoteAt:position.entryQuoteAt,
      sourceStopDistancePct,stopDistancePct,targetDistancePct,
      plannedStopLossUSDT:position.plannedStopLossUSDT,
-     plannedStopRiskPctOfMargin:position.plannedStopRiskPctOfMargin,
      adoptedAtActivation,sourceEntryAt});
     delete this.lastDenied[engine][coin];
     changed=true;

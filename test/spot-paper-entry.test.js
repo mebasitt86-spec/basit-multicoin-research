@@ -85,3 +85,18 @@ test("forward paper entry saves quote source, spread and local receipt age for f
  assert.equal(out.position.entryQuoteAgeMs,100);
  assert.equal(b.position,null);
 });
+
+
+test("paper entry records REST fallback provenance without changing Spot-book identity",()=>{
+ const b=book(),quote={...q(),source:"BINANCE_SPOT_REST_BOOK_TICKER",
+  executionSource:"REST_FALLBACK",paperExecutionFallback:true,
+  sourceTimestampVerified:false};
+ const r=applySpotPaperEntry(b,quote,p,{feeBps:10,slippageBps:5},quote.receivedAt);
+ assert.equal(r.changed,true);
+ assert.equal(r.position.entryQuoteSource,"OBSERVED_SPOT_BOOK");
+ assert.equal(r.position.entryQuoteTransport,"REST_FALLBACK");
+ assert.equal(r.position.entryQuoteDataSource,"BINANCE_SPOT_REST_BOOK_TICKER");
+ assert.equal(r.position.entryQuoteSourceTimestampVerified,false);
+ assert.equal(r.book.events.at(-1).entryQuoteTransport,"REST_FALLBACK");
+ assert.equal(b.position,null);
+});

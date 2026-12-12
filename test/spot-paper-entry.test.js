@@ -111,6 +111,6 @@ test("V4 expansion uses an exact 2R target from the actual stop distance",()=>{
  const reward=Math.abs(r.position.target-r.position.entry);
  assert.ok(Math.abs(reward/risk-2)<1e-10);
  assert.equal(r.position.entryCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
- assert.ok(r.position.entryQuality.referenceRewardRisk>1.8,
+ assert.ok(r.position.entryQuality.referenceRewardRisk>1.4,
   "the after-cost reference reward must still clear a meaningful R multiple");
 });

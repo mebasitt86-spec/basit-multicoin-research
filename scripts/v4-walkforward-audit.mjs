@@ -5,7 +5,7 @@ import {fileURLToPath} from "node:url";
 import {COINS} from "../src/config.js";
 import {fetchCandles,validateCandles} from "../src/market.js";
 import {activeRegimeV4Signals} from "../src/active-regime-v4-signals.js";
-import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "../src/active-regime-v4-paper.js";
+import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,v4ExpansionSignalAllowed} from "../src/active-regime-v4-paper.js";
 import {sizeObservedPaperPosition} from "../src/forward-risk.js";
 import {evaluatePaperEntryQuality} from "../src/entry-quality.js";
 import {exitDecision} from "../src/exits.js";
@@ -24,7 +24,8 @@ export function simulateV4OHLC(bars,profile,assumptions=BASE){
  const fee=costs.feeBps/1e4,slip=costs.slippageBps/1e4;
  let equity=SEED,position=null,peak=SEED,maxClosedDrawdownPct=0;
  const trades=[],counts={signaled:0,accepted:0,stops:0,targets:0,timeExits:0,
-  inPosition:0,entryCostGateRejected:0,riskSizeRejected:0,noSignal:0};
+  inPosition:0,entryCostGateRejected:0,riskSizeRejected:0,noSignal:0,
+  expansionPolicyFiltered:0};
  for(let i=0;i<bars.length;i++){
   const b=bars[i],hadOpen=!!position;
   if(position){
@@ -55,9 +56,15 @@ export function simulateV4OHLC(bars,profile,assumptions=BASE){
   }
   if(i<1||signals[i-1]===0)continue;
   counts.signaled++;
+  const side=signals[i-1],policy=policies[i-1];
+  // New expansion markets are intentionally a separate trend-short-only cohort.
+  // Their long/sweep signals are counted but never admitted by this audit.
+  if(!v4ExpansionSignalAllowed(profile.coin,side,policy)){
+   counts.expansionPolicyFiltered++;continue;
+  }
   // One position per coin. No same-candle reversal after an existing exit.
   if(position||hadOpen){counts.inPosition++;continue;}
-  const side=signals[i-1],a=atr[i-1],entry=b.open*(1+side*slip),
+  const a=atr[i-1],entry=b.open*(1+side*slip),
    stopDistance=profile.stopAtr*a;
   if(!(entry>stopDistance&&stopDistance>0&&equity>0)){
    counts.riskSizeRejected++;continue;
@@ -66,9 +73,12 @@ export function simulateV4OHLC(bars,profile,assumptions=BASE){
    equity,riskPct:profile.riskPct,maxExposurePct:profile.maxExposurePct,
    feeBps:costs.feeBps,slippageBps:costs.slippageBps});
   if(!size){counts.riskSizeRejected++;continue;}
+  const targetR=Number.isFinite(profile.targetR)&&profile.targetR>0?
+   Number(profile.targetR):null;
+  const targetDistance=targetR!==null?stopDistance*targetR:Number(profile.targetAtr)*a;
   const quality=evaluatePaperEntryQuality({side,entry,qty:size.qty,
    entryFee:size.entryFee,
-   referenceDistance:profile.targetAtr*a,
+   referenceDistance:targetDistance,
    plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,
    feeBps:costs.feeBps,slippageBps:costs.slippageBps,
    referenceKind:"FIXED_TARGET"});
@@ -76,8 +86,8 @@ export function simulateV4OHLC(bars,profile,assumptions=BASE){
    counts.entryCostGateRejected++;continue;
   }
   position={side,qty:size.qty,entry,entryFee:size.entryFee,entryBar:i,
-   stop:entry-side*stopDistance,target:entry+side*profile.targetAtr*a,
-   policy:policies[i-1],exitMode:"fixed",trailActive:false};
+   stop:entry-side*stopDistance,target:entry+side*targetDistance,
+   policy,exitMode:"fixed",trailActive:false,targetR};
   counts.accepted++;
   // Entry at next-candle OHLC OPEN is a historical counterfactual, NOT a
   // reconstructed executable Binance bid/ask fill. Same-bar fill ambiguity:
@@ -111,10 +121,14 @@ export function simulateV4OHLC(bars,profile,assumptions=BASE){
   maxClosedDrawdownPct,openAtEnd:position?{
    side:position.side===1?"LONG":"SHORT",entryBar:position.entryBar,
    indicativeNetPnlUSDT:round(indicativeOpenPnl)}:null,
-  model:"CLOSED_30M_REAL_OHLC_NEXT_BAR_OPEN_WITH_ADVERSE_SLIPPAGE_STOP_FIRST",
+  model:"CLOSED_30M_REAL_OHLC_NEXT_BAR_OPEN_WITH_ADVERSE_SLIPPAGE_STOP_FIRST_AND_EXPANSION_POLICY",
   modeledFeesBps:costs.feeBps,modeledSlippageBps:costs.slippageBps,
   noBrokerOrQuoteFills:true,noFundingOrBorrowCosts:true,
-  portfolioConcurrencyNotModeled:true,quoteSpreadDepthNotModeled:true};
+  portfolioConcurrencyNotModeled:true,quoteSpreadDepthNotModeled:true,
+  expansionPolicyFiltered:base.counts.expansionPolicyFiltered,
+  targetR:profile.targetR??null,
+  expansionCohort:profile.entryCohort??"V4_CORE",
+  anchoredPlanAndSpotFootprintNotModeled:true};
 }
 function segmentSummary(result){
  const n=result.bars,trainCut=Math.floor(n*.5),reviewCut=Math.floor(n*.75);
@@ -203,7 +217,7 @@ async function main(){
   zeroHoldoutExits:r.filter(x=>x.holdout.exits===0).length,
   enoughHoldoutSample:r.filter(x=>x.holdout.exits>=MIN_EXITS).length,
   oldLedgersUsed:false,realOrdersPlaced:false,
-  note:"These are 28 independent 1000-USDT hypothetical wallets with OHLC next-open entries; not a realizable single portfolio. No quote spread/depth, portfolio competition, funding or broker fills."};
+  note:"These are independent 1000-USDT hypothetical wallets with OHLC next-open entries; not a realizable single portfolio. Expansion markets use trend-reclaim shorts only and their configured 2R target. This audit does not model anchored-entry plans, 5m/15m Spot footprint, quote spread/depth, portfolio concurrency, funding or broker fills."};
  console.log("V4_WALKFORWARD_SUMMARY "+JSON.stringify(report.summary));
  await writeFile("v4-walkforward-audit.json",JSON.stringify(report,null,2));
  if(report.errors.length)process.exitCode=1;

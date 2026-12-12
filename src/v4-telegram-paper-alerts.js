@@ -268,7 +268,7 @@ export function failedLongTelegramEvents(snapshot,books,seen={}){
  });
  return savedEvents(rows,books,seen,snapshot.startedAt,"FAILED LONG");
 }
-function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==="V4"?28:4){
+function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==="V4"?ACTIVE_V4_COINS.length:4){
  const previous=epoch(recoverySince),out=[],baselines=[],coins=new Set();
  for(const row of rows){
   const coin=row?.coin;

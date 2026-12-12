@@ -4,7 +4,20 @@
 import {ema,rsi,atr} from "./indicators.js";
 const POLICY="V4_REGIME_PULLBACK_OR_SWEEP_30M";
 const median=arr=>{const s=[...arr].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
-export function activeRegimeV4Signals(bars){
+export const V4_DEFAULT_MINIMUM_VOLUME_RATIO=0.75;
+export const V4_TREND_SHORT_VOLUME_FREQUENCY_CANARY=Object.freeze({
+ id:"V4_TREND_SHORT_VOLUME_CANARY_060_20261213",
+ baselineMinimumVolumeRatio:V4_DEFAULT_MINIMUM_VOLUME_RATIO,
+ candidateMinimumVolumeRatio:0.60,
+ policy:"V4_TREND_RECLAIM_SHORT",
+ mode:"SHADOW_CURRENT_CLOSED_BAR_ONLY",
+ paperOnly:true,realOrders:false,
+ changesActiveSignals:false,createsTrades:false,modifiesLedgers:false,
+ historyReplay:false,autoPromotion:false
+});
+export function activeRegimeV4Signals(bars,{minimumVolumeRatio=V4_DEFAULT_MINIMUM_VOLUME_RATIO}={}){
+ if(!Number.isFinite(minimumVolumeRatio)||minimumVolumeRatio<=0||minimumVolumeRatio>1)
+  throw Error("V4 minimum volume ratio must be greater than 0 and no more than 1");
  if(!Array.isArray(bars)||bars.length<170)throw Error("V4 requires at least 170 completed candles");
  const closes=bars.map(b=>b.close),fast=ema(closes,21),
   trend=ema(closes,55),anchor=ema(closes,144),
@@ -22,8 +35,8 @@ export function activeRegimeV4Signals(bars){
   const b=bars[i],p=bars[i-1],a=vol[i],v=a/b.close,
    range=b.high-b.low,
    volumeMedian=median(bars.slice(i-20,i).map(x=>x.volume));
-  const flags={atrTooLow:v<.001,atrTooHigh:v>.055,rangeTooLarge:range>2.65*a,volumeTooLow:b.volume<volumeMedian*.75};
-  const decision=i===bars.length-1?{time:b.time,reason:null,side:0,policy:null,atrPct:v*100,rangeAtr:range/a,rsi:oscillator[i],volumeVsMedian:volumeMedian>0?b.volume/volumeMedian:null,flags}:null;
+  const flags={atrTooLow:v<.001,atrTooHigh:v>.055,rangeTooLarge:range>2.65*a,volumeTooLow:b.volume<volumeMedian*minimumVolumeRatio};
+  const decision=i===bars.length-1?{time:b.time,reason:null,side:0,policy:null,atrPct:v*100,rangeAtr:range/a,rsi:oscillator[i],volumeVsMedian:volumeMedian>0?b.volume/volumeMedian:null,minimumVolumeRatio,flags}:null;
   if(decision)latestDecision=decision;
   if(flags.atrTooLow||flags.atrTooHigh||flags.rangeTooLarge||flags.volumeTooLow){
    if(decision)decision.reason="VOLATILITY_OR_VOLUME_GATE";
@@ -72,7 +85,7 @@ export function activeRegimeV4Signals(bars){
  }
  return {signals,policies,atr:vol,reasons,latestDecision,model:POLICY,
   usesOnlyCompletedBars:true,liquidityIsOHLCProxy:true,
-  noLookahead:true,profitabilityProven:false};
+  noLookahead:true,profitabilityProven:false,minimumVolumeRatio};
 }
 
 // Revised forward-only entry hypothesis. The first confirmed V4 pattern is
@@ -107,4 +120,53 @@ export function v4RetestSignals(bars,revisionAt,model=activeRegimeV4Signals){
    reason:confirmed?"CONFIRMED_LEVEL_RETEST":valid?"WAIT_LEVEL_RETEST":raw.signals[i]===-1?"WAIT_NEXT_CANDLE_RETEST":raw.latestDecision?.reason??"NO_SETUP"};
  }
  return {...raw,signals,policies,latestDecision,model:V4_RETEST_REVISION};
+}
+
+/**
+ * Read-only comparison of the existing 0.75 V4 volume filter with a 0.60
+ * research candidate. Only the latest completed candle is reported. The
+ * candidate is never passed to advancePaper and cannot create a position.
+ */
+export function v4TrendShortVolumeFrequencyCanary(bars,revisionAt,baselineResult=null){
+ if(!Array.isArray(bars)||bars.length<170)
+  throw Error("V4 frequency canary requires at least 170 completed candles");
+ if(!Number.isSafeInteger(revisionAt)||revisionAt<=0)
+  throw Error("V4 frequency canary requires a valid forward revision timestamp");
+ const baseline=baselineResult??v4RetestSignals(bars,revisionAt);
+ const candidate=v4RetestSignals(bars,revisionAt,input=>
+  activeRegimeV4Signals(input,{
+   minimumVolumeRatio:V4_TREND_SHORT_VOLUME_FREQUENCY_CANARY.candidateMinimumVolumeRatio
+  }));
+ const i=bars.length-1;
+ const summarize=result=>({
+  side:result.signals[i]??0,
+  policy:result.policies[i]||null,
+  reason:result.latestDecision?.reason??null,
+  rawSide:result.latestDecision?.rawSide??result.latestDecision?.side??0,
+  priorSetupPolicy:result.latestDecision?.priorSetupPolicy??null,
+  retestConfirmed:result.latestDecision?.retestConfirmed===true,
+  volumeVsMedian:result.latestDecision?.volumeVsMedian??null,
+  volumeTooLow:result.latestDecision?.flags?.volumeTooLow??null
+ });
+ const baselineLatest=summarize(baseline),candidateLatest=summarize(candidate);
+ const trendShort=row=>row.side===-1&&
+  row.policy===V4_TREND_SHORT_VOLUME_FREQUENCY_CANARY.policy;
+ const priorSetup=bars[i-1];
+ const priorMedian=priorSetup&&i>=21?
+  median(bars.slice(i-21,i-1).map(x=>x.volume)):null;
+ const priorSetupVolumeVsMedian=priorMedian>0?
+  priorSetup.volume/priorMedian:null;
+ const priorSetupVolumeInRelaxedBand=Number.isFinite(priorSetupVolumeVsMedian)&&
+  priorSetupVolumeVsMedian>=V4_TREND_SHORT_VOLUME_FREQUENCY_CANARY.candidateMinimumVolumeRatio&&
+  priorSetupVolumeVsMedian<V4_TREND_SHORT_VOLUME_FREQUENCY_CANARY.baselineMinimumVolumeRatio;
+ return {
+  ...V4_TREND_SHORT_VOLUME_FREQUENCY_CANARY,
+  candleTime:bars[i]?.time??null,
+  baseline:baselineLatest,candidate:candidateLatest,
+  priorSetupVolumeVsMedian,
+  priorSetupVolumeInRelaxedBand,
+  additionalTrendShortSetup:trendShort(candidateLatest)&&!trendShort(baselineLatest),
+  comparisonScope:"LATEST_CLOSED_CANDLE_ONLY",
+  note:"The 0.60 result is shadow evidence only. Existing V4 signals remain on the 0.75 threshold; no paper trade, position, ledger or leverage overlay is created."
+ };
 }

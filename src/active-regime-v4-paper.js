@@ -9,7 +9,7 @@ import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
-import {activeRegimeV4Signals,v4RetestSignals,V4_RETEST_REVISION} from "./active-regime-v4-signals.js";
+import {activeRegimeV4Signals,v4RetestSignals,v4TrendShortVolumeFrequencyCanary,V4_RETEST_REVISION} from "./active-regime-v4-signals.js";
 import {v4AnchoredEntryPlan,anchoredEntryCohorts} from "./v4-anchored-entry.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
@@ -90,6 +90,9 @@ export class ActiveRegimeV4Paper{
    if(!hasUnprocessedClosedBar(previous?.lastProcessedTime??null,TF,now))
     return {changed:false,reason:"ALREADY_PROCESSED"};
    const signals=this.retestEntries?v4RetestSignals(bars,d.entryRevisionAt):activeRegimeV4Signals(bars),p=d.profiles[coin];
+   // Research-only latest-candle comparison. Never supplied to advancePaper.
+   const frequencyCanary=this.retestEntries?
+    v4TrendShortVolumeFrequencyCanary(bars,d.entryRevisionAt,signals):null;
    // Historical evidence gate affects only NEW signals. It never changes
    // saved positions, original entry records or the underlying candles.
    const effectiveSignals=signals.signals.map((side,i)=>
@@ -119,6 +122,7 @@ export class ActiveRegimeV4Paper{
     blockedLatestPolicy:signals.signals.at(-1)!==0&&
      effectiveSignals.at(-1)===0?signals.policies.at(-1):null,
     guard:v4PolicyEntryGuardStatus().version,
+    frequencyCanary,
     latestDecision:signals.latestDecision?{...signals.latestDecision,
      policyAdmission:signals.latestDecision.side?v4PolicyEntryGate(signals.latestDecision.side,signals.latestDecision.policy):null,
      effectiveSide:effectiveSignals.at(-1)}:null,

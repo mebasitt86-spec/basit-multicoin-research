@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {ACTIVE_V4_COINS} from "../src/active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts,v4TelegramEvents,v5TelegramEvents,failedLongTelegramEvents,
- v4TelegramEntryText,v4TelegramExitText} from "../src/v4-telegram-paper-alerts.js";
+ v4TelegramEntryText,v4TelegramExitText,spotLeverageTelegramEvents} from "../src/v4-telegram-paper-alerts.js";
 const when=Date.UTC(2026,10,27,10),t=()=>when;
 const base=()=>({mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
  paperOnly:true,liveOrders:false,oldDataVisible:false,historyImported:false,
@@ -49,6 +49,7 @@ async function setup(options={}){
   fetchImpl:tg.fetch,clock:options.clock??t,
   getV5Snapshot:options.getV5Snapshot??null,getV5Books:options.getV5Books??null,
   getFailedLongSnapshot:options.getFailedLongSnapshot??null,getFailedLongBooks:options.getFailedLongBooks??null,
+  getSpotLeverageSnapshot:options.getSpotLeverageSnapshot??null,
   statusIntervalMinutes:options.statusIntervalMinutes??0});
  const notifier=await create().init();
  return {dir,snapshot,books,tg,notifier,create,
@@ -363,3 +364,112 @@ test("permanent Telegram poll transport failure exposes safe cause code and stil
   assert.doesNotMatch(JSON.stringify(health),/AAThisIsAnExample|123456789/);
  }finally{await env.cleanup();}
 });
+
+
+function overlaySnapshot(){
+ return {mode:"ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY",paperOnly:true,realOrders:false,
+  futuresDataUsed:false,spotDataOnly:true,positions:[],closed:[]};
+}
+function leverageOpen(overrides={}){
+ return {id:"overlay-001",engine:"V8",coin:"BTC",side:"SHORT",leverage:20,
+  marginUSDT:10,notionalUSDT:200,qty:.02,entryPrice:100,stopPrice:101,targetPrice:98,
+  plannedStopRiskPctOfMargin:20,entryAt:new Date(when+1000).toISOString(),
+  sourceEntryAt:new Date(when-1000).toISOString(),
+  entryFootprint5mDeltaPct:-30,entryFootprint15mDeltaPct:-25,
+  paperOnly:true,realOrders:false,...overrides};
+}
+function leverageClose(overrides={}){
+ const p=leverageOpen();
+ return {...p,overlayOnly:true,exitPrice:101.1,exitAt:new Date(when+60000).toISOString(),
+  sourceExitReason:"OVERLAY_STOP_TOUCH",netPnlUSDT:-2.4,entryFeeUSDT:.2,exitFeeUSDT:.21,
+  initialStopPrice:101,stopPriceAtExit:101,targetPrice:98,breakEvenArmed:false,
+  executionSource:"BINANCE_SPOT_BEST_BID_ASK",exitQuoteAgeMs:120,exitSpreadBps:2,
+  paperOnly:true,realOrders:false,...overrides};
+}
+
+test("Spot leverage events baseline existing rows and only alert for forward open/close events",()=>{
+ const s=overlaySnapshot();
+ s.positions=[leverageOpen({id:"old-open",entryAt:new Date(when-60000).toISOString()})];
+ s.closed=[leverageClose({id:"old-closed",entryAt:new Date(when-120000).toISOString(),
+  exitAt:new Date(when-60000).toISOString()})];
+ const baseline=spotLeverageTelegramEvents(s,{},null);
+ assert.equal(baseline.events.length,0);
+ assert.equal(baseline.baselineKeys.length,3);
+ s.positions=[leverageOpen()];
+ const openedNow=spotLeverageTelegramEvents(s,{},new Date(when).toISOString());
+ assert.equal(openedNow.events.length,1);
+ assert.equal(openedNow.events[0].kind,"ENTRY");
+ assert.match(openedNow.events[0].message,/V8 LEVERAGE PAPER OVERLAY OPENED/);
+ s.positions=[];s.closed=[leverageClose()];
+ const closedBetweenScans=spotLeverageTelegramEvents(s,{},new Date(when).toISOString());
+ assert.deepEqual(closedBetweenScans.events.map(x=>x.kind),["RECOVERED_ENTRY","EXIT"]);
+ assert.match(closedBetweenScans.events[1].message,/Reason: OVERLAY_STOP_TOUCH/);
+ assert.match(closedBetweenScans.events[1].message,/SAVED NET PnL: -2.4/);
+ assert.throws(()=>spotLeverageTelegramEvents({...s,realOrders:true}),/SOURCE_ISOLATION_FAILED/);
+});
+
+test("Spot leverage Telegram sends forward open and close alerts with persisted dedup",async()=>{
+ let now=when;
+ const s=overlaySnapshot();
+ const env=await setup({clock:()=>now,getSpotLeverageSnapshot:()=>s});
+ try{
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().spotLeverageBaselineEstablished,true);
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,0);
+  s.positions=[leverageOpen()];
+  now=when+2000;
+  await env.notifier.tick();
+  let msgs=env.tg.calls.filter(x=>x.method==="sendMessage").map(x=>x.data.text);
+  assert.match(msgs.at(-1),/LEVERAGE PAPER OVERLAY OPENED/);
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,1);
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,1);
+  s.positions=[];s.closed.push(leverageClose());
+  now=when+61000;
+  await env.notifier.tick();
+  msgs=env.tg.calls.filter(x=>x.method==="sendMessage").map(x=>x.data.text);
+  assert.match(msgs.at(-1),/LEVERAGE PAPER OVERLAY CLOSED/);
+  assert.match(msgs.at(-1),/OVERLAY_STOP_TOUCH/);
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,2);
+  const restored=await env.create().init();
+  await restored.tick();
+  assert.equal(restored.health().spotLeverageTradeAlertsSent,2);
+ }finally{await env.cleanup();}
+});
+
+test("Spot leverage Telegram recovers an overlay that opens and closes between notifier polls",async()=>{
+ let now=when;
+ const s=overlaySnapshot();
+ const env=await setup({clock:()=>now,getSpotLeverageSnapshot:()=>s});
+ try{
+  await env.notifier.tick();
+  s.closed=[leverageClose()];
+  now=when+61000;
+  await env.notifier.tick();
+  const msgs=env.tg.calls.filter(x=>x.method==="sendMessage").map(x=>x.data.text);
+  assert.equal(msgs.filter(x=>/LEVERAGE PAPER/.test(x)).length,2);
+  assert.match(msgs.at(-2),/ENTRY RECOVERED AFTER CLOSE/);
+  assert.match(msgs.at(-1),/LEVERAGE PAPER OVERLAY CLOSED/);
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,2);
+ }finally{await env.cleanup();}
+});
+
+test("failed Spot leverage Telegram delivery remains retryable",async()=>{
+ let now=when;
+ const s=overlaySnapshot();
+ const env=await setup({clock:()=>now,getSpotLeverageSnapshot:()=>s});
+ try{
+  await env.notifier.tick();
+  s.positions=[leverageOpen()];
+  now=when+2000;
+  env.tg.results.push(false);
+  const failed=await env.notifier.tick();
+  assert.equal(failed.ok,false);
+  assert.match(env.notifier.health().lastTradeError,/SPOT LEVERAGE: TELEGRAM_sendMessage_HTTP_502/);
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,0);
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,1);
+  assert.equal(env.notifier.health().lastTradeError,null);
+ }finally{await env.cleanup();}
+});
+

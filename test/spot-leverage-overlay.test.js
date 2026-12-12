@@ -406,6 +406,14 @@ test("independent leverage TP closes its overlay without closing or changing the
   await overlay.sync({engines:{V4:{BTC:book}},quotes:new Map([["BTC",freshAfterClose]]),now:later+1000});
   snap=overlay.snapshot({quotes:new Map([["BTC",freshAfterClose]]),now:later+1000});
   assert.equal(snap.open,0);
+  // A stale quote after a completed overlay must not create a misleading
+  // admission denial for the same source trade, which is never reopened.
+  const staleAt=later+3000;
+  const staleAfterClose={...freshAfterClose,receivedAt:later-1000};
+  await overlay.sync({engines:{V4:{BTC:book}},quotes:new Map([["BTC",staleAfterClose]]),now:staleAt});
+  snap=overlay.snapshot({quotes:new Map([["BTC",staleAfterClose]]),now:staleAt});
+  assert.equal(snap.open,0);
+  assert.equal(snap.denied.some(x=>x.engine==="V4"&&x.coin==="BTC"),false);
  });
 });
 

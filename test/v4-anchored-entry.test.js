@@ -56,3 +56,16 @@ test("production migration preserves existing ledger; empty execution study pers
  const r=await new ObservedStructuralExecution(dir,{clock:()=>t+step}).init();assert.equal(r.state.startedAt,s.state.startedAt);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+
+test("V4 expansion anchored target is 2R from the structural stop unless the prior range caps it",()=>{
+ const {bars,book,decision}=fixture();
+ const expansionProfile={...profile,targetR:2};
+ const plan=v4AnchoredEntryPlan(bars,decision,book,expansionProfile,t+1000);
+ assert.ok(plan);
+ const risk=Math.abs(plan.referenceClose-plan.stop);
+ const reward=Math.abs(plan.target-plan.referenceClose);
+ assert.ok(Math.abs(reward/risk-2)<1e-10);
+ assert.equal(plan.targetR,2);
+ assert.equal(plan.targetKind,"MEASURED_2R_RISK_PROJECTION");
+});

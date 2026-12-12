@@ -624,10 +624,42 @@ function printSpotLeverageAdmissionAudit(){
    if(!groups.has(key))groups.set(key,{count:0,wins:0,losses:0,net:0,grossWin:0,grossLoss:0});
    add(groups.get(key),t.netPnlUSDT);add(overall,t.netPnlUSDT);
   }
-  const stats=g=>({count:g.count,wins:g.wins,losses:g.losses,
-   winRatePct:g.count?Number((g.wins/g.count*100).toFixed(2)):null,
-   netUSDT:Number(g.net.toFixed(6)),
-   profitFactor:g.grossLoss?Number((g.grossWin/g.grossLoss).toFixed(4)):null});
+   const stats=g=>({count:g.count,wins:g.wins,losses:g.losses,
+    winRatePct:g.count?Number((g.wins/g.count*100).toFixed(2)):null,
+    netUSDT:Number(g.net.toFixed(6)),
+    profitFactor:g.grossLoss?Number((g.grossWin/g.grossLoss).toFixed(4)):null});
+   const sourceBooksByEngine={
+    V4:activeV4Paper?.state?.books??{},
+    V8:v8Paper?.state?.books??{}
+   };
+   const matchedSourceTrade=t=>{
+    const book=sourceBooksByEngine[t.engine]?.[t.coin];
+    const entryMs=sourceTime(t.sourceEntryAt);
+    if(!book||entryMs===null)return null;
+    const row=(book.trades??[]).find(x=>
+     sourceTime(x?.entryTime)===entryMs&&x?.side===t.side);
+    if(row)return {
+     status:"CLOSED",entryAt:row.entryTime,exitAt:row.exitTime??null,
+     entryPrice:row.entryPrice,exitPrice:row.exitPrice??null,
+     stopPrice:row.savedStopAtExit??null,targetPrice:row.savedTargetAtExit??null,
+     reason:row.reason??null,netPnlUSDT:Number.isFinite(row.netPnl)?row.netPnl:null,
+     entryExecutionSource:row.entryExecutionSource??null,
+     entrySpreadBps:row.entrySpreadBps??null,entryQuoteAgeMs:row.entryQuoteAgeMs??null,
+     entryDelayMs:row.entryDelayMs??null,
+     anchoredEvidence:row.entryAnchoredEvidence??null
+    };
+    const p=book.position;
+    if(p&&sourceTime(p.entryTime)===entryMs&&
+       (p.side===1?"LONG":"SHORT")===t.side)return {
+     status:"OPEN",entryAt:p.entryTime,entryPrice:p.entry,
+     stopPrice:p.stop??null,targetPrice:p.target??null,
+     entryExecutionSource:p.entryQuoteSource??null,
+     entrySpreadBps:p.entrySpreadBps??null,entryQuoteAgeMs:p.entryQuoteAgeMs??null,
+     entryDelayMs:p.entryDelayMs??null,
+     anchoredEvidence:p.entryAnchoredEvidence??null
+    };
+    return {status:"SOURCE_TRADE_NOT_FOUND"};
+   };
   const signature=closed.length+"|"+(closed.at(-1)?.id??"")+"|"+(closed.at(-1)?.exitAt??"");
   if(signature!==lastSpotLeverageOutcomeSignature){
    lastSpotLeverageOutcomeSignature=signature;
@@ -641,17 +673,36 @@ function printSpotLeverageAdmissionAudit(){
      stopDistancePct:t.stopDistancePct,sourceStopDistancePct:t.sourceStopDistancePct,
      entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct,entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct,
      plannedStopRiskPctOfMargin:t.plannedStopRiskPctOfMargin,breakEvenArmed:t.breakEvenArmed})),
-    recent:closed.slice(-8).reverse().map(t=>({
-     engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
-     entryAt:t.entryAt,exitAt:t.exitAt,entryPrice:t.entryPrice,exitPrice:t.exitPrice,
-     initialStopPrice:t.initialStopPrice??null,stopPriceAtExit:t.stopPriceAtExit??null,targetPrice:t.targetPrice??null,
-     stopDistancePct:t.stopDistancePct??null,sourceStopDistancePct:t.sourceStopDistancePct??null,
-     reason:t.sourceExitReason,netPnlUSDT:t.netPnlUSDT,breakEvenArmed:t.breakEvenArmed??false,
-     entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct??null,
-     entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct??null,
-     entrySpreadBps:t.entrySpreadBps??null,exitSpreadBps:t.exitSpreadBps??null,
-     exitQuoteAgeMs:t.exitQuoteAgeMs??null
-    })),
+     recent:closed.slice(-20).reverse().map(t=>({
+      sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
+      engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
+      entryAt:t.entryAt,exitAt:t.exitAt,
+      durationMs:sourceTime(t.exitAt)!==null&&sourceTime(t.entryAt)!==null?
+       sourceTime(t.exitAt)-sourceTime(t.entryAt):null,
+      entryPrice:t.entryPrice,exitPrice:t.exitPrice,
+      sourceEntryPrice:t.sourceEntryPrice??null,
+      sourceStopPrice:t.sourceStopPrice??null,sourceTargetPrice:t.sourceTargetPrice??null,
+      initialStopPrice:t.initialStopPrice??null,stopPriceAtExit:t.stopPriceAtExit??null,targetPrice:t.targetPrice??null,
+      stopDistancePct:t.stopDistancePct??null,sourceStopDistancePct:t.sourceStopDistancePct??null,
+      targetDistancePct:t.targetDistancePct??null,riskRewardMultiple:t.riskRewardMultiple??null,
+      plannedStopLossUSDT:t.plannedStopLossUSDT??null,
+      plannedStopRiskPctOfMargin:t.plannedStopRiskPctOfMargin??null,
+      reason:t.sourceExitReason,netPnlUSDT:t.netPnlUSDT,breakEvenArmed:t.breakEvenArmed??false,
+      breakEvenTriggerPrice:t.breakEvenTriggerPrice??null,breakEvenStopPrice:t.breakEvenStopPrice??null,
+      entryFootprintAt:t.entryFootprintAt??null,
+      entryFootprint5mDeltaPct:t.entryFootprint5mDeltaPct??null,
+      entryFootprint15mDeltaPct:t.entryFootprint15mDeltaPct??null,
+      entryFootprint5mPriceChangePct:t.entryFootprint5mPriceChangePct??null,
+      entryFootprint15mPriceChangePct:t.entryFootprint15mPriceChangePct??null,
+      flowExitCandidateSince:t.flowExitCandidateSince??null,
+      flowExitConfirmMs:t.flowExitConfirmMs??null,
+      flowExitEvidence:t.flowExitEvidence??null,
+      entrySpotBid:t.entrySpotBid??null,entrySpotAsk:t.entrySpotAsk??null,
+      exitSpotBid:t.exitSpotBid??null,exitSpotAsk:t.exitSpotAsk??null,
+      exitExecutablePrice:t.exitExecutablePrice??null,
+      entrySpreadBps:t.entrySpreadBps??null,exitSpreadBps:t.exitSpreadBps??null,
+      exitQuoteAgeMs:t.exitQuoteAgeMs??null,executionSource:t.executionSource??null
+     })),
     note:"Separate V4/V8 leverage overlay records only; legacy closed rows may predate full stop/footprint evidence. Paper simulations, not exchange fills."
    }));
   }

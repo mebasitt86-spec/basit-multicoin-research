@@ -628,16 +628,21 @@ function printSpotLeverageAdmissionAudit(){
     winRatePct:g.count?Number((g.wins/g.count*100).toFixed(2)):null,
     netUSDT:Number(g.net.toFixed(6)),
     profitFactor:g.grossLoss?Number((g.grossWin/g.grossLoss).toFixed(4)):null});
+   const auditSourceTime=value=>{
+    if(typeof value==="number"&&Number.isFinite(value))return value;
+    const parsed=Date.parse(String(value??""));
+    return Number.isFinite(parsed)?parsed:null;
+   };
    const sourceBooksByEngine={
     V4:activeV4Paper?.state?.books??{},
     V8:v8Paper?.state?.books??{}
    };
    const matchedSourceTrade=t=>{
     const book=sourceBooksByEngine[t.engine]?.[t.coin];
-    const entryMs=sourceTime(t.sourceEntryAt);
+    const entryMs=auditSourceTime(t.sourceEntryAt);
     if(!book||entryMs===null)return null;
     const row=(book.trades??[]).find(x=>
-     sourceTime(x?.entryTime)===entryMs&&x?.side===t.side);
+     auditSourceTime(x?.entryTime)===entryMs&&x?.side===t.side);
     if(row)return {
      status:"CLOSED",entryAt:row.entryTime,exitAt:row.exitTime??null,
      entryPrice:row.entryPrice,exitPrice:row.exitPrice??null,
@@ -649,7 +654,7 @@ function printSpotLeverageAdmissionAudit(){
      anchoredEvidence:row.entryAnchoredEvidence??null
     };
     const p=book.position;
-    if(p&&sourceTime(p.entryTime)===entryMs&&
+    if(p&&auditSourceTime(p.entryTime)===entryMs&&
        (p.side===1?"LONG":"SHORT")===t.side)return {
      status:"OPEN",entryAt:p.entryTime,entryPrice:p.entry,
      stopPrice:p.stop??null,targetPrice:p.target??null,
@@ -677,8 +682,8 @@ function printSpotLeverageAdmissionAudit(){
       sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
       engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
       entryAt:t.entryAt,exitAt:t.exitAt,
-      durationMs:sourceTime(t.exitAt)!==null&&sourceTime(t.entryAt)!==null?
-       sourceTime(t.exitAt)-sourceTime(t.entryAt):null,
+      durationMs:auditSourceTime(t.exitAt)!==null&&auditSourceTime(t.entryAt)!==null?
+       auditSourceTime(t.exitAt)-auditSourceTime(t.entryAt):null,
       entryPrice:t.entryPrice,exitPrice:t.exitPrice,
       sourceEntryPrice:t.sourceEntryPrice??null,
       sourceStopPrice:t.sourceStopPrice??null,sourceTargetPrice:t.sourceTargetPrice??null,

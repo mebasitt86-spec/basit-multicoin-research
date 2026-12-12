@@ -45,7 +45,7 @@ test("portfolio data is cleared when the protected session signs out",()=>{
 });
 
 test("server serves the imported leverage analytics module as JavaScript",()=>{
- assert.match(html,/import \{buildLeveragePortfolioAnalytics\} from "\.\/leverage-analytics\.js"/);
+ assert.match(js,/import \{buildLeveragePortfolioAnalytics\} from "\.\/leverage-analytics\.js"/);
  assert.match(server,/"\/leverage-analytics\.js"/);
  assert.match(server,/url\.pathname\.endsWith\("\.js"\)\?"text\/javascript/);
 });

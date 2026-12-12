@@ -15,10 +15,11 @@ export function v4AnchoredEntryPlan(bars,decision,book,profile,observedAt){
  const targetR=Number.isFinite(profile.targetR)&&profile.targetR>0?profile.targetR:null;\n const projection=targetR!==null?referenceClose+side*(referenceClose-stop)*targetR:\n  referenceClose+side*profile.targetAtr*a;
  const edge=side===1?Math.max(...hist.map(b=>b.high)):Math.min(...hist.map(b=>b.low));
  const priorEdgeAhead=side*(edge-referenceClose)>0;
- const target=priorEdgeAhead?(side===1?Math.min(projection,edge):Math.max(projection,edge)):projection;
+ const edgeCapsTarget=priorEdgeAhead&&(side===1?edge<projection:edge>projection);
+ const target=edgeCapsTarget?edge:projection;
  if(!(stop>0&&target>0&&side*(referenceClose-stop)>0&&side*(target-referenceClose)>0))return null;
  return {revision:V4_ANCHORED_ENTRY,side,signalAt:x.time,observedAt,referenceClose,stop,target,
-  retestLevel:decision.retestLevel,atr:a,maxChase:.15*a,targetKind:priorEdgeAhead?(targetR!==null?"PRIOR_RANGE_EDGE_CAPPED_BY_2R":"PRIOR_RANGE_EDGE_CAPPED_BY_ATR"):(targetR!==null?"MEASURED_2R_RISK_PROJECTION":"MEASURED_ATR_PROJECTION"),targetR,invalidatedAt:null};
+  retestLevel:decision.retestLevel,atr:a,maxChase:.15*a,targetKind:edgeCapsTarget?(targetR!==null?"PRIOR_RANGE_EDGE_CAPPED_BY_2R":"PRIOR_RANGE_EDGE_CAPPED_BY_ATR"):(targetR!==null?"MEASURED_2R_RISK_PROJECTION":"MEASURED_ATR_PROJECTION"),targetR,invalidatedAt:null};
 }
 export function validateAnchoredPlan(p,side,signalAt,interval=1800000){
  return !!(p&&(((p.revision===V4_ANCHORED_ENTRY||p.revision===V8_ANCHORED_ENTRY)&&interval===1800000)||(p.revision==="V5_RANGE_RECLAIM_20261201"&&interval===3600000))&&p.side===side&&p.signalAt===signalAt&&Number.isSafeInteger(p.observedAt)&&p.observedAt>=signalAt+interval&&[p.referenceClose,p.stop,p.target,p.atr,p.maxChase].every(finite)&&p.referenceClose>0&&p.stop>0&&p.target>0&&p.atr>0&&p.maxChase>=0&&side*(p.referenceClose-p.stop)>0&&side*(p.target-p.referenceClose)>0);

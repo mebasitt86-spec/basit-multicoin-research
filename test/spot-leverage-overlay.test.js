@@ -479,8 +479,8 @@ test("future-dated Spot entries and exits are never consumed",async()=>{
 
 test("V4 expansion source cohort is visible on the separate leverage overlay",async()=>{
  await withOverlay(async overlay=>{
-  const now=9_500_000,book=makeBook("ZEC",now-500);
-  book.position.entryCohort="V4_LEVERAGE_EXPANSION_PILOT";
+  const now=9_500_000,book=makeBook("ZEC",now-500,{side:-1,entry:100,qty:.25,stop:101,target:96});
+  book.position.entryCohort="V4_EXPANSION_TREND_SHORT_2R_PILOT";
   const quote=makeQuote("ZEC",now);
   const quotes=new Map([["ZEC",quote]]);
   const footprints=new Map([["ZEC",makeFootprint("ZEC",now,-1)]]);
@@ -488,7 +488,7 @@ test("V4 expansion source cohort is visible on the separate leverage overlay",as
   const position=overlay.snapshot({quotes,now}).positions[0];
   assert.equal(position.engine,"V4");
   assert.equal(position.coin,"ZEC");
-  assert.equal(position.sourceCohort,"V4_LEVERAGE_EXPANSION_PILOT");
+  assert.equal(position.sourceCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
   assert.equal(position.paperOnly,true);
   assert.equal(position.realOrders,false);
   assert.ok(book.position,"the source V4 trade must remain unchanged");

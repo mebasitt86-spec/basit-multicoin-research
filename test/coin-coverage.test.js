@@ -10,8 +10,8 @@ const exit=(coin,engine,pnl,n)=>({coin,engine,side:"LONG",
  entryPrice:100,exitPrice:100+pnl,quantity:1,netPnl:pnl,
  reason:pnl<0?"STOP":"TARGET",executionSource:"BINANCE_SPOT_BEST_BID_ASK"});
 
-test("all 31 configured assets appear in exact order, even if many have no paper ledger",()=>{
- assert.equal(COINS.length,31);
+test("all 35 configured assets appear in exact order, even if many have no paper ledger",()=>{
+ assert.equal(COINS.length,35);
  assert.equal(COINS.filter(c=>NON_BINANCE.has(c)).length,2);
  const rows=COINS.map(coin=>{
   const kind=NON_BINANCE.has(coin)?"FUTURES_PAPER":
@@ -20,8 +20,8 @@ test("all 31 configured assets appear in exact order, even if many have no paper
    scannerEnabled:coin!=="TON"});
  });
  const result=paperCoinCoverageReport(COINS,rows);
- assert.equal(result.configured,31);assert.equal(result.checked,31);
- assert.equal(result.rows.length,31);assert.deepEqual(result.unavailable,[]);
+ assert.equal(result.configured,35);assert.equal(result.checked,35);
+ assert.equal(result.rows.length,35);assert.deepEqual(result.unavailable,[]);
  assert.equal(new Set(result.rows.map(x=>x.coin)).size,31);
  for(const row of result.rows)assert.equal(row.state,"NO_SAVED_LEDGER");
  assert.equal(result.paperOnly,true);assert.equal(result.liveOrders,false);

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {activeRegimeV4Signals} from "../src/active-regime-v4-signals.js";
-import {ACTIVE_V4_COINS,ActiveRegimeV4Paper} from "../src/active-regime-v4-paper.js";
-import {simulateV4OHLC,auditV4Coin} from "../scripts/v4-walkforward-audit.mjs";
+import {ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS,ActiveRegimeV4Paper,v4ExpansionSignalAllowed} from "../src/active-regime-v4-paper.js";
+import {simulateV4OHLC,auditV4Coin,v4AuditTargetDistance} from "../scripts/v4-walkforward-audit.mjs";
 import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -62,5 +62,36 @@ test("untraded, low-sample historical periods cannot qualify an unproven candida
   assert.equal(r.holdout.exits,0);
   assert.equal(r.review.exits,0);
   assert.equal(r.checks.holdoutSample,false);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+
+test("V4 expansion OHLC audit admits trend shorts only and uses 2R from stop distance",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v4-audit-expansion-"));
+ try{
+  const p=await new ActiveRegimeV4Paper(dir).init();
+  for(const coin of ACTIVE_V4_EXPANSION_COINS){
+   const profile=p.state.profiles[coin];
+   assert.equal(profile.entryCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
+   assert.equal(profile.targetR,2);
+   assert.equal(profile.riskPct,.075);
+   assert.equal(profile.maxExposurePct,2.5);
+   assert.equal(v4ExpansionSignalAllowed(coin,-1,"V4_TREND_RECLAIM_SHORT"),true);
+   assert.equal(v4ExpansionSignalAllowed(coin,1,"V4_TREND_RECLAIM_LONG"),false);
+   assert.equal(v4ExpansionSignalAllowed(coin,-1,"V4_SWEEP_RECLAIM_SHORT"),false);
+   assert.equal(v4ExpansionSignalAllowed(coin,1,"V4_SWEEP_RECLAIM_LONG"),false);
+   assert.equal(v4AuditTargetDistance(profile,1.25,2.5),2.5);
+  }
+  assert.equal(v4AuditTargetDistance(p.state.profiles.BTC,1.25,2.5),7.75,
+   "core V4 continues using its unchanged 3.1 ATR target");
+  const result=simulateV4OHLC(synthetic(),p.state.profiles.ZEC);
+  assert.equal(result.targetR,2);
+  assert.equal(result.expansionCohort,"V4_EXPANSION_TREND_SHORT_2R_PILOT");
+  assert.ok(result.counts.expansionPolicyFiltered>=0);
+  assert.ok(result.trades.every(t=>t.side==="SHORT"&&t.policy==="V4_TREND_RECLAIM_SHORT"));
+  for(const t of result.trades){
+   const stop=Math.abs(t.entryPrice-t.stop),reward=Math.abs(t.target-t.entryPrice);
+   assert.ok(Math.abs(reward/stop-2)<1e-8);
+  }
  }finally{await rm(dir,{recursive:true,force:true});}
 });

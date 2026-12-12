@@ -54,6 +54,7 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
       ...(p.entryPlan?{entryPlan:structuredClone(p.entryPlan),entryDelayMs:p.entryDelayMs??null}:{}),
       ...(p.entryAnchoredEvidence?{entryAnchoredEvidence:structuredClone(p.entryAnchoredEvidence)}:{}),
     experimentalPilot:p.experimentalPilot??null,
+    entryCohort:p.entryCohort??"V4_CORE",
     // Observed exit does not prove the saved entry was quote-driven.
     entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?
       "OBSERVED_SPOT_BOOK":"LEGACY_OR_UNVERIFIED_ENTRY",

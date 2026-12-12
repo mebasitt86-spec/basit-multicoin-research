@@ -16,6 +16,11 @@ const BASE=Object.freeze({feeBps:10,slippageBps:5,startingCapital:SEED});
 const STRESS=Object.freeze({feeBps:15,slippageBps:12,startingCapital:SEED});
 const round=(x,d=4)=>Number.isFinite(x)?Number(x.toFixed(d)):null;
 const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
+export function v4AuditTargetDistance(profile,stopDistance,atrValue){
+ const targetR=Number.isFinite(profile?.targetR)&&profile.targetR>0?
+  Number(profile.targetR):null;
+ return targetR!==null?stopDistance*targetR:Number(profile?.targetAtr)*atrValue;
+}
 
 export function simulateV4OHLC(bars,profile,assumptions=BASE){
  validateCandles(bars,"30m");
@@ -75,7 +80,7 @@ export function simulateV4OHLC(bars,profile,assumptions=BASE){
   if(!size){counts.riskSizeRejected++;continue;}
   const targetR=Number.isFinite(profile.targetR)&&profile.targetR>0?
    Number(profile.targetR):null;
-  const targetDistance=targetR!==null?stopDistance*targetR:Number(profile.targetAtr)*a;
+  const targetDistance=v4AuditTargetDistance(profile,stopDistance,a);
   const quality=evaluatePaperEntryQuality({side,entry,qty:size.qty,
    entryFee:size.entryFee,
    referenceDistance:targetDistance,

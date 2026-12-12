@@ -637,6 +637,38 @@ function printSpotLeverageAdmissionAudit(){
     V4:activeV4Paper?.state?.books??{},
     V8:v8Paper?.state?.books??{}
    };
+   const savedLeverageEntryEvents=spotLeverageOverlay?.state?.events??[];
+   const matchedLeverageEntryEvent=t=>{
+    const event=savedLeverageEntryEvents.find(e=>
+     e?.type==="SPOT_LEVERAGE_PAPER_ENTRY"&&e.engine===t.engine&&
+     e.coin===t.coin&&e.sourceEntryAt===t.sourceEntryAt);
+    if(!event)return null;
+    const source=matchedSourceTrade(t);
+    const sourcePrice=source?.entryPrice;
+    const side=t.side==="LONG"?1:-1;
+    return {
+     at:event.at,adoptedAtActivation:event.adoptedAtActivation===true,
+     originalSpotEntryReused:event.adoptedAtActivation!==true,
+     sourceEntryAt:event.sourceEntryAt,
+     sourceEntryAgeMinutes:auditSourceTime(event.at)!==null&&auditSourceTime(event.sourceEntryAt)!==null?
+      Number(((auditSourceTime(event.at)-auditSourceTime(event.sourceEntryAt))/60000).toFixed(2)):null,
+     sourceEntryPrice:Number.isFinite(sourcePrice)?sourcePrice:null,
+     overlayEntryPrice:event.entryPrice,
+     marginUSDT:event.marginUSDT,notionalUSDT:event.notionalUSDT,
+     favorableMoveFromSourcePct:Number.isFinite(sourcePrice)&&sourcePrice>0?
+      Number((side*(event.entryPrice-sourcePrice)/sourcePrice*100).toFixed(4)):null,
+     stopPrice:event.stopPrice,targetPrice:event.targetPrice,
+     stopDistancePct:event.stopDistancePct,sourceStopDistancePct:event.sourceStopDistancePct,
+     targetDistancePct:event.targetDistancePct,riskRewardMultiple:event.riskRewardMultiple,
+     plannedStopLossUSDT:event.plannedStopLossUSDT,
+     plannedStopRiskPctOfMargin:event.plannedStopRiskPctOfMargin,
+     entryFootprint5mDeltaPct:event.entryFootprint5mDeltaPct,
+     entryFootprint15mDeltaPct:event.entryFootprint15mDeltaPct,
+     entryFootprint5mPriceChangePct:event.entryFootprint5mPriceChangePct,
+     entryFootprint15mPriceChangePct:event.entryFootprint15mPriceChangePct,
+     entrySpreadBps:event.entrySpreadBps,entryQuoteAt:event.entryQuoteAt
+    };
+   };
    const matchedSourceTrade=t=>{
     const book=sourceBooksByEngine[t.engine]?.[t.coin];
     const entryMs=auditSourceTime(t.sourceEntryAt);
@@ -680,7 +712,10 @@ function printSpotLeverageAdmissionAudit(){
      plannedStopRiskPctOfMargin:t.plannedStopRiskPctOfMargin,breakEvenArmed:t.breakEvenArmed})),
      recent:closed.slice(-20).reverse().map(t=>({
       sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
+      overlayEntryEvent:matchedLeverageEntryEvent(t),
       engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
+      marginUSDT:t.marginUSDT,notionalUSDT:t.notionalUSDT,
+      netReturnOnMarginPct:Number.isFinite(t.netPnlUSDT)&&Number.isFinite(t.marginUSDT)&&t.marginUSDT>0?Number((t.netPnlUSDT/t.marginUSDT*100).toFixed(3)):null,
       entryAt:t.entryAt,exitAt:t.exitAt,
       durationMs:auditSourceTime(t.exitAt)!==null&&auditSourceTime(t.entryAt)!==null?
        auditSourceTime(t.exitAt)-auditSourceTime(t.entryAt):null,

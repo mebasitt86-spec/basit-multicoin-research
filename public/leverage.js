@@ -82,7 +82,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
     clearPrivate();showAuth("Access key not accepted. Use the ADMIN_TOKEN from this Railway service.");
     return;
    }
-   if(!response.ok)throw Error(payload.error||"Leverage data unavailable (HTTP "+response.status+")");
+   if(!response.ok)throw Error("HTTP "+response.status+": "+(payload.error||"Leverage data unavailable"));
    if(payload.mode!=="ACTIVE_SPOT_LEVERAGE_TRADING_PAGE"||
      payload.executionMode!=="PAPER_ONLY"||payload.liveExecutionEnabled!==false||
      payload.paperOnly!==true||payload.realOrders!==false||
@@ -114,7 +114,17 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
    $("connectionStatus").textContent="● DATA UNAVAILABLE";
    $("connectionStatus").className="status-pill bad";
    if(!model.snapshot){
-    $("positionGrid").innerHTML='<div class="empty-state">'+esc(error.message)+'</div>';
+    const message=String(error?.message??error);
+    const gate=$("authGate");
+    if(gate&&!gate.hidden){
+     // A 401/403 is handled above and is the only response that rejects the key.
+     // Other HTTP failures must be visible on this gate, not hidden inside tradingApp.
+     $("authError").textContent=message.startsWith("HTTP ")?
+      "The request was not rejected as an invalid key. Server response: "+message:
+      "Leverage data could not be verified: "+message;
+    }else{
+     $("positionGrid").innerHTML='<div class="empty-state">'+esc(message)+'</div>';
+    }
    }else{
     render(); // Re-age every mark so a failed refresh cannot leave stale P&L on screen.
     $("dataStamp").textContent="Latest fetch failed. Existing snapshot is not current: "+String(error.message).slice(0,140);

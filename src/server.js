@@ -676,7 +676,6 @@ function printSpotLeverageAdmissionAudit(){
      recent:closed.slice(-20).reverse().map(t=>({
       sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
       engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
-      sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
       entryAt:t.entryAt,exitAt:t.exitAt,
       durationMs:sourceTime(t.exitAt)!==null&&sourceTime(t.entryAt)!==null?
        sourceTime(t.exitAt)-sourceTime(t.entryAt):null,

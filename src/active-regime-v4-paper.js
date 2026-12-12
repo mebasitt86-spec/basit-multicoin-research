@@ -80,7 +80,7 @@ export class ActiveRegimeV4Paper{
     }
    }
    if(added.length){
-    data.expansionMigrations=[...(data.expansionMigrations??{}),{
+    data.expansionMigrations=[...(data.expansionMigrations??[]),{
      revision:ACTIVE_V4_EXPANSION_REVISION,at:new Date().toISOString(),
      addedCoins:added,existingBooksUnchanged:true,historyImported:false,
      paperOnly:true,realOrders:false

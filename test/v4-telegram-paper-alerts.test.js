@@ -50,6 +50,7 @@ async function setup(options={}){
   getV5Snapshot:options.getV5Snapshot??null,getV5Books:options.getV5Books??null,
   getFailedLongSnapshot:options.getFailedLongSnapshot??null,getFailedLongBooks:options.getFailedLongBooks??null,
   getSpotLeverageSnapshot:options.getSpotLeverageSnapshot??null,
+  getV8LeverageChallengerSnapshot:options.getV8LeverageChallengerSnapshot??null,
   statusIntervalMinutes:options.statusIntervalMinutes??0});
  const notifier=await create().init();
  return {dir,snapshot,books,tg,notifier,create,
@@ -474,6 +475,73 @@ test("failed Spot leverage Telegram delivery remains retryable",async()=>{
 });
 
 
+
+function v8LeverageChallengerSnapshot(){
+ return {mode:"V8_SPOT_STRUCTURE_LEVERAGE_CHALLENGER",
+  paperOnly:true,realOrders:false,futuresDataUsed:false,separateFromV4:true,
+  separateFromExistingLeverageOverlay:true,historyImported:false,autoPromoted:false,
+  positions:[],pending:[],closed:[]};
+}
+function v8LeverageChallengerOpen(overrides={}){
+ return {id:"v8-challenge-001",engine:"V8",coin:"BTC",side:"SHORT",
+  leverage:15,marginUSDT:100,notionalUSDT:1500,entryPrice:100,
+  stopPrice:101,targetPrice:98,plannedStopRiskPctOfMargin:12,
+  pullbackPct:.2,entryAt:new Date(when+1000).toISOString(),
+  entryFootprint5mDeltaPct:-30,entryFootprint15mDeltaPct:-25,
+  entryFootprint60mDeltaPct:-22,paperOnly:true,realOrders:false,...overrides};
+}
+function v8LeverageChallengerClose(overrides={}){
+ return {...v8LeverageChallengerOpen(),exitPrice:101.1,
+  exitAt:new Date(when+60000).toISOString(),sourceExitReason:"OVERLAY_STOP_TOUCH",
+  netPnlUSDT:-3.2,...overrides};
+}
+test("V8 leverage challenger notifier baselines old trades then sends separate open and close alerts",async()=>{
+ let now=when;const s=v8LeverageChallengerSnapshot();
+ const env=await setup({clock:()=>now,getV8LeverageChallengerSnapshot:()=>s});
+ try{
+  s.positions=[v8LeverageChallengerOpen({id:"old-challenge",entryAt:new Date(when-60000).toISOString()})];
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().v8LeverageChallengerBaselineEstablished,true);
+  assert.equal(env.notifier.health().v8LeverageChallengerTradeAlertsSent,0);
+  s.positions=[v8LeverageChallengerOpen()];
+  now=when+2000;await env.notifier.tick();
+  let msgs=env.tg.calls.filter(x=>x.method==="sendMessage").map(x=>x.data.text);
+  assert.match(msgs.at(-1),/V8 STRUCTURE LEVERAGE CHALLENGER OPEN/);
+  assert.equal(env.notifier.health().v8LeverageChallengerTradeAlertsSent,1);
+  s.positions=[];s.closed=[v8LeverageChallengerClose()];
+  now=when+61000;await env.notifier.tick();
+  msgs=env.tg.calls.filter(x=>x.method==="sendMessage").map(x=>x.data.text);
+  assert.match(msgs.at(-1),/V8 STRUCTURE LEVERAGE CHALLENGER CLOSED/);
+  assert.match(msgs.at(-1),/SAVED NET PnL: -3.2/);
+  assert.equal(env.notifier.health().v8LeverageChallengerTradeAlertsSent,2);
+  const restored=await env.create().init();await restored.tick();
+  assert.equal(restored.health().v8LeverageChallengerTradeAlertsSent,2);
+ }finally{await env.cleanup();}
+});
+test("V8 leverage challenger Telegram failures remain retryable and isolated",async()=>{
+ let now=when;const s=v8LeverageChallengerSnapshot();
+ const env=await setup({clock:()=>now,getV8LeverageChallengerSnapshot:()=>s});
+ try{
+  await env.notifier.tick();s.positions=[v8LeverageChallengerOpen()];now=when+2000;
+  env.tg.results.push(false);
+  const failed=await env.notifier.tick();
+  assert.equal(failed.ok,false);
+  assert.match(env.notifier.health().lastTradeError,/V8 LEVERAGE CHALLENGER: TELEGRAM_sendMessage_HTTP_502/);
+  assert.equal(env.notifier.health().v8LeverageChallengerTradeAlertsSent,0);
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().v8LeverageChallengerTradeAlertsSent,1);
+  assert.equal(env.notifier.health().spotLeverageTradeAlertsSent,0);
+ }finally{await env.cleanup();}
+});
+test("V8 leverage challenger notifier rejects mixed ledgers and live execution",()=>{
+ const s=v8LeverageChallengerSnapshot();
+ s.positions=[v8LeverageChallengerOpen()];
+ const valid=v8LeverageChallengerTelegramEvents(s,{},new Date(when).toISOString());
+ assert.equal(valid.events.length,1);
+ assert.match(valid.events[0].message,/PAPER ONLY/);
+ assert.throws(()=>v8LeverageChallengerTelegramEvents({...s,realOrders:true}),/SOURCE_ISOLATION_FAILED/);
+ assert.throws(()=>v8LeverageChallengerTelegramEvents({...s,historyImported:true}),/SOURCE_ISOLATION_FAILED/);
+});
 
 test("Spot leverage first baseline tolerates old saved rows without current exit diagnostics",()=>{
  const s=overlaySnapshot();

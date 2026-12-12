@@ -44,6 +44,7 @@ import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {SpotLeverageOverlay} from "./spot-leverage-overlay.js";
+import {V8SpotStructureLeverageChallenger} from "./v8-leverage-challenger.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {originalLossRiskReport} from "./original-loss-risk-guard.js";
@@ -235,6 +236,7 @@ const v4Telegram=activeV4Paper?
   getResearchBooks:()=>Object.fromEntries([["V8",v8Paper],["V8A",v8aPaper],["V8B",v8bPaper],["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]].map(([k,v])=>[k,v?.state?.books??null])),
   getSilverSnapshot:()=>bitgetSilverPaper?.report()??null,
   getSpotLeverageSnapshot:()=>spotLeverageOverlay?.snapshot({quotes:quoteObserver.quotes,now:Date.now()})??null,
+  getV8LeverageChallengerSnapshot:()=>v8LeverageChallenger?.snapshot({quotes:quoteObserver.quotes,now:Date.now()})??null,
   statusIntervalMinutes:process.env.TELEGRAM_STATUS_INTERVAL_MINUTES??"0",
   token:process.env.TELEGRAM_BOT_TOKEN,
   pairCode:process.env.TELEGRAM_PAIR_CODE,
@@ -519,6 +521,13 @@ const quoteObserver=new SpotQuoteObserver({
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });
+let v8LeverageChallenger=null,v8LeverageChallengerInitError=null;
+if(activeV4Paper&&v8Paper){
+ try{v8LeverageChallenger=await new V8SpotStructureLeverageChallenger(process.env.DATA_DIR).init();}
+ catch(err){v8LeverageChallengerInitError=String(err?.message??err).slice(0,150);
+  console.warn("V8_LEVERAGE_CHALLENGER_INIT_WARNING "+v8LeverageChallengerInitError);}
+}
+
 console.log("DEDICATED_PAPER_SPOT_ROUTE_AUDIT "+JSON.stringify({
   suiCanaryEnabled:!!suiCanary,
   suiLegacyProfileEnabled:store.state?.coins?.SUI?.enabled===true,
@@ -553,18 +562,25 @@ const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_CO
 let spotLeverageSyncBusy=false;
 let lastSpotLeverageOutcomeSignature=null;
 async function syncSpotLeverageOverlay(){
- if(!spotLeverageOverlay||spotLeverageSyncBusy||!activeV4Paper||!v8Paper)return;
+ if(spotLeverageSyncBusy||!activeV4Paper||!v8Paper||
+    (!spotLeverageOverlay&&!v8LeverageChallenger))return;
  spotLeverageSyncBusy=true;
  try{
   const now=Date.now();
   const footprints=new Map((quoteObserver.footprint?.coins??[]).map(coin=>[
    coin,quoteObserver.footprint.snapshot(coin,now,quoteObserver.quotes.get(coin)??null)
   ]));
-  await spotLeverageOverlay.sync({
-   engines:{V4:activeV4Paper.state.books,V8:v8Paper.state.books},
-   quotes:quoteObserver.quotes,footprints,now
-  });
- }catch(err){console.warn("SPOT_LEVERAGE_OVERLAY_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
+  if(spotLeverageOverlay)try{
+   await spotLeverageOverlay.sync({
+    engines:{V4:activeV4Paper.state.books,V8:v8Paper.state.books},
+    quotes:quoteObserver.quotes,footprints,now
+   });
+  }catch(err){console.warn("SPOT_LEVERAGE_OVERLAY_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
+  if(v8LeverageChallenger)try{
+   await v8LeverageChallenger.sync({books:v8Paper.state.books,
+    quotes:quoteObserver.quotes,footprints,now});
+  }catch(err){console.warn("V8_LEVERAGE_CHALLENGER_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
+ }catch(err){console.warn("SPOT_LEVERAGE_OBSERVATION_WARNING "+String(err?.message??err).slice(0,150));}
  finally{spotLeverageSyncBusy=false;}
 }
 function printSpotLeverageAdmissionAudit(){
@@ -1693,6 +1709,17 @@ const server=http.createServer(async(req,res)=>{
       const now=Date.now();
       const leverage=spotLeverageOverlay.snapshot({quotes:quoteObserver.quotes,now});
       const footprint=quoteObserver.footprint.report(now,quoteObserver.quotes);
+      const v8LeverageChallengerSnapshot=v8LeverageChallenger?
+       v8LeverageChallenger.snapshot({quotes:quoteObserver.quotes,now}):{
+        mode:"V8_SPOT_STRUCTURE_LEVERAGE_CHALLENGER",enabled:false,active:false,
+        sourceEngine:"V8",separateFromV4:true,separateFromExistingLeverageOverlay:true,
+        historyImported:false,autoPromoted:false,provenProfitable:false,
+        executionMode:"PAPER_ONLY",paperOnly:true,realOrders:false,
+        spotDataOnly:true,futuresDataUsed:false,liveExecutionEnabled:false,
+        open:0,positions:[],pending:[],denied:[],closedCount:0,closed:[],
+        stats:{count:0,wins:0,losses:0,winRatePct:null,netUSDT:0,profitFactor:null},
+        note:"Challenger unavailable: "+String(v8LeverageChallengerInitError??"not initialized")
+       };
       if(leverage.mode!=="ACTIVE_SPOT_PRICE_LEVERAGE_OVERLAY"||
         leverage.paperOnly!==true||leverage.realOrders!==false||
         leverage.futuresDataUsed!==false||leverage.spotDataOnly!==true)
@@ -1701,11 +1728,18 @@ const server=http.createServer(async(req,res)=>{
         footprint.spotOnly!==true||footprint.futuresDataUsed!==false||
         footprint.canCreateTrades!==false||footprint.canModifyLedgers!==false)
         return json(res,503,{error:"Spot footprint shadow failed safety validation"});
+      if(v8LeverageChallengerSnapshot.mode!=="V8_SPOT_STRUCTURE_LEVERAGE_CHALLENGER"||
+          v8LeverageChallengerSnapshot.paperOnly!==true||v8LeverageChallengerSnapshot.realOrders!==false||
+          v8LeverageChallengerSnapshot.futuresDataUsed!==false||
+          !Array.isArray(v8LeverageChallengerSnapshot.positions)||
+          !Array.isArray(v8LeverageChallengerSnapshot.pending)||
+          !Array.isArray(v8LeverageChallengerSnapshot.closed))
+        return json(res,503,{error:"V8 leverage challenger failed paper-only safety validation"});
       return json(res,200,{
         mode:"ACTIVE_SPOT_LEVERAGE_TRADING_PAGE",
         asOf:leverage.asOf,executionMode:"PAPER_ONLY",liveExecutionEnabled:false,
         paperOnly:true,realOrders:false,futuresDataUsed:false,
-        engines:["V4","V8"],leverage,footprint
+        engines:["V4","V8"],leverage,footprint,v8LeverageChallenger:v8LeverageChallengerSnapshot
       });
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/overview"){

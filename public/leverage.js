@@ -19,7 +19,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
    timeZone:"Asia/Riyadh",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"
   })+" Riyadh":"—";
  };
- const model={token:sessionStorage.getItem("basitAdminToken")||"",snapshot:null,footprint:null,
+ const model={token:sessionStorage.getItem("basitAdminToken")||"",snapshot:null,footprint:null,challenger:null,
   receivedAt:0,busy:false,denied:[],timer:null,lastAsOf:0,
   chart:null,chartCandles:null,chartVolume:null,chartMarkers:null,chartLines:[],
   chartPositionId:null,chartTimeframe:"30m",chartLoading:false,chartSeq:0,
@@ -47,7 +47,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
  }
  function clearPrivate(){
   clearChart();
-  model.snapshot=null;model.footprint=null;model.denied=[];model.receivedAt=0;model.lastAsOf=0;
+  model.snapshot=null;model.footprint=null;model.challenger=null;model.denied=[];model.receivedAt=0;model.lastAsOf=0;
   $("positionGrid").innerHTML='<div class="empty-state">Sign in to load Spot leverage positions.</div>';
   $("closedRows").innerHTML='<tr><td colspan="9">Sign in to view closed leverage simulations.</td></tr>';
   $("deniedPanel").hidden=true;
@@ -97,7 +97,13 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
      payload.footprint?.mode!=="BINANCE_SPOT_AGGTRADE_FOOTPRINT_SHADOW"||
      payload.footprint?.spotOnly!==true||payload.footprint?.futuresDataUsed!==false||
      payload.footprint?.canCreateTrades!==false||payload.footprint?.canModifyLedgers!==false||
-     !payload.footprint?.coins||typeof payload.footprint.coins!=="object")
+     !payload.footprint?.coins||typeof payload.footprint.coins!=="object"||
+     payload.v8LeverageChallenger?.mode!=="V8_SPOT_STRUCTURE_LEVERAGE_CHALLENGER"||
+     payload.v8LeverageChallenger.paperOnly!==true||payload.v8LeverageChallenger.realOrders!==false||
+     payload.v8LeverageChallenger.futuresDataUsed!==false||
+     !Array.isArray(payload.v8LeverageChallenger.positions)||
+     !Array.isArray(payload.v8LeverageChallenger.pending)||
+     !Array.isArray(payload.v8LeverageChallenger.closed))
     throw Error("Leverage response failed Spot-only safety validation.");
    const asOf=Date.parse(payload.asOf||payload.leverage.asOf||"");
    if(!Number.isFinite(asOf)||asOf>Date.now()+1000)throw Error("Invalid or future-dated Spot snapshot.");
@@ -105,6 +111,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
    model.lastAsOf=asOf;
    model.snapshot=payload.leverage;
    model.footprint=payload.footprint;
+   model.challenger=payload.v8LeverageChallenger;
    model.receivedAt=Date.now();
    model.denied=payload.leverage.denied;
    showApp();render();
@@ -613,6 +620,41 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
   model.chartPositionId=null;model.chartSeq++;model.chartLoading=false;
   $("tradeDetailPanel").hidden=true;
  }
+ function renderV8LeverageChallenger(){
+  const s=model.challenger;if(!s)return;
+  const positions=s.positions??[],pending=s.pending??[],closed=s.closed??[],stats=s.stats??{};
+  $("v8ChallengerStatus").textContent=s.enabled===false?
+   "UNAVAILABLE · PAPER ONLY":"ACTIVE EXPERIMENT · PAPER ONLY";
+  $("v8ChallengerOpenCount").textContent=String(positions.length);
+  $("v8ChallengerPendingCount").textContent=String(pending.length);
+  $("v8ChallengerClosedCount").textContent=String(closed.length);
+  $("v8ChallengerNet").textContent=money(stats.netUSDT,4);
+  $("v8ChallengerNet").className=signClass(stats.netUSDT);
+  $("v8ChallengerWinRate").textContent=finite(stats.winRatePct)?
+   fmt(stats.winRatePct,1)+"% win rate · "+stats.wins+" wins / "+stats.losses+" losses":
+   "No closed sample · "+(stats.count??0)+" closes";
+  $("v8ChallengerPositions").innerHTML=positions.length?'<div class="challenger-row-list">'+
+   positions.map(p=>'<div class="challenger-row"><b>'+esc(p.coin)+'USDT · '+esc(p.side)+
+    ' · '+esc(p.leverage)+'×</b><span>Entry '+esc(price(p.entryPrice))+
+    ' · SL '+esc(price(p.stopPrice))+' · TP '+esc(price(p.targetPrice))+
+    '</span><small>Risk '+esc(fmt(p.plannedStopRiskPctOfMargin,2))+
+    '% margin · pullback '+esc(fmt(p.pullbackPct,3))+
+    '% · '+esc(p.markStatus==="FRESH_SPOT_TOP_OF_BOOK_INDICATIVE"?
+     money(p.indicativeNetPnlUSDT,4):"Spot mark unavailable")+'</small></div>').join("")+
+   '</div>':'<div class="empty-state">No open challenger positions.</div>';
+  $("v8ChallengerPending").innerHTML=pending.length?'<div class="challenger-row-list">'+
+   pending.map(p=>'<div class="challenger-row"><b>'+esc(p.coin)+'USDT · '+esc(p.side===1?"LONG":"SHORT")+
+    '</b><span>'+esc(p.phase.replaceAll("_"," "))+'</span><small>Pullback observed: '+
+    esc(fmt(p.maxPullbackPct,3))+'% · source opened '+esc(riyadh(p.sourceEntryAt))+'</small></div>').join("")+
+   '</div>':'<div class="empty-state">No pending retests. New entries must pass the freshness and footprint gates.</div>';
+  const recent=closed.slice().sort((a,b)=>Date.parse(b.exitAt||0)-Date.parse(a.exitAt||0)).slice(0,20);
+  $("v8ChallengerClosedRows").innerHTML=recent.length?recent.map(t=>'<tr><td><b>'+
+   esc(t.coin)+'USDT · '+esc(t.side)+'</b></td><td>'+esc(t.leverage)+'×</td><td>'+
+   esc(price(t.entryPrice))+' → '+esc(price(t.exitPrice))+'</td><td class="'+signClass(t.netPnlUSDT)+'">'+
+   esc(money(t.netPnlUSDT,4))+'</td><td>'+esc(t.sourceExitReason)+'</td><td>'+
+   esc(riyadh(t.exitAt))+'</td></tr>').join(""):'<tr><td colspan="6">No challenger closes yet.</td></tr>';
+  $("v8ChallengerNote").textContent=s.note||"No automatic promotion; separate paper ledger.";
+ }
  function render(){
   const s=model.snapshot;
   if(!s)return;
@@ -645,7 +687,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
    if(!$("tradeDetailPanel").hidden&&!model.chartLoading&&Date.now()-model.chartLastFetchAt>15000)
     void loadTradeChart(selected,false);
   }
-  renderDenied();renderClosed();renderPortfolio();
+  renderDenied();renderClosed();renderPortfolio();renderV8LeverageChallenger();
   $("dataStamp").textContent="Spot snapshot: "+riyadh(s.asOf)+
    " · quote age checked in browser · source: "+s.spotQuoteSource+
    " · max leverage "+s.maximumLeverage+"× · stop-risk cap "+s.marginStopRiskCapPct+

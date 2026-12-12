@@ -473,3 +473,17 @@ test("failed Spot leverage Telegram delivery remains retryable",async()=>{
  }finally{await env.cleanup();}
 });
 
+
+
+test("Spot leverage first baseline tolerates old saved rows without current exit diagnostics",()=>{
+ const s=overlaySnapshot();
+ s.positions=[{id:"legacy-open-row",entryAt:new Date(when-10000).toISOString()}];
+ s.closed=[{id:"legacy-close-row",exitAt:new Date(when-5000).toISOString()}];
+ const baseline=spotLeverageTelegramEvents(s,{},null);
+ assert.deepEqual(baseline.events,[]);
+ assert.equal(baseline.baselineKeys.length,3);
+ const afterBaseline=spotLeverageTelegramEvents(s,
+  Object.fromEntries(baseline.baselineKeys.map(k=>[k,true])),new Date(when).toISOString());
+ assert.deepEqual(afterBaseline.events,[]);
+});
+

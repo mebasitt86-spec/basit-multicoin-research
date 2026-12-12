@@ -624,42 +624,42 @@ function printSpotLeverageAdmissionAudit(){
    if(!groups.has(key))groups.set(key,{count:0,wins:0,losses:0,net:0,grossWin:0,grossLoss:0});
    add(groups.get(key),t.netPnlUSDT);add(overall,t.netPnlUSDT);
   }
-  const stats=g=>({count:g.count,wins:g.wins,losses:g.losses,
-  const sourceBooksByEngine={
-   V4:activeV4Paper?.state?.books??{},
-   V8:v8Paper?.state?.books??{}
-  };
-  const matchedSourceTrade=t=>{
-   const book=sourceBooksByEngine[t.engine]?.[t.coin];
-   const entryMs=sourceTime(t.sourceEntryAt);
-   if(!book||entryMs===null)return null;
-   const row=(book.trades??[]).find(x=>
-    sourceTime(x?.entryTime)===entryMs&&x?.side===t.side);
-   if(row)return {
-    status:"CLOSED",entryAt:row.entryTime,exitAt:row.exitTime??null,
-    entryPrice:row.entryPrice,exitPrice:row.exitPrice??null,
-    stopPrice:row.savedStopAtExit??null,targetPrice:row.savedTargetAtExit??null,
-    reason:row.reason??null,netPnlUSDT:Number.isFinite(row.netPnl)?row.netPnl:null,
-    entryExecutionSource:row.entryExecutionSource??null,
-    entrySpreadBps:row.entrySpreadBps??null,entryQuoteAgeMs:row.entryQuoteAgeMs??null,
-    entryDelayMs:row.entryDelayMs??null,
-    anchoredEvidence:row.entryAnchoredEvidence??null
+   const stats=g=>({count:g.count,wins:g.wins,losses:g.losses,
+    winRatePct:g.count?Number((g.wins/g.count*100).toFixed(2)):null,
+    netUSDT:Number(g.net.toFixed(6)),
+    profitFactor:g.grossLoss?Number((g.grossWin/g.grossLoss).toFixed(4)):null});
+   const sourceBooksByEngine={
+    V4:activeV4Paper?.state?.books??{},
+    V8:v8Paper?.state?.books??{}
    };
-   const p=book.position;
-   if(p&&sourceTime(p.entryTime)===entryMs&&
-      (p.side===1?"LONG":"SHORT")===t.side)return {
-    status:"OPEN",entryAt:p.entryTime,entryPrice:p.entry,
-    stopPrice:p.stop??null,targetPrice:p.target??null,
-    entryExecutionSource:p.entryQuoteSource??null,
-    entrySpreadBps:p.entrySpreadBps??null,entryQuoteAgeMs:p.entryQuoteAgeMs??null,
-    entryDelayMs:p.entryDelayMs??null,
-    anchoredEvidence:p.entryAnchoredEvidence??null
+   const matchedSourceTrade=t=>{
+    const book=sourceBooksByEngine[t.engine]?.[t.coin];
+    const entryMs=sourceTime(t.sourceEntryAt);
+    if(!book||entryMs===null)return null;
+    const row=(book.trades??[]).find(x=>
+     sourceTime(x?.entryTime)===entryMs&&x?.side===t.side);
+    if(row)return {
+     status:"CLOSED",entryAt:row.entryTime,exitAt:row.exitTime??null,
+     entryPrice:row.entryPrice,exitPrice:row.exitPrice??null,
+     stopPrice:row.savedStopAtExit??null,targetPrice:row.savedTargetAtExit??null,
+     reason:row.reason??null,netPnlUSDT:Number.isFinite(row.netPnl)?row.netPnl:null,
+     entryExecutionSource:row.entryExecutionSource??null,
+     entrySpreadBps:row.entrySpreadBps??null,entryQuoteAgeMs:row.entryQuoteAgeMs??null,
+     entryDelayMs:row.entryDelayMs??null,
+     anchoredEvidence:row.entryAnchoredEvidence??null
+    };
+    const p=book.position;
+    if(p&&sourceTime(p.entryTime)===entryMs&&
+       (p.side===1?"LONG":"SHORT")===t.side)return {
+     status:"OPEN",entryAt:p.entryTime,entryPrice:p.entry,
+     stopPrice:p.stop??null,targetPrice:p.target??null,
+     entryExecutionSource:p.entryQuoteSource??null,
+     entrySpreadBps:p.entrySpreadBps??null,entryQuoteAgeMs:p.entryQuoteAgeMs??null,
+     entryDelayMs:p.entryDelayMs??null,
+     anchoredEvidence:p.entryAnchoredEvidence??null
+    };
+    return {status:"SOURCE_TRADE_NOT_FOUND"};
    };
-   return {status:"SOURCE_TRADE_NOT_FOUND"};
-  };
-   winRatePct:g.count?Number((g.wins/g.count*100).toFixed(2)):null,
-   netUSDT:Number(g.net.toFixed(6)),
-   profitFactor:g.grossLoss?Number((g.grossWin/g.grossLoss).toFixed(4)):null});
   const signature=closed.length+"|"+(closed.at(-1)?.id??"")+"|"+(closed.at(-1)?.exitAt??"");
   if(signature!==lastSpotLeverageOutcomeSignature){
    lastSpotLeverageOutcomeSignature=signature;
@@ -676,6 +676,7 @@ function printSpotLeverageAdmissionAudit(){
      recent:closed.slice(-20).reverse().map(t=>({
       sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
       engine:t.engine,coin:t.coin,side:t.side,leverage:t.leverage,
+      sourceEntryAt:t.sourceEntryAt??null,sourceTrade:matchedSourceTrade(t),
       entryAt:t.entryAt,exitAt:t.exitAt,
       durationMs:sourceTime(t.exitAt)!==null&&sourceTime(t.entryAt)!==null?
        sourceTime(t.exitAt)-sourceTime(t.entryAt):null,

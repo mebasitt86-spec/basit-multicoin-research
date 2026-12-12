@@ -15,17 +15,21 @@ test("REST quote parser validates exact coin, bid/ask, depth and timestamp",()=>
  assert.equal(parseRestBookTicker(valid(),"BTC%0D",now),null);
 });
 test("only stale positions receive bounded REST comparisons; WebSocket quote stream is never modified",async()=>{
- let t=now,requested=[];
- const old={coin:"BTC",symbol:"BTCUSDT",bid:99.98,ask:100.02,receivedAt:now-5000};
+ let t=now,requested=[],requestOptions=[];
+ const old={coin:"BTC",symbol:"BTCUSDT",bid:99.98,ask:100.02,bidQty:20,askQty:30,
+  spreadBps:(100.02-99.98)/100*10000,receivedAt:now-5000};
  const ws=new Map([["BTC",old],["ETH",{...old,coin:"ETH",receivedAt:now-200}]]);
  const ref=JSON.stringify([...ws]);
  const study=new RestQuoteShadow({clock:()=>t,maxPerSweep:6,minIntervalMs:10000,
-  fetcher:async(url)=>{requested.push(url);
+  fetcher:async(url,options)=>{requested.push(url);requestOptions.push(options);
    return {ok:true,status:200,json:async()=>valid("BTC")};}});
  const r=await study.sweep(["BTC","ETH","BTC"],ws);
  assert.deepEqual(r,{requested:1,successes:1,errors:0,results:r.results});
  assert.equal(requested.length,1);
  assert.ok(requested[0].endsWith("symbol=BTCUSDT"));
+ assert.equal(requestOptions[0].cache,"no-store");
+ assert.match(requestOptions[0].headers["Cache-Control"],/no-store/);
+ assert.equal(requestOptions[0].headers.Pragma,"no-cache");
  const report=study.report(t);
  assert.equal(report.successes,1);assert.equal(report.rows[0].streamQuoteAgeMsAtComparison,5000);
  assert.ok(Math.abs(report.rows[0].midDifferenceFromLastStreamBps-0.5)<1e-6);
@@ -130,4 +134,73 @@ test("slow REST response cannot count as timely evidence despite recent local re
  assert.equal(a.recoveryEvidence.totals.restTimelyReceipts,0);
  assert.equal(a.recoveryEvidence.totals.timelyReceiptWhileWsStale,0);
  assert.equal(a.recoveryEvidence.executionEligible,false);
+});
+
+
+test("paper execution prefers fresh WebSocket and only accepts a fresh corroborated REST fallback",async()=>{
+ let t=now;
+ const stale={coin:"BTC",symbol:"BTCUSDT",bid:100,ask:100.01,
+  bidQty:20,askQty:30,spreadBps:(100.01-100)/100.005*10000,
+  receivedAt:now-2500};
+ const ws=new Map([["BTC",stale]]);
+ const original=JSON.stringify([...ws]);
+ const s=new RestQuoteShadow({clock:()=>t,fetcher:async()=>({
+  ok:true,status:200,headers:{get:()=>null},json:async()=>valid("BTC")
+ })});
+ await s.sweep(["BTC"],ws);
+ const fallback=s.paperExecutionQuote("BTC",stale,now+250);
+ assert.equal(fallback.executionSource,"REST_FALLBACK");
+ assert.equal(fallback.paperExecutionFallback,true);
+ assert.equal(fallback.sourceTimestampVerified,false);
+ assert.equal(fallback.leverageOverlayEligible,false);
+ assert.equal(fallback.websocketReferenceAgeMs,2500);
+ assert.equal(fallback.receivedAt,now);
+ assert.equal(JSON.stringify([...ws]),original,"REST fallback must never overwrite WebSocket state");
+ const fresh={...stale,receivedAt:now+200,bid:100.1,ask:100.11};
+ assert.equal(s.paperExecutionQuote("BTC",fresh,now+300),fresh,
+  "fresh WebSocket always takes priority");
+ assert.equal(s.paperExecutionQuote("BTC",stale,now+501),null,
+  "REST quote expires after 500 ms");
+});
+
+test("REST fallback fails closed without a recent matching WebSocket reference or tight price agreement",async()=>{
+ let t=now;
+ const noReference=new RestQuoteShadow({clock:()=>t,fetcher:async()=>({
+  ok:true,status:200,headers:{get:()=>null},json:async()=>valid("BTC")
+ })});
+ await noReference.sweep(["BTC"],new Map());
+ assert.equal(noReference.paperExecutionQuote("BTC",null,now),null);
+
+ const stale={coin:"BTC",symbol:"BTCUSDT",bid:100,ask:100.01,
+  bidQty:20,askQty:30,spreadBps:(100.01-100)/100.005*10000,
+  receivedAt:now-2500};
+ const mismatch=new RestQuoteShadow({clock:()=>t,fetcher:async()=>({
+  ok:true,status:200,headers:{get:()=>null},
+  json:async()=>({...valid("BTC"),bidPrice:"100.20",askPrice:"100.21"})
+ })});
+ await mismatch.sweep(["BTC"],new Map([["BTC",stale]]));
+ assert.equal(mismatch.paperExecutionQuote("BTC",stale,now),null,
+  "REST mid-price deviation above 5 bps must be rejected");
+});
+
+test("REST fallback rejects cached responses and slow request receipts",async()=>{
+ let t=now;
+ const cached=new RestQuoteShadow({clock:()=>t,fetcher:async()=>({
+  ok:true,status:200,headers:{get:name=>name==="age"?"1":null},json:async()=>valid("BTC")
+ })});
+ const stale={coin:"BTC",symbol:"BTCUSDT",bid:100,ask:100.01,
+  bidQty:20,askQty:30,spreadBps:(100.01-100)/100.005*10000,
+  receivedAt:now-2500};
+ await cached.sweep(["BTC"],new Map([["BTC",stale]]));
+ assert.equal(cached.report(t).failures,1);
+ assert.equal(cached.paperExecutionQuote("BTC",stale,t),null);
+
+ const slow=new RestQuoteShadow({clock:()=>t,fetcher:async()=>{
+  t+=900;
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>valid("BTC")};
+ }});
+ const reference={...stale,receivedAt:t-2500};
+ await slow.sweep(["BTC"],new Map([["BTC",reference]]));
+ assert.equal(slow.paperExecutionQuote("BTC",reference,t),null,
+  "REST request latency above 700 ms must not be used for paper fills");
 });

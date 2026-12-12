@@ -136,7 +136,7 @@ export class ActiveRegimeV4Paper{
    if(expansionCoin(coin)){
     for(let i=0;i<signals.signals.length;i++){
      const at=bars[i]?.time;
-     if(![-1,1].includes(signals.signals[i])||!Number.isSafeInteger(at)||
+     if(![-1,1].includes(signals.signals[i])||!Number.isSafeInteger(at)||at+1800000>now||
         (previous?.lastProcessedTime!=null&&at<=previous.lastProcessedTime)||
         v4ExpansionSignalAllowed(coin,signals.signals[i],signals.policies[i]))continue;
      expansionFiltered.push({time:new Date(at+1800000).toISOString(),

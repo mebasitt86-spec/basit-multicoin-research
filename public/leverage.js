@@ -215,7 +215,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
   const depth=position.topLevelDepthSufficient===true?"TOP DEPTH OK":
    position.exitSideTopDepthQty==null?"DEPTH UNKNOWN":"TOP DEPTH SHORT";
   const entryMode=position.adoptedAtActivation?"ADOPTED AT CURRENT SPOT":"SOURCE SPOT ENTRY";
-  const expansionPilot=position.sourceCohort==="V4_LEVERAGE_EXPANSION_PILOT";
+  const expansionPilot=position.sourceCohort==="V4_EXPANSION_TREND_SHORT_2R_PILOT";
   const markStatus=mark.fresh?"FRESH · "+fmt(mark.age,0)+" ms":
    String(position.markStatus||"NOT PRICED").replaceAll("_"," ");
   const pnlLabel=mark.fresh?money(mark.pnl):"NOT PRICED";
@@ -321,7 +321,7 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
    const fees=(finite(row.entryFeeUSDT)?row.entryFeeUSDT:0)+
     (finite(row.exitFeeUSDT)?row.exitFeeUSDT:0);
    return '<tr><td><b>'+esc(row.engine+" · "+row.coin)+'</b>'+
-     (row.sourceCohort==="V4_LEVERAGE_EXPANSION_PILOT"?' <small>EXPANSION PILOT</small>':'')+'</td>'+
+     (row.sourceCohort==="V4_EXPANSION_TREND_SHORT_2R_PILOT"?' <small>EXPANSION PILOT</small>':'')+'</td>'+
     '<td>'+esc(row.side)+'</td><td><b>'+esc(row.leverage+"×")+'</b></td>'+
     '<td>'+esc(money(row.marginUSDT,4))+'</td>'+
     '<td>'+esc(price(row.entryPrice)+" → "+price(row.exitPrice))+'</td>'+

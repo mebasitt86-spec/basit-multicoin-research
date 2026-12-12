@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
-const [html,js,css]=await Promise.all([
+const [html,js,css,server]=await Promise.all([
  readFile(new URL("../public/leverage.html",import.meta.url),"utf8"),
  readFile(new URL("../public/leverage.js",import.meta.url),"utf8"),
- readFile(new URL("../public/leverage.css",import.meta.url),"utf8")
+ readFile(new URL("../public/leverage.css",import.meta.url),"utf8"),
+ readFile(new URL("../src/server.js",import.meta.url),"utf8")
 ]);
 
 test("leverage page loads the tested portfolio analytics module as a browser module",()=>{
@@ -41,6 +42,12 @@ test("portfolio data is cleared when the protected session signs out",()=>{
  assert.match(block,/realizedNetPnl/);
  assert.match(block,/coinExposureRows/);
  assert.match(block,/portfolioCurve/);
+});
+
+test("server serves the imported leverage analytics module as JavaScript",()=>{
+ assert.match(html,/import \{buildLeveragePortfolioAnalytics\} from "\.\/leverage-analytics\.js"/);
+ assert.match(server,/"\/leverage-analytics\.js"/);
+ assert.match(server,/url\.pathname\.endsWith\("\.js"\)\?"text\/javascript/);
 });
 
 test("leverage sign-in displays API failures instead of hiding them in the private panel",()=>{

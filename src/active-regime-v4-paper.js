@@ -27,6 +27,10 @@ import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
 
 export const ACTIVE_V4_EXPANSION_COINS=Object.freeze(["ZEC","HYPE","ENA","TAO"]);
 export const ACTIVE_V4_EXPANSION_REVISION="V4_LEVERAGE_COVERAGE_EXPANSION_20261212";
+export function v4ExpansionSignalAllowed(coin,side,policy){
+ return !ACTIVE_V4_EXPANSION_COINS.includes(coin)||
+  (side===-1&&policy==="V4_TREND_RECLAIM_SHORT");
+}
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
  !NON_BINANCE.has(c)&&c!=="TON"));
 export const ACTIVE_V4_EXPERIMENT="ACTIVE_REGIME_SWEEP_CONFIRMATION_V4_20261124";
@@ -38,7 +42,8 @@ const v4Profile=coin=>({
  riskPct:expansionCoin(coin)?0.075:0.15,
  maxExposurePct:expansionCoin(coin)?2.5:5,
  stopAtr:1.7,targetAtr:3.1,exitMode:"fixed",maxHoldingBars:32,
- entryCohort:expansionCoin(coin)?"V4_LEVERAGE_EXPANSION_PILOT":"V4_CORE",
+ entryCohort:expansionCoin(coin)?"V4_EXPANSION_TREND_SHORT_2R_PILOT":"V4_CORE",
+ targetR:expansionCoin(coin)?2:null,
  comment:expansionCoin(coin)?
   "V4 expansion pilot: liquid Spot market, half-risk, same 30m retest/quote/fee/reward gates. Paper-only, unproven.":
   "V4: verified 30m closed trend reclaim or OHLC sweep rejection. Forward-only, unproven."
@@ -59,7 +64,9 @@ export class ActiveRegimeV4Paper{
   if(!data)data=create();
   else{
    const savedBooks=Object.keys(data.books??{}),savedProfiles=Object.keys(data.profiles??{});
-   const invalidSavedUniverse=!data.profiles||!data.books||
+   const missingCoreCoin=ACTIVE_V4_COINS.some(c=>!expansionCoin(c)&&
+    (!Object.hasOwn(data.books??{},c)||!Object.hasOwn(data.profiles??{},c)));
+   const invalidSavedUniverse=!data.profiles||!data.books||missingCoreCoin||
     savedBooks.length!==savedProfiles.length||
     savedBooks.some(c=>!ACTIVE_V4_COINS.includes(c)||!Object.hasOwn(data.profiles,c)||
      data.profiles[c]?.coin!==c||data.profiles[c]?.timeframe!==TF||
@@ -123,7 +130,21 @@ export class ActiveRegimeV4Paper{
    // Historical evidence gate affects only NEW signals. It never changes
    // saved positions, original entry records or the underlying candles.
    const effectiveSignals=signals.signals.map((side,i)=>
-    side&&v4PolicyEntryGate(side,signals.policies[i]).allowed?side:0);
+    side&&v4ExpansionSignalAllowed(coin,side,signals.policies[i])&&
+      v4PolicyEntryGate(side,signals.policies[i]).allowed?side:0);
+   const expansionFiltered=[];
+   if(expansionCoin(coin)){
+    for(let i=0;i<signals.signals.length;i++){
+     const at=bars[i]?.time;
+     if(![-1,1].includes(signals.signals[i])||!Number.isSafeInteger(at)||
+        (previous?.lastProcessedTime!=null&&at<=previous.lastProcessedTime)||
+        v4ExpansionSignalAllowed(coin,signals.signals[i],signals.policies[i]))continue;
+     expansionFiltered.push({time:new Date(at+1800000).toISOString(),
+      type:"V4_EXPANSION_PILOT_FILTERED",side:signals.signals[i]===1?"LONG":"SHORT",
+      signalPolicy:signals.policies[i],reason:"EXPANSION_COHORT_TREND_SHORT_ONLY",
+      note:"Expansion market admits V4 trend-reclaim SHORT only; core V4 signal logic and existing coin policies are unchanged."});
+    }
+   }
    const next=advancePaper(previous,bars,p,costs,{
     quoteDrivenEntries:true,signals:effectiveSignals,
     signalPolicies:signals.policies});
@@ -132,8 +153,8 @@ export class ActiveRegimeV4Paper{
    v4AnnotateUnfilledFirstDenial(next.book,previous,this.gateStats.get(coin));
    const blocked=v4BlockedPolicyEvents(bars,signals.signals,effectiveSignals,
     signals.policies,previous?.lastProcessedTime??null);
-   if(blocked.length)
-    next.book.events=[...(next.book.events??[]),...blocked].slice(-800);
+   if(blocked.length||expansionFiltered.length)
+    next.book.events=[...(next.book.events??[]),...blocked,...expansionFiltered].slice(-800);
    if(this.anchoredEntries){
     next.book.pendingEntryPlan=null;
     if(next.book.pendingSignal&&next.book.pendingSignalTime+1800000>d.anchoredEntryAt)
@@ -149,6 +170,9 @@ export class ActiveRegimeV4Paper{
     blockedLatestPolicy:signals.signals.at(-1)!==0&&
      effectiveSignals.at(-1)===0?signals.policies.at(-1):null,
     guard:v4PolicyEntryGuardStatus().version,
+    expansionCohort:expansionCoin(coin)?{entryCohort:"V4_EXPANSION_TREND_SHORT_2R_PILOT",
+     allowedPolicy:"V4_TREND_RECLAIM_SHORT",riskPct:0.075,maxExposurePct:2.5,
+     targetR:2,filteredSignals:expansionFiltered.length}:null,
     latestDecision:signals.latestDecision?{...signals.latestDecision,
      policyAdmission:signals.latestDecision.side?v4PolicyEntryGate(signals.latestDecision.side,signals.latestDecision.policy):null,
      effectiveSide:effectiveSignals.at(-1)}:null,
@@ -308,6 +332,7 @@ export class ActiveRegimeV4Paper{
    marksByCoin[coin]=mark;
    const pos=b?.position;
    return {coin,enabled:true,initialized:!!b,timeframe:TF,
+    entryCohort:p?.entryCohort??"V4_CORE",targetR:p?.targetR??null,
     strategy:"v4_regime_pullback_or_sweep",currentPolicy:b?.pendingSignalPolicy??null,
     pending:b?.pendingSignal===1?"LONG":b?.pendingSignal===-1?"SHORT":null,
     lastProcessedAt:b?.lastProcessedTime!=null?new Date(b.lastProcessedTime).toISOString():null,

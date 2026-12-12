@@ -498,6 +498,7 @@ export class SpotLeverageOverlay{
        executionSource:closedSource.executionSource??"SOURCE_SPOT_PAPER_EXIT",
        sourceExitReason:closedSource.reason??null,
        adoptedAtActivation:saved.adoptedAtActivation===true,
+       sourceCohort:saved.sourceCohort??"V4_CORE",
        overlayOnly:true,paperOnly:true,realOrders:false,
        note:"Closed from the matching saved Spot paper trade; its exit price already includes the source engine's modeled slippage. This is not an exchange fill."
       };
@@ -622,6 +623,7 @@ export class SpotLeverageOverlay{
      entryFootprint15mPriceChangePct:entryFlow.window15m.priceChangePct,
      flowExitCandidateSince:null,flowExitCandidateSide:null,
      sourceEntryPrice:sourcePosition.entry,
+     sourceCohort:sourcePosition.entryCohort??"V4_CORE",
      entryPrice,stopPrice,targetPrice,
      initialStopPrice:stopPrice,
      sourceStopPrice:sourcePosition.stop,sourceTargetPrice:sourcePosition.target,
@@ -687,6 +689,7 @@ export class SpotLeverageOverlay{
     (finite(calculatedStopRiskPct)&&
      calculatedStopRiskPct>SPOT_LEVERAGE_MARGIN_STOP_RISK_CAP_PCT+1e-6);
    return {id:p.id,engine:p.engine,coin:p.coin,side:p.side===1?"LONG":"SHORT",
+      sourceCohort:p.sourceCohort??"V4_CORE",
     leverage:p.leverage,marginUSDT:round(p.marginUSDT,6),
     notionalUSDT:round(p.notionalUSDT,6),qty:round(p.qty,8),
     entryPrice:p.entryPrice,spotPrice:mark.spotPrice,

@@ -25,19 +25,28 @@ import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
  V4_STANDARD_MIN_NET_REFERENCE_R} from "./v4-portfolio-entry-slots.js";
 
+export const ACTIVE_V4_EXPANSION_COINS=Object.freeze(["ZEC","HYPE","ENA","TAO"]);
+export const ACTIVE_V4_EXPANSION_REVISION="V4_LEVERAGE_COVERAGE_EXPANSION_20261212";
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
  !NON_BINANCE.has(c)&&c!=="TON"));
 export const ACTIVE_V4_EXPERIMENT="ACTIVE_REGIME_SWEEP_CONFIRMATION_V4_20261124";
 const TF="30m";
+const expansionCoin=coin=>ACTIVE_V4_EXPANSION_COINS.includes(coin);
+const v4Profile=coin=>({
+ ...defaultCoinConfig(coin),enabled:true,timeframe:TF,
+ strategy:"regime_adaptive",direction:"normal",
+ riskPct:expansionCoin(coin)?0.075:0.15,
+ maxExposurePct:expansionCoin(coin)?2.5:5,
+ stopAtr:1.7,targetAtr:3.1,exitMode:"fixed",maxHoldingBars:32,
+ entryCohort:expansionCoin(coin)?"V4_LEVERAGE_EXPANSION_PILOT":"V4_CORE",
+ comment:expansionCoin(coin)?
+  "V4 expansion pilot: liquid Spot market, half-risk, same 30m retest/quote/fee/reward gates. Paper-only, unproven.":
+  "V4: verified 30m closed trend reclaim or OHLC sweep rejection. Forward-only, unproven."
+});
 const create=()=>({
  version:1,experiment:ACTIVE_V4_EXPERIMENT,
  startedAt:new Date().toISOString(),paperOnly:true,realOrders:false,
- profiles:Object.fromEntries(ACTIVE_V4_COINS.map(coin=>[coin,{
-  ...defaultCoinConfig(coin),enabled:true,timeframe:TF,
-  strategy:"regime_adaptive",direction:"normal",
-  riskPct:0.15,maxExposurePct:5,stopAtr:1.7,targetAtr:3.1,
-  exitMode:"fixed",maxHoldingBars:32,
-  comment:"V4: verified 30m closed trend reclaim or OHLC sweep rejection. Forward-only, unproven."}])),
+ profiles:Object.fromEntries(ACTIVE_V4_COINS.map(coin=>[coin,v4Profile(coin)])),
  books:Object.fromEntries(ACTIVE_V4_COINS.map(c=>[c,null]))
 });
 export class ActiveRegimeV4Paper{
@@ -48,15 +57,36 @@ export class ActiveRegimeV4Paper{
   try{data=JSON.parse(await readFile(this.file,"utf8"));}
   catch(e){if(e.code!=="ENOENT")throw e;}
   if(!data)data=create();
-  else if(data.version!==1||data.experiment!==ACTIVE_V4_EXPERIMENT||
-   !data.paperOnly||data.realOrders!==false||
-   !data.profiles||!data.books||
-   ACTIVE_V4_COINS.some(c=>!data.profiles[c]||
-     data.profiles[c].coin!==c||data.profiles[c].timeframe!==TF||
+  else{
+   const savedBooks=Object.keys(data.books??{}),savedProfiles=Object.keys(data.profiles??{});
+   const invalidSavedUniverse=!data.profiles||!data.books||
+    savedBooks.length!==savedProfiles.length||
+    savedBooks.some(c=>!ACTIVE_V4_COINS.includes(c)||!Object.hasOwn(data.profiles,c)||
+     data.profiles[c]?.coin!==c||data.profiles[c]?.timeframe!==TF||
      data.books[c]?.coin&&data.books[c].coin!==c||
      data.books[c]?.timeframe&&data.books[c].timeframe!==TF)||
-   Object.keys(data.books).some(c=>!ACTIVE_V4_COINS.includes(c))){
-   throw Error("V4 saved ledger incompatible; no reset or history import");}
+    savedProfiles.some(c=>!ACTIVE_V4_COINS.includes(c)||!Object.hasOwn(data.books,c));
+   if(data.version!==1||data.experiment!==ACTIVE_V4_EXPERIMENT||
+      !data.paperOnly||data.realOrders!==false||invalidSavedUniverse)
+    throw Error("V4 saved ledger incompatible; no reset or history import");
+   // Additive-only migration: existing books/positions/history remain unchanged.
+   // New markets receive empty books and conservative half-risk profiles.
+   const added=[];
+   for(const coin of ACTIVE_V4_COINS){
+    if(!Object.hasOwn(data.books,coin)){
+     data.books[coin]=null;
+     data.profiles[coin]=v4Profile(coin);
+     added.push(coin);
+    }
+   }
+   if(added.length){
+    data.expansionMigrations=[...(data.expansionMigrations??{}),{
+     revision:ACTIVE_V4_EXPANSION_REVISION,at:new Date().toISOString(),
+     addedCoins:added,existingBooksUnchanged:true,historyImported:false,
+     paperOnly:true,realOrders:false
+    }].slice(-10);
+   }
+  }
   if(this.retestEntries&&data.entryRevisionAt===undefined)data.entryRevisionAt=Date.now();
   if(data.entryRevisionAt!==undefined&&(!Number.isSafeInteger(data.entryRevisionAt)||data.entryRevisionAt<=0))throw Error("INVALID_V4_ENTRY_REVISION");
   if(this.anchoredEntries&&data.anchoredEntryAt===undefined)data.anchoredEntryAt=Date.now();

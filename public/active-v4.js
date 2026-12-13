@@ -184,6 +184,9 @@ function showSignIn(){
  put("v4PolicyAttribution","Sign in to view saved strategy performance.");
  put("v4SignalFunnel","Sign in to view confirmed closed-bar signals and entry blockers.");
  put("v4PositionIntegrity","Sign in to check saved position integrity and quote evidence.");
+ put("v4FrequencyStatus","Sign in to view");
+ put("v4FrequencySummary","Sign in to view the isolated frequency challenger.");
+ const frequencyRows=$("v4FrequencyRows");if(frequencyRows)frequencyRows.innerHTML='<tr><td colspan="6">Sign in to view challenger positions and results.</td></tr>';
  put("v4HistoricalResults","Sign in to load historical strategy research.");
  const market=$("marketList");if(market)
   market.innerHTML='<p class="empty">Sign in to see coin balances and open positions.</p>';

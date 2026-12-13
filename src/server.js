@@ -11,7 +11,7 @@ import {backtest,compareOnBars,DEFAULT_COSTS} from "./backtest.js";
 import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
 import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-paper.js";
-import {ActiveRegimeV4Paper,ACTIVE_V4_COINS} from "./active-regime-v4-paper.js";
+import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS,ACTIVE_V4_UNIVERSE_EXPANSION_ID} from "./active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
@@ -520,11 +520,12 @@ console.log("ORIGINAL_DIRECTIONAL_DEFENSE_BOOT "+JSON.stringify(
 const quoteObserver=new SpotQuoteObserver({
   // V4 requires an observed quote for EVERY verified active Spot market,
   // including SUI/NIGHT even if their former standalone engines are archived.
-  coins:COINS.filter(c=>!NON_BINANCE.has(c)&&
-    (activeV4Paper?ACTIVE_V4_COINS.includes(c):
+   coins:activeV4Paper?
+    ACTIVE_V4_COINS.filter(c=>!NON_BINANCE.has(c)):
+    COINS.filter(c=>!NON_BINANCE.has(c)&&
       shouldObserveSpotCoin(c,store.state?.coins,{
         suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
-      }))),
+      })),
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });
@@ -1679,6 +1680,17 @@ const server=http.createServer(async(req,res)=>{
       expansionResearch:expansionObserver?(()=>{const r=expansionObserver.report();return {mode:r.mode,asOf:r.asOf,additionalCoins:r.additionalCoins,profiles:r.profiles,current:r.current,errors:r.errors,signals:r.signals,realOrders:false,paperEntriesCreated:false};})():{enabled:false,initError:expansionInitError},
       v4Telegram:v4Telegram?.health()??{
        configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
+       v4UniverseExpansion:activeV4Paper?{
+        id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,activeMarkets:ACTIVE_V4_COINS.length,
+        addedCoins:ACTIVE_V4_EXPANSION_COINS.map(coin=>({
+         coin,initialized:!!activeV4Paper.state.books[coin],
+         lastProcessedAt:activeV4Paper.state.books[coin]?.lastProcessedTime!=null?new Date(activeV4Paper.state.books[coin].lastProcessedTime).toISOString():null,
+         open:!!activeV4Paper.state.books[coin]?.position,
+         closed:activeV4Paper.state.books[coin]?.trades?.filter(t=>t.universeExpansion?.id===ACTIVE_V4_UNIVERSE_EXPANSION_ID).length??0
+        })),
+        forwardOnly:true,newBooksInitiallyEmpty:true,existingPositionsUnchanged:true,
+        historyImported:false,paperOnly:true,realOrders:false,autoPromotion:false
+       }:null,
       v4SweepShortQualityShadow:activeV4Paper?.sweepShortQualityShadowReport?.()??null,
       spotLeverageFlowExitShadow:spotLeverageFlowExitShadow?.snapshot?.()??{
        enabled:false,initError:spotLeverageFlowExitShadowInitError,paperOnly:true,realOrders:false},

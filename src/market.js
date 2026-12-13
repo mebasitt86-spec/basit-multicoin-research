@@ -1,4 +1,4 @@
-import {COINS,INTERVAL_MS,NON_BINANCE,TIMEFRAMES} from "./config.js";
+import {COINS,V4_EXPANSION_SPOT_COINS,INTERVAL_MS,NON_BINANCE,TIMEFRAMES} from "./config.js";
 
 const cache=new Map();
 const BASE="https://data-api.binance.vision/api/v3/klines";
@@ -20,7 +20,7 @@ export function validateCandles(bars, tf) {
 }
 
 export async function fetchCandles(coin, timeframe, bars=1500, opts={}) {
-  if(!COINS.includes(coin)||NON_BINANCE.has(coin))throw new Error(`${coin} unavailable on Binance spot; a verified data-provider adapter is required`);
+  if((!COINS.includes(coin)&&!V4_EXPANSION_SPOT_COINS.includes(coin))||NON_BINANCE.has(coin))throw new Error(`${coin} unavailable on Binance spot; a verified data-provider adapter is required`);
   if(!FETCH_TIMEFRAMES.has(timeframe))throw new Error("Invalid timeframe");
   if(!Number.isInteger(bars)||bars<100||bars>MAX_BARS)throw new Error("bars must be 100–6000");
   const key=`${coin}_${timeframe}_${bars}`;

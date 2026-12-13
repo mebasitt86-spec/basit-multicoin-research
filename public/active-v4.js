@@ -666,7 +666,7 @@ function renderV4PolicyAttribution(){
   'The two forward exits are far too few to establish expectancy. Existing positions keep their SL/TP and normal exits. SHORT patterns remain experimental, not proven profitable.</div>'+
   '<h3 class="policy-coin-header">'+e(model.selected)+' · actual saved V4 exits by setup</h3>'+
   policyStatisticsTable(selected,blocked)+
-  '<h3 class="policy-coin-header">All 28 V4 coins · separate simulated balances, setup attribution</h3>'+
+  '<h3 class="policy-coin-header">All active V4 markets · separate simulated balances, setup attribution</h3>'+
   policyStatisticsTable(report.policies,blocked)+
   '<p class="v4-audit-note">Total saved exits allocated: '+report.retainedClosedCount+
   '. Invalid rows: '+report.invalidCount+
@@ -889,7 +889,7 @@ function renderV4SignalFunnel(){
   .sort((a,b)=>b[1]-a[1]).slice(0,4);
  box.innerHTML=
   '<div class="funnel-grid">'+
-   '<div><small>28 coins · admitted-policy signals</small><b>'+count(total.signals)+'</b></div>'+
+   '<div><small>31 markets · admitted-policy signals</small><b>'+count(total.signals)+'</b></div>'+
    '<div><small>Policy-blocked patterns</small><b>'+count(total.policyBlockedSignals)+'</b></div>'+
    '<div><small>Unique quote-denied signal windows*</small><b>'+count(total.distinctQuoteDeniedWindows24h)+'</b></div>'+
    '<div><small>Signals while coin occupied</small><b>'+count(total.signalsWhilePositionOpen)+'</b></div>'+
@@ -1007,7 +1007,7 @@ async function loadOverview(){
   if(authRequired)return; // Discard in-flight private response after session expiration.
   if(s.mode!=="ACTIVE_V4_ONLY_FORWARD_PAPER"||s.liveOrders!==false||
    s.oldDataVisible!==false||s.oldDataArchived!==true||
-   !Array.isArray(s.coins)||s.coins.length!==28)
+   !Array.isArray(s.coins)||s.coins.length!==31)
    throw Error("Unsafe or mixed legacy/V4 portfolio response");
   if(model.snapshot&&Date.parse(s.asOf)<Date.parse(model.snapshot.asOf))return;
   const before=coinRow()?.closed??null;

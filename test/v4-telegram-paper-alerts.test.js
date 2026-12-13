@@ -77,6 +77,20 @@ test("strictly reject legacy, non-V4 or fake positions before Telegram can send"
  s.coins[0].open={...opened,entry:-1};
  assert.throws(()=>v4TelegramEvents(s,b),/INVALID_SAVED_POSITION/);
 });
+
+test("V4 Telegram supports 31 markets and labels the new universe pilot separately",()=>{
+ assert.equal(ACTIVE_V4_COINS.length,31);
+ const snapshot=base(),books=ledger(),row=snapshot.coins.find(x=>x.coin==="FET");
+ row.open={...opened,universeExpansion:{id:"V4_UNIVERSE_EXPANSION_20261213",
+  coin:"FET",forwardOnly:true,paperOnly:true,realOrders:false,autoPromotion:false}};
+ const events=v4TelegramEvents(snapshot,books,{},new Date(when).toISOString());
+ const entry=events.events.find(x=>x.coin==="FET"&&x.kind==="ENTRY");
+ assert.ok(entry);
+ assert.match(entry.message,/V4 universe expansion pilot/);
+ const incomplete={...snapshot,coins:snapshot.coins.slice(1)};
+ assert.throws(()=>v4TelegramEvents(incomplete,books),/SOURCE_ISOLATION_FAILED/);
+});
+
 test("new volume notifier baseline never replays old positions or exits as new trades",async()=>{
  const env=await setup();try{
   env.snapshot.coins[0].open=opened;

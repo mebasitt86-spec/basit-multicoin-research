@@ -7,8 +7,22 @@ import {trailingUpdateEvent} from "./trailing-audit.js";
 
 const PAPER_SEED=1000; // Independent simulated allocation for each coin.
 
+// True while a quote-driven signal is still eligible for its configured number
+// of complete entry candles. The default one-candle behavior is unchanged.
+export function paperSignalWindowOpen(signalTime,candleStart,intervalMs,windowBars=1){
+  if(!Number.isSafeInteger(signalTime)||signalTime<=0||
+     !Number.isSafeInteger(candleStart)||candleStart<=0||
+     !Number.isSafeInteger(intervalMs)||intervalMs<=0||
+     !Number.isSafeInteger(windowBars)||windowBars<1||windowBars>2)
+    throw Error("Invalid paper signal entry window");
+  return candleStart<signalTime+intervalMs*windowBars;
+}
+
 export function advancePaper(current, bars, profile, assumptions={}, options={}) {
   const quoteDriven=options.quoteDrivenEntries===true;
+  const entryWindowBars=options.entryWindowBars??1;
+  if(!Number.isSafeInteger(entryWindowBars)||entryWindowBars<1||entryWindowBars>2)
+    throw Error("Paper quote entry window must be one or two candles");
   const intervalMs=INTERVAL_MS[profile.timeframe];
   validateCandles(bars,profile.timeframe);
   const costs=validCosts(assumptions),fee=costs.feeBps/10000,slip=costs.slippageBps/10000;
@@ -52,6 +66,7 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       ...(Number.isSafeInteger(p.signalCandleStart)?{signalCandleStart:p.signalCandleStart}:{}),
       ...(p.entryPlan?{entryPlan:structuredClone(p.entryPlan),entryDelayMs:p.entryDelayMs??null}:{}),
       ...(p.experimentalPilot?{experimentalPilot:structuredClone(p.experimentalPilot)}:{}),
+      ...(p.frequencyChallenger?{frequencyChallenger:structuredClone(p.frequencyChallenger)}:{}),
       ...(quoteDriven?{executionSource:"CLOSED_SPOT_OHLC_FALLBACK",simulated:true}:{} ),
       feeAwareRiskSizing:p.feeAwareRiskSizing===true,
       riskBudgetUSDT:p.feeAwareRiskSizing===true?Number(p.riskBudgetUSDT):null,
@@ -98,26 +113,37 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       }
       }
     }
-    // The prior signal's *entire next-candle entry window* has now passed.
-    // If no observed-quote paper entry was saved, retain an explicit audit event.
-    // This is NOT evidence that a real executable trade was missed; spread, depth
-    // and feed freshness were not persisted for every intervening quote.
-    if(quoteDriven&&!book.position&&[-1,1].includes(Number(book.pendingSignal))){
-      const oldTime=Number(book.pendingSignalTime);
-      if(Number.isSafeInteger(oldTime)&&oldTime>0&&b.time>=oldTime+intervalMs){
-        event(b,"CLOSED_SIGNAL_UNFILLED",{
-          side:Number(book.pendingSignal)===1?"LONG":"SHORT",
-          signalCandleAt:new Date(oldTime).toISOString(),
-          reason:"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY",
-          note:"No observed-quote paper entry was saved during this signal's next-candle window. This does not prove the quote was tradable."});
-      }
+    // Keep a pending quote-driven signal alive for only its declared entry
+    // window. Default callers still get exactly one next-candle window.
+    const oldPendingSide=Number(book.pendingSignal),oldPendingTime=Number(book.pendingSignalTime);
+    const oldPendingValid=quoteDriven&&!book.position&&[-1,1].includes(oldPendingSide)&&
+      Number.isSafeInteger(oldPendingTime)&&oldPendingTime>0;
+    const oldPendingWindowOpen=oldPendingValid&&
+      paperSignalWindowOpen(oldPendingTime,b.time,intervalMs,entryWindowBars);
+    if(oldPendingValid&&!oldPendingWindowOpen){
+      event(b,"CLOSED_SIGNAL_UNFILLED",{
+        side:oldPendingSide===1?"LONG":"SHORT",
+        signalCandleAt:new Date(oldPendingTime).toISOString(),
+        reason:"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY",
+        entryWindowBars,
+        note:"No observed-quote paper entry was saved within this signal's complete entry window. This does not prove the quote was tradable."
+      });
     }
-    book.pendingSignal=signals[i];
-    if(quoteDriven){
-      book.pendingSignalPolicy=signals[i]?
-        (options.signalPolicies?.[i]??"ORIGINAL_CONFIGURED_SIGNAL"):null;
-      book.pendingSignalTime=signals[i]?b.time:null;
-      book.pendingSignalAtr=signals[i]&&atr[i]>0?atr[i]:null;
+    if(quoteDriven&&!book.position&&oldPendingWindowOpen){
+      if(signals[i])event(b,"CLOSED_BAR_SIGNAL_DEFERRED",{
+        side:signals[i]===1?"LONG":"SHORT",
+        signalPolicy:options.signalPolicies?.[i]??"UNKNOWN",
+        pendingSignalPolicy:book.pendingSignalPolicy??null,
+        note:"A prior signal still owns this coin's bounded quote-entry window."
+      });
+    }else{
+      book.pendingSignal=signals[i];
+      if(quoteDriven){
+        book.pendingSignalPolicy=signals[i]?
+          (options.signalPolicies?.[i]??"ORIGINAL_CONFIGURED_SIGNAL"):null;
+        book.pendingSignalTime=signals[i]?b.time:null;
+        book.pendingSignalAtr=signals[i]&&atr[i]>0?atr[i]:null;
+      }
     }
     if(signals[i])event(b,"CLOSED_BAR_SIGNAL",{side:signals[i]===1?"LONG":"SHORT",
       signalPolicy:options.signalPolicies?.[i]??"ORIGINAL_CONFIGURED_SIGNAL",

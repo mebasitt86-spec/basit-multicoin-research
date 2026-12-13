@@ -70,3 +70,29 @@ test("quote status reports transport, strict execution and display freshness ind
   assert.deepEqual(expired.staleForDisplay,["BTC"]);
  }finally{obs.stop();}
 });
+
+
+test("REST bookTicker fallback records fresh executable quote and keeps websocket update sequence",()=>{
+ const o=new SpotQuoteObserver({coins:["FET","RENDER","APT"],WebSocketClass:null});
+ try{
+  const rest={symbol:"FETUSDT",bidPrice:"0.0861",bidQty:"2000",askPrice:"0.0862",askQty:"3000"};
+  assert.equal(o.receiveRestTicker(rest,t),true);
+  let q=o.quotes.get("FET");
+  assert.equal(q.source,"BINANCE_SPOT_REST_FALLBACK");
+  assert.equal(q.updateId,0);
+  assert.equal(quoteIsFresh(q,t+1000,1500),true);
+  const ws={data:{s:"FETUSDT",u:120,b:"0.08615",a:"0.08625",B:"1800",A:"2200"}};
+  assert.equal(o.receive(JSON.stringify(ws),t+1001),true);
+  q=o.quotes.get("FET");
+  assert.equal(q.source,"BINANCE_SPOT_BOOKTICKER_WS");
+  assert.equal(q.updateId,120);
+  assert.equal(o.receiveRestTicker({...rest,bidPrice:"0.0862"},t+1002),true);
+  assert.equal(o.quotes.get("FET").updateId,120);
+  assert.equal(o.receive(JSON.stringify({...ws,data:{...ws.data,u:121}}),t+1003),true);
+  assert.equal(o.quotes.get("FET").updateId,121);
+  assert.equal(o.receiveRestTicker({...rest,symbol:"BTCUSDT"},t+1004),false);
+  assert.equal(o.receiveRestTicker({...rest,askPrice:"0.08"},t+1004),false);
+  assert.equal(o.report(t+1005).quotes.FET.source,"BINANCE_SPOT_BOOKTICKER_WS");
+  assert.equal(o.report(t+1005).canCreateTrades,false);
+ }finally{o.stop();}
+});

@@ -459,7 +459,7 @@ function renderMatchedExits(r){
  if($("exitStudyStatus"))$("exitStudyStatus").textContent=r.matched+" matched · "+(r.states?.PENDING??0)+" pending · "+(r.states?.MISSING_BARS??0)+" missing data";
  host.innerHTML=Object.entries(r.methods??{}).map(([k,v])=>'<tr><td>'+e(k)+'</td><td>'+e(v.n)+'</td><td class="'+signedClass(v.net)+'">'+e(f(v.net,4))+'</td><td>'+e(v.wins)+'</td><td>'+e(f(v.profitFactor,2))+'</td><td>'+e(f(v.expectancy,4))+'</td></tr>').join("");
 }
-function renderV4FrequencyChallenger(r,error){
+function renderV4FrequencyChallenger(r,error,quoteCoverage){
  const status=$("v4FrequencyStatus"),summary=$("v4FrequencySummary"),host=$("v4FrequencyRows");
  if(!status||!summary||!host)return;
  if(authRequired||r?.mode!=="V4_FREQUENCY_CHALLENGER_FORWARD_PAPER"||
@@ -482,7 +482,12 @@ function renderV4FrequencyChallenger(r,error){
    '<span class="'+signedClass(r.realizedNetUSDT)+'">'+e(pnl(r.realizedNetUSDT))+"</span>"+
    " · Risk "+f(r.risk?.riskPct,2)+"% / trade · Max exposure "+
    f(r.risk?.maxExposurePct,1)+"% · Max open "+e(r.risk?.maxOpenPositions)+
-   " · "+e(r.note??"");
+   " · "+e(r.note??"")+
+   (quoteCoverage?" · Spot quotes "+e(quoteCoverage.strictFresh)+"/"+e(quoteCoverage.markets)+
+    " strict-fresh · "+e(quoteCoverage.staleForExecution?.length??"—")+" stale · REST "+
+    e(quoteCoverage.restFallback?.requests??0)+" batches / "+
+    e(quoteCoverage.restFallback?.accepted??0)+" fallback quotes"+
+    (quoteCoverage.restFallback?.lastError?" · "+e(quoteCoverage.restFallback.lastError):""):"");
  host.innerHTML=r.coins.map(x=>{
   const opened=x.open?
    "LONG · "+px(x.open.entry)+" / "+px(x.open.stop)+" / "+px(x.open.target):"—";
@@ -520,7 +525,7 @@ function renderSummary(){
  renderSpotVenues(s.spotVenueResearch);
  renderV7(s.v7Research,s.v7InitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
- renderV4FrequencyChallenger(s.v4FrequencyChallenger,s.v4FrequencyChallengerInitError);
+ renderV4FrequencyChallenger(s.v4FrequencyChallenger,s.v4FrequencyChallengerInitError,s.spotQuoteCoverage);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");

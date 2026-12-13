@@ -1802,7 +1802,7 @@ const server=http.createServer(async(req,res)=>{
        configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
        v4UniverseExpansion:activeV4Paper?{
         id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,activeMarkets:ACTIVE_V4_COINS.length,
-        quoteFallback:{source:"BINANCE_SPOT_BOOKTICKER_REST",enabled:true,updatedAt:expansionQuoteFallbackUpdatedAt,lastError:expansionQuoteFallbackError,busy:expansionQuoteFallbackBusy},
+        quoteFallback:{source:"BINANCE_SPOT_BOOKTICKER_REST",enabled:true,updatedAt:v4SpotQuoteFallbackUpdatedAt,lastError:v4SpotQuoteFallbackError,busy:v4SpotQuoteFallbackBusy,requests:v4SpotQuoteFallbackRequests,accepted:v4SpotQuoteFallbackAccepted,roundTripMs:v4SpotQuoteFallbackRoundTripMs,pausedUntil:v4SpotQuoteFallbackPausedUntil>Date.now()?new Date(v4SpotQuoteFallbackPausedUntil).toISOString():null},
         addedCoins:ACTIVE_V4_EXPANSION_COINS.map(coin=>{
          const q=quoteObserver.quotes.get(coin),now=Date.now();
          return {

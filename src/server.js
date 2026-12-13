@@ -529,6 +529,40 @@ const quoteObserver=new SpotQuoteObserver({
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });
+let expansionQuoteFallbackBusy=false,lastExpansionQuoteFallbackAt=0;
+let expansionQuoteFallbackError=null,expansionQuoteFallbackUpdatedAt=null;
+async function refreshV4ExpansionSpotQuoteFallback(){
+ if(!activeV4Paper||!PAPER_SPOT_QUOTE_OBSERVER||expansionQuoteFallbackBusy)return;
+ const now=Date.now();
+ const stale=ACTIVE_V4_EXPANSION_COINS.filter(coin=>{
+  const q=quoteObserver.quotes.get(coin);
+  return !q||!Number.isSafeInteger(q.receivedAt)||q.receivedAt>now||now-q.receivedAt>1000;
+ });
+ if(!stale.length||now-lastExpansionQuoteFallbackAt<750)return;
+ expansionQuoteFallbackBusy=true;lastExpansionQuoteFallbackAt=now;
+ try{
+  const url=new URL("https://data-api.binance.vision/api/v3/ticker/bookTicker");
+  url.searchParams.set("symbols",JSON.stringify(stale.map(coin=>coin+"USDT")));
+  const response=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(5000)});
+  if(!response.ok)throw Error("BINANCE_SPOT_BOOKTICKER_HTTP_"+response.status);
+  const rows=await response.json();
+  if(!Array.isArray(rows))throw Error("BINANCE_SPOT_BOOKTICKER_INVALID_RESPONSE");
+  const receivedAt=Date.now();let accepted=0;
+  for(const row of rows){
+   if(ACTIVE_V4_EXPANSION_COINS.includes(String(row?.symbol??"").slice(0,-4))&&
+      quoteObserver.receiveRestTicker(row,receivedAt))accepted++;
+  }
+  const missing=stale.filter(coin=>{
+   const q=quoteObserver.quotes.get(coin);
+   return !q||receivedAt-q.receivedAt>1500;
+  });
+  if(missing.length)throw Error("BINANCE_SPOT_BOOKTICKER_MISSING_"+missing.join("_"));
+  expansionQuoteFallbackError=null;expansionQuoteFallbackUpdatedAt=new Date(receivedAt).toISOString();
+  if(accepted)console.log("V4_EXPANSION_REST_QUOTES "+JSON.stringify({
+   accepted,coins:stale,source:"BINANCE_SPOT_BOOKTICKER_REST_FALLBACK",paperOnly:true,realOrders:false}));
+ }catch(err){expansionQuoteFallbackError=String(err?.message??err).slice(0,140);}
+ finally{expansionQuoteFallbackBusy=false;}
+}
 let v8LeverageChallenger=null,v8LeverageChallengerInitError=null;
 if(activeV4Paper&&v8Paper){
  try{v8LeverageChallenger=await new V8SpotStructureLeverageChallenger(process.env.DATA_DIR).init();}
@@ -1682,12 +1716,17 @@ const server=http.createServer(async(req,res)=>{
        configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
        v4UniverseExpansion:activeV4Paper?{
         id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,activeMarkets:ACTIVE_V4_COINS.length,
-        addedCoins:ACTIVE_V4_EXPANSION_COINS.map(coin=>({
+        quoteFallback:{source:"BINANCE_SPOT_BOOKTICKER_REST",enabled:true,updatedAt:expansionQuoteFallbackUpdatedAt,lastError:expansionQuoteFallbackError,busy:expansionQuoteFallbackBusy},
+        addedCoins:ACTIVE_V4_EXPANSION_COINS.map(coin=>{
+         const q=quoteObserver.quotes.get(coin),now=Date.now();
+         return {
          coin,initialized:!!activeV4Paper.state.books[coin],
          lastProcessedAt:activeV4Paper.state.books[coin]?.lastProcessedTime!=null?new Date(activeV4Paper.state.books[coin].lastProcessedTime).toISOString():null,
          open:!!activeV4Paper.state.books[coin]?.position,
-         closed:activeV4Paper.state.books[coin]?.trades?.filter(t=>t.universeExpansion?.id===ACTIVE_V4_UNIVERSE_EXPANSION_ID).length??0
-        })),
+         closed:activeV4Paper.state.books[coin]?.trades?.filter(t=>t.universeExpansion?.id===ACTIVE_V4_UNIVERSE_EXPANSION_ID).length??0,
+         quoteFresh:!!(q&&now>=q.receivedAt&&now-q.receivedAt<=1500),quoteAgeMs:q?now-q.receivedAt:null,
+         quoteSource:q?.source??null,bid:q&&now-q.receivedAt<=1500?q.bid:null,ask:q&&now-q.receivedAt<=1500?q.ask:null
+        };}),
         forwardOnly:true,newBooksInitiallyEmpty:true,existingPositionsUnchanged:true,
         historyImported:false,paperOnly:true,realOrders:false,autoPromotion:false
        }:null,
@@ -2328,6 +2367,11 @@ server.listen(PORT,HOST,()=>{
   }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
+    if(activeV4Paper&&ACTIVE_V4_EXPANSION_COINS.length){
+     const runExpansionQuotes=()=>void refreshV4ExpansionSpotQuoteFallback();
+     setTimeout(runExpansionQuotes,250).unref();
+     setInterval(runExpansionQuotes,1000).unref();
+    }
     if(spotLeverageOverlay){
       void syncSpotLeverageOverlay();
       setInterval(()=>void syncSpotLeverageOverlay(),1000).unref();

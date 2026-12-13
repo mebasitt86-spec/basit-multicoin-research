@@ -1930,6 +1930,19 @@ const server=http.createServer(async(req,res)=>{
         quoteObserver.quotes,DEFAULT_COSTS),
         v4FrequencyChallenger:v4FrequencyChallenger?.snapshot(Date.now(),
           quoteObserver.quotes,DEFAULT_COSTS)??{enabled:false,error:v4FrequencyChallengerInitError},
+        v4FrequencyChallengerInitError,
+        spotQuoteCoverage:(()=>{
+          const q=quoteObserver.report();
+          return {markets:q.markets,strictFresh:q.marketsStrictFresh,
+            staleForExecution:q.staleForExecution,
+            websocketValidCount:q.websocketValidCount,restValidCount:q.restValidCount,
+            restFallback:{enabled:!!activeV4Paper,requests:v4SpotQuoteFallbackRequests,
+              accepted:v4SpotQuoteFallbackAccepted,roundTripMs:v4SpotQuoteFallbackRoundTripMs,
+              lastUpdatedAt:v4SpotQuoteFallbackUpdatedAt,
+              pausedUntil:v4SpotQuoteFallbackPausedUntil>Date.now()?
+                new Date(v4SpotQuoteFallbackPausedUntil).toISOString():null,
+              lastError:v4SpotQuoteFallbackError}};
+        })(),
         telegramNotifications:v4Telegram?.health()??null,
         activeSpotLeverage:spotLeverageOverlay?.snapshot({quotes:quoteObserver.quotes,now:Date.now()})??null,activeSpotLeverageInitError:spotLeverageOverlayInitError,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v8aForwardResearch:v8aPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8aInitError,v8bForwardResearch:v8bPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8bInitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,

@@ -27,6 +27,15 @@ export function validGoldQuote(q,now){
  const at=Date.parse(q?.quoteAt??"");
  return q?.symbol===SYMBOL&&q?.venue==="BITGET"&&q?.state==="SAMPLE_VERIFIED"&&[q.bid,q.ask,q.bidQty,q.askQty].every(v=>finite(v)&&v>0)&&q.ask>=q.bid&&finite(at)&&at<=now&&now-at<=10000;
 }
+// Keep the freshest valid book, but never let quote ordering suppress candle processing.
+export function freshestValidGoldQuote(current,incoming,now){
+ const currentValid=validGoldQuote(current,now)?current:null;
+ const incomingValid=validGoldQuote(incoming,now)?incoming:null;
+ if(!currentValid)return incomingValid?structuredClone(incomingValid):null;
+ if(!incomingValid)return structuredClone(currentValid);
+ return structuredClone(Date.parse(incomingValid.quoteAt)>Date.parse(currentValid.quoteAt)
+  ?incomingValid:currentValid);
+}
 const decision=(g,now,reason,detail={})=>{g.decisions.push({at:new Date(now).toISOString(),reason,...detail});g.decisions=g.decisions.slice(-100);};
 export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal){
  if(!validGoldQuote(q,now))return false;
@@ -71,7 +80,7 @@ export class BitgetGoldPaper {
  constructor(dir){this.file=join(dir,"bitget-xau-paper-v1.json");this.dir=dir;this.state=null;this.quote=null;this.disabled=false;}
  async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state=seed();}
  const g=this.state;if(g.version!==1||g.venue!=="BITGET"||g.symbol!==SYMBOL||g.realOrders!==false||g.paperOnly!==true||!finite(g.equity)||g.equity<0||!Array.isArray(g.trades)||!Array.isArray(g.decisions))throw Error("INVALID_BITGET_GOLD_LEDGER");return this;}
- async observe(b,q,now){if(this.disabled||!this.state)return;if(validGoldQuote(q,now)&&this.quote&&Date.parse(q.quoteAt)<Date.parse(this.quote.quoteAt))return;this.quote=validGoldQuote(q,now)?structuredClone(q):null;const next=structuredClone(this.state);if(!advanceBitgetGold(next,b,q,now))return;
+ async observe(b,q,now){if(this.disabled||!this.state)return;this.quote=freshestValidGoldQuote(this.quote,q,now);const next=structuredClone(this.state);if(!advanceBitgetGold(next,b,this.quote,now))return;
  try{const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;}catch(e){this.disabled=true;throw e;}}
  report(now=Date.now()){const g=this.state??seed(),p=g.position,q=this.quote,valid=validGoldQuote(q,now),exit=p&&valid?(p.side===1?q.bid:q.ask)*(1-p.side*SLIP/10000):null,unrealized=p?(exit===null?null:p.side*p.qty*(exit-p.entry)-p.entryFee-p.qty*exit*FEE/10000):0;
  return {...structuredClone(g),asOf:new Date(now).toISOString(),quoteAt:q?.quoteAt??null,quoteSource:q?.source??"BITGET_REST_SAMPLE",bid:valid?q.bid:null,ask:valid?q.ask:null,enabled:!this.disabled&&!!this.state,quoteFresh:valid,exitDepthSufficient:p&&valid?(p.side===1?q.bidQty:q.askQty)>=p.qty:null,unrealizedPnl:unrealized,realizedPnl:g.equity-g.initialCapital,markedEquity:unrealized===null?null:g.equity+unrealized,qualified:false,warning:"Sampled Bitget quotes (not continuous execution); stops may be missed between samples; fees/slippage assumed, no funding, liquidation or real orders. Independent from V4/V5 and Binance."};}

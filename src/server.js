@@ -1800,6 +1800,25 @@ const server=http.createServer(async(req,res)=>{
       expansionResearch:expansionObserver?(()=>{const r=expansionObserver.report();return {mode:r.mode,asOf:r.asOf,additionalCoins:r.additionalCoins,profiles:r.profiles,current:r.current,errors:r.errors,signals:r.signals,realOrders:false,paperEntriesCreated:false};})():{enabled:false,initError:expansionInitError},
       v4Telegram:v4Telegram?.health()??{
        configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
+       v4FrequencyChallenger:v4FrequencyChallenger?(()=>{
+        const r=v4FrequencyChallenger.snapshot(Date.now(),quoteObserver.quotes,DEFAULT_COSTS);
+        const processed=r.coins.map(x=>x.lastProcessedAt).filter(Boolean).sort();
+        return {id:r.id,enabled:true,asOf:r.asOf,startedAt:r.startedAt,
+         markets:r.markets,initialized:r.initialized,lastProcessedAt:processed.at(-1)??null,
+         pendingSignals:r.pendingSignals,openPositions:r.openPositions,
+         entries:r.entries,closedTrades:r.closedTrades,realizedNetUSDT:r.realizedNetUSDT,
+         scanErrorCount:Object.keys(v4FrequencyChallenger.errors).length,
+         risk:r.risk,forwardOnly:true,historyImported:false,autoPromotion:false,
+         paperOnly:true,realOrders:false,profitabilityProven:false};
+       })():{enabled:false,initError:v4FrequencyChallengerInitError,
+         paperOnly:true,realOrders:false},
+       bitgetGoldQuoteHealth:bitgetGoldPaper?(()=>{
+        const r=bitgetGoldPaper.report();
+        return {...goldQuoteStats,stream:goldStream.health(),quoteFresh:r.quoteFresh,
+         quoteAt:r.quoteAt,lastBarAt:Number.isSafeInteger(r.lastBar)?
+          new Date(r.lastBar).toISOString():null,open:!!r.position,
+         closed:r.trades.length,realOrders:false};
+       })():{enabled:false,initError:bitgetGoldInitError,realOrders:false},
        v4UniverseExpansion:activeV4Paper?{
         id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,activeMarkets:ACTIVE_V4_COINS.length,
         quoteFallback:{source:"BINANCE_SPOT_BOOKTICKER_REST",enabled:true,updatedAt:v4SpotQuoteFallbackUpdatedAt,lastError:v4SpotQuoteFallbackError,busy:v4SpotQuoteFallbackBusy,requests:v4SpotQuoteFallbackRequests,accepted:v4SpotQuoteFallbackAccepted,roundTripMs:v4SpotQuoteFallbackRoundTripMs,pausedUntil:v4SpotQuoteFallbackPausedUntil>Date.now()?new Date(v4SpotQuoteFallbackPausedUntil).toISOString():null},

@@ -86,13 +86,16 @@ test("REST bookTicker fallback records fresh executable quote and keeps websocke
   q=o.quotes.get("FET");
   assert.equal(q.source,"BINANCE_SPOT_BOOKTICKER_WS");
   assert.equal(q.updateId,120);
-  assert.equal(o.receiveRestTicker({...rest,bidPrice:"0.0862"},t+1002),true);
+  assert.equal(o.receiveRestTicker({...rest,bidPrice:"0.0862"},t+1002),false,
+    "fresh WebSocket quote must not be overwritten by a REST response");
   assert.equal(o.quotes.get("FET").updateId,120);
   assert.equal(o.receive(JSON.stringify({...ws,data:{...ws.data,u:121}}),t+1003),true);
   assert.equal(o.quotes.get("FET").updateId,121);
   assert.equal(o.receiveRestTicker({...rest,symbol:"BTCUSDT"},t+1004),false);
   assert.equal(o.receiveRestTicker({...rest,askPrice:"0.08"},t+1004),false);
   assert.equal(o.report(t+1005).quotes.FET.source,"BINANCE_SPOT_BOOKTICKER_WS");
+  assert.equal(o.report(t+1005).restValidCount,1);
+  assert.equal(o.report(t+1005).websocketValidCount,1);
   assert.equal(o.report(t+1005).canCreateTrades,false);
  }finally{o.stop();}
 });

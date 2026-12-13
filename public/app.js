@@ -1485,8 +1485,37 @@ function renderOriginalScannerStatus(){
   currentGate+ownOpportunity+sampleDescription+
   '<small class="chart-original-note">Entry-gate counters are capped, in-memory checks since deployment. They are NOT separate missed trades, real fills, or reconstructed historical quotes.</small>'+contradict;
 }
+
+function renderV4FrequencyResearch(){
+ const host=el("v4FrequencyResearch");if(!host)return;
+ const research=model?.v4FrequencyResearch;
+ if(!research){
+  host.innerHTML='<span class="monitor-risk-radar-empty">Independent frequency test data is not available.</span>';return;
+ }
+ const cell=(label,value,note,watch=false)=>
+  '<div class="risk-radar-cell'+(watch?' risk-radar-watch':'')+'"><small>'+html(label)+
+  '</small><strong>'+html(value)+'</strong><span>'+html(note)+'</span></div>';
+ const renderSide=(name,s,side)=>{
+  if(s?.enabled===false)return cell(name,"UNAVAILABLE",s?.initError??"Research engine not initialized",true);
+  const pending=(s.pendingSignals??0),open=(s.openPositions??0);
+  const status=[open+" open",pending+" pending"].join(" · ");
+  const net=Number.isFinite(s.realizedNetUSDT)?num(s.realizedNetUSDT,4)+" USDT":"Not available";
+  const sample=(s.closedTrades??0)+" closed · "+(s.entries??0)+" entries";
+  const top=(s.coins??[]).filter(x=>x.open||x.pending).slice(0,4).map(x=>
+    x.coin+" "+(x.open?.side??x.pending??side)).join(", ");
+  return cell(name,status,sample+" · simulated net "+net+
+    (top?" · "+top:" · waiting for qualifying setup"),open>0||pending>0);
+ };
+ host.innerHTML=
+  renderSide("Long frequency test",research.long,"LONG")+
+  renderSide("Short frequency test",research.short,"SHORT")+
+  cell("Safety / validation","PAPER ONLY",
+   "0.05% risk per position · separate virtual wallets · no live orders · no auto-promotion")+
+  '<div class="risk-radar-cell"><small>Purpose</small><strong>Measure frequency separately</strong><span>These candidates do not change original V4 signals, existing positions, stops, or P&amp;L. Profitability is not established.</span></div>';
+}
+
 function renderMonitor(){
-  renderOriginalPulse();renderOriginalExitResearch();renderOriginalScannerStatus();
+  renderOriginalPulse();renderOriginalExitResearch();renderOriginalScannerStatus();renderV4FrequencyResearch();
  const panel=el("overviewPanel");if(!panel)return;
  const status=el("monitorStatus"),updated=el("monitorUpdated"),kpis=el("monitorKpis");
  if(!model){

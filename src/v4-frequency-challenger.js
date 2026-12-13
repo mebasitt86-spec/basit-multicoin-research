@@ -9,7 +9,7 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
-import {v4FrequencyLongSignals,V4_FREQUENCY_CHALLENGER_ID} from "./v4-frequency-challenger-signals.js";
+import {v4FrequencyLongSignals,V4_FREQUENCY_CHALLENGER_ID,v4FrequencyShortSignals,V4_SHORT_FREQUENCY_CHALLENGER_ID} from "./v4-frequency-challenger-signals.js";
 
 export const V4_FREQUENCY_COINS=Object.freeze([
   ...COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="TON"),
@@ -25,26 +25,33 @@ const profileFor=coin=>({...defaultCoinConfig(coin),coin,enabled:true,
   riskPct:V4_FREQUENCY_LIMITS.riskPct,
   maxExposurePct:V4_FREQUENCY_LIMITS.maxExposurePct,
   stopAtr:1.7,targetAtr:3.1,maxHoldingBars:32,exitMode:"fixed",
-  comment:"Independent V4 frequency challenger; long-only; reduced-risk; paper only."});
-const seed=now=>({version:1,id:V4_FREQUENCY_CHALLENGER_ID,startedAt:now,
+  comment:"Independent V4 frequency challenger; isolated directional test; reduced-risk; paper only."});
+const seed=(now,id=V4_FREQUENCY_CHALLENGER_ID)=>({version:1,id,startedAt:now,
   paperOnly:true,realOrders:false,autoPromotion:false,
   risk:{...V4_FREQUENCY_LIMITS,maxOpenPositions:MAX_OPEN},
   profiles:Object.fromEntries(V4_FREQUENCY_COINS.map(c=>[c,profileFor(c)])),
   books:Object.fromEntries(V4_FREQUENCY_COINS.map(c=>[c,null]))});
 
 export class V4FrequencyChallenger{
-  constructor(dir,{clock=Date.now,signalFn=v4FrequencyLongSignals}={}){
+  constructor(dir,{clock=Date.now,signalFn=v4FrequencyLongSignals,
+    id=V4_FREQUENCY_CHALLENGER_ID,fileName="v4-frequency-challenger-v1.json",
+    allowedSides=[1],hypotheses=["RELAXED_TREND_RECLAIM_LONG",
+      "SHORTER_LOOKBACK_SWEEP_RECLAIM_LONG"]}={}){
     this.dir=resolve(dir);
-    this.file=join(this.dir,"v4-frequency-challenger-v1.json");
-    this.clock=clock;this.signalFn=signalFn;this.state=null;
-    this.queue=Promise.resolve();this.errors={};this.denials={};
+    this.file=join(this.dir,fileName);
+    this.clock=clock;this.signalFn=signalFn;this.id=id;
+    this.allowedSides=Object.freeze([...allowedSides]);
+    this.hypotheses=Object.freeze([...hypotheses]);
+    this.direction=this.allowedSides.length===1?
+      (this.allowedSides[0]===1?"LONG":"SHORT"):"BIDIRECTIONAL";
+    this.state=null;this.queue=Promise.resolve();this.errors={};this.denials={};
   }
   async init(){
     await mkdir(this.dir,{recursive:true});
     try{this.state=JSON.parse(await readFile(this.file,"utf8"));}
-    catch(e){if(e.code!=="ENOENT")throw e;this.state=seed(this.clock());}
+    catch(e){if(e.code!=="ENOENT")throw e;this.state=seed(this.clock(),this.id);}
     const d=this.state;
-    if(d?.version!==1||d.id!==V4_FREQUENCY_CHALLENGER_ID||
+    if(d?.version!==1||d.id!==this.id||
       d.paperOnly!==true||d.realOrders!==false||d.autoPromotion!==false||
       !Number.isSafeInteger(d.startedAt)||!d.profiles||!d.books||
       Object.keys(d.books).length!==V4_FREQUENCY_COINS.length||
@@ -86,7 +93,8 @@ export class V4FrequencyChallenger{
         return {changed:false,reason:"NO_NEW_CLOSED_BAR"};
       const model=this.signalFn(bars);
       if(!Array.isArray(model?.signals)||!Array.isArray(model?.policies)||
-        model.signals.length!==bars.length||model.policies.length!==bars.length)
+        model.signals.length!==bars.length||model.policies.length!==bars.length||
+        model.signals.some(s=>s!==0&&!this.allowedSides.includes(s)))
         throw Error("INVALID_V4_FREQUENCY_SIGNAL_OUTPUT");
       // On recovery, replay bar management but never create missed historical signals.
       const signals=model.signals.map((s,i)=>i===bars.length-1&&
@@ -98,17 +106,18 @@ export class V4FrequencyChallenger{
       d.books[coin]=next.book;delete this.errors[coin];
       return {changed:true,kind:"CLOSED_CANDLE_SCAN",coin,
         processed:new Date(next.book.lastProcessedTime).toISOString(),
-        newCandles:next.newCandles,signal:signals.at(-1)===1?"LONG":null,
+        newCandles:next.newCandles,signal:this.allowedSides.includes(signals.at(-1))?this.sideLabel(signals.at(-1)):null,
         policy:policies.at(-1)||null,latestDecision:model.latestDecision,
-        pending:next.book.pendingSignal===1?"LONG":null,
+        pending:this.allowedSides.includes(next.book.pendingSignal)?this.sideLabel(next.book.pendingSignal):null,
         entryWindowBars:2,historyImported:false,realOrders:false};
     });
   }
+  sideLabel(side){return side===1?"LONG":side===-1?"SHORT":"NONE";}
   observedQuote(coin,quote,costs={},now=this.clock()){
     if(!V4_FREQUENCY_COINS.includes(coin))
       return Promise.resolve({changed:false,reason:"OUTSIDE_V4_FREQUENCY_UNIVERSE"});
     const book=this.state?.books?.[coin],profile=this.state?.profiles?.[coin];
-    if(!book||(!book.position&&book.pendingSignal!==1))
+    if(!book||(!book.position&&!this.allowedSides.includes(Number(book.pendingSignal))))
       return Promise.resolve({changed:false,reason:"IDLE"});
     const limits={maxAgeMs:V4_FREQUENCY_LIMITS.maxAgeMs,
       maxSpreadBps:V4_FREQUENCY_LIMITS.maxSpreadBps,
@@ -130,7 +139,7 @@ export class V4FrequencyChallenger{
         applySpotPaperEntry(current,quote,d.profiles[coin],costs,commitAt,limits);
       if(!result.changed){this.denials[coin]=result.reason;return result;}
       if(!current.position&&result.position){
-        const attribution={id:V4_FREQUENCY_CHALLENGER_ID,
+        const attribution={id:this.id,
           riskPct:V4_FREQUENCY_LIMITS.riskPct,
           maxExposurePct:V4_FREQUENCY_LIMITS.maxExposurePct,
           entryWindowBars:V4_FREQUENCY_LIMITS.entryWindowBars,
@@ -142,7 +151,7 @@ export class V4FrequencyChallenger{
       }
       d.books[coin]=result.book;delete this.denials[coin];
       return {changed:true,coin,kind:result.trade?"EXIT":"ENTRY",
-        side:result.trade?.side??"LONG",
+        side:result.trade?.side??this.sideLabel(result.position?.side),
         price:result.trade?.exitPrice??result.position?.entry??null,
         netPnl:result.trade?.netPnl??null,
         policy:result.trade?.signalPolicy??result.position?.signalPolicy??null,
@@ -162,9 +171,9 @@ export class V4FrequencyChallenger{
       return {coin,initialized:!!book,
         lastProcessedAt:Number.isSafeInteger(book?.lastProcessedTime)?
           new Date(book.lastProcessedTime).toISOString():null,
-        pending:book?.pendingSignal===1?"LONG":null,
+        pending:this.allowedSides.includes(Number(book?.pendingSignal))?this.sideLabel(Number(book.pendingSignal)):null,
         pendingPolicy:book?.pendingSignalPolicy??null,
-        open:position?{side:"LONG",entry:position.entry,stop:position.stop,
+        open:position?{side:this.sideLabel(position.side),entry:position.entry,stop:position.stop,
           target:position.target,qty:position.qty,
           enteredAt:new Date(position.entryTime).toISOString(),
           policy:position.signalPolicy??null}:null,
@@ -182,7 +191,7 @@ export class V4FrequencyChallenger{
     const losses=allTrades.filter(t=>Number(t.netPnl)<0);
     const grossWin=wins.reduce((n,t)=>n+Number(t.netPnl),0);
     const grossLoss=losses.reduce((n,t)=>n+Math.abs(Number(t.netPnl)),0);
-    return {mode:"V4_FREQUENCY_CHALLENGER_FORWARD_PAPER",id:V4_FREQUENCY_CHALLENGER_ID,
+    return {mode:"V4_FREQUENCY_CHALLENGER_FORWARD_PAPER",id:this.id,
       asOf:new Date(now).toISOString(),
       startedAt:new Date(this.state.startedAt).toISOString(),
       engine:"v4_frequency_challenger",timeframe:TIMEFRAME,
@@ -191,7 +200,7 @@ export class V4FrequencyChallenger{
       independentFromActiveV4:true,activeV4LongGuardUnchanged:true,
       separateStateFile:"v4-frequency-challenger-v1.json",
       historyImported:false,autoPromotion:false,profitabilityProven:false,
-      hypotheses:["RELAXED_TREND_RECLAIM_LONG","SHORTER_LOOKBACK_SWEEP_RECLAIM_LONG"],
+      hypotheses:this.hypotheses,
       risk:{...V4_FREQUENCY_LIMITS,maxOpenPositions:MAX_OPEN},
       initialized:coins.filter(c=>c.initialized).length,
       openPositions:open,pendingSignals:coins.filter(c=>c.pending).length,
@@ -201,7 +210,21 @@ export class V4FrequencyChallenger{
       winRatePct:allTrades.length?Number((wins.length/allTrades.length*100).toFixed(2)):null,
       profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):null,
       coins,
-      note:"Independent long-only challenger with 0.05% risk per trade, 2% max exposure, four concurrent positions maximum and two completed 30m entry candles. Each coin has its own 1,000 USDT virtual wallet. No funding/borrow costs; not proven profitable."
+      note:"Independent "+this.direction.toLowerCase()+" frequency challenger with 0.05% risk per trade, 2% max exposure, four concurrent positions maximum and two completed 30m entry candles. Each coin has its own 1,000 USDT virtual wallet. No funding/borrow costs; not proven profitable."
     };
+  }
+}
+
+
+export class V4ShortFrequencyChallenger extends V4FrequencyChallenger{
+  constructor(dir,options={}){
+    super(dir,{
+      ...options,
+      signalFn:options.signalFn??v4FrequencyShortSignals,
+      id:V4_SHORT_FREQUENCY_CHALLENGER_ID,
+      fileName:"v4-short-frequency-challenger-v1.json",
+      allowedSides:[-1],
+      hypotheses:["RELAXED_TREND_PULLBACK_SHORT","FAILED_BREAKOUT_REJECTION_SHORT"]
+    });
   }
 }

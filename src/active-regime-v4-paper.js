@@ -3,7 +3,7 @@
 import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {randomUUID} from "node:crypto";
-import {COINS,NON_BINANCE,defaultCoinConfig} from "./config.js";
+import {COINS,NON_BINANCE,V4_EXPANSION_SPOT_COINS,defaultCoinConfig} from "./config.js";
 import {advancePaper} from "./paper.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
@@ -26,10 +26,12 @@ import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
  V4_STANDARD_MIN_NET_REFERENCE_R} from "./v4-portfolio-entry-slots.js";
 
-export const ACTIVE_V4_EXPANSION_COINS=Object.freeze(["FET","RENDER","APT"]);
+export const ACTIVE_V4_EXPANSION_COINS=Object.freeze([...V4_EXPANSION_SPOT_COINS]);
 export const ACTIVE_V4_UNIVERSE_EXPANSION_ID="V4_UNIVERSE_EXPANSION_20261213";
-export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
- !NON_BINANCE.has(c)&&c!=="TON"));
+export const ACTIVE_V4_COINS=Object.freeze([
+ ...COINS.filter(c=>!NON_BINANCE.has(c)&&c!=="TON"),
+ ...V4_EXPANSION_SPOT_COINS
+]);
 export const ACTIVE_V4_EXPERIMENT="ACTIVE_REGIME_SWEEP_CONFIRMATION_V4_20261124";
 const TF="30m";
 const profileFor=coin=>({

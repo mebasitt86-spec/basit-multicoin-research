@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {advanceBitgetGold,validGoldQuote,goldBitgetSignal,BitgetGoldPaper} from "../src/bitget-gold-paper.js";
+import {advanceBitgetGold,validGoldQuote,freshestValidGoldQuote,goldBitgetSignal,BitgetGoldPaper} from "../src/bitget-gold-paper.js";
 import {mkdtemp,rm,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -54,6 +54,28 @@ test("quote-only observation updates exits but cannot open a new candle entry",(
  advanceBitgetGold(g,null,quote(t),t,sig(1));assert.equal(g.position,null);assert.equal(g.lastBar,bars.at(-1).time);
  advanceBitgetGold(g,later,quote(t),t,sig(1));const p=g.position;assert.ok(p);
  advanceBitgetGold(g,null,quote(t+1000,p.stop-1,p.stop-.99),t+1000,sig(1));assert.equal(g.position,null);assert.equal(g.trades.length,1);
+});
+
+test("a newer WebSocket quote is retained while an older REST quote cannot suppress a new candle",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"bitget-xau-quote-order-"));try{
+  const engine=await new BitgetGoldPaper(dir).init();
+  await engine.observe(bars,quote(),now);
+  await engine.observe(null,quote(t),t);
+  const streamQuoteAt=engine.quote.quoteAt;
+  await engine.observe(later,quote(t-1000,3599,3599.01),t+1000);
+  assert.equal(engine.state.lastBar,later.at(-1).time);
+  assert.equal(engine.state.decisions.at(-1).reason,"NO_SIGNAL");
+  assert.equal(engine.quote.quoteAt,streamQuoteAt);
+  const saved=JSON.parse(await readFile(join(dir,"bitget-xau-paper-v1.json"),"utf8"));
+  assert.equal(saved.lastBar,later.at(-1).time);
+  assert.equal(saved.decisions.at(-1).reason,"NO_SIGNAL");
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test("freshest quote selection keeps the newest valid quote and rejects expired quotes",()=>{
+ const current=quote(now),newer=quote(now+1000),older=quote(now-1000);
+ assert.equal(freshestValidGoldQuote(current,older,now+1000).quoteAt,current.quoteAt);
+ assert.equal(freshestValidGoldQuote(current,newer,now+1000).quoteAt,newer.quoteAt);
+ assert.equal(freshestValidGoldQuote(quote(now-11000),null,now),null);
 });
 
 test("processes a consecutive closed Bitget candle when publication is delayed but still within 12 minutes",()=>{

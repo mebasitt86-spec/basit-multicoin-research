@@ -459,6 +459,44 @@ function renderMatchedExits(r){
  if($("exitStudyStatus"))$("exitStudyStatus").textContent=r.matched+" matched · "+(r.states?.PENDING??0)+" pending · "+(r.states?.MISSING_BARS??0)+" missing data";
  host.innerHTML=Object.entries(r.methods??{}).map(([k,v])=>'<tr><td>'+e(k)+'</td><td>'+e(v.n)+'</td><td class="'+signedClass(v.net)+'">'+e(f(v.net,4))+'</td><td>'+e(v.wins)+'</td><td>'+e(f(v.profitFactor,2))+'</td><td>'+e(f(v.expectancy,4))+'</td></tr>').join("");
 }
+function renderV4FrequencyChallenger(r,error){
+ const status=$("v4FrequencyStatus"),summary=$("v4FrequencySummary"),host=$("v4FrequencyRows");
+ if(!status||!summary||!host)return;
+ if(authRequired||r?.mode!=="V4_FREQUENCY_CHALLENGER_FORWARD_PAPER"||
+    r.paperOnly!==true||r.realOrders!==false||r.independentFromActiveV4!==true||
+    r.activeV4LongGuardUnchanged!==true||r.autoPromotion!==false||
+    !Array.isArray(r.coins)){
+  status.textContent="Unavailable";
+  summary.textContent=error?"Challenger unavailable: "+String(error).slice(0,140):
+   "Waiting for a validated independent paper snapshot.";
+  host.innerHTML='<tr><td colspan="6">No verified challenger data.</td></tr>';
+  return;
+ }
+ status.textContent=r.markets+" markets · "+r.openPositions+" open · "+
+   r.pendingSignals+" pending · "+r.closedTrades+" closed";
+ summary.innerHTML="<b>Forward paper only</b> · Started "+e(riya(r.startedAt))+
+   " Riyadh · "+r.initialized+"/"+r.markets+" initialized · "+r.entries+
+   " saved entries · "+r.closedTrades+" closed · "+r.wins+" wins / "+r.losses+
+   " losses · Win rate "+(Number.isFinite(r.winRatePct)?f(r.winRatePct,1)+"%":"—")+
+   " · Profit factor "+f(r.profitFactor,2)+" · Realized net "+
+   '<span class="'+signedClass(r.realizedNetUSDT)+'">'+e(pnl(r.realizedNetUSDT))+"</span>"+
+   " · Risk "+f(r.risk?.riskPct,2)+"% / trade · Max exposure "+
+   f(r.risk?.maxExposurePct,1)+"% · Max open "+e(r.risk?.maxOpenPositions)+
+   " · "+e(r.note??"");
+ host.innerHTML=r.coins.map(x=>{
+  const opened=x.open?
+   "LONG · "+px(x.open.entry)+" / "+px(x.open.stop)+" / "+px(x.open.target):"—";
+  const unreal=x.open?(Number.isFinite(x.mark?.netUnrealizedUSDT)?
+    pnl(x.mark.netUnrealizedUSDT):"NOT PRICED"):"—";
+  return "<tr><td><b>"+e(x.coin)+"</b></td><td>"+
+   e(x.pending?(x.pending+" · "+(x.pendingPolicy??"")):"—")+"</td><td>"+
+   e(opened)+"</td><td class=\""+signedClass(x.mark?.netUnrealizedUSDT)+"\">"+
+   e(unreal)+"</td><td>"+e(x.closed)+" / <span class=\""+signedClass(x.realizedNetUSDT)+"\">"+
+   e(pnl(x.realizedNetUSDT))+"</span></td><td>"+
+   e(x.lastGate??x.error??"—")+"</td></tr>";
+ }).join("")||'<tr><td colspan="6">No market rows.</td></tr>';
+}
+
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
@@ -482,6 +520,7 @@ function renderSummary(){
  renderSpotVenues(s.spotVenueResearch);
  renderV7(s.v7Research,s.v7InitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
+ renderV4FrequencyChallenger(s.v4FrequencyChallenger,s.v4FrequencyChallengerInitError);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");

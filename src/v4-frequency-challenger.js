@@ -38,7 +38,7 @@ export class V4FrequencyChallenger{
     allowedSides=[1],hypotheses=["RELAXED_TREND_RECLAIM_LONG",
       "SHORTER_LOOKBACK_SWEEP_RECLAIM_LONG"]}={}){
     this.dir=resolve(dir);
-    this.file=join(this.dir,fileName);
+    this.file=join(this.dir,fileName);this.fileName=fileName;
     this.clock=clock;this.signalFn=signalFn;this.id=id;
     this.allowedSides=Object.freeze([...allowedSides]);
     this.hypotheses=Object.freeze([...hypotheses]);
@@ -198,7 +198,7 @@ export class V4FrequencyChallenger{
       universe:V4_FREQUENCY_COINS,markets:V4_FREQUENCY_COINS.length,
       paperOnly:true,realOrders:false,liveExecutionEnabled:false,
       independentFromActiveV4:true,activeV4LongGuardUnchanged:true,
-      separateStateFile:"v4-frequency-challenger-v1.json",
+      separateStateFile:this.fileName,
       historyImported:false,autoPromotion:false,profitabilityProven:false,
       hypotheses:this.hypotheses,
       risk:{...V4_FREQUENCY_LIMITS,maxOpenPositions:MAX_OPEN},

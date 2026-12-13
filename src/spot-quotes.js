@@ -54,12 +54,37 @@ export class SpotQuoteObserver{
     if(!q||!this.coins.includes(q.coin))return false;
     const previous=this.quotes.get(q.coin);
     if(previous&&q.updateId<=previous.updateId)return false;
-    this.quotes.set(q.coin,q);this.validCount++;this.lastValidReceivedAt=receivedAt;
+    this.quotes.set(q.coin,{...q,source:"BINANCE_SPOT_BOOKTICKER_WS"});this.validCount++;this.lastValidReceivedAt=receivedAt;
     const p=this.getPosition(q.coin),touch=detectSpotQuoteTouch(p,q,receivedAt);
     if(touch){
       const key=[q.coin,p.entryTime??p.entryBarTime??"",p.side].join("|");
       const old=this.touches.get(key);
       if(!old||old.reason!==touch.reason)this.touches.set(key,{coin:q.coin,...touch});
+      if(this.touches.size>150){const first=this.touches.keys().next().value;this.touches.delete(first);}
+    }
+    return true;
+  }
+  // Public REST fallback for explicitly selected V4 expansion markets only.
+  // Preserve the last WebSocket update id so the next WS event still passes
+  // the normal out-of-order guard. REST responses never become exchange fills.
+  receiveRestTicker(row,receivedAt=Date.now()){
+    const symbol=String(row?.symbol??"");
+    if(!symbol.endsWith("USDT"))return false;
+    const coin=symbol.slice(0,-4);
+    if(!this.coins.includes(coin))return false;
+    const previous=this.quotes.get(coin);
+    if(previous&&previous.receivedAt>receivedAt)return false;
+    const updateId=Number.isSafeInteger(previous?.updateId)?previous.updateId:0;
+    const q=parseBookTicker({s:symbol,u:updateId,b:row.bidPrice,a:row.askPrice,
+      B:row.bidQty,A:row.askQty},receivedAt);
+    if(!q)return false;
+    this.quotes.set(coin,{...q,source:"BINANCE_SPOT_REST_FALLBACK"});
+    this.validCount++;this.lastValidReceivedAt=receivedAt;
+    const p=this.getPosition(coin),touch=detectSpotQuoteTouch(p,q,receivedAt);
+    if(touch){
+      const key=[coin,p.entryTime??p.entryBarTime??"",p.side].join("|");
+      const old=this.touches.get(key);
+      if(!old||old.reason!==touch.reason)this.touches.set(key,{coin,...touch});
       if(this.touches.size>150){const first=this.touches.keys().next().value;this.touches.delete(first);}
     }
     return true;
@@ -125,7 +150,7 @@ export class SpotQuoteObserver{
   report(now=Date.now()){
     const quotes=Object.fromEntries(this.coins.map(c=>{
       const q=this.quotes.get(c);
-      return [c,q?{bid:q.bid,ask:q.ask,
+      return [c,q?{source:q.source??"BINANCE_SPOT_BOOKTICKER_WS",bid:q.bid,ask:q.ask,
         spreadBps:Math.round(q.spreadBps*100)/100,receivedAt:q.receivedAt,
         ageMs:now-q.receivedAt,
         fresh:quoteIsFresh(q,now,3000),

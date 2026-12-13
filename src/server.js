@@ -526,8 +526,6 @@ const quoteObserver=new SpotQuoteObserver({
       shouldObserveSpotCoin(c,store.state?.coins,{
         suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
       })),
-        suiEnabled:!!suiCanary,nightEnabled:!!nightPaper
-      }))),
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });

@@ -99,3 +99,14 @@ test("wide spread STOP uses observed ask for SHORT, but never waives depth/symbo
  const bad={...q,spreadBps:-3};
  assert.equal(applySpotPaperExit(p,bad,{},when).reason,"INVALID_SPREAD");
 });
+
+
+test("universe expansion attribution survives a fresh observed quote exit",()=>{
+ const p=make(1,100,99,102,1);
+ p.position.universeExpansion={id:"V4_UNIVERSE_EXPANSION_20261213",
+  coin:"FET",forwardOnly:true,paperOnly:true,realOrders:false,autoPromotion:false};
+ const result=applySpotPaperExit(p,quote(98.9,99),{feeBps:10,slippageBps:5},when);
+ assert.equal(result.changed,true);
+ assert.deepEqual(result.trade.universeExpansion,p.position.universeExpansion);
+ assert.deepEqual(result.book.trades[0].universeExpansion,p.position.universeExpansion);
+});

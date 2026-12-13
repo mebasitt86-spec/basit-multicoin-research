@@ -90,7 +90,6 @@ export class SpotQuoteObserver{
     return true;
   }
   start(){
-    if(this.enabled)return;  start(){
     if(this.enabled)return;
     this.enabled=true;this.startedAt=new Date().toISOString();this.connect();
     // Entire combined transport only: individual quiet markets remain stale.

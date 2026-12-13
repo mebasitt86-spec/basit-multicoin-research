@@ -1688,6 +1688,14 @@ const server=http.createServer(async(req,res)=>{
       bitgetMetals:{enabled:METALS_DIRECT_ENABLED,asOf:bitgetMetals?.asOf??null,
        venue:"BITGET",states:bitgetMetals?.rows?.map(x=>({symbol:x.symbol,state:x.state,error:x.error??null}))??[],
        paperEntriesEnabled:false,realOrders:false},
+      bitgetGoldPaper:bitgetGoldPaper?(()=>{const r=bitgetGoldPaper.report(),decisionCounts={};
+       for(const d of r.decisions??[])decisionCounts[d.reason]=(decisionCounts[d.reason]??0)+1;
+       return {enabled:r.enabled,quoteFresh:r.quoteFresh,signals:r.signals,
+        open:!!r.position,closed:r.trades.length,realizedPnl:r.realizedPnl,
+        lastBarAt:Number.isSafeInteger(r.lastBar)?new Date(r.lastBar).toISOString():null,
+        lastDecision:r.decisions.at(-1)??null,recentDecisionCounts:decisionCounts,
+        paperOnly:true,realOrders:false};})():
+       {enabled:false,initError:bitgetGoldInitError,paperOnly:true,realOrders:false},
       blockedOutcomeAudit:blockedOutcomeAudit?{asOf:blockedOutcomeAudit.asOf,counts:blockedOutcomeAudit.counts,
        hypothetical:true,automaticPromotion:false}:null,
       metalsArchive:{enabled:METALS_DIRECT_ENABLED,busy:metalsArchiveBusy,

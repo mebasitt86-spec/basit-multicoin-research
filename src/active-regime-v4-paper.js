@@ -26,20 +26,25 @@ import {v4PortfolioEntrySlot,v4EntryAdmissionForSlot,
  V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,
  V4_STANDARD_MIN_NET_REFERENCE_R} from "./v4-portfolio-entry-slots.js";
 
+export const ACTIVE_V4_EXPANSION_COINS=Object.freeze(["FET","RENDER","APT"]);
+export const ACTIVE_V4_UNIVERSE_EXPANSION_ID="V4_UNIVERSE_EXPANSION_20261213";
 export const ACTIVE_V4_COINS=Object.freeze(COINS.filter(c=>
  !NON_BINANCE.has(c)&&c!=="TON"));
 export const ACTIVE_V4_EXPERIMENT="ACTIVE_REGIME_SWEEP_CONFIRMATION_V4_20261124";
 const TF="30m";
+const profileFor=coin=>({
+ ...defaultCoinConfig(coin),enabled:true,timeframe:TF,
+ strategy:"regime_adaptive",direction:"normal",
+ riskPct:0.15,maxExposurePct:5,stopAtr:1.7,targetAtr:3.1,
+ exitMode:"fixed",maxHoldingBars:32,
+ comment:"V4: verified 30m closed trend reclaim or OHLC sweep rejection. Forward-only, unproven."
+});
 const create=()=>({
  version:1,experiment:ACTIVE_V4_EXPERIMENT,
  startedAt:new Date().toISOString(),paperOnly:true,realOrders:false,
- profiles:Object.fromEntries(ACTIVE_V4_COINS.map(coin=>[coin,{
-  ...defaultCoinConfig(coin),enabled:true,timeframe:TF,
-  strategy:"regime_adaptive",direction:"normal",
-  riskPct:0.15,maxExposurePct:5,stopAtr:1.7,targetAtr:3.1,
-  exitMode:"fixed",maxHoldingBars:32,
-  comment:"V4: verified 30m closed trend reclaim or OHLC sweep rejection. Forward-only, unproven."}])),
- books:Object.fromEntries(ACTIVE_V4_COINS.map(c=>[c,null]))
+ profiles:Object.fromEntries(ACTIVE_V4_COINS.map(coin=>[coin,profileFor(coin)])),
+ books:Object.fromEntries(ACTIVE_V4_COINS.map(c=>[c,null])),
+ universeExpansionAt:Date.now()
 });
 export class ActiveRegimeV4Paper{
  constructor(dir,{retestEntries=false,anchoredEntries=false}={}){this.retestEntries=retestEntries;this.anchoredEntries=anchoredEntries&&retestEntries;this.dir=resolve(dir);this.file=join(this.dir,"active-regime-v4-paper.json");
@@ -49,15 +54,25 @@ export class ActiveRegimeV4Paper{
   try{data=JSON.parse(await readFile(this.file,"utf8"));}
   catch(e){if(e.code!=="ENOENT")throw e;}
   if(!data)data=create();
-  else if(data.version!==1||data.experiment!==ACTIVE_V4_EXPERIMENT||
-   !data.paperOnly||data.realOrders!==false||
-   !data.profiles||!data.books||
-   ACTIVE_V4_COINS.some(c=>!data.profiles[c]||
-     data.profiles[c].coin!==c||data.profiles[c].timeframe!==TF||
-     data.books[c]?.coin&&data.books[c].coin!==c||
-     data.books[c]?.timeframe&&data.books[c].timeframe!==TF)||
-   Object.keys(data.books).some(c=>!ACTIVE_V4_COINS.includes(c))){
-   throw Error("V4 saved ledger incompatible; no reset or history import");}
+  else {
+   if(data.version!==1||data.experiment!==ACTIVE_V4_EXPERIMENT||
+      !data.paperOnly||data.realOrders!==false||!data.profiles||!data.books)
+    throw Error("V4 saved ledger incompatible; no reset or history import");
+   // Append only approved markets. Existing profile and book objects are untouched.
+   for(const coin of ACTIVE_V4_EXPANSION_COINS){
+    if(!Object.hasOwn(data.profiles,coin))data.profiles[coin]=profileFor(coin);
+    if(!Object.hasOwn(data.books,coin))data.books[coin]=null;
+   }
+   if(ACTIVE_V4_COINS.some(c=>!data.profiles[c]||
+      data.profiles[c].coin!==c||data.profiles[c].timeframe!==TF||
+      data.books[c]?.coin&&data.books[c].coin!==c||
+      data.books[c]?.timeframe&&data.books[c].timeframe!==TF)||
+      Object.keys(data.books).some(c=>!ACTIVE_V4_COINS.includes(c))){
+    throw Error("V4 saved ledger incompatible; no reset or history import");
+   }
+   if(!Number.isSafeInteger(data.universeExpansionAt)||data.universeExpansionAt<=0)
+    data.universeExpansionAt=Date.now();
+  }
   if(this.retestEntries&&data.entryRevisionAt===undefined)data.entryRevisionAt=Date.now();
   if(data.entryRevisionAt!==undefined&&(!Number.isSafeInteger(data.entryRevisionAt)||data.entryRevisionAt<=0))throw Error("INVALID_V4_ENTRY_REVISION");
   if(this.anchoredEntries&&data.anchoredEntryAt===undefined)data.anchoredEntryAt=Date.now();
@@ -224,6 +239,15 @@ export class ActiveRegimeV4Paper{
      {...limits,minNetReferenceR:committedAdmission.minimumNetReferenceR,...anchorLimits(current,d)});
    if(!r.changed)return r;
    if(!current.position&&r.position){
+     if(ACTIVE_V4_EXPANSION_COINS.includes(coin)){
+      const expansion={id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,coin,
+       activatedAt:new Date(d.universeExpansionAt).toISOString(),
+       forwardOnly:true,paperOnly:true,realOrders:false,autoPromotion:false};
+      r.position.universeExpansion=expansion;
+      r.book.position.universeExpansion=expansion;
+      const entryEvent=r.book.events?.at(-1);
+      if(entryEvent?.type==="PAPER_ENTRY")entryEvent.universeExpansion=expansion;
+     }
     const shadow=current.pendingSweepShortQualityShadow;
     if(shadow&&r.book?.position?.signalPolicy===V4_SWEEP_SHORT_QUALITY_SHADOW.policy){
      r.book.position.sweepShortQualityShadow=structuredClone(shadow);
@@ -335,6 +359,7 @@ export class ActiveRegimeV4Paper{
    marksByCoin[coin]=mark;
    const pos=b?.position;
    return {coin,enabled:true,initialized:!!b,timeframe:TF,
+    universeExpansion:ACTIVE_V4_EXPANSION_COINS.includes(coin)?{id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,forwardOnly:true,paperOnly:true,realOrders:false,autoPromotion:false}:null,
     strategy:"v4_regime_pullback_or_sweep",currentPolicy:b?.pendingSignalPolicy??null,
     pending:b?.pendingSignal===1?"LONG":b?.pendingSignal===-1?"SHORT":null,
     lastProcessedAt:b?.lastProcessedTime!=null?new Date(b.lastProcessedTime).toISOString():null,
@@ -343,7 +368,7 @@ export class ActiveRegimeV4Paper{
      entry:pos.entry,qty:pos.qty,stop:pos.stop,target:pos.target,
      enteredAt:new Date(pos.entryTime).toISOString(),policy:pos.signalPolicy,
      riskBudgetUSDT:pos.riskBudgetUSDT??null,
-     experimentalPilot:pos.experimentalPilot??null}:null,
+     experimentalPilot:pos.experimentalPilot??null,universeExpansion:pos.universeExpansion??null}:null,
     mark,
     initialCapitalUSDT:b?.capital??1000,recordedEquityUSDT:b?.realizedEquity??1000,
     realizedNetUSDT:b?b.realizedEquity-b.capital:0,
@@ -358,7 +383,7 @@ export class ActiveRegimeV4Paper{
      entrySpreadBps:t.entrySpreadBps??null,exitSpreadBps:t.exitSpreadBps??null,
      savedStopAtExit:t.savedStopAtExit??null,
      savedTargetAtExit:t.savedTargetAtExit??null,
-     executionSource:t.executionSource}))};
+     executionSource:t.executionSource,universeExpansion:t.universeExpansion??null}))};
   });
   return {mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
    entryPolicyGuard:v4PolicyEntryGuardStatus(),
@@ -393,6 +418,13 @@ export class ActiveRegimeV4Paper{
       t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length,
      note:"Forward V4 quote-observed pilot trades only, NOT historical strategy results or independent profit validation."
     }},
+   universeExpansion:{id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,
+    activatedAt:Number.isSafeInteger(this.state?.universeExpansionAt)?new Date(this.state.universeExpansionAt).toISOString():null,
+    addedCoins:[...ACTIVE_V4_EXPANSION_COINS],activeMarkets:ACTIVE_V4_COINS.length,
+    openPositions:coins.filter(c=>c.open?.universeExpansion?.id===ACTIVE_V4_UNIVERSE_EXPANSION_ID).length,
+    closedTrades:ACTIVE_V4_EXPANSION_COINS.reduce((n,c)=>n+(this.state?.books?.[c]?.trades??[]).filter(t=>t.universeExpansion?.id===ACTIVE_V4_UNIVERSE_EXPANSION_ID).length,0),
+    separateAttribution:true,forwardOnly:true,newBooksInitiallyEmpty:true,existingPositionsUnchanged:true,
+    historyImported:false,paperOnly:true,realOrders:false,autoPromotion:false},
    coins,
    warning:"New strategy only; each coin has a separate 1,000 USDT simulated ledger. Aggregate realized PnL is a sum of separate hypothetical wallets, not one account. Funding/borrow costs not included."};
  }

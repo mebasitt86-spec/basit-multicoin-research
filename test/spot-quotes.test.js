@@ -95,7 +95,7 @@ test("REST bookTicker fallback records fresh executable quote and keeps websocke
   assert.equal(o.receiveRestTicker({...rest,askPrice:"0.08"},t+1004),false);
   assert.equal(o.report(t+1005).quotes.FET.source,"BINANCE_SPOT_BOOKTICKER_WS");
   assert.equal(o.report(t+1005).restValidCount,1);
-  assert.equal(o.report(t+1005).websocketValidCount,1);
+  assert.equal(o.report(t+1005).websocketValidCount,2);
   assert.equal(o.report(t+1005).canCreateTrades,false);
  }finally{o.stop();}
 });

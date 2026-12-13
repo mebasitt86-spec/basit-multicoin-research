@@ -38,7 +38,7 @@ export class SpotQuoteObserver{
     this.quotes=new Map();this.touches=new Map();this.latestUpdates=new Map();
     this.footprint=new SpotFootprintObserver({coins:this.coins});
     this.startedAt=null;this.connected=false;this.enabled=false;this.error=null;
-    this.messageCount=0;this.validCount=0;this.aggTradeCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
+    this.messageCount=0;this.validCount=0;this.restValidCount=0;this.aggTradeCount=0;this.reconnectCount=0;this.ws=null;this.timer=null;
     this.lastValidReceivedAt=null;this.lastConnectedAt=null;this.watchdogTimer=null;
     this.stalledReconnects=0;
   }
@@ -64,22 +64,25 @@ export class SpotQuoteObserver{
     }
     return true;
   }
-  // Public REST fallback for explicitly selected V4 expansion markets only.
-  // Preserve the last WebSocket update id so the next WS event still passes
-  // the normal out-of-order guard. REST responses never become exchange fills.
+  // Public read-only REST fallback for subscribed V4 Spot markets.
+  // Prefer a fresh WebSocket quote if one arrived while the REST request was in flight.
+  // Preserve the WebSocket update id so the next WS event still passes ordering checks.
   receiveRestTicker(row,receivedAt=Date.now()){
     const symbol=String(row?.symbol??"");
     if(!symbol.endsWith("USDT"))return false;
     const coin=symbol.slice(0,-4);
     if(!this.coins.includes(coin))return false;
     const previous=this.quotes.get(coin);
+    if(previous?.source==="BINANCE_SPOT_BOOKTICKER_WS"&&
+       quoteIsFresh(previous,receivedAt,1500))return false;
     if(previous&&previous.receivedAt>receivedAt)return false;
     const updateId=Number.isSafeInteger(previous?.updateId)?previous.updateId:0;
     const q=parseBookTicker({s:symbol,u:updateId,b:row.bidPrice,a:row.askPrice,
       B:row.bidQty,A:row.askQty},receivedAt);
     if(!q)return false;
     this.quotes.set(coin,{...q,source:"BINANCE_SPOT_REST_FALLBACK"});
-    this.validCount++;this.lastValidReceivedAt=receivedAt;
+    this.validCount++;this.restValidCount++;
+    // REST receipts must not keep the WebSocket all-stream watchdog alive.
     const p=this.getPosition(coin),touch=detectSpotQuoteTouch(p,q,receivedAt);
     if(touch){
       const key=[coin,p.entryTime??p.entryBarTime??"",p.side].join("|");
@@ -167,7 +170,10 @@ export class SpotQuoteObserver{
       marketsDisplayFresh:Object.values(quotes).filter(q=>q?.displayFresh).length,
       staleForExecution,staleForDisplay,
       freshnessThresholdsMs:{transport:3000,strictExecutionAdmission:1500,displayOnly:1500},
-      messageCount:this.messageCount,validCount:this.validCount,aggTradeCount:this.aggTradeCount,reconnectCount:this.reconnectCount,
+      messageCount:this.messageCount,validCount:this.validCount,
+      websocketValidCount:this.validCount-this.restValidCount,
+      restValidCount:this.restValidCount,
+      aggTradeCount:this.aggTradeCount,reconnectCount:this.reconnectCount,
       stalledReconnects:this.stalledReconnects,lastValidReceivedAt:this.lastValidReceivedAt,
       lastConnectedAt:this.lastConnectedAt,
       allStreamSilenceMs:this.lastValidReceivedAt===null?null:now-this.lastValidReceivedAt,

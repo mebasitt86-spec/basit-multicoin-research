@@ -16,7 +16,10 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
   const atr=Number(book.pendingSignalAtr),interval=INTERVAL_MS[profile?.timeframe];
   if(![-1,1].includes(side)||!(atr>0)||!Number.isSafeInteger(signalTime)||!interval)
     return {changed:false,book,reason:"NO_VERIFIED_CLOSED_SIGNAL"};
-  const eligibleFrom=signalTime+interval,expiresAt=eligibleFrom+interval;
+  const entryWindowBars=limits.entryWindowBars??1;
+  if(!Number.isSafeInteger(entryWindowBars)||entryWindowBars<1||entryWindowBars>2)
+    return {changed:false,book,reason:"INVALID_ENTRY_WINDOW_BARS"};
+  const eligibleFrom=signalTime+interval,expiresAt=eligibleFrom+interval*entryWindowBars;
   if(now<eligibleFrom||quote?.receivedAt<eligibleFrom)
     return {changed:false,book,reason:"SIGNAL_CANDLE_STILL_OPEN"};
   if(now>=expiresAt||quote?.receivedAt>=expiresAt)
@@ -102,7 +105,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
     entryIndex:null,stop:plan?plan.stop:entry-side*stopDist,
     target:plan?plan.target:entry+side*Number(profile.targetAtr)*atr,
     ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
-    riskDistance:stopDist,exitMode:profile.exitMode??"fixed",
+    riskDistance:stopDist,entryWindowBars,exitMode:profile.exitMode??"fixed",
     trailActive:false,trailAtr:profile.trailAtr??2.2,
     trailActivateR:profile.trailActivateR??1.5,
     maxHoldingBars:profile.maxHoldingBars,
@@ -125,7 +128,7 @@ export function applySpotPaperEntry(book,quote,profile,costs={},now=Date.now(),l
       defensiveMinimumNetReferenceR:minimumNetR,
       signalPolicy:book.pendingSignalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       source:"OBSERVED_SPOT_BEST_BID_ASK",
-      signalTime:new Date(signalTime).toISOString(),
+      signalTime:new Date(signalTime).toISOString(),entryWindowBars,
       ...(plan?{entryPlan:structuredClone(plan),entryDelayMs:quote.receivedAt-plan.observedAt}:{}),
       note:"Forward PAPER fill after candle close; never a broker order."}].slice(-800)};
   return {changed:true,book:next,position,reason:"PAPER_ENTRY",notional,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,riskBudgetUSDT:size.riskBudgetUSDT,entryQuality:quality};

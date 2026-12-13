@@ -414,6 +414,7 @@ export class SpotLeverageOverlay{
          entryAt:saved.overlayEntryAt,sourceEntryAt:saved.sourceEntryAt,
          exitAt:result.exitQuoteAt,netPnlUSDT:result.netPnlUSDT,
          entryFeeUSDT:saved.entryFeeUSDT,exitFeeUSDT:result.exitFeeUSDT,
+         feeBps:saved.feeBps,slippageBps:saved.slippageBps,
          plannedStopLossUSDT:saved.plannedStopLossUSDT??null,
          plannedStopRiskPctOfMargin:saved.plannedStopRiskPctOfMargin??null,
          sourceStopPrice:saved.sourceStopPrice??null,

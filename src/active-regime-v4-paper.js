@@ -10,6 +10,7 @@ import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {activeRegimeV4Signals,v4RetestSignals,v4TrendShortVolumeFrequencyCanary,V4_RETEST_REVISION} from "./active-regime-v4-signals.js";
+import {v4SweepShortQualityShadowEvidence,V4_SWEEP_SHORT_QUALITY_SHADOW} from "./v4-sweep-short-quality-shadow.js";
 import {v4AnchoredEntryPlan,anchoredEntryCohorts} from "./v4-anchored-entry.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
@@ -93,6 +94,8 @@ export class ActiveRegimeV4Paper{
    // Research-only latest-candle comparison. Never supplied to advancePaper.
    const frequencyCanary=this.retestEntries?
     v4TrendShortVolumeFrequencyCanary(bars,d.entryRevisionAt,signals):null;
+   const sweepShortQualityShadow=this.retestEntries?
+    v4SweepShortQualityShadowEvidence(bars,signals):null;
    // Historical evidence gate affects only NEW signals. It never changes
    // saved positions, original entry records or the underlying candles.
    const effectiveSignals=signals.signals.map((side,i)=>
@@ -112,6 +115,11 @@ export class ActiveRegimeV4Paper{
     if(next.book.pendingSignal&&next.book.pendingSignalTime+1800000>d.anchoredEntryAt)
      next.book.pendingEntryPlan=v4AnchoredEntryPlan(bars,signals.latestDecision,next.book,p,now);
    }
+   delete next.book.pendingSweepShortQualityShadow;
+   if(sweepShortQualityShadow&&next.book.pendingSignal===-1&&
+      next.book.pendingSignalPolicy===V4_SWEEP_SHORT_QUALITY_SHADOW.policy&&
+      next.book.pendingSignalTime===bars.at(-1)?.time)
+    next.book.pendingSweepShortQualityShadow=structuredClone(sweepShortQualityShadow);
    d.books[coin]=next.book;
    return {changed:true,kind:"CLOSED_CANDLE_SCAN",coin,
     processed:new Date(next.book.lastProcessedTime).toISOString(),
@@ -122,7 +130,7 @@ export class ActiveRegimeV4Paper{
     blockedLatestPolicy:signals.signals.at(-1)!==0&&
      effectiveSignals.at(-1)===0?signals.policies.at(-1):null,
     guard:v4PolicyEntryGuardStatus().version,
-    frequencyCanary,
+    frequencyCanary,sweepShortQualityShadow,
     latestDecision:signals.latestDecision?{...signals.latestDecision,
      policyAdmission:signals.latestDecision.side?v4PolicyEntryGate(signals.latestDecision.side,signals.latestDecision.policy):null,
      effectiveSide:effectiveSignals.at(-1)}:null,
@@ -215,6 +223,15 @@ export class ActiveRegimeV4Paper{
     applySpotPaperEntry(current,quote,committedAdmission.profile,costs,now,
      {...limits,minNetReferenceR:committedAdmission.minimumNetReferenceR,...anchorLimits(current,d)});
    if(!r.changed)return r;
+   if(!current.position&&r.position){
+    const shadow=current.pendingSweepShortQualityShadow;
+    if(shadow&&r.book?.position?.signalPolicy===V4_SWEEP_SHORT_QUALITY_SHADOW.policy){
+     r.book.position.sweepShortQualityShadow=structuredClone(shadow);
+     const entryEvent=r.book.events?.at(-1);
+     if(entryEvent?.type==="PAPER_ENTRY")entryEvent.sweepShortQualityShadow=structuredClone(shadow);
+    }
+    delete r.book.pendingSweepShortQualityShadow;
+   }
    if(!current.position&&r.position&&committedDefense){
     const evidence={version:committedDefense.version,mode:committedDefense.mode,riskPct:committedAdmission.profile.riskPct,maxExposurePct:committedAdmission.profile.maxExposurePct,lossStreak:committedDefense.lossStreak};
     r.position.lossDefense=evidence;r.book.position.lossDefense=evidence;
@@ -241,6 +258,7 @@ export class ActiveRegimeV4Paper{
     netPnl:r.trade?.netPnl??null,
     policy:r.trade?.signalPolicy??r.position?.signalPolicy??null,
     experimentalPilot:r.position?.experimentalPilot??r.trade?.experimentalPilot??null,
+    sweepShortQualityShadow:r.position?.sweepShortQualityShadow??r.trade?.sweepShortQualityShadow??null,
     independentV4:true,liveOrders:false};
   });
  }
@@ -256,6 +274,41 @@ export class ActiveRegimeV4Paper{
    trades:(book?.trades??[]).map(t=>({...t,engine:"regime_v4_forward"})),
    historicalBacktestsIncluded:false,archiveAvailableInActiveAPI:false,
    warning:"Only saved V4 forward simulated exits. Older strategy data archived and omitted."};
+ }
+
+ sweepShortQualityShadowReport(){
+  const trades=ACTIVE_V4_COINS.flatMap(coin=>(this.state?.books?.[coin]?.trades??[]))
+   .filter(t=>t?.signalPolicy===V4_SWEEP_SHORT_QUALITY_SHADOW.policy);
+  const tagged=trades.filter(t=>t?.sweepShortQualityShadow?.id===V4_SWEEP_SHORT_QUALITY_SHADOW.id);
+  const metric=rows=>{
+   const wins=rows.filter(t=>Number(t.netPnl)>0),losses=rows.filter(t=>Number(t.netPnl)<0);
+   const net=rows.reduce((sum,t)=>sum+Number(t.netPnl??0),0);
+   const grossWin=wins.reduce((sum,t)=>sum+Number(t.netPnl),0);
+   const grossLoss=losses.reduce((sum,t)=>sum+Math.abs(Number(t.netPnl)),0);
+   return {closed:rows.length,wins:wins.length,losses:losses.length,
+    netUSDT:Number(net.toFixed(6)),
+    expectancyUSDT:rows.length?Number((net/rows.length).toFixed(6)):null,
+    profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):null};
+  };
+  const passed=tagged.filter(t=>t.sweepShortQualityShadow.candidatePass===true);
+  const filtered=tagged.filter(t=>t.sweepShortQualityShadow.candidatePass===false);
+  const open=ACTIVE_V4_COINS.map(coin=>this.state?.books?.[coin]?.position)
+   .filter(p=>p?.signalPolicy===V4_SWEEP_SHORT_QUALITY_SHADOW.policy&&
+    p?.sweepShortQualityShadow?.id===V4_SWEEP_SHORT_QUALITY_SHADOW.id);
+  const pending=ACTIVE_V4_COINS.map(coin=>this.state?.books?.[coin])
+   .filter(b=>b?.pendingSignal===-1&&b?.pendingSignalPolicy===V4_SWEEP_SHORT_QUALITY_SHADOW.policy&&
+    b?.pendingSweepShortQualityShadow?.id===V4_SWEEP_SHORT_QUALITY_SHADOW.id);
+  return {...V4_SWEEP_SHORT_QUALITY_SHADOW,
+   actualForwardSweepShortClosed:trades.length,
+   taggedForwardClosed:tagged.length,
+   unclassifiedForwardClosed:trades.length-tagged.length,
+   candidatePass:{...metric(passed),open:open.filter(p=>p.sweepShortQualityShadow.candidatePass===true).length},
+   candidateWouldFilter:{...metric(filtered),open:open.filter(p=>p.sweepShortQualityShadow.candidatePass===false).length},
+   taggedOpen:open.length,pendingTaggedSetups:pending.length,
+   sampleQualifiedForProfitClaims:false,
+   paperOnly:true,realOrders:false,changesActiveSignals:false,
+   note:"Compares outcomes of actual saved forward V4 sweep-short trades by whether the shadow 0.75x retest-volume rule would pass. Older untagged trades remain unclassified; no candidate trade is created."
+  };
  }
  snapshot(now=Date.now(),quotes=null,costs={}){
   let closed=0,open=0,realizedNet=0,initialized=0,marked=0;
@@ -324,6 +377,7 @@ export class ActiveRegimeV4Paper{
    allCoinIndependentRealizedNetUSDT:Math.round(realizedNet*10000)/10000,
    openPositionsMarked:marked,maxConcurrentPositions:V4_MAX_TOTAL,
    maxSameSidePositions:V4_NORMAL_MAX_SAME_SIDE,
+   sweepShortQualityShadow:this.sweepShortQualityShadowReport(),
    experimentalTrendShortSlot:{policy:"V4_TREND_RECLAIM_SHORT",thirdSameSideLimit:V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,sharesThirdSlotWithSweep:true,riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,version:V4_TREND_SHORT_PILOT_ID,existingPositionsUnaffected:true,paperOnly:true,profitabilityProven:false,observedForward:{savedOpen:trendPilotOpen,savedClosed:trendPilotTrades.length,realizedNetUSDT:Math.round(trendPilotTrades.reduce((a,t)=>a+Number(t.netPnl??0),0)*10000)/10000,quoteObservedExits:trendPilotTrades.filter(t=>t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length}},
    experimentalSweepShortSlot:{
     policy:"V4_SWEEP_RECLAIM_SHORT",thirdSameSideLimit:V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,

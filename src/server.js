@@ -12,6 +12,7 @@ import {compareOriginalExitModes} from "./original-exit-comparison.js";
 import {advancePaper} from "./paper.js";
 import {SelectiveReversalPaper,SELECTIVE_V3_COINS} from "./selective-reversal-paper.js";
 import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS,ACTIVE_V4_UNIVERSE_EXPANSION_ID} from "./active-regime-v4-paper.js";
+import {V4FrequencyChallenger,V4_FREQUENCY_COINS} from "./v4-frequency-challenger.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
@@ -149,6 +150,13 @@ const v4Archive=V4_CUTOVER?
  await archivePriorPaperStrategies(process.env.DATA_DIR):null;
 const activeV4Paper=V4_CUTOVER?
  await new ActiveRegimeV4Paper(process.env.DATA_DIR,{retestEntries:true,anchoredEntries:true}).init():null;
+// Separate experimental long-only frequency hypothesis; never mutates the active V4 books.
+let v4FrequencyChallenger=null,v4FrequencyChallengerInitError=null;
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){
+ try{v4FrequencyChallenger=await new V4FrequencyChallenger(process.env.DATA_DIR).init();}
+ catch(err){v4FrequencyChallengerInitError=String(err?.message??err).slice(0,150);
+  console.warn("V4_FREQUENCY_CHALLENGER_INIT_WARNING "+v4FrequencyChallengerInitError);}
+}
 // Explicit opt-in, separate research only. A shadow-init fault must not stop V4.
 let v5Shadow=null,v5ShadowInitError=null;
 const V5_SHADOW_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&
@@ -529,39 +537,70 @@ const quoteObserver=new SpotQuoteObserver({
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });
-let expansionQuoteFallbackBusy=false,lastExpansionQuoteFallbackAt=0;
-let expansionQuoteFallbackError=null,expansionQuoteFallbackUpdatedAt=null;
-async function refreshV4ExpansionSpotQuoteFallback(){
- if(!activeV4Paper||!PAPER_SPOT_QUOTE_OBSERVER||expansionQuoteFallbackBusy)return;
+let v4SpotQuoteFallbackBusy=false,lastV4SpotQuoteFallbackAt=0;
+let v4SpotQuoteFallbackError=null,v4SpotQuoteFallbackUpdatedAt=null;
+let v4SpotQuoteFallbackPausedUntil=0,v4SpotQuoteFallbackRequests=0;
+let v4SpotQuoteFallbackAccepted=0,v4SpotQuoteFallbackRoundTripMs=null;
+async function refreshV4SpotQuoteFallback(){
+ if(!activeV4Paper||!PAPER_SPOT_QUOTE_OBSERVER||v4SpotQuoteFallbackBusy)return;
  const now=Date.now();
- const stale=ACTIVE_V4_EXPANSION_COINS.filter(coin=>{
+ if(now<v4SpotQuoteFallbackPausedUntil)return;
+ // Poll only individual markets whose last executable quote is approaching expiry.
+ const stale=ACTIVE_V4_COINS.filter(coin=>{
   const q=quoteObserver.quotes.get(coin);
   return !q||!Number.isSafeInteger(q.receivedAt)||q.receivedAt>now||now-q.receivedAt>1000;
  });
- if(!stale.length||now-lastExpansionQuoteFallbackAt<750)return;
- expansionQuoteFallbackBusy=true;lastExpansionQuoteFallbackAt=now;
+ if(!stale.length||now-lastV4SpotQuoteFallbackAt<750)return;
+ v4SpotQuoteFallbackBusy=true;lastV4SpotQuoteFallbackAt=now;
+ const requestStartedAt=Date.now();v4SpotQuoteFallbackRequests++;
  try{
   const url=new URL("https://data-api.binance.vision/api/v3/ticker/bookTicker");
   url.searchParams.set("symbols",JSON.stringify(stale.map(coin=>coin+"USDT")));
-  const response=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(5000)});
+  const response=await fetch(url,{headers:{Accept:"application/json"},
+    signal:AbortSignal.timeout(2500)});
+  if(response.status===429||response.status===418){
+    const retryAfter=response.headers.get("Retry-After");
+    const seconds=Number(retryAfter);
+    const retryAt=Number.isFinite(seconds)&&seconds>0?
+      Date.now()+seconds*1000:
+      Number.isNaN(Date.parse(retryAfter??""))?Date.now()+60000:
+        Math.max(Date.now()+1000,Date.parse(retryAfter));
+    v4SpotQuoteFallbackPausedUntil=retryAt;
+    throw Error("BINANCE_SPOT_BOOKTICKER_RATE_LIMIT_"+response.status);
+  }
   if(!response.ok)throw Error("BINANCE_SPOT_BOOKTICKER_HTTP_"+response.status);
   const rows=await response.json();
   if(!Array.isArray(rows))throw Error("BINANCE_SPOT_BOOKTICKER_INVALID_RESPONSE");
-  const receivedAt=Date.now();let accepted=0;
+  const receivedAt=Date.now(),roundTripMs=receivedAt-requestStartedAt;
+  v4SpotQuoteFallbackRoundTripMs=roundTripMs;
+  // REST bookTicker has no exchange event timestamp. Reject slow HTTP responses;
+  // local receipt time is used only after a timely response has been received.
+  if(roundTripMs>1500)throw Error("BINANCE_SPOT_BOOKTICKER_RESPONSE_TOO_SLOW_"+roundTripMs+"MS");
+  let accepted=0;
   for(const row of rows){
-   if(ACTIVE_V4_EXPANSION_COINS.includes(String(row?.symbol??"").slice(0,-4))&&
-      quoteObserver.receiveRestTicker(row,receivedAt))accepted++;
+    const coin=String(row?.symbol??"").endsWith("USDT")?
+      String(row.symbol).slice(0,-4):"";
+    if(ACTIVE_V4_COINS.includes(coin)&&quoteObserver.receiveRestTicker(row,receivedAt))
+      accepted++;
   }
   const missing=stale.filter(coin=>{
-   const q=quoteObserver.quotes.get(coin);
-   return !q||receivedAt-q.receivedAt>1500;
+    const q=quoteObserver.quotes.get(coin);
+    return !q||q.receivedAt>receivedAt||receivedAt-q.receivedAt>1500;
   });
-  if(missing.length)throw Error("BINANCE_SPOT_BOOKTICKER_MISSING_"+missing.join("_"));
-  expansionQuoteFallbackError=null;expansionQuoteFallbackUpdatedAt=new Date(receivedAt).toISOString();
-  if(accepted)console.log("V4_EXPANSION_REST_QUOTES "+JSON.stringify({
-   accepted,coins:stale,source:"BINANCE_SPOT_BOOKTICKER_REST_FALLBACK",paperOnly:true,realOrders:false}));
- }catch(err){expansionQuoteFallbackError=String(err?.message??err).slice(0,140);}
- finally{expansionQuoteFallbackBusy=false;}
+  v4SpotQuoteFallbackAccepted+=accepted;
+  v4SpotQuoteFallbackError=missing.length?
+    "BINANCE_SPOT_BOOKTICKER_STILL_STALE_"+missing.join("_"):null;
+  v4SpotQuoteFallbackUpdatedAt=new Date(receivedAt).toISOString();
+  if(accepted)console.log("V4_SPOT_REST_QUOTES "+JSON.stringify({
+    accepted,requested:stale.length,coins:stale,roundTripMs,
+    source:"BINANCE_SPOT_REST_FALLBACK",websocketPreferred:true,
+    paperOnly:true,realOrders:false
+  }));
+ }catch(err){
+  v4SpotQuoteFallbackError=String(err?.message??err).slice(0,160);
+  if(!v4SpotQuoteFallbackPausedUntil||v4SpotQuoteFallbackPausedUntil<=Date.now())
+    v4SpotQuoteFallbackPausedUntil=Date.now()+5000;
+ }finally{v4SpotQuoteFallbackBusy=false;}
 }
 let v8LeverageChallenger=null,v8LeverageChallengerInitError=null;
 if(activeV4Paper&&v8Paper){
@@ -1098,7 +1137,7 @@ async function sweepSpotPaperExits(){
           String(err?.message??err).slice(0,155));}
       }
     }
-    // V4 is the only engine allowed to create NEW saved Spot paper entries.
+    // Existing active V4 entries are still governed by the unchanged long-loss guard.
     if(activeV4Paper){
       for(const coin of ACTIVE_V4_COINS){
         const quote=quoteObserver.quotes.get(coin);
@@ -1107,12 +1146,22 @@ async function sweepSpotPaperExits(){
           const result=await activeV4Paper.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
           if(result.changed){
             console.log("ACTIVE_V4_FORWARD_PAPER_"+result.kind+" "+JSON.stringify(result));
-            // Saved trade is already committed. Telegram failure never rolls
-            // back trading ledgers or triggers broker execution.
             if(result.kind==="ENTRY"||result.kind==="EXIT")void v4Telegram?.tick();
           }
         }catch(err){console.warn("ACTIVE_V4_QUOTE_WARNING "+coin+" "+
           String(err?.message??err).slice(0,165));}
+      }
+    }
+    // Separate challenger book: only its own pending long signals can enter.
+    if(v4FrequencyChallenger){
+      for(const coin of V4_FREQUENCY_COINS){
+        const quote=quoteObserver.quotes.get(coin);if(!quote)continue;
+        try{
+          const result=await v4FrequencyChallenger.observedQuote(coin,quote,DEFAULT_COSTS,Date.now());
+          if(result.changed)console.log("V4_FREQUENCY_CHALLENGER_PAPER_"+result.kind+" "+
+            JSON.stringify(result));
+        }catch(err){console.warn("V4_FREQUENCY_CHALLENGER_QUOTE_WARNING "+coin+" "+
+          String(err?.message??err).slice(0,150));}
       }
     }
     // V5 shadow is NOT a V4 position and never feeds the V4 notifier or totals.
@@ -1438,6 +1487,42 @@ async function scanFailedLongPilot(){
  console.log("FAILED_LONG_PILOT_HEALTH "+JSON.stringify(failedLongPilot.snapshot(Date.now(),quoteObserver.quotes)));
  }finally{failedLongBusy=false;}
 }
+let v4FrequencyScanBusy=false;
+async function scanV4FrequencyChallenger(update=()=>{}){
+ if(!v4FrequencyChallenger)return {enabled:false,error:v4FrequencyChallengerInitError};
+ if(v4FrequencyScanBusy)return {enabled:true,busy:true};
+ v4FrequencyScanBusy=true;
+ const report={enabled:true,universe:V4_FREQUENCY_COINS.length,scanned:0,
+   upToDate:0,errors:[],forwardOnly:true,paperOnly:true,realOrders:false};
+ try{
+  for(const coin of V4_FREQUENCY_COINS){
+   if(!v4FrequencyChallenger.needsScan(coin)){report.upToDate++;continue;}
+   try{
+    const now=Date.now(),last=v4FrequencyChallenger.state.books[coin]?.lastProcessedTime;
+    const missed=last==null?0:Math.ceil((now-last)/1800000);
+    if(missed>5900)throw Error("V4_FREQUENCY_RECOVERY_GAP_LEDGER_PRESERVED");
+    update("V4 frequency challenger closed 30m candle: "+coin);
+    const bars=await fetchCandles(coin,"30m",
+      Math.max(500,Math.min(6000,missed+250)),{noCache:true,now});
+    assertLatestClosedBars(bars,"30m",now);
+    const outcome=await v4FrequencyChallenger.scan(coin,bars,DEFAULT_COSTS,Date.now());
+    if(outcome.changed){
+      report.scanned++;
+      if(outcome.signal)console.log("V4_FREQUENCY_CHALLENGER_SIGNAL "+JSON.stringify(outcome));
+    }else report.upToDate++;
+   }catch(err){
+    const error=String(err?.message??err).slice(0,155);
+    report.errors.push({coin,error});v4FrequencyChallenger.errors[coin]=error;
+   }
+  }
+  const snapshot=v4FrequencyChallenger.snapshot(Date.now(),quoteObserver.quotes,DEFAULT_COSTS);
+  console.log("V4_FREQUENCY_CHALLENGER_SCAN "+JSON.stringify({...report,
+    pendingSignals:snapshot.pendingSignals,openPositions:snapshot.openPositions,
+    entries:snapshot.entries,closedTrades:snapshot.closedTrades,
+    realizedNetUSDT:snapshot.realizedNetUSDT,autoPromotion:false}));
+  return report;
+ }finally{v4FrequencyScanBusy=false;}
+}
 let activeV4ScanBusy=false;
 const correlationBars=new Map();
 let correlationBusy=false;
@@ -1661,9 +1746,10 @@ async function scanAllEnabled(update){
   const strictShortCandidate=await scanShortRegimePaper(update);
   const selectiveV3Candidate=await scanSelectiveV3Paper(update);
   const newActiveV4=await scanActiveV4Paper(update);
+  const v4Frequency=await scanV4FrequencyChallenger(update);
   return {summary,challenger,suiCandidate,nightCandidate,strictShortCandidate,
-    selectiveV3Candidate,newActiveV4,
-    warning:"Separate paper research cannot modify Original, Challenger or live orders."};
+    selectiveV3Candidate,newActiveV4,v4Frequency,
+    warning:"Separate paper research cannot modify Original, active V4 or live orders."};
 }
 
 function scheduleAutoScan(){
@@ -1842,11 +1928,18 @@ const server=http.createServer(async(req,res)=>{
       await syncSpotLeverageOverlay();
       return json(res,200,{...activeV4Paper.snapshot(Date.now(),
         quoteObserver.quotes,DEFAULT_COSTS),
+        v4FrequencyChallenger:v4FrequencyChallenger?.snapshot(Date.now(),
+          quoteObserver.quotes,DEFAULT_COSTS)??{enabled:false,error:v4FrequencyChallengerInitError},
         telegramNotifications:v4Telegram?.health()??null,
         activeSpotLeverage:spotLeverageOverlay?.snapshot({quotes:quoteObserver.quotes,now:Date.now()})??null,activeSpotLeverageInitError:spotLeverageOverlayInitError,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v8aForwardResearch:v8aPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8aInitError,v8bForwardResearch:v8bPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8bInitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
         metalsArchiveResearch:metalsArchive,bitgetMetalsResearch:bitgetMetals,
         matchedExitReview,closedTradeReview,blockedOutcomeResearch:blockedOutcomeAudit,unfilledShortResearch:unfilledShortAudit,expansionResearch:expansionObserver?.report()??null,expansionInitError,v7Research:v7Research?.report()??null,v7InitError,fastResearch:fastResearch?.report()??null,fastResearchInitError,extendedResearch:extendedResearch?.report()??null,extendedResearchInitError,structuralResearch:structuralResearch?.report()??null,structuralResearchInitError,executionResearch:executionResearch?.report()??null,executionResearchInitError,silverQuoteHealth:silverStream.health(),exactExitDepth:exactExitDepth.report(),spotVenueResearch:spotVenueObserver?.report()??null,venueEvidenceInitError,activeCorrelationRisk:correlationReport(),metalsForwardResearch:metalsResearchObserver?.report()??null,bitgetGoldPaper:bitgetGoldPaper?.report()??null,bitgetGoldQuoteHealth:{...goldQuoteStats,stream:goldStream.health()},bitgetGoldInitError,bitgetSilverPaper:bitgetSilverPaper?.report()??null,bitgetSilverInitError,metalsResearchInitError,derivativeContext:derivativeContext?.report()??null,derivativeContextInitError,dailyMacro});
+    }
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/frequency-challenger"){
+      return v4FrequencyChallenger?
+        json(res,200,v4FrequencyChallenger.snapshot(Date.now(),quoteObserver.quotes,DEFAULT_COSTS)):
+        json(res,503,{enabled:false,error:v4FrequencyChallengerInitError??"Challenger unavailable"});
     }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/historical-audit"){
       if(!activeV4Paper)return json(res,503,{error:"New V4 ledger unavailable"});
@@ -2084,6 +2177,12 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
       return json(res,200,leadLagResearch.snapshot());
     if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
+      v4RestFallback:{enabled:!!activeV4Paper,busy:v4SpotQuoteFallbackBusy,
+        requests:v4SpotQuoteFallbackRequests,accepted:v4SpotQuoteFallbackAccepted,
+        lastUpdatedAt:v4SpotQuoteFallbackUpdatedAt,roundTripMs:v4SpotQuoteFallbackRoundTripMs,
+        pausedUntil:v4SpotQuoteFallbackPausedUntil>Date.now()?new Date(v4SpotQuoteFallbackPausedUntil).toISOString():null,
+        lastError:v4SpotQuoteFallbackError,source:"BINANCE_SPOT_REST_BOOKTICKER",
+        exchangeEventTimestampAvailable:false},
       paperIntrabarExit:{enabled:PAPER_SPOT_INTRABAR_EXIT,...spotExitStats},
       paperObservedEntries:{enabled:PAPER_SPOT_QUOTE_ENTRIES,...spotEntryStats},
       note:"Only actual SPOT quote touches trigger synthetic exits; no market order is sent."});
@@ -2367,10 +2466,10 @@ server.listen(PORT,HOST,()=>{
   }
   if(PAPER_SPOT_QUOTE_OBSERVER){
     quoteObserver.start();console.log("Binance SPOT executable-quote observer enabled; observer never fills.");
-    if(activeV4Paper&&ACTIVE_V4_EXPANSION_COINS.length){
-     const runExpansionQuotes=()=>void refreshV4ExpansionSpotQuoteFallback();
-     setTimeout(runExpansionQuotes,250).unref();
-     setInterval(runExpansionQuotes,1000).unref();
+    if(activeV4Paper){
+     const runV4SpotQuotes=()=>void refreshV4SpotQuoteFallback();
+     setTimeout(runV4SpotQuotes,250).unref();
+     setInterval(runV4SpotQuotes,1000).unref();
     }
     if(spotLeverageOverlay){
       void syncSpotLeverageOverlay();
@@ -2380,15 +2479,20 @@ server.listen(PORT,HOST,()=>{
       setInterval(printSpotLeverageAdmissionAudit,60000).unref();
     }
     if(activeV4Paper){
-      // Independently scan CLOSED 30m bars every 2.5 minutes, including after
-      // resume. Quotes may only create V4 entries in the NEXT live bar.
-      // A slow/failed provider scan is never backfilled with fabricated fills.
+      // Independently scan CLOSED 30m bars every 2.5 minutes. Quote fills remain
+      // after-close Spot observations; the active V4 policy gate is unchanged.
       setTimeout(()=>{void scanActiveV4Paper().catch(err=>
         console.warn("ACTIVE_V4_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,160)));
       },12000).unref();
       setInterval(()=>{void scanActiveV4Paper().catch(err=>
         console.warn("ACTIVE_V4_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,160)));
       },150000).unref();
+    }
+    if(v4FrequencyChallenger){
+      setTimeout(()=>void scanV4FrequencyChallenger().catch(err=>
+        console.warn("V4_FREQUENCY_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,150))),22000).unref();
+      setInterval(()=>void scanV4FrequencyChallenger().catch(err=>
+        console.warn("V4_FREQUENCY_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,150))),90000).unref();
     }
     if(v5Shadow){
       setTimeout(()=>void scanV5Shadow().catch(err=>

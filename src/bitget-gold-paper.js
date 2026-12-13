@@ -7,6 +7,7 @@ import {metalResearchSignal} from "./metals-research-observer.js";
 import {sizeObservedPaperPosition} from "./forward-risk.js";
 import {evaluatePaperEntryQuality} from "./entry-quality.js";
 const STEP=1800000, FEE=10, SLIP=8, SYMBOL="XAUUSDT";
+export const BITGET_GOLD_MAX_CANDLE_LATENESS_MS=12*60*1000;
 const seed=()=>({version:1,venue:"BITGET",symbol:SYMBOL,paperOnly:true,realOrders:false,initialCapital:1000,equity:1000,lastBar:null,position:null,trades:[],decisions:[],signals:0});
 const finite=Number.isFinite;
 export function goldBitgetSignal(b){
@@ -41,7 +42,13 @@ export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal){
  if(!validBars(b,now))return changed;
  const latest=b.at(-1).time;if(g.lastBar===latest)return changed;
  const prior=g.lastBar;g.lastBar=latest;changed=true;
- if(prior===null||latest-prior!==STEP||now-(latest+STEP)>180000){decision(g,now,"BASELINE_OR_MISSED_WINDOW");return changed;}
+ const lateByMs=now-(latest+STEP);
+ if(prior===null||latest-prior!==STEP||lateByMs>BITGET_GOLD_MAX_CANDLE_LATENESS_MS){
+  decision(g,now,"BASELINE_OR_MISSED_WINDOW",{priorBarAt:Number.isSafeInteger(prior)?new Date(prior).toISOString():null,
+   latestBarAt:new Date(latest).toISOString(),barClosedAt:new Date(latest+STEP).toISOString(),
+   lateByMs:Math.max(0,lateByMs),maxLateMs:BITGET_GOLD_MAX_CANDLE_LATENESS_MS});
+  return changed;
+ }
  const sig=signalFn(b);if(!sig||![-1,1].includes(sig.side)||!finite(sig.atr)||sig.atr<=0){decision(g,now,"NO_SIGNAL");return changed;}
  g.signals++;if(g.position){decision(g,now,"POSITION_OPEN",{policy:sig.policy});return changed;}
  const today=g.trades.filter(t=>new Date(t.exitAt).toISOString().slice(0,10)===new Date(now).toISOString().slice(0,10));

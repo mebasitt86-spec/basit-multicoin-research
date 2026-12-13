@@ -56,6 +56,27 @@ test("quote-only observation updates exits but cannot open a new candle entry",(
  advanceBitgetGold(g,null,quote(t+1000,p.stop-1,p.stop-.99),t+1000,sig(1));assert.equal(g.position,null);assert.equal(g.trades.length,1);
 });
 
+test("processes a consecutive closed Bitget candle when publication is delayed but still within 12 minutes",()=>{
+ const g=make();advanceBitgetGold(g,bars,quote(),now,sig(1));
+ const delayedAt=t+8*60*1000;
+ assert.ok(advanceBitgetGold(g,later,quote(delayedAt),delayedAt,sig(1)));
+ assert.ok(g.position,"a fresh quote after the closed candle should allow the forward paper entry");
+ assert.equal(g.position.entryAt,delayedAt);
+ assert.equal(g.position.entryQuoteAt,new Date(delayedAt).toISOString());
+ assert.equal(g.decisions.at(-1).reason,"PAPER_ENTRY");
+});
+
+test("a Bitget candle delayed beyond 12 minutes is skipped without replay",()=>{
+ const g=make();advanceBitgetGold(g,bars,quote(),now,sig(1));
+ const delayedAt=t+13*60*1000;
+ assert.ok(advanceBitgetGold(g,later,quote(delayedAt),delayedAt,sig(1)));
+ assert.equal(g.position,null);
+ assert.equal(g.signals,0);
+ assert.equal(g.decisions.at(-1).reason,"BASELINE_OR_MISSED_WINDOW");
+ assert.equal(g.decisions.at(-1).lateByMs,13*60*1000);
+ assert.equal(g.decisions.at(-1).maxLateMs,12*60*1000);
+});
+
 test("gold quote-only sampler validates exact symbol, category, age and book",async()=>{
  const {sampleBitgetGoldQuote}=await import("../src/bitget-metals-probe.js");
  const row={symbol:"XAUUSDT",category:"USDT-FUTURES",bid1Price:"3600",ask1Price:"3600.01",bid1Size:"20",ask1Size:"20",markPrice:"3600",ts:String(now)};

@@ -1,4 +1,4 @@
-export const COINS = ["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
+export const COINS = ["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","FET","RENDER","APT","TON","XAU","XAG"];
 export const TIMEFRAMES = ["15m", "30m", "1h", "4h"];
 export const INTERVAL_MS = {"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000};
 export const STRATEGIES = ["trend_pullback","channel_breakout","rsi_reversion","regime_adaptive"];
@@ -7,7 +7,7 @@ export const EXIT_MODES = ["fixed","atr_trail"];
 export const NON_BINANCE = new Set(["XAU","XAG"]);
 const DEFAULT_BY_GROUP = {
   trend: ["BTC","ETH","BNB","SOL","LINK","AVAX","SUI","NEAR","LTC","BCH","DOT","ICP","TON"],
-  volatile: ["DOGE","PEPE","SHIB","ARB","OP","FIL","ADA","XRP","AAVE","UNI","ATOM","ETC","HBAR","TRX","XLM"]
+  volatile: ["DOGE","PEPE","SHIB","ARB","OP","FIL","ADA","XRP","AAVE","UNI","ATOM","ETC","HBAR","TRX","XLM","FET","RENDER","APT"]
 };
 
 export function defaultCoinConfig(coin) {

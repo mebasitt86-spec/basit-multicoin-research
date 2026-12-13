@@ -44,6 +44,7 @@ import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {SpotLeverageOverlay} from "./spot-leverage-overlay.js";
+import {SpotLeverageFlowExitShadow} from "./spot-leverage-flow-exit-shadow.js";
 import {V8SpotStructureLeverageChallenger} from "./v8-leverage-challenger.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
@@ -165,6 +166,12 @@ if(activeV4Paper&&v8Paper){
  try{spotLeverageOverlay=await new SpotLeverageOverlay(process.env.DATA_DIR).init();}
  catch(err){spotLeverageOverlayInitError=String(err?.message??err).slice(0,150);
   console.warn("SPOT_LEVERAGE_OVERLAY_INIT_WARNING "+spotLeverageOverlayInitError);}
+}
+let spotLeverageFlowExitShadow=null,spotLeverageFlowExitShadowInitError=null;
+if(spotLeverageOverlay){
+ try{spotLeverageFlowExitShadow=await new SpotLeverageFlowExitShadow(process.env.DATA_DIR).init(spotLeverageOverlay.state);}
+ catch(err){spotLeverageFlowExitShadowInitError=String(err?.message??err).slice(0,150);
+  console.warn("SPOT_LEVERAGE_FLOW_EXIT_SHADOW_INIT_WARNING "+spotLeverageFlowExitShadowInitError);}
 }
 let v8aPaper=null,v8aInitError=null;
 const V8A_FORWARD_PAPER_ENABLED=!!activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT&&process.env.V8A_FORWARD_PAPER_ENABLED==="true";
@@ -576,6 +583,13 @@ async function syncSpotLeverageOverlay(){
     quotes:quoteObserver.quotes,footprints,now
    });
   }catch(err){console.warn("SPOT_LEVERAGE_OVERLAY_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
+  if(spotLeverageFlowExitShadow&&spotLeverageOverlay)try{
+   const shadow=await spotLeverageFlowExitShadow.sync({
+    overlayState:spotLeverageOverlay.state,quotes:quoteObserver.quotes,now
+   });
+   for(const row of shadow.started)console.log("SPOT_LEVERAGE_FLOW_EXIT_SHADOW_START "+JSON.stringify(row));
+   for(const row of shadow.resolved)console.log("SPOT_LEVERAGE_FLOW_EXIT_SHADOW_OUTCOME "+JSON.stringify(row));
+  }catch(err){console.warn("SPOT_LEVERAGE_FLOW_EXIT_SHADOW_WARNING "+String(err?.message??err).slice(0,150));}
   if(v8LeverageChallenger)try{
    await v8LeverageChallenger.sync({books:v8Paper.state.books,
     quotes:quoteObserver.quotes,footprints,now});
@@ -1438,6 +1452,8 @@ async function scanActiveV4Paper(update=()=>{}){
     const result=await activeV4Paper.scan(coin,bars,DEFAULT_COSTS,Date.now());
     if(result.changed){summary.scanned++;
       if(result.latestDecision)console.log("ACTIVE_V4_CANDLE_DECISION "+JSON.stringify({coin,processed:result.processed,...result.latestDecision,pending:result.pending,readOnly:true}));
+      if(result.sweepShortQualityShadow)
+       console.log("V4_SWEEP_SHORT_QUALITY_SHADOW "+JSON.stringify({coin,processed:result.processed,...result.sweepShortQualityShadow}));
       if(result.frequencyCanary){
        const c=result.frequencyCanary,summaryCanary=summary.v4TrendShortVolumeCanary;
        summaryCanary.candlesCompared++;
@@ -1543,6 +1559,7 @@ async function scanActiveV4Paper(update=()=>{}){
    invalidExitCount:attribution.invalidCount,
    unknownPolicyCount:attribution.unknownPolicyCount,
    byPolicy,recentExits,
+   sweepShortQualityShadow:auditSnapshot.sweepShortQualityShadow,
    exitEvidenceBreakdown:attribution.exitEvidenceBreakdown
   };
   // These are QUOTE ATTEMPTS, not counts of distinct missed trades.
@@ -1662,6 +1679,9 @@ const server=http.createServer(async(req,res)=>{
       expansionResearch:expansionObserver?(()=>{const r=expansionObserver.report();return {mode:r.mode,asOf:r.asOf,additionalCoins:r.additionalCoins,profiles:r.profiles,current:r.current,errors:r.errors,signals:r.signals,realOrders:false,paperEntriesCreated:false};})():{enabled:false,initError:expansionInitError},
       v4Telegram:v4Telegram?.health()??{
        configured:false,paired:false,ready:false,paperOnly:true,ordersEnabled:false},
+      v4SweepShortQualityShadow:activeV4Paper?.sweepShortQualityShadowReport?.()??null,
+      spotLeverageFlowExitShadow:spotLeverageFlowExitShadow?.snapshot?.()??{
+       enabled:false,initError:spotLeverageFlowExitShadowInitError,paperOnly:true,realOrders:false},
       metalsDirect:{enabled:METALS_DIRECT_ENABLED,asOf:metalsDirect?.asOf??null,
        states:metalsDirect?.rows?.map(x=>({symbol:x.symbol,state:x.state,error:x.error??null}))??[],
        readOnly:true,realOrders:false},

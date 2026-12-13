@@ -61,6 +61,8 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
    "portfolioClosedFees","portfolioOpenFees","portfolioRiskCoverage",
    "realizedPnlMeta","unrealizedPnlMeta","combinedPnlMeta","winRateMeta",
    "profitFactorMeta","closedReturnMeta","maxRealizedDrawdownMeta","closedAverageMeta",
+   "v4RealizedPnl","v4RealizedPnlMeta","v4UnrealizedPnl","v4UnrealizedPnlMeta",
+   "v8RealizedPnl","v8RealizedPnlMeta","v8UnrealizedPnl","v8UnrealizedPnlMeta",
    "portfolioCurveCount","portfolioCurveStart","portfolioCurveEnd"])
    if($(id))$(id).textContent="—";
   if($("portfolioCurve"))$("portfolioCurve").innerHTML="";
@@ -370,6 +372,21 @@ import {buildLeveragePortfolioAnalytics} from "./leverage-analytics.js";
   setPortfolioValue("closedAverage",money(stats.avgTradePnl,4),
    "Average hold "+(finite(stats.averageHoldMinutes)?fmt(stats.averageHoldMinutes,1)+" min":"—"),
    signClass(stats.avgTradePnl));
+
+  for(const engine of stats.byEngine){
+   const key=engine.key.toLowerCase();
+   setPortfolioValue(key+"RealizedPnl",money(engine.realizedNetPnl,4),
+    engine.closedCount+" closed "+engine.key+" overlays · net after fees",
+    signClass(engine.realizedNetPnl));
+   const unrealizedText=engine.unrealizedNetPnl===null?
+    "NOT PRICED":money(engine.unrealizedNetPnl,4);
+   const unrealizedDetail=engine.openCount===0?
+    "No open "+engine.key+" overlays":
+    engine.freshCount+"/"+engine.openCount+
+     " open "+engine.key+" overlays freshly marked";
+   setPortfolioValue(key+"UnrealizedPnl",unrealizedText,unrealizedDetail,
+    engine.unrealizedComplete?signClass(engine.unrealizedNetPnl):"");
+  }
 
   $("portfolioMarginValue").textContent=money(stats.margin,4);
   $("portfolioNotionalValue").textContent=money(stats.notional,4);

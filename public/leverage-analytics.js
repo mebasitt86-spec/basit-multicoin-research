@@ -68,14 +68,24 @@ export function buildLeveragePortfolioAnalytics({
  const closedReturnOnMargin=closedMargin>0?realizedNetPnl/closedMargin*100:null;
 
  const byEngine=["V4","V8"].map(engine=>{
-  const rows=open.filter(row=>row.engine===engine);
-  const priced=rows.filter(row=>marks[open.indexOf(row)]?.fresh);
-  return {key:engine,count:rows.length,margin:sum(rows,row=>row.marginUSDT),
-   notional:sum(rows,row=>row.notionalUSDT),
-   unrealizedPnl:priced.length===rows.length?sum(priced,row=>{
-    const i=open.indexOf(row);return marks[i]?.pnl;
-   }):null,
-   pricedCount:priced.length};
+  const engineOpen=open.map((position,index)=>({position,mark:marks[index]}))
+   .filter(row=>row.position.engine===engine);
+  const priced=engineOpen.filter(row=>row.mark?.fresh);
+  const engineClosed=history.filter(row=>row.engine===engine);
+  const realizedEngineNetPnl=sum(engineClosed,row=>row.netPnlUSDT);
+  const unrealizedComplete=priced.length===engineOpen.length;
+  return {
+   key:engine,count:engineOpen.length,openCount:engineOpen.length,
+   closedCount:engineClosed.length,
+   margin:sum(engineOpen,row=>row.position.marginUSDT),
+   notional:sum(engineOpen,row=>row.position.notionalUSDT),
+   realizedNetPnl:realizedEngineNetPnl,
+   unrealizedNetPnl:unrealizedComplete?
+    sum(priced,row=>row.mark.pnl):null,
+   unrealizedComplete,
+   freshCount:priced.length,
+   unpricedCount:engineOpen.length-priced.length
+  };
  });
  const bySide=["LONG","SHORT"].map(side=>{
   const rows=open.filter(row=>String(row.side).toUpperCase()===side);

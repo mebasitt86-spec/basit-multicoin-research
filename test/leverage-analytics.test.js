@@ -103,3 +103,45 @@ test("drawdown uses realized close results and ignores records with invalid time
  assert.equal(curve.length,1);
  assert.equal(curve[0].cumulativeNetPnlUSDT,5);
 });
+test("engine P&L breakdown isolates V4 and V8 realized and unrealized totals",()=>{
+ const history=[
+  close("v4-close",12,now-3000,now-2000),
+  {...close("v8-close",-3,now-2000,now-1000),engine:"V8"}
+ ];
+ const positions=[
+  position({id:"v4-open",engine:"V4",indicativeNetPnlUSDT:4}),
+  position({id:"v8-open",engine:"V8",side:"SHORT",indicativeNetPnlUSDT:-2})
+ ];
+ const out=buildLeveragePortfolioAnalytics({positions,closed:history,
+  snapshotReceivedAt:now,now});
+ const v4=out.byEngine.find(row=>row.key==="V4");
+ const v8=out.byEngine.find(row=>row.key==="V8");
+ assert.equal(v4.realizedNetPnl,12);
+ assert.equal(v4.unrealizedNetPnl,4);
+ assert.equal(v4.closedCount,1);
+ assert.equal(v4.openCount,1);
+ assert.equal(v4.unrealizedComplete,true);
+ assert.equal(v8.realizedNetPnl,-3);
+ assert.equal(v8.unrealizedNetPnl,-2);
+ assert.equal(v8.closedCount,1);
+ assert.equal(v8.openCount,1);
+ assert.equal(v8.unrealizedComplete,true);
+});
+
+test("engine unrealized P&L stays NOT PRICED when one of that engine's marks is stale",()=>{
+ const positions=[
+  position({id:"v4-stale",engine:"V4",markStatus:"SPOT_QUOTE_STALE_OR_UNAVAILABLE",
+   quoteAgeMs:5000,indicativeNetPnlUSDT:null,spotPrice:null}),
+  position({id:"v8-fresh",engine:"V8",indicativeNetPnlUSDT:2})
+ ];
+ const out=buildLeveragePortfolioAnalytics({positions,closed:[],
+  snapshotReceivedAt:now,now,maximumQuoteAgeMs:1500});
+ const v4=out.byEngine.find(row=>row.key==="V4");
+ const v8=out.byEngine.find(row=>row.key==="V8");
+ assert.equal(v4.unrealizedNetPnl,null);
+ assert.equal(v4.unrealizedComplete,false);
+ assert.equal(v4.freshCount,0);
+ assert.equal(v4.unpricedCount,1);
+ assert.equal(v8.unrealizedNetPnl,2);
+ assert.equal(v8.unrealizedComplete,true);
+});

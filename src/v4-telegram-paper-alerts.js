@@ -1,3 +1,4 @@
+import {ACTIVE_V4_COINS,ACTIVE_V4_UNIVERSE_EXPANSION_ID} from "./active-regime-v4-paper.js";
 // Independent alert delivery for the NEW V4 paper ledger only.
 // Never opens orders, changes balances/positions or imports archived records.
 // The message dedup/recipient record lives on the existing persistent /data.
@@ -58,7 +59,9 @@ export function v4TelegramEntryText(coin,p,engine="V4"){
   "Opened: "+iso(p.enteredAt),
   engine==="V5"?"INDEPENDENT V5 RESEARCH · NOT V4 PNL":
    engine==="FAILED LONG"?"INDEPENDENT FAILED LONG EXPERIMENT · NOT V4/V5 PNL":
-   engine!=="V4"?"INDEPENDENT "+engine+" RESEARCH · NOT V4 PNL":p.experimentalPilot?.id?"Experimental third SHORT slot at half risk":"Standard V4 paper entry",
+    engine!=="V4"?"INDEPENDENT "+engine+" RESEARCH · NOT V4 PNL":
+    p.universeExpansion?.id===ACTIVE_V4_UNIVERSE_EXPANSION_ID?"V4 universe expansion pilot · forward-only market addition":
+    p.experimentalPilot?.id?"Experimental third SHORT slot at half risk":"Standard V4 paper entry",
   "NEW "+engine+" LEDGER ONLY · NOT A REAL EXCHANGE ORDER"].join("\n");
 }
 export function v4TelegramExitText(coin,t,engine="V4"){
@@ -74,6 +77,7 @@ export function v4TelegramExitText(coin,t,engine="V4"){
   "Modeled fees: "+num((Number(t.entryFee)||0)+(Number(t.exitFee)||0),5)+" USDT",
   "SAVED NET PnL: "+num(t.netPnl,5)+" USDT",
   "Exit evidence: "+String(t.executionSource??"NOT_RECORDED"),
+   ...(t.universeExpansion?.id===ACTIVE_V4_UNIVERSE_EXPANSION_ID?["V4 universe expansion pilot · forward-only market addition"]:[]),
   "Opened: "+iso(t.entryTime)+" | Closed: "+iso(t.exitTime),
   "NEW "+engine+" LEDGER ONLY · PAPER FILL, NOT A REAL ORDER"].join("\n");
 }
@@ -229,9 +233,10 @@ export function v4TelegramEvents(snapshot,books,seen={},lastScanAt=null){
  if(snapshot?.mode!=="ACTIVE_V4_ONLY_FORWARD_PAPER"||snapshot.version!==4||
     snapshot.paperOnly!==true||snapshot.liveOrders!==false||
     snapshot.oldDataVisible!==false||snapshot.historyImported!==false||
-    !Array.isArray(snapshot.coins)||snapshot.coins.length!==28)
+     !Array.isArray(snapshot.coins)||snapshot.coins.length!==ACTIVE_V4_COINS.length||
+     snapshot.coins.map(x=>x.coin).sort().join(",")!==[...ACTIVE_V4_COINS].sort().join(","))
   throw Error("V4_TELEGRAM_SOURCE_ISOLATION_FAILED");
- return savedEvents(snapshot.coins,books,seen,lastScanAt,"V4");
+  return savedEvents(snapshot.coins,books,seen,lastScanAt,"V4",ACTIVE_V4_COINS.length);
 }
 export function v5TelegramEvents(snapshot,books,seen={}){
  if(snapshot?.mode!=="V5_FOUR_COIN_FORWARD_SHADOW"||snapshot.paperOnly!==true||
@@ -533,7 +538,7 @@ export class V4TelegramPaperAlerts {
    // First connection is retried below if Telegram failed during the welcome.
   }
   if(!this.state.firstConnectedSent){
-   await this.send("✅ BASIT V4 PAPER notifications active for 28 crypto markets.\nFuture saved paper ENTRY, STOP/TP and EXIT events will be sent here. Existing trades were not replayed.\nNo real orders.");
+   await this.send("✅ BASIT V4 PAPER notifications active for "+(snap?.coinsConfigured??snap?.coins?.length??ACTIVE_V4_COINS.length)+" crypto markets.\nFuture saved paper ENTRY, STOP/TP and EXIT events will be sent here. Existing trades were not replayed.\nNo real orders.");
    this.state.firstConnectedSent=true;await this.save();
    return {baseline:true,events:0};
   }

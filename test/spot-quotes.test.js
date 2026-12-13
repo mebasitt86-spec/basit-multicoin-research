@@ -99,3 +99,20 @@ test("REST bookTicker fallback records fresh executable quote and keeps websocke
   assert.equal(o.report(t+1005).canCreateTrades,false);
  }finally{o.stop();}
 });
+
+test("REST fallback never keeps a stalled WebSocket transport marked healthy",()=>{
+ const opened=[];
+ class WS{constructor(){this.closed=0;opened.push(this);}close(){this.closed++;this.onclose?.();}}
+ const o=new SpotQuoteObserver({coins:["BTC"],WebSocketClass:WS});
+ try{
+  o.start();const ws=opened[0];ws.onopen();
+  const start=o.lastConnectedAt;
+  const rest={symbol:"BTCUSDT",bidPrice:"100",askPrice:"100.1",bidQty:"2",askQty:"3"};
+  assert.equal(o.receiveRestTicker(rest,start+50000),true);
+  assert.equal(o.lastValidReceivedAt,null,"REST must not refresh WebSocket watchdog time");
+  assert.equal(o.checkStreamHealth(start+50000),true);
+  assert.equal(o.connected,false);
+  assert.equal(o.stalledReconnects,1);
+  assert.equal(o.report(start+50000).restValidCount,1);
+ }finally{o.stop();}
+});

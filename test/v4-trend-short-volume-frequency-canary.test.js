@@ -142,11 +142,11 @@ test("V4 sweep quality report keeps old untagged outcomes separate",async()=>{
  try{
   const engine=await new ActiveRegimeV4Paper(dir,{retestEntries:true}).init();
   const base={coin:"BTC",signalPolicy:"V4_SWEEP_RECLAIM_SHORT"};
-  engine.state.books.BTC.trades=[
+  engine.state.books.BTC={coin:"BTC",timeframe:"30m",trades:[
    {...base,netPnl:1,sweepShortQualityShadow:{id:V4_SWEEP_SHORT_QUALITY_SHADOW.id,candidatePass:true}},
    {...base,netPnl:-.5,sweepShortQualityShadow:{id:V4_SWEEP_SHORT_QUALITY_SHADOW.id,candidatePass:false}},
    {...base,netPnl:-.2}
-  ];
+  ]};
   const report=engine.sweepShortQualityShadowReport();
   assert.equal(report.actualForwardSweepShortClosed,3);
   assert.equal(report.taggedForwardClosed,2);

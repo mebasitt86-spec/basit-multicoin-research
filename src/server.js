@@ -1416,6 +1416,8 @@ function collectSharedEntryCandidates(now=Date.now()){
  const rows=[];
  const addBooks=(engine,books,profiles,{timeframe="30m",venue="BINANCE_SPOT",
    entryWindowBars=1,entryEnabled=true,maxSpreadBps=18,defaultProfile={}}={})=>{
+  // Do not simulate entries for challenger books whose new-entry switch is paused.
+  if(!entryEnabled)return;
   for(const [coin,book] of Object.entries(books??{})){
    const side=Number(book?.pendingSignal);
    if(!book||book.position||![1,-1].includes(side))continue;

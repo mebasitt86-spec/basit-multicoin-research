@@ -1364,6 +1364,8 @@ if(METALS_DIRECT_ENABLED&&process.env.BITGET_GOLD_PAPER_ENABLED==="true"){try{bi
 let bitgetSilverPaper=null,bitgetSilverInitError=null;
 if(METALS_DIRECT_ENABLED){try{bitgetSilverPaper=await new BitgetSilverPaper(process.env.DATA_DIR,{contextAt:(symbol,cutoff)=>derivativeContext?.contextAt(symbol,cutoff)??null}).init();}catch(err){bitgetSilverInitError=String(err?.message??err).slice(0,120);console.warn("BITGET_SILVER_INIT_WARNING "+bitgetSilverInitError);}}
 const goldStream=new BitgetGoldStream(),silverStream=new BitgetGoldStream({symbol:"XAGUSDT"});let goldQuoteBusy=false,goldQuoteStats={samples:0,streamSamples:0,errors:0,lastError:null},lastGoldRestAt=0;
+const bitgetEntryStream=new BitgetEntryMarketStream();
+const sharedMetalSignals=new Map();
 async function refreshFastGoldQuote(){
  if(!bitgetGoldPaper||bitgetGoldPaper.disabled||goldQuoteBusy||bitgetProbeBusy)return;
  goldQuoteBusy=true;
@@ -1379,7 +1381,19 @@ async function refreshBitgetMetals(){
   const samples={};
   bitgetMetals=await probeBitgetMetals({onValidatedBars:(symbol,bars,now)=>{samples[symbol]={bars,now};}});
   if(metalsResearchObserver){try{await metalsResearchObserver.observe(samples);console.log("METALS_FORWARD_RESEARCH "+JSON.stringify(metalsResearchObserver.report()));}catch(err){console.warn("METALS_RESEARCH_WARNING "+String(err?.message??err).slice(0,120));}}
-  if(bitgetGoldPaper){try{const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(samples.XAUUSDT?.bars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrumentReady:g.instrumentReady,instrumentError:g.instrumentError,
+  if(bitgetGoldPaper){try{
+   const goldBars=samples.XAUUSDT?.bars,latestGold=goldBars?.at(-1),priorGold=bitgetGoldPaper.state?.lastBar;
+   if(latestGold&&latestGold.time!==priorGold&&latestGold.time+1800000<=Date.now()){
+    const sig=goldBitgetSignal(goldBars);
+    if(sig?.side===1||sig?.side===-1){
+     const signalId=["XAU_BITGET_GOLD",latestGold.time,sig.side,sig.policy??""].join("|");
+     sharedMetalSignals.set(signalId,{engine:"XAU_BITGET_GOLD",coin:"XAU",venue:"BITGET",
+      timeframe:"30m",side:sig.side,signalAt:latestGold.time,eligibleAt:latestGold.time+1800000,
+      expiresAt:latestGold.time+1800000+300000,horizonMs:8*3600000,atr:sig.atr,
+      stopAtr:1.7,targetAtr:3.1,maxSpreadBps:3.5,entryEnabled:true,policy:sig.policy??null});
+    }
+   }
+   const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(goldBars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrumentReady:g.instrumentReady,instrumentError:g.instrumentError,
    contractMinQty:g.instrument?.minQty??null,contractStep:g.instrument?.step??null,minNotional:g.instrument?.minNotional??null,
    signals:g.signals,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
   if(bitgetSilverPaper){try{await bitgetSilverPaper.observe(samples.XAGUSDT?.bars,samples.XAUUSDT?.bars,silverStream.fresh(),Date.now());const g=bitgetSilverPaper.report();console.log("BITGET_SILVER_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrument:g.instrument,instrumentError:g.instrumentError,signals:g.signals,pending:!!g.pending,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_SILVER_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}

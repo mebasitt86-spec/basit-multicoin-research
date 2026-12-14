@@ -323,6 +323,7 @@ export class SharedEntryExecutionResearch{
           exitSlippageBps:c.exitSlippageBps??null,stressExitSlippageBps:c.stressExitSlippageBps??null,
           entryEnabled:c.entryEnabled===true,instrument:c.instrument??null,
           sourceAdmission:c.sourceAdmission??null,
+          dynamicSpread:c.dynamicSpread??null,
           plan:c.plan??null,levels:null,
           status:"WAITING",bookSamples:[],gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},
           lastUpdatedAt:now,realOrders:false};

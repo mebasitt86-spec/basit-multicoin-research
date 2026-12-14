@@ -111,3 +111,20 @@ test("short challenger rejects LONG signal output rather than mixing directions"
     /INVALID_V4_FREQUENCY_SIGNAL_OUTPUT/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+
+test("production pause is inherited by the short challenger without changing saved positions",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"v4-short-frequency-paused-"));
+ try{
+  const paused=await new V4ShortFrequencyChallenger(dir,{
+   clock:()=>base,signalFn:shortSignals,entriesEnabled:false
+  }).init();
+  const result=await paused.scan("BTC",bars(base),{},base+H);
+  assert.equal(result.changed,false);
+  assert.equal(result.reason,"NEW_ENTRIES_PAUSED");
+  assert.equal(paused.snapshot().entriesEnabled,false);
+  assert.equal(paused.snapshot().entryPaused,true);
+  assert.equal(paused.snapshot().openPositions,0);
+  assert.equal(paused.snapshot().realOrders,false);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

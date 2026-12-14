@@ -35,7 +35,7 @@ function validQuote(q,coin,now){
   Number.isSafeInteger(q.receivedAt)&&q.receivedAt<=now&&now-q.receivedAt>=0&&
   now-q.receivedAt<=HIGH_CONVICTION_RULES.maxQuoteAgeMs&&
   finite(q.bid)&&finite(q.ask)&&q.bid>0&&q.ask>=q.bid&&
-  finite(q.spreadBps)&&q.spreadBps>=0&&q.spreadBps<=HIGH_CONVICTION_RULES.maxSpreadBps&&
+  finite(q.spreadBps)&&q.spreadBps>=0&&
   finite(q.bidQty)&&finite(q.askQty)&&q.bidQty>=0&&q.askQty>=0);
 }
 function readFlowWindow(fp,name,side,now){

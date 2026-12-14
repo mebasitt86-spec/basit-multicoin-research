@@ -270,19 +270,26 @@ export class SharedEntryExecutionResearch{
         const id=c&&typeof c.engine==="string"&&typeof c.coin==="string"&&
           Number.isSafeInteger(c.signalAt)&&[-1,1].includes(Number(c.side))?
           [c.engine,c.venue,c.coin,c.timeframe,c.signalAt,c.side,c.policy??""].join("|"):null;
-        if(c?.sourceCapacityBlocked===true){
+        if(c?.sourceCapacityBlocked===true||c?.sourceAdmissionBlocked===true){
           const existing=id?next.cases[id]:null;
           if(existing&&!["CLOSED","EXPIRED","INVALIDATED"].includes(existing.status)){
-            // The source strategy could not legally enter this setup. Censor both
-            // counterfactual legs rather than treating the market baseline as a fill.
+            // Never score a counterfactual fill when the source engine could not
+            // legally admit that setup under its actual position/policy rules.
+            const capacityBlocked=c.sourceCapacityBlocked===true;
+            const admissionReason=c.sourceAdmissionReason??c.capacityReason??
+              "SOURCE_ENGINE_ADMISSION_BLOCKED";
+            const censorReason=capacityBlocked?
+              "SOURCE_ENGINE_CAPACITY_BLOCKED":"SOURCE_ENGINE_ADMISSION_BLOCKED";
             for(const leg of Object.values(existing.legs??{})){
               leg.status="INVALIDATED";
-              leg.reason="SOURCE_ENGINE_CAPACITY_BLOCKED";
-              leg.capacityReason=c.capacityReason??"SOURCE_ENGINE_CAPACITY_BLOCKED";
+              leg.reason=censorReason;
+              leg.admissionReason=admissionReason;
             }
             existing.status="INVALIDATED";
-            existing.invalidReason="SOURCE_ENGINE_CAPACITY_BLOCKED";
-            existing.censorReason="SOURCE_ENGINE_CAPACITY_BLOCKED";
+            existing.invalidReason=censorReason;
+            existing.censorReason=censorReason;
+            existing.sourceAdmissionReason=admissionReason;
+            existing.sourceAdmission=c.sourceAdmission??c.sourceCapacity??null;
             existing.sourceCapacity=c.sourceCapacity??null;
             existing.lastUpdatedAt=now;
             changed=true;
@@ -455,7 +462,10 @@ export class SharedEntryExecutionResearch{
         registrationLagMs:row.registrationLagMs,status:row.status,
         lastUpdatedAt:row.lastUpdatedAt,lastConfirmation:row.lastConfirmation??null,
         lastDataStatus:row.lastDataStatus??null,
-        censorReason:row.censorReason??null,sourceCapacity:row.sourceCapacity??null,
+        censorReason:row.censorReason??null,
+        sourceAdmissionReason:row.sourceAdmissionReason??null,
+        sourceAdmission:row.sourceAdmission??null,
+        sourceCapacity:row.sourceCapacity??null,
         gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
         lastBookSample:row.bookSamples?.length?{
           receivedAt:row.bookSamples.at(-1).receivedAt,
@@ -477,6 +487,7 @@ export class SharedEntryExecutionResearch{
       open:rows.filter(x=>x.status==="OPEN").length,
       completed:rows.filter(x=>["CLOSED","EXPIRED","INVALIDATED"].includes(x.status)).length,
       sourceCapacityInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_CAPACITY_BLOCKED").length,
+      sourceAdmissionInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_ADMISSION_BLOCKED").length,
       counters:this.state?.counters??null,byEngine,byEngineAndMarket,
       gateReasonCounts,recentCases,
       realOrders:false,paperEntriesCreated:false,

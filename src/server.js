@@ -1578,7 +1578,7 @@ function collectSharedEntryCandidates(now=Date.now()){
   const goldMeta=bitgetGoldPaper?.instrument;
   const utcDay=new Date(now).toISOString().slice(0,10);
   const todaysGoldTrades=(goldState?.trades??[]).filter(t=>
-    Number.isFinite(Date.parse(t.exitAt))&&new Date(t.exitAt).toISOString().slice(0,10)===utcDay);
+    Number.isFinite(Number(t.exitAt))&&new Date(Number(t.exitAt)).toISOString().slice(0,10)===utcDay);
   const dailyGoldNet=todaysGoldTrades.reduce((sum,t)=>sum+Number(t.net??0),0);
   const dailyGoldLosses=todaysGoldTrades.filter(t=>Number(t.net)<0).length;
   const goldRiskBlocked=todaysGoldTrades.length>=5||

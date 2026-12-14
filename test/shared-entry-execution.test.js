@@ -86,7 +86,7 @@ test("source capacity mirrors the separate V8 original and expansion position li
 test("source-capacity-blocked setup censors both comparison legs without counting a trade",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"shared-entry-capacity-test-"));
   try{
-    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-10000}).init();
+    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
     const makeData=at=>({BTC:{BINANCE_SPOT:{quote:quote(at),
       book:{...quote(at),depthLevels:5,bidNotional:10000,askNotional:2000},
       oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
@@ -118,7 +118,7 @@ test("source-capacity-blocked setup censors both comparison legs without countin
 test("source-capacity-blocked setup is not registered when no prior research case exists",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"shared-entry-capacity-skip-"));
   try{
-    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-10000}).init();
+    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
     await observer.tick([{...c,sourceCapacityBlocked:true,
       capacityReason:"V8_EXPANSION_ONE_POSITION_LIMIT",
       sourceCapacity:{scope:"V8_EXPANSION_COHORT",openPositions:1,maxOpenPositions:1}}],{},now);

@@ -236,9 +236,13 @@ export class SharedEntryExecutionResearch{
         const data=marketData?.[row.coin]?.[row.venue]??marketData?.[row.coin]??null;
         const q=data?.quote??null;
         if(now>=row.expiresAt){
-          for(const leg of Object.values(row.legs))if(leg.status==="WAITING"){leg.status="EXPIRED";leg.reason="ENTRY_WINDOW_EXPIRED";}
-          row.status=Object.values(row.legs).some(x=>x.status==="OPEN")?"OPEN":"EXPIRED";
-          row.lastUpdatedAt=now;changed=true;continue;
+          let expired=false;
+          for(const leg of Object.values(row.legs))if(leg.status==="WAITING"){
+            leg.status="EXPIRED";leg.reason="ENTRY_WINDOW_EXPIRED";expired=true;
+          }
+          if(expired){row.status=Object.values(row.legs).some(x=>x.status==="OPEN")?"OPEN":"EXPIRED";
+            row.lastUpdatedAt=now;changed=true;}
+          if(row.status==="EXPIRED")continue;
         }
         if(!quoteValid(q,row.coin,row.venue,now)){
           if(q)row.gateCounts.STALE_OR_INVALID_QUOTE=(row.gateCounts.STALE_OR_INVALID_QUOTE??0)+1;

@@ -86,6 +86,13 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     assert.equal(engineBook.pendingSignal,1,"research observer must not mutate source strategy book");
     assert.equal(observer.report(now+2000).realOrders,false);
     assert.equal(observer.report(now+2000).paperEntriesCreated,false);
+    const liveDiagnostic=observer.report(now+2000).recentCases[0];
+    assert.equal(liveDiagnostic.engine,"V4_ACTIVE");
+    assert.equal(liveDiagnostic.lastConfirmation.ok,true);
+    assert.equal(liveDiagnostic.bookSamples,3);
+    assert.equal(liveDiagnostic.lastBookSample.depthLevels,5);
+    assert.equal(liveDiagnostic.legs.confirmed.status,"OPEN");
+    assert.equal(liveDiagnostic.legs.confirmed.depthMode,"TEST_L1");
     const exitData=makeData(now+3000);
     exitData.BTC.BINANCE_SPOT.quote={...quote(now+3000),bid:103.1,ask:103.12};
     exitData.BTC.BINANCE_SPOT.book={...exitData.BTC.BINANCE_SPOT.quote,
@@ -176,7 +183,8 @@ test("shared execution server collector has no unresolved default coin helper",a
 
 test("shared execution health log exposes Binance depth5 and Bitget books5 stream status",async()=>{
   const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
-  assert.match(source,/binanceDepth:binanceDepthObserver\.health\(now\)/);
-  assert.match(source,/bitget:bitgetEntryStream\.health\(now\)/);
+  assert.match(source,/binanceDepth:binanceDepthObserver\.health\(feedHealthAt\)/);
+  assert.match(source,/bitget:bitgetEntryStream\.health\(feedHealthAt\)/);
+  assert.match(source,/feedHealthAt:new Date\(feedHealthAt\)\.toISOString\(\)/);
   assert.match(source,/SHARED_ENTRY_EXECUTION_HEALTH/);
 });

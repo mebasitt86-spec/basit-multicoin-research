@@ -81,13 +81,13 @@ test("footprint identifies aggressive-flow/price disagreement as absorption cand
 });
 
 test("footprint windows remain warming until enough post-start history exists and become stale after silence",()=>{
- const started=now-60000;
+ const started=now-30000;
  const observer=new SpotFootprintObserver({coins:["FIL"],clock:()=>started});
  for(let i=0;i<12;i++){
   observer.receive(agg(i+1,now-50000+i*1000,"SELL",.4-i*.00001,1000),now-1);
  }
  const early=observer.snapshot("FIL",now);
- assert.equal(early.windows["1m"].complete,true);
+ assert.equal(early.windows["1m"].complete,false);
  assert.equal(early.windows["5m"].complete,false);
  assert.equal(early.assessment.SHORT.status,"WARMING");
  assert.equal(early.entryFlow1m.SHORT.status,"WARMING");

@@ -1557,7 +1557,12 @@ async function refreshSharedEntryResearch(){
   sharedEntryLastError=null;
   if(now-lastSharedEntryLogAt>=60000){
    lastSharedEntryLogAt=now;
-   console.log("SHARED_ENTRY_EXECUTION_HEALTH "+JSON.stringify(sharedEntryExecution.report(now)));
+   console.log("SHARED_ENTRY_EXECUTION_HEALTH "+JSON.stringify({
+     ...sharedEntryExecution.report(now),
+     binanceDepth:binanceDepthObserver.health(now),
+     bitget:bitgetEntryStream.health(now),
+     lastError:sharedEntryLastError
+   }));
   }
  }catch(err){
   sharedEntryLastError=String(err?.message??err).slice(0,150);

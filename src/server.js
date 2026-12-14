@@ -2455,6 +2455,19 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,btcMomentumResearch.snapshot());
     if(req.method==="GET"&&url.pathname==="/api/research/leadlag")
       return json(res,200,leadLagResearch.snapshot());
+    if(req.method==="GET"&&url.pathname==="/api/research/shared-entry-execution"){
+      const report=sharedEntryExecution?.report(Date.now())??{
+        mode:"SHARED_ENTRY_EXECUTION_FORWARD_RESEARCH",enabled:false,
+        initError:sharedEntryExecutionInitError??"NOT_INITIALIZED",
+        realOrders:false,paperEntriesCreated:false,activeEntryRulesChanged:false};
+      return json(res,200,{...report,lastError:sharedEntryLastError,
+        bitget:bitgetEntryStream.health(Date.now()),
+        sourceEngines:["V4_ACTIVE","V4_FREQ_LONG","V4_FREQ_SHORT","V5",
+          "V8","V8A","V8B","V9","V10","V11","SELECTIVE_REVERSAL_V3",
+          "FAILED_LONG_PILOT","STRICT_SHORT_REGIME","SUI_4H_VOLUME",
+          "NIGHT_4H_VOLUME","XAU_BITGET_GOLD","XAG_BITGET_RELATIVE"],
+        realOrders:false,activeEntryRulesChanged:false});
+    }
     if(req.method==="GET"&&url.pathname==="/api/spot-quotes")return json(res,200,{...quoteObserver.report(),
       v4RestFallback:{enabled:!!activeV4Paper,busy:v4SpotQuoteFallbackBusy,
         requests:v4SpotQuoteFallbackRequests,accepted:v4SpotQuoteFallbackAccepted,
@@ -2705,6 +2718,18 @@ server.listen(PORT,HOST,()=>{
      const observe=()=>void executionResearch.tick(STRUCTURAL_PROFILES,structuralResearch.state,c=>c.venue==="BITGET"?(c.coin==="XAU"?goldStream.fresh():silverStream.fresh()):quoteObserver.quotes.get(c.coin),Date.now()).catch(err=>console.warn("EXECUTION_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));
      setInterval(observe,1000).unref();
      setInterval(()=>{const {rows,...report}=executionResearch.report();console.log("OBSERVED_EXECUTION_HEALTH "+JSON.stringify({...report,silverQuoteHealth:silverStream.health()}));},60000).unref();
+   }
+   if(sharedEntryExecution){
+     if(METALS_DIRECT_ENABLED)bitgetEntryStream.start();
+     const observeSharedEntry=()=>void refreshSharedEntryResearch();
+     setTimeout(observeSharedEntry,65000).unref();
+     setInterval(observeSharedEntry,1000).unref();
+     console.log("SHARED_ENTRY_EXECUTION_RESEARCH_READY "+JSON.stringify({
+       enabled:true,mode:"RESEARCH_ONLY",
+       engines:["V4","V4_FREQUENCY","V5","V8","V8A","V8B","V9","V10","V11",
+         "SELECTIVE_V3","FAILED_LONG","STRICT_SHORT","SUI_4H","NIGHT_4H","XAU_BITGET","XAG_BITGET"],
+       activeEntryRulesChanged:false,realOrders:false
+     }));
    }
    if(v8Paper||v8aPaper||v8bPaper||v9Paper||v10Paper||v11Paper){const run=()=>void scanV8().catch(err=>console.warn("V8_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,30000).unref();},95000).unref();}
    if(v7Research){const run=()=>void v7Research.scan().then(()=>{const r=v7Research.report();console.log("V7_ADAPTIVE_HEALTH "+JSON.stringify(r));}).catch(err=>console.warn("V7_SCAN_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,85000).unref();setInterval(run,60000).unref();}

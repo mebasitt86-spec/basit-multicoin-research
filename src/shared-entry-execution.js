@@ -153,7 +153,7 @@ function entryPreview(candidate,quote,levels){
   const targetNet=side*qty*(stressTarget-entry)-entryFee-qty*stressTarget*feeBps/10000;
   const netR=stopLoss>0?targetNet/stopLoss:null;
   if(!(finite(netR)&&netR>=1.3))return {ok:false,reason:"COST_ADJUSTED_R_BELOW_1_3",netR};
-  return {ok:true,entry,qty,entryFee,spreadBps:spread,chase,netReferenceR:netR,
+  return {ok:true,entry,quoteSide,qty,entryFee,spreadBps:spread,chase,netReferenceR:netR,
     feeBps,entrySlippageBps:entrySlipBps,stressExitSlippageBps:exitStressBps,
     depthLevels:Number.isInteger(quote.depthLevels)?quote.depthLevels:1,
     depthMode:quote.depthMode??"L1_TOP_OF_BOOK"};
@@ -178,7 +178,8 @@ function markLegExit(leg,quote,candidate,now){
   const fee=feeBps/10000;
   const net=side*qty*(normalExit-leg.entry)-leg.entryFee-qty*normalExit*fee;
   const stressNet=side*qty*(stressExit-leg.entry)-leg.entryFee-qty*stressExit*fee;
-  leg.status="CLOSED";leg.exitAt=now;leg.exitPrice=normalExit;leg.exitReason=reason;
+  leg.status="CLOSED";leg.exitAt=now;leg.exitPrice=normalExit;leg.exitQuotePrice=px;leg.exitReason=reason;
+  leg.exitFee=round(qty*normalExit*fee);leg.exitSlippageCostUSDT=round(qty*Math.abs(normalExit-px));
   leg.netUSDT=round(net);leg.stressNetUSDT=round(stressNet);
   leg.holdingMs=now-leg.entryAt;return true;
 }
@@ -190,7 +191,8 @@ function startLeg(leg,kind,candidate,quote,levels,now){
     return false;
   }
   leg.status="OPEN";leg.entryAt=now;leg.entryReceivedAt=quote.receivedAt;
-  leg.entryPrice=preview.entry;leg.qty=preview.qty;leg.entryFee=preview.entryFee;
+  leg.entryPrice=preview.entry;leg.entryQuotePrice=preview.quoteSide;leg.qty=preview.qty;
+  leg.entryFee=preview.entryFee;leg.entrySlippageCostUSDT=round(preview.qty*Math.abs(preview.entry-preview.quoteSide));
   leg.notionalUSDT=preview.qty*preview.entry;
   leg.stop=levels.stop;leg.target=levels.target;leg.reference=levels.reference;
   leg.entrySpreadBps=preview.spreadBps;leg.netReferenceR=preview.netReferenceR;
@@ -308,8 +310,11 @@ export class SharedEntryExecutionResearch{
           else if(leg.status==="INVALIDATED")changed=true;
           else if(leg.lastReason)row.gateCounts[leg.lastReason]=(row.gateCounts[leg.lastReason]??0)+1;
         }
-        row.status=Object.values(row.legs).some(x=>x.status==="OPEN")?"OPEN":
-          Object.values(row.legs).every(x=>x.status!=="WAITING")?"CLOSED":"WAITING";
+        const legStates=Object.values(row.legs).map(x=>x.status);
+        row.status=legStates.includes("OPEN")?"OPEN":
+          legStates.includes("WAITING")?"WAITING":
+          legStates.every(x=>x==="CLOSED")?"CLOSED":
+          legStates.includes("INVALIDATED")?"INVALIDATED":"EXPIRED";
         row.lastUpdatedAt=now;
       }
       const entries=Object.entries(next.cases);
@@ -324,17 +329,21 @@ export class SharedEntryExecutionResearch{
   }
   report(now=this.clock()){
     const rows=Object.values(this.state?.cases??{}),metric=legs=>{
-      const closed=legs.filter(x=>x.status==="CLOSED"),wins=closed.filter(x=>x.netUSDT>0),
-        losses=closed.filter(x=>x.netUSDT<0),gain=wins.reduce((a,x)=>a+x.netUSDT,0),
-        loss=losses.reduce((a,x)=>a+Math.abs(x.netUSDT),0),net=closed.reduce((a,x)=>a+x.netUSDT,0),
-        stressNet=closed.reduce((a,x)=>a+Number(x.stressNetUSDT??0),0),
+      const chronological=[...closed].sort((a,b)=>(a.exitAt??0)-(b.exitAt??0));
+      let equity=0,peak=0,maxDrawdown=0;
+      for(const trade of chronological){equity+=trade.netUSDT??0;peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,peak-equity);}
+      const stressNet=closed.reduce((a,x)=>a+Number(x.stressNetUSDT??0),0),
         stressGain=closed.filter(x=>x.stressNetUSDT>0).reduce((a,x)=>a+x.stressNetUSDT,0),
-        stressLoss=closed.filter(x=>x.stressNetUSDT<0).reduce((a,x)=>a+Math.abs(x.stressNetUSDT),0);
+        stressLoss=closed.filter(x=>x.stressNetUSDT<0).reduce((a,x)=>a+Math.abs(x.stressNetUSDT),0),
+        fees=closed.reduce((a,x)=>a+Number(x.entryFee??0)+Number(x.exitFee??0),0),
+        slippage=closed.reduce((a,x)=>a+Number(x.entrySlippageCostUSDT??0)+Number(x.exitSlippageCostUSDT??0),0);
       return {closed:closed.length,open:legs.filter(x=>x.status==="OPEN").length,
         expired:legs.filter(x=>x.status==="EXPIRED").length,invalidated:legs.filter(x=>x.status==="INVALIDATED").length,
-        wins:wins.length,losses:losses.length,netUSDT:round(net),
-        expectancyUSDT:closed.length?round(net/closed.length):null,
-        profitFactor:loss>0?round(gain/loss,4):null,
+        wins:wins.length,losses:losses.length,winRatePct:closed.length?round(wins.length/closed.length*100,2):null,
+        netUSDT:round(net),expectancyUSDT:closed.length?round(net/closed.length):null,
+        profitFactor:loss>0?round(gain/loss,4):null,maxDrawdownUSDT:round(maxDrawdown),
+        feesUSDT:round(fees),slippageCostUSDT:round(slippage),
+        averageEntrySpreadBps:closed.length?round(closed.reduce((a,x)=>a+(x.entrySpreadBps??0),0)/closed.length,2):null,
         stressNetUSDT:round(stressNet),
         stressExpectancyUSDT:closed.length?round(stressNet/closed.length):null,
         stressProfitFactor:stressLoss>0?round(stressGain/stressLoss,4):null,

@@ -60,6 +60,35 @@ test("shared entry confirmation requires post-setup 1m price, 5m structure, flow
     bookSamples,now).ok,false,"pre-setup flow must not confirm a later setup");
 });
 
+test("1m trigger tolerates one delayed closed candle but rejects two-bar stale data",()=>{
+  const c=candidate();
+  const oneBarLate=makeBars(60000,100,now-120000);
+  const accepted=evaluateOneMinutePriceTrigger(c,oneBarLate,now);
+  assert.equal(accepted.ok,true);
+  assert.equal(accepted.barLagBars??accepted.lagBars,1);
+  assert.equal(accepted.barAgeMs,60000);
+  const twoBarsLate=makeBars(60000,100,now-180000);
+  const rejected=evaluateOneMinutePriceTrigger(c,twoBarsLate,now);
+  assert.equal(rejected.ok,false);
+  assert.equal(rejected.reason,"ONE_MINUTE_BARS_STALE");
+  assert.equal(rejected.lagBars,2);
+});
+
+test("five-minute structure retains exact latest-closed-candle freshness",()=>{
+  const c=candidate();
+  assert.equal(evaluateFiveMinuteStructure(c,bars5m,now).ok,true);
+  const oneBarLate5m=makeBars(300000,100,now-600000);
+  assert.equal(evaluateFiveMinuteStructure(c,oneBarLate5m,now).reason,
+    "FIVE_MINUTE_BARS_UNAVAILABLE");
+});
+
+test("shared candle loader isolates 1m and 5m fetch failures",async()=>{
+  const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+  assert.match(source,/Promise\.allSettled\(requests\)/);
+  assert.match(source,/oneMinuteError/);
+  assert.match(source,/fiveMinuteError/);
+});
+
 test("shared observer compares first acceptable quote with confirmation-gated quote without touching strategy books",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"shared-entry-test-"));
   try{

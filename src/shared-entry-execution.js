@@ -265,9 +265,31 @@ export class SharedEntryExecutionResearch{
     this.busy=true;
     try{
       const next=structuredClone(this.state),before=JSON.stringify(next.counters);
+      let changed=false;
       for(const c of candidates??[]){
+        const id=c&&typeof c.engine==="string"&&typeof c.coin==="string"&&
+          Number.isSafeInteger(c.signalAt)&&[-1,1].includes(Number(c.side))?
+          [c.engine,c.venue,c.coin,c.timeframe,c.signalAt,c.side,c.policy??""].join("|"):null;
+        if(c?.sourceCapacityBlocked===true){
+          const existing=id?next.cases[id]:null;
+          if(existing&&!["CLOSED","EXPIRED","INVALIDATED"].includes(existing.status)){
+            // The source strategy could not legally enter this setup. Censor both
+            // counterfactual legs rather than treating the market baseline as a fill.
+            for(const leg of Object.values(existing.legs??{})){
+              leg.status="INVALIDATED";
+              leg.reason="SOURCE_ENGINE_CAPACITY_BLOCKED";
+              leg.capacityReason=c.capacityReason??"SOURCE_ENGINE_CAPACITY_BLOCKED";
+            }
+            existing.status="INVALIDATED";
+            existing.invalidReason="SOURCE_ENGINE_CAPACITY_BLOCKED";
+            existing.censorReason="SOURCE_ENGINE_CAPACITY_BLOCKED";
+            existing.sourceCapacity=c.sourceCapacity??null;
+            existing.lastUpdatedAt=now;
+            changed=true;
+          }
+          continue;
+        }
         if(!validCandidate(c)){next.counters.invalidCandidates++;continue;}
-        const id=[c.engine,c.venue,c.coin,c.timeframe,c.signalAt,c.side,c.policy??""].join("|");
         if(next.cases[id])continue;
         if(c.eligibleAt<next.startedAt){
           if(!this.skipped.has(id)){this.skipped.add(id);next.counters.ignoredBeforeStart++;}
@@ -287,7 +309,7 @@ export class SharedEntryExecutionResearch{
           lastUpdatedAt:now,realOrders:false};
         next.cases[id]=row;next.counters.registered++;
       }
-      let changed=JSON.stringify(next.counters)!==before;
+      changed=changed||JSON.stringify(next.counters)!==before;
       for(const row of Object.values(next.cases)){
         if(["CLOSED","EXPIRED","INVALIDATED"].includes(row.status))continue;
         const data=marketData?.[row.coin]?.[row.venue]??marketData?.[row.coin]??null;
@@ -433,6 +455,7 @@ export class SharedEntryExecutionResearch{
         registrationLagMs:row.registrationLagMs,status:row.status,
         lastUpdatedAt:row.lastUpdatedAt,lastConfirmation:row.lastConfirmation??null,
         lastDataStatus:row.lastDataStatus??null,
+        censorReason:row.censorReason??null,sourceCapacity:row.sourceCapacity??null,
         gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
         lastBookSample:row.bookSamples?.length?{
           receivedAt:row.bookSamples.at(-1).receivedAt,
@@ -453,6 +476,7 @@ export class SharedEntryExecutionResearch{
       opportunities:rows.length,waiting:rows.filter(x=>x.status==="WAITING").length,
       open:rows.filter(x=>x.status==="OPEN").length,
       completed:rows.filter(x=>["CLOSED","EXPIRED","INVALIDATED"].includes(x.status)).length,
+      sourceCapacityInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_CAPACITY_BLOCKED").length,
       counters:this.state?.counters??null,byEngine,byEngineAndMarket,
       gateReasonCounts,recentCases,
       realOrders:false,paperEntriesCreated:false,

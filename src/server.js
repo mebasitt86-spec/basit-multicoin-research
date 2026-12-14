@@ -44,7 +44,8 @@ import {SpotVenueObserver,ExactExitDepthObserver} from "./spot-venue-depth-resea
 import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
-import {BitgetGoldPaper,goldBitgetSignal,validGoldInstrument} from "./bitget-gold-paper.js";
+import {BitgetGoldPaper,goldBitgetSignal,validGoldInstrument,
+ BITGET_GOLD_MAX_CANDLE_LATENESS_MS} from "./bitget-gold-paper.js";
 import {BitgetSilverPaper} from "./bitget-silver-paper.js";
 import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {DerivativeContext} from "./derivative-context.js";
@@ -1388,7 +1389,12 @@ async function refreshBitgetMetals(){
   if(metalsResearchObserver){try{await metalsResearchObserver.observe(samples);console.log("METALS_FORWARD_RESEARCH "+JSON.stringify(metalsResearchObserver.report()));}catch(err){console.warn("METALS_RESEARCH_WARNING "+String(err?.message??err).slice(0,120));}}
   if(bitgetGoldPaper){try{
    const goldBars=samples.XAUUSDT?.bars,latestGold=goldBars?.at(-1),priorGold=bitgetGoldPaper.state?.lastBar;
-   if(latestGold&&latestGold.time!==priorGold&&latestGold.time+1800000<=Date.now()){
+   const goldBarsNow=Date.now();
+   const goldLateByMs=latestGold?goldBarsNow-(latestGold.time+1800000):Infinity;
+   const goldSourceWindowValid=latestGold&&priorGold!==null&&
+    latestGold.time-priorGold===1800000&&goldLateByMs>=0&&
+    goldLateByMs<=BITGET_GOLD_MAX_CANDLE_LATENESS_MS;
+   if(goldSourceWindowValid&&latestGold.time!==priorGold){
     const sig=goldBitgetSignal(goldBars);
     if(sig?.side===1||sig?.side===-1){
      const signalId=["XAU_BITGET_GOLD",latestGold.time,sig.side,sig.policy??""].join("|");

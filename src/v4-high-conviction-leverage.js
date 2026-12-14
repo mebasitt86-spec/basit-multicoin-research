@@ -212,6 +212,7 @@ export class V4HighConvictionLeverageWallet{
     deny("INVALID_V4_SOURCE_POSITION");continue;
    }
    if(!validQuote(q,coin,now)){deny("FRESH_SPOT_QUOTE_REQUIRED",{quoteAgeMs:finite(q?.receivedAt)?now-q.receivedAt:null});continue;}
+   if(q.spreadBps>HIGH_CONVICTION_RULES.maxSpreadBps){deny("SPREAD_TOO_WIDE",{spreadBps:q.spreadBps,maximumSpreadBps:HIGH_CONVICTION_RULES.maxSpreadBps});continue;}
    const side=Number(source.side),observedExecutable=side===1?q.ask:q.bid;
    if(q.receivedAt<entryMs){deny("QUOTE_PREDATES_V4_SOURCE_ENTRY",{quoteAt:q.receivedAt,sourceEntryAt:entryMs});continue;}
    const executable=observedExecutable*(1+side*HIGH_CONVICTION_RULES.slippageBps/10000);

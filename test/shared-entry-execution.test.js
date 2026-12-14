@@ -63,7 +63,8 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
       oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
     const first=await observer.tick([c],makeData(now),now);
     assert.equal(first.changed,true);
-    assert.equal(observer.state.cases[Object.keys(observer.state.cases)[0]].legs.market.status,"OPEN");
+    assert.equal(observer.state.cases[Object.keys(observer.state.cases)[0]].legs.market.status,"OPEN",
+      JSON.stringify({counters:observer.state.counters,row:observer.state.cases[Object.keys(observer.state.cases)[0]]}));
     assert.equal(observer.state.cases[Object.keys(observer.state.cases)[0]].legs.confirmed.status,"WAITING");
     await observer.tick([c],makeData(now+1000),now+1000);
     await observer.tick([c],makeData(now+2000),now+2000);

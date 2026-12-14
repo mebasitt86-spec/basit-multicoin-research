@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {ACTIVE_V4_COINS} from "../src/active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts,v4TelegramEvents,v5TelegramEvents,failedLongTelegramEvents,
  v4TelegramEntryText,v4TelegramExitText,rankV4BestHistoricalPolicy,
- v4TelegramEvents,spotLeverageTelegramEvents,v8LeverageChallengerTelegramEvents} from "../src/v4-telegram-paper-alerts.js";
+ spotLeverageTelegramEvents,v8LeverageChallengerTelegramEvents} from "../src/v4-telegram-paper-alerts.js";
 const when=Date.UTC(2026,10,27,10),t=()=>when;
 const base=()=>({mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
  paperOnly:true,liveOrders:false,oldDataVisible:false,historyImported:false,

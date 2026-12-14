@@ -140,9 +140,20 @@ function levelsFor(candidate,quote){
 }
 function entryPreview(candidate,quote,levels){
   const side=candidate.side,spread=quote.spreadBps??(10000*(quote.ask-quote.bid)/((quote.ask+quote.bid)/2));
-  const maxSpread=positive(candidate.maxSpreadBps)?candidate.maxSpreadBps:
+  let maxSpread=positive(candidate.maxSpreadBps)?candidate.maxSpreadBps:
     candidate.venue==="BITGET"?(candidate.coin==="XAU"?3.5:8):18;
-  if(!finite(spread)||spread<0||spread>maxSpread)return {ok:false,reason:"SPREAD_TOO_WIDE"};
+  if(candidate.dynamicSpread){
+    const mid=(quote.ask+quote.bid)/2,rule=candidate.dynamicSpread;
+    const plannedStop=Number(candidate.stopAtr)*Number(candidate.atr);
+    const dynamic=mid>0&&plannedStop>0&&finite(Number(rule.multiplier))?
+      plannedStop/mid*Number(rule.multiplier):NaN;
+    if(!finite(dynamic))return {ok:false,reason:"SOURCE_SPREAD_BUDGET_UNAVAILABLE"};
+    const floor=finite(Number(rule.floorBps))?Number(rule.floorBps):0;
+    const cap=positive(Number(rule.capBps))?Number(rule.capBps):maxSpread;
+    maxSpread=Math.min(maxSpread,Math.max(floor,Math.min(cap,dynamic)));
+  }
+  if(!finite(spread)||spread<0||spread>maxSpread)
+    return {ok:false,reason:"SPREAD_TOO_WIDE",spreadBps:spread,maxSpreadBps:maxSpread};
   const feeBps=finite(candidate.feeBps)&&candidate.feeBps>=0?candidate.feeBps:FEE_BPS;
   const entrySlipBps=finite(candidate.entrySlippageBps)&&candidate.entrySlippageBps>=0?
     candidate.entrySlippageBps:ENTRY_SLIP_BPS;
@@ -177,8 +188,14 @@ function entryPreview(candidate,quote,levels){
   const stopLoss=side*qty*(entry-stressStop)+entryFee+qty*stressStop*feeBps/10000;
   const targetNet=side*qty*(stressTarget-entry)-entryFee-qty*stressTarget*feeBps/10000;
   const netR=stopLoss>0?targetNet/stopLoss:null;
-  if(!(finite(netR)&&netR>=1.3))return {ok:false,reason:"COST_ADJUSTED_R_BELOW_1_3",netR};
+  const minimumNetReferenceR=finite(candidate.minimumNetReferenceR)&&
+    candidate.minimumNetReferenceR>=1&&candidate.minimumNetReferenceR<=4?
+    candidate.minimumNetReferenceR:1.3;
+  if(!(finite(netR)&&netR>=minimumNetReferenceR))
+    return {ok:false,reason:"COST_ADJUSTED_R_BELOW_SOURCE_FLOOR",
+      netR,minimumNetReferenceR};
   return {ok:true,entry,quoteSide,qty,entryFee,spreadBps:spread,chase,netReferenceR:netR,
+    minimumNetReferenceR,
     feeBps,entrySlippageBps:entrySlipBps,stressExitSlippageBps:exitStressBps,
     depthLevels:Number.isInteger(quote.depthLevels)?quote.depthLevels:1,
     depthMode:quote.depthMode??"L1_TOP_OF_BOOK"};
@@ -270,19 +287,26 @@ export class SharedEntryExecutionResearch{
         const id=c&&typeof c.engine==="string"&&typeof c.coin==="string"&&
           Number.isSafeInteger(c.signalAt)&&[-1,1].includes(Number(c.side))?
           [c.engine,c.venue,c.coin,c.timeframe,c.signalAt,c.side,c.policy??""].join("|"):null;
-        if(c?.sourceCapacityBlocked===true){
+        if(c?.sourceCapacityBlocked===true||c?.sourceAdmissionBlocked===true){
           const existing=id?next.cases[id]:null;
           if(existing&&!["CLOSED","EXPIRED","INVALIDATED"].includes(existing.status)){
-            // The source strategy could not legally enter this setup. Censor both
-            // counterfactual legs rather than treating the market baseline as a fill.
+            // Never score a counterfactual fill when the source engine could not
+            // legally admit that setup under its actual position/policy rules.
+            const capacityBlocked=c.sourceCapacityBlocked===true;
+            const admissionReason=c.sourceAdmissionReason??c.capacityReason??
+              "SOURCE_ENGINE_ADMISSION_BLOCKED";
+            const censorReason=capacityBlocked?
+              "SOURCE_ENGINE_CAPACITY_BLOCKED":"SOURCE_ENGINE_ADMISSION_BLOCKED";
             for(const leg of Object.values(existing.legs??{})){
               leg.status="INVALIDATED";
-              leg.reason="SOURCE_ENGINE_CAPACITY_BLOCKED";
-              leg.capacityReason=c.capacityReason??"SOURCE_ENGINE_CAPACITY_BLOCKED";
+              leg.reason=censorReason;
+              leg.admissionReason=admissionReason;
             }
             existing.status="INVALIDATED";
-            existing.invalidReason="SOURCE_ENGINE_CAPACITY_BLOCKED";
-            existing.censorReason="SOURCE_ENGINE_CAPACITY_BLOCKED";
+            existing.invalidReason=censorReason;
+            existing.censorReason=censorReason;
+            existing.sourceAdmissionReason=admissionReason;
+            existing.sourceAdmission=c.sourceAdmission??c.sourceCapacity??null;
             existing.sourceCapacity=c.sourceCapacity??null;
             existing.lastUpdatedAt=now;
             changed=true;
@@ -304,6 +328,9 @@ export class SharedEntryExecutionResearch{
           feeBps:c.feeBps??null,entrySlippageBps:c.entrySlippageBps??null,
           exitSlippageBps:c.exitSlippageBps??null,stressExitSlippageBps:c.stressExitSlippageBps??null,
           entryEnabled:c.entryEnabled===true,instrument:c.instrument??null,
+          sourceAdmission:c.sourceAdmission??null,
+          minimumNetReferenceR:c.minimumNetReferenceR??1.3,
+          dynamicSpread:c.dynamicSpread??null,
           plan:c.plan??null,levels:null,
           status:"WAITING",bookSamples:[],gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},
           lastUpdatedAt:now,realOrders:false};
@@ -455,7 +482,12 @@ export class SharedEntryExecutionResearch{
         registrationLagMs:row.registrationLagMs,status:row.status,
         lastUpdatedAt:row.lastUpdatedAt,lastConfirmation:row.lastConfirmation??null,
         lastDataStatus:row.lastDataStatus??null,
-        censorReason:row.censorReason??null,sourceCapacity:row.sourceCapacity??null,
+        censorReason:row.censorReason??null,
+        sourceAdmissionReason:row.sourceAdmissionReason??null,
+        sourceAdmission:row.sourceAdmission??null,
+        registeredAdmission:row.sourceAdmission??null,
+        minimumNetReferenceR:row.minimumNetReferenceR??1.3,
+        sourceCapacity:row.sourceCapacity??null,
         gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
         lastBookSample:row.bookSamples?.length?{
           receivedAt:row.bookSamples.at(-1).receivedAt,
@@ -477,6 +509,7 @@ export class SharedEntryExecutionResearch{
       open:rows.filter(x=>x.status==="OPEN").length,
       completed:rows.filter(x=>["CLOSED","EXPIRED","INVALIDATED"].includes(x.status)).length,
       sourceCapacityInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_CAPACITY_BLOCKED").length,
+      sourceAdmissionInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_ADMISSION_BLOCKED").length,
       counters:this.state?.counters??null,byEngine,byEngineAndMarket,
       gateReasonCounts,recentCases,
       realOrders:false,paperEntriesCreated:false,

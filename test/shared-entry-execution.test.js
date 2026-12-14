@@ -33,9 +33,9 @@ const quote=(at,coin="BTC",venue="BINANCE_SPOT")=>({
 const bars1m=makeBars(60000,100,now-60000);
 const bars5m=makeBars(300000,100,now-300000);
 const bookSamples=[
-  {receivedAt:now-2000,bidQty:10,askQty:2},
-  {receivedAt:now-1000,bidQty:10,askQty:2},
-  {receivedAt:now,bidQty:10,askQty:2}
+  {receivedAt:now-2000,bidQty:10,askQty:2,depthLevels:5},
+  {receivedAt:now-1000,bidQty:10,askQty:2,depthLevels:5},
+  {receivedAt:now,bidQty:10,askQty:2,depthLevels:5}
 ];
 const flow={status:"FLOW_CONFIRMED",windowStartAt:new Date(now-240000).toISOString()};
 

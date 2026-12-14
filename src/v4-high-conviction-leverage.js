@@ -47,7 +47,8 @@ function readFlowWindow(fp,name,side,now){
   return null;
  const received=time(fp?.lastReceivedAt);
  if(fp?.source!=="BINANCE_SPOT_AGGTRADE"||fp.spotOnly!==true||fp.futuresDataUsed!==false||
-  fp.status!=="FRESH"||received===null||received>now||now-received>30000)return null;
+  fp.status!=="FRESH"||received===null||received>now||now-received>30000||
+  fp.assessment?.[side===1?"LONG":"SHORT"]?.status!=="FLOW_CONFIRMED")return null;
  return {signal:w.signal,deltaPct:round(w.deltaPct,2),priceChangePct:round(w.priceChangePct,4),
   tradeCount:w.tradeCount,totalNotionalUSDT:finite(w.totalNotionalUSDT)?w.totalNotionalUSDT:null};
 }
@@ -60,8 +61,7 @@ function scoreSetup({sourceAgeMs,quote,flow5,flow15,flow60,depthSufficient}){
   {key:"QUOTE_SPREAD",points:5,passed:quote.spreadBps<=5,note:"Spot spread ≤ 5 bps"},
   {key:"TOP_BOOK_DEPTH",points:5,passed:depthSufficient,note:"Visible entry-side depth covers simulated quantity"}
  ];
- const agePoints=sourceAgeMs<=180000?0:0;
- const total=parts.reduce((s,p)=>s+(p.passed?p.points:0),0)+agePoints;
+ const total=parts.reduce((s,p)=>s+(p.passed?p.points:0),0);
  return {score:total,maximum:100,minimum:HIGH_CONVICTION_RULES.minScore,
   passed:total>=HIGH_CONVICTION_RULES.minScore,parts};
 }
@@ -211,7 +211,9 @@ export class V4HighConvictionLeverageWallet{
     deny("INVALID_V4_SOURCE_POSITION");continue;
    }
    if(!validQuote(q,coin,now)){deny("FRESH_SPOT_QUOTE_REQUIRED",{quoteAgeMs:finite(q?.receivedAt)?now-q.receivedAt:null});continue;}
-   const side=Number(source.side),executable=side===1?q.ask:q.bid;
+   const side=Number(source.side),observedExecutable=side===1?q.ask:q.bid;
+   if(q.receivedAt<entryMs){deny("QUOTE_PREDATES_V4_SOURCE_ENTRY",{quoteAt:q.receivedAt,sourceEntryAt:entryMs});continue;}
+   const executable=observedExecutable*(1+side*HIGH_CONVICTION_RULES.slippageBps/10000);
    const exitSide=side===1?q.bid:q.ask;
    if(side*(exitSide-source.stop)<=0||side*(source.target-exitSide)<=0){
     this.state.denied[key]={coin,sourceEntryAt:sourceAt,reason:"SOURCE_LEVEL_ALREADY_TOUCHED",

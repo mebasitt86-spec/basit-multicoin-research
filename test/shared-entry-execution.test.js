@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,rm,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {
@@ -167,4 +167,9 @@ test("Bitget one-minute flow is directional and waits for a complete forward-onl
   assert.equal(long.signal,"BUY_PRESSURE");
   assert.equal(short.status,"FLOW_CONFLICT");
   assert.equal(summarizeBitgetOneMinuteFlow(trades,now-30000,now,1).status,"WARMING");
+});
+
+test("shared execution server collector has no unresolved default coin helper",async()=>{
+  const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+  assert.doesNotMatch(source,/\\bdefaultCoinConfig\\s*\\(/);
 });

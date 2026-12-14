@@ -173,11 +173,35 @@ test("source-admission-blocked setup censors both comparison legs and excludes P
   }finally{await rm(dir,{recursive:true,force:true});}
 });
 
+test("dynamic SUI/NIGHT spread budget is enforced by both comparison legs",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"shared-entry-dynamic-spread-test-"));
+  try{
+    const c={...candidate(),maxSpreadBps:25,
+      dynamicSpread:{multiplier:800,floorBps:4,capBps:25}};
+    const observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
+    const q={...quote(now),spreadBps:9};
+    const data={BTC:{BINANCE_SPOT:{quote:q,
+      book:{...q,depthLevels:5,bidNotional:10000,askNotional:2000},
+      oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}};
+    await observer.tick([c],data,now);
+    const row=Object.values(observer.state.cases)[0];
+    assert.equal(row.legs.market.status,"WAITING");
+    assert.equal(row.legs.market.lastReason,"SPREAD_TOO_WIDE");
+    assert.equal(row.legs.confirmed.status,"WAITING");
+    assert.equal(row.gateCounts.SPREAD_TOO_WIDE,1);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
 test("server collector exposes all-engine admission exclusions without changing source entry methods",async()=>{
   const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
   assert.match(source,/sourceAdmissionBlocked:true/);
   assert.match(source,/entryPausedByEngine/);
   assert.match(source,/SOURCE_ENTRY_PLAN_MISSING/);
+  assert.match(source,/SOURCE_EXIT_MODEL_UNSUPPORTED_ATR_TRAIL/);
+  assert.match(source,/dynamicSpread:\{multiplier:800,floorBps:4,capBps:25\}/);
+  assert.match(source,/SOURCE_FUNDING_RESERVE_MODEL_UNSUPPORTED/);
+  assert.match(source,/XAU_DAILY_RISK_LIMIT/);
+  assert.match(source,/goldState\?\.position/);
   assert.match(source,/v4FrequencyChallenger\?\.allowedSides/);
   assert.match(source,/bitgetSilverPaper\?\.state\?\.position/);
   assert.match(source,/candidates\.filter\(c=>!c\.sourceCapacityBlocked&&!c\.sourceAdmissionBlocked\)/);

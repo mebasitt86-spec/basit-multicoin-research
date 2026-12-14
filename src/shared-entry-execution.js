@@ -349,22 +349,31 @@ export class SharedEntryExecutionResearch{
         stressProfitFactor:stressLoss>0?round(stressGain/stressLoss,4):null,
         averageEntryDelayMs:closed.length?round(closed.reduce((a,x)=>a+(x.entryDelayMs??0),0)/closed.length,1):null};
     };
-    const grouped={};
+    const grouped={},groupedByMarket={};
     for(const row of rows){
-      const g=grouped[row.engine]??={engine:row.engine,opportunities:0,market:[],confirmed:[],paired:0,pairedDeltaUSDT:0,missedWinners:0,avoidedLosers:0};
-      g.opportunities++;g.market.push(row.legs.market);g.confirmed.push(row.legs.confirmed);
-      const a=row.legs.market,b=row.legs.confirmed;
-      if(a.status==="CLOSED"&&b.status==="CLOSED"){g.paired++;g.pairedDeltaUSDT+=Number(b.netUSDT??0)-Number(a.netUSDT??0);}
-      else if(a.status==="CLOSED"&&b.status==="EXPIRED"){
-        if(a.netUSDT>0)g.missedWinners++;else if(a.netUSDT<0)g.avoidedLosers++;
-      }
-      grouped[row.engine]=g;
+      const add=(bucket,key,attrs)=>{
+        const g=bucket[key]??={...attrs,opportunities:0,market:[],confirmed:[],
+          paired:0,pairedDeltaUSDT:0,missedWinners:0,avoidedLosers:0};
+        g.opportunities++;g.market.push(row.legs.market);g.confirmed.push(row.legs.confirmed);
+        const a=row.legs.market,b=row.legs.confirmed;
+        if(a.status==="CLOSED"&&b.status==="CLOSED"){
+          g.paired++;g.pairedDeltaUSDT+=Number(b.netUSDT??0)-Number(a.netUSDT??0);
+        }else if(a.status==="CLOSED"&&b.status==="EXPIRED"){
+          if(a.netUSDT>0)g.missedWinners++;else if(a.netUSDT<0)g.avoidedLosers++;
+        }
+        bucket[key]=g;
+      };
+      add(grouped,row.engine,{engine:row.engine});
+      add(groupedByMarket,row.engine+"|"+row.venue+"|"+row.coin,
+        {engine:row.engine,venue:row.venue,coin:row.coin});
     }
-    const byEngine=Object.fromEntries(Object.entries(grouped).map(([k,g])=>[k,{
-      opportunities:g.opportunities,market:metric(g.market),confirmed:metric(g.confirmed),
-      pairedClosed:g.paired,pairedNetDeltaUSDT:round(g.pairedDeltaUSDT),
-      missedWinners:g.missedWinners,avoidedLosers:g.avoidedLosers
-    }]));
+    const shape=g=>({opportunities:g.opportunities,market:metric(g.market),
+      confirmed:metric(g.confirmed),pairedClosed:g.paired,
+      pairedNetDeltaUSDT:round(g.pairedDeltaUSDT),
+      missedWinners:g.missedWinners,avoidedLosers:g.avoidedLosers});
+    const byEngine=Object.fromEntries(Object.entries(grouped).map(([k,g])=>[k,shape(g)]));
+    const byEngineAndMarket=Object.fromEntries(Object.entries(groupedByMarket)
+      .map(([k,g])=>[k,{engine:g.engine,venue:g.venue,coin:g.coin,...shape(g)}]));
     return {mode:"SHARED_ENTRY_EXECUTION_FORWARD_RESEARCH",asOf:new Date(now).toISOString(),
       startedAt:this.state?new Date(this.state.startedAt).toISOString():null,
       opportunities:rows.length,waiting:rows.filter(x=>x.status==="WAITING").length,

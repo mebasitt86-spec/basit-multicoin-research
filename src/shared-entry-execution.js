@@ -118,7 +118,12 @@ function entryPreview(candidate,quote,levels){
   const maxSpread=positive(candidate.maxSpreadBps)?candidate.maxSpreadBps:
     candidate.venue==="BITGET"?(candidate.coin==="XAU"?3.5:8):18;
   if(!finite(spread)||spread<0||spread>maxSpread)return {ok:false,reason:"SPREAD_TOO_WIDE"};
-  const quoteSide=side===1?quote.ask:quote.bid,entry=quoteSide*(1+side*ENTRY_SLIP_BPS/10000);
+  const feeBps=finite(candidate.feeBps)&&candidate.feeBps>=0?candidate.feeBps:FEE_BPS;
+  const entrySlipBps=finite(candidate.entrySlippageBps)&&candidate.entrySlippageBps>=0?
+    candidate.entrySlippageBps:ENTRY_SLIP_BPS;
+  const exitStressBps=finite(candidate.stressExitSlippageBps)&&candidate.stressExitSlippageBps>=0?
+    candidate.stressExitSlippageBps:STRESS_EXIT_SLIP_BPS;
+  const quoteSide=side===1?quote.ask:quote.bid,entry=quoteSide*(1+side*entrySlipBps/10000);
   if(candidate.plan?.observedAt&&quote.receivedAt<candidate.plan.observedAt)
     return {ok:false,reason:"QUOTE_BEFORE_SETUP_OBSERVED"};
   const executableExit=side===1?quote.bid:quote.ask;
@@ -138,17 +143,18 @@ function entryPreview(candidate,quote,levels){
     if(!positive(qty)||qty>lot.maxQty+1e-10||notional<lot.minNotional-1e-8)
       return {ok:false,reason:"BITGET_LOT_OR_MIN_NOTIONAL_REJECTED",qty,notional};
   }
-  const entryFee=qty*entry*FEE_BPS/10000;
+  const entryFee=qty*entry*feeBps/10000;
   const entryDepth=side===1?(quote.askDepthQty??quote.askQty):(quote.bidDepthQty??quote.bidQty);
   if(!finite(entryDepth)||entryDepth<qty)return {ok:false,reason:"ENTRY_SIDE_DEPTH_INSUFFICIENT",requiredQty:qty,availableQty:entryDepth};
   const stopQuote=levels.stop,targetQuote=levels.target;
-  const stressStop=stopQuote*(1-side*STRESS_EXIT_SLIP_BPS/10000);
-  const stressTarget=targetQuote*(1-side*STRESS_EXIT_SLIP_BPS/10000);
-  const stopLoss=side*qty*(entry-stressStop)+entryFee+qty*stressStop*FEE_BPS/10000;
-  const targetNet=side*qty*(stressTarget-entry)-entryFee-qty*stressTarget*FEE_BPS/10000;
+  const stressStop=stopQuote*(1-side*exitStressBps/10000);
+  const stressTarget=targetQuote*(1-side*exitStressBps/10000);
+  const stopLoss=side*qty*(entry-stressStop)+entryFee+qty*stressStop*feeBps/10000;
+  const targetNet=side*qty*(stressTarget-entry)-entryFee-qty*stressTarget*feeBps/10000;
   const netR=stopLoss>0?targetNet/stopLoss:null;
   if(!(finite(netR)&&netR>=1.3))return {ok:false,reason:"COST_ADJUSTED_R_BELOW_1_3",netR};
   return {ok:true,entry,qty,entryFee,spreadBps:spread,chase,netReferenceR:netR,
+    feeBps,entrySlippageBps:entrySlipBps,stressExitSlippageBps:exitStressBps,
     depthLevels:Number.isInteger(quote.depthLevels)?quote.depthLevels:1,
     depthMode:quote.depthMode??"L1_TOP_OF_BOOK"};
 }
@@ -156,14 +162,20 @@ function markLegExit(leg,quote,candidate,now){
   if(leg.status!=="OPEN"||!quoteValid(quote,candidate.coin,candidate.venue,now)||
     quote.receivedAt<=leg.entryReceivedAt)return false;
   const side=candidate.side,px=side===1?quote.bid:quote.ask;
+  const feeBps=finite(candidate.feeBps)&&candidate.feeBps>=0?candidate.feeBps:FEE_BPS;
+  const exitSlipBps=finite(candidate.exitSlippageBps)&&candidate.exitSlippageBps>=0?
+    candidate.exitSlippageBps:EXIT_SLIP_BPS;
+  const stressExitBps=finite(candidate.stressExitSlippageBps)&&candidate.stressExitSlippageBps>=0?
+    candidate.stressExitSlippageBps:STRESS_EXIT_SLIP_BPS;
   const stop=side===1?px<=leg.stop:px>=leg.stop;
   const target=side===1?px>=leg.target:px<=leg.target;
   const timed=now-leg.entryAt>=candidate.horizonMs;
   if(!stop&&!target&&!timed)return false;
   const reason=stop?"STOP":target?"TARGET":"TIME";
   const qty=leg.qty,fee=FEE_BPS/10000;
-  const normalExit=px*(1-side*EXIT_SLIP_BPS/10000);
-  const stressExit=px*(1-side*STRESS_EXIT_SLIP_BPS/10000);
+  const normalExit=px*(1-side*exitSlipBps/10000);
+  const stressExit=px*(1-side*stressExitBps/10000);
+  const fee=feeBps/10000;
   const net=side*qty*(normalExit-leg.entry)-leg.entryFee-qty*normalExit*fee;
   const stressNet=side*qty*(stressExit-leg.entry)-leg.entryFee-qty*stressExit*fee;
   leg.status="CLOSED";leg.exitAt=now;leg.exitPrice=normalExit;leg.exitReason=reason;
@@ -240,6 +252,8 @@ export class SharedEntryExecutionResearch{
           registeredAt:now,registrationLagMs:Math.max(0,now-c.eligibleAt),
           expiresAt:c.expiresAt,horizonMs:c.horizonMs,atr:c.atr,stopAtr:c.stopAtr,
           targetAtr:c.targetAtr,maxSpreadBps:c.maxSpreadBps??null,
+          feeBps:c.feeBps??null,entrySlippageBps:c.entrySlippageBps??null,
+          exitSlippageBps:c.exitSlippageBps??null,stressExitSlippageBps:c.stressExitSlippageBps??null,
           entryEnabled:c.entryEnabled===true,instrument:c.instrument??null,
           plan:c.plan??null,levels:null,
           status:"WAITING",bookSamples:[],gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},

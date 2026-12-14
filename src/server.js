@@ -1614,8 +1614,12 @@ function collectSharedEntryCandidates(now=Date.now()){
   const dailyGoldLosses=todaysGoldTrades.filter(t=>Number(t.net)<0).length;
   const goldRiskBlocked=todaysGoldTrades.length>=5||
     dailyGoldNet<=-Number(goldState?.initialCapital??1000)*.005||dailyGoldLosses>=3;
+  const goldPositionMatchesSignal=!!goldState?.position&&
+    goldState.lastBar===candidate.signalAt&&
+    Number(goldState.position.entryAt)>=candidate.eligibleAt&&
+    goldState.position.policy===candidate.policy;
   const goldBlock=bitgetGoldPaper?.disabled?"SOURCE_ENGINE_DISABLED":
-    goldState?.position?"SOURCE_COIN_POSITION_ALREADY_OPEN":
+    goldState?.position&&!goldPositionMatchesSignal?"SOURCE_COIN_POSITION_ALREADY_OPEN":
     !validGoldInstrument(goldMeta,now)?"SOURCE_INSTRUMENT_RULES_UNVERIFIED":
     goldRiskBlocked?"XAU_DAILY_RISK_LIMIT":null;
   if(goldBlock){
@@ -1633,7 +1637,8 @@ function collectSharedEntryCandidates(now=Date.now()){
    // not retried later when its instrument/daily-risk gate changes.
    sharedMetalSignals.delete(id);
   }else rows.push({...candidate,sourceAdmission:{scope:"XAU_BITGET_WALLET",
-   instrumentReady:true,dailyClosedTrades:todaysGoldTrades.length}});
+   instrumentReady:true,dailyClosedTrades:todaysGoldTrades.length,
+   sourcePositionMatchesSignal:goldPositionMatchesSignal}});
 
  }
  return rows;

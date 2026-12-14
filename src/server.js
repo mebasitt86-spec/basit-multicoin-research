@@ -44,7 +44,7 @@ import {SpotVenueObserver,ExactExitDepthObserver} from "./spot-venue-depth-resea
 import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
-import {BitgetGoldPaper,goldBitgetSignal} from "./bitget-gold-paper.js";
+import {BitgetGoldPaper,goldBitgetSignal,validGoldInstrument} from "./bitget-gold-paper.js";
 import {BitgetSilverPaper} from "./bitget-silver-paper.js";
 import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {DerivativeContext} from "./derivative-context.js";
@@ -1425,7 +1425,7 @@ function collectSharedEntryCandidates(now=Date.now()){
  };
  const addBooks=(engine,books,profiles,{timeframe="30m",venue="BINANCE_SPOT",
    entryWindowBars=1,entryEnabled=true,maxSpreadBps=18,defaultProfile={},
-   expanded=false,allowedSides=null}={})=>{
+   expanded=false,allowedSides=null,dynamicSpread=null}={})=>{
   for(const [coin,book] of Object.entries(books??{})){
    const side=Number(book?.pendingSignal);
    if(!book||![-1,1].includes(side))continue;
@@ -1453,6 +1453,7 @@ function collectSharedEntryCandidates(now=Date.now()){
     expiresAt,horizonMs:step*(profile.maxHoldingBars??32),
     atr,stopAtr:profile.stopAtr??1.7,targetAtr:profile.targetAtr??3.1,
     maxSpreadBps,entryEnabled,policy:book.pendingSignalPolicy??null,
+    dynamicSpread:dynamicSpread?{...dynamicSpread}:null,
     plan:plan?{observedAt:plan.observedAt,stop:plan.stop,target:plan.target,
       referenceClose:plan.referenceClose,maxChase:plan.maxChase}:null};
    const block=(reason,detail={},capacity=false)=>{
@@ -1511,13 +1512,15 @@ function collectSharedEntryCandidates(now=Date.now()){
   {entryEnabled:!!selectiveV3Paper,maxSpreadBps:15});
  addBooks("FAILED_LONG_PILOT",failedLongPilot?.state?.books,null,
   {timeframe:"30m",defaultProfile:{...FAILED_LONG_PROFILE,maxHoldingBars:32},
-   entryEnabled:!!failedLongPilot,maxSpreadBps:12});
+   entryEnabled:!!failedLongPilot,maxSpreadBps:12,allowedSides:[-1]});
  addBooks("STRICT_SHORT_REGIME",shortRegimePaper?.state?.books,shortRegimePaper?.state?.profiles,
-  {entryEnabled:!!shortRegimePaper,maxSpreadBps:25});
+  {entryEnabled:!!shortRegimePaper,maxSpreadBps:25,allowedSides:[-1]});
  if(suiCanary?.state?.book)addBooks("SUI_4H_VOLUME",{"SUI":suiCanary.state.book},
-  {"SUI":SUI_CANARY_PROFILE},{timeframe:"4h",entryEnabled:true,maxSpreadBps:25});
+  {"SUI":SUI_CANARY_PROFILE},{timeframe:"4h",entryEnabled:true,maxSpreadBps:25,
+   dynamicSpread:{multiplier:800,floorBps:4,capBps:25}});
  if(nightPaper?.state?.book)addBooks("NIGHT_4H_VOLUME",{"NIGHT":nightPaper.state.book},
-  {"NIGHT":NIGHT_PAPER_PROFILE},{timeframe:"4h",entryEnabled:true,maxSpreadBps:25});
+  {"NIGHT":NIGHT_PAPER_PROFILE},{timeframe:"4h",entryEnabled:true,maxSpreadBps:25,
+   dynamicSpread:{multiplier:800,floorBps:4,capBps:25}});
  addBooks("V4_FREQ_LONG",v4FrequencyChallenger?.state?.books,v4FrequencyChallenger?.state?.profiles,
   {entryEnabled:!!v4FrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18,
    allowedSides:v4FrequencyChallenger?.allowedSides??[1]});
@@ -1549,25 +1552,54 @@ function collectSharedEntryCandidates(now=Date.now()){
    instrument:bitgetSilverPaper?.meta?{minQty:bitgetSilverPaper.meta.minQty,
     step:bitgetSilverPaper.meta.step,minNotional:bitgetSilverPaper.meta.minNotional,
     maxQty:Number.MAX_SAFE_INTEGER,precision:bitgetSilverPaper.meta.precision}:null};
-  if(bitgetSilverPaper?.state?.position){
+  const silverMeta=bitgetSilverPaper?.meta;
+  let silverBlock=null;
+  if(bitgetSilverPaper?.disabled)silverBlock="SOURCE_ENGINE_DISABLED";
+  else if(bitgetSilverPaper?.state?.position)silverBlock="SOURCE_COIN_POSITION_ALREADY_OPEN";
+  else if(!silverMeta||silverMeta.symbol!=="XAGUSDT"||silverMeta.category!=="USDT-FUTURES"||
+    !Number.isSafeInteger(silverMeta.checkedAt)||now<silverMeta.checkedAt||
+    now-silverMeta.checkedAt>6*3600000)silverBlock="SOURCE_INSTRUMENT_RULES_UNVERIFIED";
+  if(silverBlock){
    diagnostics.excludedByEngine.XAG_BITGET_RELATIVE??={};
-   diagnostics.excludedByEngine.XAG_BITGET_RELATIVE.SOURCE_COIN_POSITION_ALREADY_OPEN=1;
+   diagnostics.excludedByEngine.XAG_BITGET_RELATIVE[silverBlock]=
+    (diagnostics.excludedByEngine.XAG_BITGET_RELATIVE[silverBlock]??0)+1;
+   const detail={scope:"XAG_BITGET_WALLET",instrumentCheckedAt:silverMeta?.checkedAt??null};
    diagnostics.admissionBlockedMarkets.push({engine:candidate.engine,coin:"XAG",
-    side:candidate.side===1?"LONG":"SHORT",reason:"SOURCE_COIN_POSITION_ALREADY_OPEN",
-    scope:"SAME_MARKET",signalAt:candidate.signalAt});
+    side:candidate.side===1?"LONG":"SHORT",reason:silverBlock,signalAt:candidate.signalAt,...detail});
    rows.push({...candidate,sourceAdmissionBlocked:true,
-    sourceAdmissionReason:"SOURCE_COIN_POSITION_ALREADY_OPEN",
-    sourceAdmission:{scope:"SAME_MARKET"}});
+    sourceAdmissionReason:silverBlock,sourceAdmission:detail});
   }else rows.push(candidate);
  }
  for(const [id,candidate] of sharedMetalSignals){
   if(now>=candidate.expiresAt){sharedMetalSignals.delete(id);continue;}
   // The gold paper wallet is a single-instrument ledger. A candidate can only
   // be registered while flat; a disabled ledger cannot accept a new paper entry.
-  if(bitgetGoldPaper?.disabled){
+  const goldState=bitgetGoldPaper?.state;
+  const goldMeta=bitgetGoldPaper?.instrument;
+  const utcDay=new Date(now).toISOString().slice(0,10);
+  const todaysGoldTrades=(goldState?.trades??[]).filter(t=>
+    Number.isFinite(Date.parse(t.exitAt))&&new Date(t.exitAt).toISOString().slice(0,10)===utcDay);
+  const dailyGoldNet=todaysGoldTrades.reduce((sum,t)=>sum+Number(t.net??0),0);
+  const dailyGoldLosses=todaysGoldTrades.filter(t=>Number(t.net)<0).length;
+  const goldRiskBlocked=todaysGoldTrades.length>=5||
+    dailyGoldNet<=-Number(goldState?.initialCapital??1000)*.005||dailyGoldLosses>=3;
+  const goldBlock=bitgetGoldPaper?.disabled?"SOURCE_ENGINE_DISABLED":
+    !validGoldInstrument(goldMeta,now)?"SOURCE_INSTRUMENT_RULES_UNVERIFIED":
+    goldRiskBlocked?"XAU_DAILY_RISK_LIMIT":null;
+  if(goldBlock){
+   diagnostics.excludedByEngine.XAU_BITGET_GOLD??={};
+   diagnostics.excludedByEngine.XAU_BITGET_GOLD[goldBlock]=
+    (diagnostics.excludedByEngine.XAU_BITGET_GOLD[goldBlock]??0)+1;
+   const detail={scope:"XAU_BITGET_WALLET",instrumentCheckedAt:goldMeta?.checkedAt??null,
+    dailyClosedTrades:todaysGoldTrades.length,dailyNetUSDT:Number(dailyGoldNet.toFixed(6)),
+    dailyLosses:dailyGoldLosses};
+   diagnostics.admissionBlockedMarkets.push({engine:candidate.engine,coin:"XAU",
+    side:candidate.side===1?"LONG":"SHORT",reason:goldBlock,signalAt:candidate.signalAt,...detail});
    rows.push({...candidate,sourceAdmissionBlocked:true,
-    sourceAdmissionReason:"SOURCE_ENGINE_DISABLED",sourceAdmission:{scope:"XAU_BITGET_WALLET"}});
-  }else rows.push(candidate);
+    sourceAdmissionReason:goldBlock,sourceAdmission:detail});
+  }else rows.push({...candidate,sourceAdmission:{scope:"XAU_BITGET_WALLET",
+   instrumentReady:true,dailyClosedTrades:todaysGoldTrades.length}});
+
  }
  return rows;
 }

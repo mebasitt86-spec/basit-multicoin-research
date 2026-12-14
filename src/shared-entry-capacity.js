@@ -25,12 +25,12 @@ export function sourceEntryCapacity({
     const policy=v4PolicyEntryGate(book?.pendingSignal,book?.pendingSignalPolicy);
     if(!policy.allowed)return {scope:"V4_POLICY_ADMISSION",openPositions:positions.length,
       maxOpenPositions:V4_MAX_TOTAL,available:false,reason:policy.reason,
-      policyAllowed:false};
+      policyAllowed:false,capacityBlocked:false};
     const slot=v4PortfolioEntrySlot(positions,book);
     return {scope:"V4_ACTIVE_PORTFOLIO",openPositions:positions.length,
       sameSideOpenPositions:slot.sameSide??null,maxOpenPositions:V4_MAX_TOTAL,
       available:slot.allowed===true,reason:slot.reason,pilot:slot.pilot===true,
-      policyAllowed:true};
+      policyAllowed:true,capacityBlocked:slot.allowed!==true};
   }
   if(POSITION_LIMITS[engine]){
     const rule=POSITION_LIMITS[engine];
@@ -44,10 +44,10 @@ export function sourceEntryCapacity({
   }
   if(Array.isArray(allowedSides)&&!allowedSides.includes(Number(book?.pendingSignal))){
     return {scope:engine+"_DIRECTION",openPositions:0,maxOpenPositions:null,
-      available:false,reason:"SOURCE_ENGINE_DIRECTION_NOT_ALLOWED"};
+      available:false,reason:"SOURCE_ENGINE_DIRECTION_NOT_ALLOWED",capacityBlocked:false};
   }
   // STRICT_SHORT, SUI/NIGHT and the single-instrument Bitget pilots have
   // per-ledger/per-symbol exclusivity rather than a portfolio-wide cap.
   return {scope:"PER_MARKET_ONLY",openPositions:0,maxOpenPositions:null,
-    available:true,reason:"NO_GLOBAL_POSITION_CAP"};
+    available:true,reason:"NO_GLOBAL_POSITION_CAP",capacityBlocked:false};
 }

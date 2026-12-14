@@ -13,8 +13,8 @@ const finite=Number.isFinite,positive=x=>finite(x)&&x>0;
 const sideName=side=>side===1?"LONG":"SHORT";
 const round=(x,n=6)=>finite(x)?Number(x.toFixed(n)):null;
 
-function validBars(bars,step,now,min=2){
-  if(!Array.isArray(bars)||bars.length<min)return false;
+function validBarSeries(bars,step,now,min=2){
+  if(!Array.isArray(bars)||bars.length<min||!Number.isFinite(now))return false;
   let prior=-1;
   for(const b of bars){
     if(!Number.isSafeInteger(b?.time)||b.time<=prior||b.time%step!==0||
@@ -24,7 +24,18 @@ function validBars(bars,step,now,min=2){
       (prior>=0&&b.time-prior!==step))return false;
     prior=b.time;
   }
-  return bars.at(-1).time+step<=now&&bars.at(-1).time===Math.floor(now/step)*step-step;
+  return bars.at(-1).time+step<=now;
+}
+function closedBarLagCount(bars,step,now){
+  if(!Array.isArray(bars)||!bars.length)return null;
+  const expectedLastStart=Math.floor(now/step)*step-step;
+  const lag=(expectedLastStart-bars.at(-1).time)/step;
+  return Number.isInteger(lag)&&lag>=0?lag:null;
+}
+function validBars(bars,step,now,min=2,maxLagBars=0){
+  if(!validBarSeries(bars,step,now,min))return false;
+  const lag=closedBarLagCount(bars,step,now);
+  return lag!==null&&lag<=maxLagBars;
 }
 function ema(values,period){
   if(values.length<period)return [];
@@ -35,14 +46,21 @@ function ema(values,period){
   return out;
 }
 export function evaluateOneMinutePriceTrigger(candidate,bars,now){
-  if(!validBars(bars,ONE_MINUTE,now,2))return {ok:false,reason:"ONE_MINUTE_BARS_UNAVAILABLE"};
+  if(!validBarSeries(bars,ONE_MINUTE,now,2))
+    return {ok:false,reason:"ONE_MINUTE_BARS_UNAVAILABLE"};
+  const lagBars=closedBarLagCount(bars,ONE_MINUTE,now);
+  if(lagBars===null||lagBars>1)
+    return {ok:false,reason:"ONE_MINUTE_BARS_STALE",lagBars};
   const last=bars.at(-1),previous=bars.at(-2);
-  if(last.time<candidate.eligibleAt)return {ok:false,reason:"ONE_MINUTE_BAR_PRE_SETUP"};
+  if(last.time<candidate.eligibleAt)
+    return {ok:false,reason:"ONE_MINUTE_BAR_PRE_SETUP",barAt:last.time,lagBars};
   const ok=candidate.side===1?
     last.close>last.open&&last.close>=previous.close:
     last.close<last.open&&last.close<=previous.close;
   return {ok,reason:ok?"ONE_MINUTE_PRICE_TRIGGER":"ONE_MINUTE_PRICE_CONFLICT",
-    barAt:last.time,close:last.close,previousClose:previous.close};
+    barAt:last.time,barCloseAt:last.time+ONE_MINUTE,
+    barAgeMs:now-(last.time+ONE_MINUTE),lagBars,
+    close:last.close,previousClose:previous.close};
 }
 export function evaluateFiveMinuteStructure(candidate,bars,now){
   if(!validBars(bars,FIVE_MINUTES,now,24))return {ok:false,reason:"FIVE_MINUTE_BARS_UNAVAILABLE"};
@@ -96,6 +114,9 @@ export function evaluateSharedEntryConfirmation(candidate,data,bookSamples,now){
   const flow={ok:flowOk,reason:flowOk?"ONE_MINUTE_TAKER_FLOW_CONFIRMED":
     data?.flow?.status==="FLOW_CONFLICT"?"ONE_MINUTE_TAKER_FLOW_CONFLICT":
     "ONE_MINUTE_TAKER_FLOW_NOT_CONFIRMED",status:data?.flow?.status??"NO_FLOW",
+    signal:data?.flow?.signal??null,complete:data?.flow?.complete??null,
+    tradeCount:data?.flow?.tradeCount??null,notionalUSDT:data?.flow?.notionalUSDT??null,
+    deltaPct:data?.flow?.deltaPct??null,priceChangePct:data?.flow?.priceChangePct??null,
     windowStartAt:data?.flow?.windowStartAt??null};
   const book=depthSamplesAllow(bookSamples,candidate.side,now);
   const ok=price.ok&&structure.ok&&flow.ok&&book.ok;
@@ -308,9 +329,21 @@ export class SharedEntryExecutionResearch{
         const flow=data?.flowBySide?.[sideName(row.side)]??data?.flow??null,confirmation=evaluateSharedEntryConfirmation(row,
           {oneMinuteBars:data?.oneMinuteBars,fiveMinuteBars:data?.fiveMinuteBars,flow},
           row.bookSamples,now);
+        const oneLast=Array.isArray(data?.oneMinuteBars)?data.oneMinuteBars.at(-1):null;
+        const fiveLast=Array.isArray(data?.fiveMinuteBars)?data.fiveMinuteBars.at(-1):null;
+        row.lastDataStatus={
+          oneMinuteBars:Array.isArray(data?.oneMinuteBars)?data.oneMinuteBars.length:0,
+          oneMinuteLastAt:Number.isSafeInteger(oneLast?.time)?oneLast.time:null,
+          oneMinuteLagBars:oneLast?closedBarLagCount(data.oneMinuteBars,ONE_MINUTE,now):null,
+          fiveMinuteBars:Array.isArray(data?.fiveMinuteBars)?data.fiveMinuteBars.length:0,
+          fiveMinuteLastAt:Number.isSafeInteger(fiveLast?.time)?fiveLast.time:null,
+          fiveMinuteLagBars:fiveLast?closedBarLagCount(data.fiveMinuteBars,FIVE_MINUTES,now):null,
+          oneMinuteError:data?.oneMinuteError??null,fiveMinuteError:data?.fiveMinuteError??null,
+          contextError:data?.contextError??null
+        };
         row.lastConfirmation={ok:confirmation.ok,reason:confirmation.reason,
-          price:confirmation.price.reason,structure:confirmation.structure.reason,
-          flow:confirmation.flow.reason,book:confirmation.book.reason};
+          price:confirmation.price,structure:confirmation.structure,
+          flow:confirmation.flow,book:confirmation.book};
         row.gateCounts[confirmation.reason]=(row.gateCounts[confirmation.reason]??0)+1;
         const executionQuote={...q,depthLevels:sample.depthLevels,
           depthMode:book?.depthMode??book?.source??"UNKNOWN_DEPTH"};
@@ -399,6 +432,7 @@ export class SharedEntryExecutionResearch{
         expiresAt:row.expiresAt,registeredAt:row.registeredAt,
         registrationLagMs:row.registrationLagMs,status:row.status,
         lastUpdatedAt:row.lastUpdatedAt,lastConfirmation:row.lastConfirmation??null,
+        lastDataStatus:row.lastDataStatus??null,
         gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
         lastBookSample:row.bookSamples?.length?{
           receivedAt:row.bookSamples.at(-1).receivedAt,

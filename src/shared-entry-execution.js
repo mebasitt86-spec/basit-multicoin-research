@@ -119,12 +119,26 @@ function entryPreview(candidate,quote,levels){
     candidate.venue==="BITGET"?(candidate.coin==="XAU"?3.5:8):18;
   if(!finite(spread)||spread<0||spread>maxSpread)return {ok:false,reason:"SPREAD_TOO_WIDE"};
   const quoteSide=side===1?quote.ask:quote.bid,entry=quoteSide*(1+side*ENTRY_SLIP_BPS/10000);
+  if(candidate.plan?.observedAt&&quote.receivedAt<candidate.plan.observedAt)
+    return {ok:false,reason:"QUOTE_BEFORE_SETUP_OBSERVED"};
   const executableExit=side===1?quote.bid:quote.ask;
   if(side*(executableExit-levels.stop)<=0)return {ok:false,terminal:true,reason:"STRUCTURE_STOP_INVALIDATED"};
   if(side*(levels.target-entry)<=0)return {ok:false,terminal:true,reason:"TARGET_ALREADY_CROSSED"};
   const chase=Math.max(0,side*(entry-levels.reference));
   if(chase>levels.maxChase)return {ok:false,reason:"MAXIMUM_CHASE_EXCEEDED",chase};
-  const qty=NOTIONAL_USDT/entry,entryFee=qty*entry*FEE_BPS/10000;
+  let qty=NOTIONAL_USDT/entry;
+  if(candidate.venue==="BITGET"){
+    const lot=candidate.instrument;
+    if(!lot||![lot.minQty,lot.step,lot.minNotional,lot.maxQty,lot.precision].every(finite)||
+       lot.minQty<=0||lot.step<=0||lot.minNotional<0||lot.maxQty<lot.minQty||
+       !Number.isInteger(lot.precision)||lot.precision<0||lot.precision>12)
+      return {ok:false,reason:"BITGET_INSTRUMENT_RULES_UNVERIFIED"};
+    qty=Number((Math.ceil((Math.max(qty,lot.minQty)-1e-12)/lot.step)*lot.step).toFixed(lot.precision));
+    const notional=qty*entry;
+    if(!positive(qty)||qty>lot.maxQty+1e-10||notional<lot.minNotional-1e-8)
+      return {ok:false,reason:"BITGET_LOT_OR_MIN_NOTIONAL_REJECTED",qty,notional};
+  }
+  const entryFee=qty*entry*FEE_BPS/10000;
   const entryDepth=side===1?(quote.askDepthQty??quote.askQty):(quote.bidDepthQty??quote.bidQty);
   if(!finite(entryDepth)||entryDepth<qty)return {ok:false,reason:"ENTRY_SIDE_DEPTH_INSUFFICIENT",requiredQty:qty,availableQty:entryDepth};
   const stopQuote=levels.stop,targetQuote=levels.target;
@@ -165,6 +179,7 @@ function startLeg(leg,kind,candidate,quote,levels,now){
   }
   leg.status="OPEN";leg.entryAt=now;leg.entryReceivedAt=quote.receivedAt;
   leg.entryPrice=preview.entry;leg.qty=preview.qty;leg.entryFee=preview.entryFee;
+  leg.notionalUSDT=preview.qty*preview.entry;
   leg.stop=levels.stop;leg.target=levels.target;leg.reference=levels.reference;
   leg.entrySpreadBps=preview.spreadBps;leg.netReferenceR=preview.netReferenceR;
   leg.entryDelayMs=now-candidate.eligibleAt;leg.entryKind=kind;

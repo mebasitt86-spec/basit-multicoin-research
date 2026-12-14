@@ -49,6 +49,21 @@ test("footprint builds 5m/15m/60m price-level bid/ask executed volume and short 
  assert.equal(out.currentSpot,.40405);
 });
 
+test("1m footprint exposes a separate side-aligned entry-flow diagnostic",()=>{
+ const observer=new SpotFootprintObserver({coins:["FIL"],clock:()=>now-120000});
+ for(let i=0;i<10;i++){
+  const price=.4-i*.00005;
+  observer.receive(agg(i+1,now-50000+i*4000,"SELL",price,1000),now-1);
+ }
+ const out=observer.snapshot("FIL",now);
+ assert.equal(out.windows["1m"].complete,true);
+ assert.equal(out.windows["1m"].signal,"SELL_PRESSURE");
+ assert.equal(out.entryFlow1m.SHORT.status,"FLOW_CONFIRMED");
+ assert.equal(out.entryFlow1m.LONG.status,"FLOW_CONFLICT");
+ assert.equal(out.canCreateTrades,false);
+ assert.match(out.disclosure,/not an active entry gate/);
+});
+
 test("footprint identifies aggressive-flow/price disagreement as absorption candidates, not proof",()=>{
  const observer=new SpotFootprintObserver({coins:["FIL"],clock:()=>now-3600000});
  for(let i=0;i<10;i++){
@@ -72,8 +87,10 @@ test("footprint windows remain warming until enough post-start history exists an
   observer.receive(agg(i+1,now-50000+i*1000,"SELL",.4-i*.00001,1000),now-1);
  }
  const early=observer.snapshot("FIL",now);
+ assert.equal(early.windows["1m"].complete,true);
  assert.equal(early.windows["5m"].complete,false);
  assert.equal(early.assessment.SHORT.status,"WARMING");
+ assert.equal(early.entryFlow1m.SHORT.status,"WARMING");
  assert.equal(early.status,"FRESH");
  assert.equal(observer.snapshot("FIL",now+31000).status,"STALE");
 });

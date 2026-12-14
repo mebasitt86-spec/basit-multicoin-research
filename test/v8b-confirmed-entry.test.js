@@ -137,6 +137,22 @@ test("V8B ledger identity and virtual wallets are independent from V8 and V8A",a
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
+test("market data helper accepts internal 1m candles without exposing 1m as a strategy timeframe",async()=>{
+ const ONE=60000,now=Date.UTC(2026,11,1,12,2,10),last=Math.floor(now/ONE)*ONE-ONE;
+ const rows=Array.from({length:100},(_,i)=>{
+  const time=last-(99-i)*ONE,close=100+i*.001;
+  return [time,String(close-.01),String(close+.03),String(close-.03),String(close),"100",time+ONE-1];
+ }).reverse();
+ const bars=await fetchCandles("BTC","1m",100,{noCache:true,now,fetcher:async url=>{
+  assert.equal(new URL(url).searchParams.get("interval"),"1m");
+  return {ok:true,json:async()=>rows};
+ }});
+ assert.equal(bars.length,100);
+ assert.equal(bars.at(-1).time,last);
+ assert.equal(bars.at(-1).time+ONE<=now,true);
+ assert.ok(!TIMEFRAMES.includes("1m"));
+});
+
 test("market data helper accepts internal 5m candles without exposing 5m as a strategy timeframe",async()=>{
  const now=Date.UTC(2026,11,1,12,6),last=Math.floor(now/FIVE)*FIVE-FIVE;
  const rows=Array.from({length:100},(_,i)=>{

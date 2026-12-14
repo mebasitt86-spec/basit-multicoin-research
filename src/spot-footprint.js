@@ -2,7 +2,7 @@
 // Aggressor side comes from Binance aggTrade buyer-is-maker flag:
 // buyer-is-maker=true means the taker was a SELL; false means BUY.
 // This is trade-print flow, NOT a full resting-order book or a broker fill.
-const WINDOWS=Object.freeze({"5m":300000,"15m":900000,"60m":3600000});
+const WINDOWS=Object.freeze({"1m":60000,"5m":300000,"15m":900000,"60m":3600000});
 // Keep enough observed Spot trades to cover full 5m/15m footprint windows on busy symbols.
 const MAX_TRADES_PER_COIN=36000;
 const STALE_AFTER_MS=30000;
@@ -93,6 +93,20 @@ function classifyFlow({count,notional,deltaPct,changePct}){
  if(sell)return "SELL_DELTA_UNCONFIRMED";
  return "MIXED";
 }
+function assessmentForOneMinute(side,w1){
+ if(![-1,1].includes(Number(side)))return {status:"NO_SIDE",label:"No directional setup"};
+ if(!w1.complete)return {status:"WARMING",label:"Waiting for a complete 1m Spot footprint window"};
+ const expected=side===-1?"SELL_PRESSURE":"BUY_PRESSURE";
+ if(w1.signal===expected)return {status:"FLOW_CONFIRMED",label:side===-1?
+  "1m aggressive selling supports SHORT":"1m aggressive buying supports LONG"};
+ const adverse=new Set(side===-1?
+  ["BUY_PRESSURE","SELLERS_ABSORBED_CANDIDATE"]:
+  ["SELL_PRESSURE","BUYERS_ABSORBED_CANDIDATE"]);
+ if(adverse.has(w1.signal))return {status:"FLOW_CONFLICT",label:side===-1?
+  "1m buying / seller-absorption warning against SHORT":
+  "1m selling / buyer-absorption warning against LONG"};
+ return {status:"WAIT_FOR_FLOW",label:"1m trade flow does not yet confirm direction"};
+}
 function assessmentForSide(side,w5,w15){
  if(![-1,1].includes(Number(side)))return {status:"NO_SIDE",label:"No directional setup"};
  if(!w5.complete||!w15.complete)return {status:"WARMING",label:"Waiting for a complete Spot footprint window"};
@@ -156,11 +170,14 @@ export class SpotFootprintObserver{
    if(droppedThrough>start)windows[name].complete=false;
   }
   const mid=quote&&finite(quote.bid)&&finite(quote.ask)?(quote.bid+quote.ask)/2:null;
-  const w5=windows["5m"],w15=windows["15m"];
-  const byPrice=[...new Set([1,-1])].map(side=>[side,
-   status==="FRESH"?assessmentForSide(side,w5,w15):
+  const w1=windows["1m"],w5=windows["5m"],w15=windows["15m"];
+  const unavailable=status==="FRESH"?null:
    {status:status==="STALE"?"STALE_DATA":"NO_FRESH_DATA",
-    label:status==="STALE"?"Spot aggregate-trade stream is stale":"Waiting for fresh Spot trades"}]);
+    label:status==="STALE"?"Spot aggregate-trade stream is stale":"Waiting for fresh Spot trades"};
+  const byPrice=[...new Set([1,-1])].map(side=>[side,
+   unavailable??assessmentForSide(side,w5,w15)]);
+  const entryFlow1m=Object.fromEntries([["LONG",1],["SHORT",-1]].map(([name,side])=>
+   [name,unavailable??assessmentForOneMinute(side,w1)]));
   return {coin,status,source:"BINANCE_SPOT_AGGTRADE",stream:coin.toLowerCase()+"usdt@aggTrade",
    spotOnly:true,futuresDataUsed:false,canCreateTrades:false,canModifyLedgers:false,
    lastTradeAt:rows.length?new Date(rows.at(-1).tradeTime).toISOString():null,
@@ -170,7 +187,8 @@ export class SpotFootprintObserver{
    bufferCompleteFor60m:windows["60m"].complete,
    currentSpot:mid,windows,
    assessment:{LONG:byPrice.find(x=>x[0]===1)[1],SHORT:byPrice.find(x=>x[0]===-1)[1]},
-   disclosure:"Aggressor-side trade prints only. Price-level volumes are executed trades, not resting bids/asks. Absorption labels are heuristic candidates, not verified hidden-liquidity or order-book proof."};
+   entryFlow1m,
+   disclosure:"Aggressor-side trade prints only. The 1m entryFlow1m view is diagnostic evidence, not an active entry gate. Price-level volumes are executed trades, not resting bids/asks. Absorption labels are heuristic candidates, not verified hidden-liquidity or order-book proof."};
  }
  report(now=this.clock(),quotes=new Map()){
   const coins=Object.fromEntries(this.coins.map(c=>[c,this.snapshot(c,now,quotes?.get?.(c)??null)]));

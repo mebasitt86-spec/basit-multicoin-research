@@ -171,5 +171,5 @@ test("Bitget one-minute flow is directional and waits for a complete forward-onl
 
 test("shared execution server collector has no unresolved default coin helper",async()=>{
   const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
-  assert.doesNotMatch(source,/\\bdefaultCoinConfig\\s*\\(/);
+  assert.equal(source.includes("defaultCoinConfig("),false);
 });

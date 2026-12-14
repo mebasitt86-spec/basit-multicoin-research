@@ -191,11 +191,18 @@ export class V4HighConvictionLeverageWallet{
    const deniedAt=this.state.denied[key];
    if(deniedAt?.terminal===true)continue;
    const deny=(reason,details={})=>{
+    const prior=this.state.denied[key];
+    if(prior?.reason===reason&&JSON.stringify(prior.details??{})===JSON.stringify(details)&&
+       now-(time(prior.at)??0)<30000){this.lastDecision[coin]=reason;return;}
     this.state.denied[key]={coin,sourceEntryAt:sourceAt,reason,details,
      at:new Date(now).toISOString(),terminal:false};this.lastDecision[coin]=reason;changed=true;
    };
    const sourceAge=now-entryMs;
-   if(sourceAge>HIGH_CONVICTION_RULES.maxSetupAgeMs){\n    this.state.denied[key]={coin,sourceEntryAt:sourceAt,reason:"V4_SETUP_TOO_OLD",\n     details:{sourceAgeMs:sourceAge},at:new Date(now).toISOString(),terminal:true};\n    this.lastDecision[coin]="V4_SETUP_TOO_OLD";changed=true;continue;\n   }
+   if(sourceAge>HIGH_CONVICTION_RULES.maxSetupAgeMs){
+    this.state.denied[key]={coin,sourceEntryAt:sourceAt,reason:"V4_SETUP_TOO_OLD",
+     details:{sourceAgeMs:sourceAge},at:new Date(now).toISOString(),terminal:true};
+    this.lastDecision[coin]="V4_SETUP_TOO_OLD";changed=true;continue;
+   }
    if(![-1,1].includes(Number(source.side))||
     source.entryQuoteSource!=="OBSERVED_SPOT_BOOK"||
     ![source.entry,source.qty,source.stop,source.target].every(finite)||
@@ -240,10 +247,11 @@ export class V4HighConvictionLeverageWallet{
    if(leverage<HIGH_CONVICTION_RULES.minLeverage){deny("STOP_TOO_WIDE_FOR_MIN_LEVERAGE",{effectiveStopPct,maximumLeverage:leverage});continue;}
    const realized=this.state.initialBalanceUSDT+this.state.closed.reduce((s,t)=>s+t.netPnlUSDT,0);
    const currentPositions=Object.values(this.state.positions);
-   const equity=realized+currentPositions.reduce((s,p)=>{
-    const m=quoteMark(p,quotes?.get?.(p.coin)??null,now);
-    return s+(m.markStatus==="FRESH_SPOT_TOP_OF_BOOK_INDICATIVE"?m.unrealizedNetPnlUSDT:0);
-   },0);
+   const currentMarks=currentPositions.map(p=>quoteMark(p,quotes?.get?.(p.coin)??null,now));
+   if(currentMarks.some(m=>m.markStatus!=="FRESH_SPOT_TOP_OF_BOOK_INDICATIVE")){
+    deny("OPEN_WALLET_MARKS_INCOMPLETE");continue;
+   }
+   const equity=realized+currentMarks.reduce((s,m)=>s+m.unrealizedNetPnlUSDT,0);
    const usedMargin=currentPositions.reduce((s,p)=>s+p.marginUSDT,0);
    if(currentPositions.length>=HIGH_CONVICTION_RULES.maxOpenPositions){deny("WALLET_OPEN_POSITION_LIMIT",{open:currentPositions.length});continue;}
    if(currentPositions.some(p=>p.coin===coin)){deny("COIN_ALREADY_OPEN");continue;}

@@ -5,8 +5,6 @@ import {v4PortfolioEntrySlot,V4_MAX_TOTAL,V4_STANDARD_MIN_NET_REFERENCE_R,
 import {v4PolicyEntryGate} from "./v4-entry-policy.js";
 
 const POSITION_LIMITS=Object.freeze({
-  SELECTIVE_REVERSAL_V3:{max:2,reason:"V3_FORWARD_CAPACITY_REACHED",scope:"V3_ALL_MARKETS"},
-  FAILED_LONG_PILOT:{max:2,reason:"FAILED_LONG_PILOT_TWO_POSITION_LIMIT",scope:"FAILED_LONG_ALL_MARKETS"},
   V4_FREQ_LONG:{max:4,reason:"V4_FREQUENCY_MAX_OPEN_POSITIONS",scope:"V4_FREQUENCY_LONG_ALL_MARKETS",minimumNetReferenceR:1.15},
   V4_FREQ_SHORT:{max:4,reason:"V4_FREQUENCY_MAX_OPEN_POSITIONS",scope:"V4_FREQUENCY_SHORT_ALL_MARKETS",minimumNetReferenceR:1.15},
   V5:{max:2,reason:"V5_SHADOW_TWO_POSITION_LIMIT",scope:"V5_ALL_MARKETS",minimumNetReferenceR:1.2},

@@ -1401,7 +1401,7 @@ async function refreshBitgetMetals(){
        feeBps:10,entrySlippageBps:8,exitSlippageBps:8,stressExitSlippageBps:19,
        plan:{observedAt:Date.now()},
        instrument:meta?{minQty:meta.minQty,step:meta.step,minNotional:meta.minNotional,
-        maxQty:meta.maxQty,precision:meta.precision}:null});
+        maxQty:meta.maxQty,precision:meta.precision}:null,minimumNetReferenceR:1.3});
      }
     }
    }
@@ -1521,7 +1521,9 @@ function collectSharedEntryCandidates(now=Date.now()){
     continue;
    }
    diagnostics.eligibleByEngine[engine]=(diagnostics.eligibleByEngine[engine]??0)+1;
-   rows.push({...candidate,sourceAdmission:admission??{scope:"UNRESTRICTED",available:true}});
+   rows.push({...candidate,
+    minimumNetReferenceR:admission?.minimumNetReferenceR??1,
+    sourceAdmission:admission??{scope:"UNRESTRICTED",available:true}});
   }
  };
  addBooks("V4_ACTIVE",activeV4Paper?.state?.books,activeV4Paper?.state?.profiles,
@@ -1569,7 +1571,8 @@ function collectSharedEntryCandidates(now=Date.now()){
    plan:{observedAt:silver.observedAt,stop:silver.stop,target:silver.target,referenceClose:silver.reference},
    instrument:bitgetSilverPaper?.meta?{minQty:bitgetSilverPaper.meta.minQty,
     step:bitgetSilverPaper.meta.step,minNotional:bitgetSilverPaper.meta.minNotional,
-    maxQty:Number.MAX_SAFE_INTEGER,precision:bitgetSilverPaper.meta.precision}:null};
+    maxQty:Number.MAX_SAFE_INTEGER,precision:bitgetSilverPaper.meta.precision}:null,
+   minimumNetReferenceR:1.3};
   const silverMeta=bitgetSilverPaper?.meta;
   let silverBlock=null;
   if(bitgetSilverPaper?.disabled)silverBlock="SOURCE_ENGINE_DISABLED";

@@ -140,9 +140,20 @@ function levelsFor(candidate,quote){
 }
 function entryPreview(candidate,quote,levels){
   const side=candidate.side,spread=quote.spreadBps??(10000*(quote.ask-quote.bid)/((quote.ask+quote.bid)/2));
-  const maxSpread=positive(candidate.maxSpreadBps)?candidate.maxSpreadBps:
+  let maxSpread=positive(candidate.maxSpreadBps)?candidate.maxSpreadBps:
     candidate.venue==="BITGET"?(candidate.coin==="XAU"?3.5:8):18;
-  if(!finite(spread)||spread<0||spread>maxSpread)return {ok:false,reason:"SPREAD_TOO_WIDE"};
+  if(candidate.dynamicSpread){
+    const mid=(quote.ask+quote.bid)/2,rule=candidate.dynamicSpread;
+    const plannedStop=Number(candidate.stopAtr)*Number(candidate.atr);
+    const dynamic=mid>0&&plannedStop>0&&finite(Number(rule.multiplier))?
+      plannedStop/mid*Number(rule.multiplier):NaN;
+    if(!finite(dynamic))return {ok:false,reason:"SOURCE_SPREAD_BUDGET_UNAVAILABLE"};
+    const floor=finite(Number(rule.floorBps))?Number(rule.floorBps):0;
+    const cap=positive(Number(rule.capBps))?Number(rule.capBps):maxSpread;
+    maxSpread=Math.min(maxSpread,Math.max(floor,Math.min(cap,dynamic)));
+  }
+  if(!finite(spread)||spread<0||spread>maxSpread)
+    return {ok:false,reason:"SPREAD_TOO_WIDE",spreadBps:spread,maxSpreadBps:maxSpread};
   const feeBps=finite(candidate.feeBps)&&candidate.feeBps>=0?candidate.feeBps:FEE_BPS;
   const entrySlipBps=finite(candidate.entrySlippageBps)&&candidate.entrySlippageBps>=0?
     candidate.entrySlippageBps:ENTRY_SLIP_BPS;

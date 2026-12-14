@@ -77,7 +77,8 @@ test("missing 5m/15m flow, stale quote, or insufficient depth never opens a wall
   const cases=[
    {coin:"ETH",book:makeBook("ETH",now-1000),quote:makeQuote("ETH",now),flow:{...makeFlow("ETH",now),windows:{}}},
    {coin:"SOL",book:makeBook("SOL",now-1000),quote:makeQuote("SOL",now-5000),flow:makeFlow("SOL",now)},
-   {coin:"XRP",book:makeBook("XRP",now-1000),quote:makeQuote("XRP",now,{askQty:0.001}),flow:makeFlow("XRP",now)},\n   {coin:"ADA",book:makeBook("ADA",now-1000),quote:makeQuote("ADA",now,{bid:99.9,ask:100.1}),flow:makeFlow("ADA",now)}
+   {coin:"XRP",book:makeBook("XRP",now-1000),quote:makeQuote("XRP",now,{askQty:0.001}),flow:makeFlow("XRP",now)},
+   {coin:"ADA",book:makeBook("ADA",now-1000),quote:makeQuote("ADA",now,{bid:99.9,ask:100.1}),flow:makeFlow("ADA",now)}
   ];
   const books=Object.fromEntries(cases.map(x=>[x.coin,x.book]));
   const quotes=new Map(cases.map(x=>[x.coin,x.quote]));
@@ -87,7 +88,8 @@ test("missing 5m/15m flow, stale quote, or insufficient depth never opens a wall
   const reasons=wallet.snapshot({quotes,now}).denied.map(x=>x.reason);
   assert.ok(reasons.includes("ALIGNED_5M_15M_SPOT_FLOW_REQUIRED"));
   assert.ok(reasons.includes("FRESH_SPOT_QUOTE_REQUIRED"));
-  assert.ok(reasons.includes("INSUFFICIENT_ENTRY_TOP_BOOK_DEPTH"));\n  assert.ok(reasons.includes("SPREAD_TOO_WIDE"));
+  assert.ok(reasons.includes("INSUFFICIENT_ENTRY_TOP_BOOK_DEPTH"));
+  assert.ok(reasons.includes("SPREAD_TOO_WIDE"));
  });
 });
 
@@ -116,7 +118,8 @@ test("same source trade cannot duplicate; position closes on its own stop with f
   assert.equal(wallet.snapshot({quotes,now:openAt+500}).open,1);
   const opened=wallet.snapshot({quotes,now:openAt+500}).positions[0];
   const exitAt=openAt+1000;setNow(exitAt);
-  const stopQuote=makeQuote("BTC",exitAt,{bid:opened.stopPrice-0.01,ask:opened.stopPrice+0.2,bidQty:1000,askQty:1000});\n  assert.ok(stopQuote.spreadBps>HIGH_CONVICTION_RULES.maxSpreadBps,"wide spread should remain exit-monitored");
+  const stopQuote=makeQuote("BTC",exitAt,{bid:opened.stopPrice-0.01,ask:opened.stopPrice+0.2,bidQty:1000,askQty:1000});
+  assert.ok(stopQuote.spreadBps>HIGH_CONVICTION_RULES.maxSpreadBps,"wide spread should remain exit-monitored");
   quotes.set("BTC",stopQuote);
   await wallet.sync({books:{BTC:book},quotes,footprints,now:exitAt});
   const s=wallet.snapshot({quotes,now:exitAt});

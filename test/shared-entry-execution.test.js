@@ -216,6 +216,9 @@ test("server collector exposes all-engine admission exclusions without changing 
   assert.match(source,/SOURCE_FUNDING_RESERVE_MODEL_UNSUPPORTED/);
   assert.match(source,/XAU_DAILY_RISK_LIMIT/);
   assert.match(source,/goldState\?\.position/);
+  assert.match(source,/priorGold!==null/);
+  assert.match(source,/latestGold\.time-priorGold===1800000/);
+  assert.match(source,/BITGET_GOLD_MAX_CANDLE_LATENESS_MS/);
   assert.match(source,/v4FrequencyChallenger\?\.allowedSides/);
   assert.match(source,/bitgetSilverPaper\?\.state\?\.position/);
   assert.match(source,/candidates\.filter\(c=>!c\.sourceCapacityBlocked&&!c\.sourceAdmissionBlocked\)/);

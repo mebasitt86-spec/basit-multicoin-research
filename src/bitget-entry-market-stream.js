@@ -46,7 +46,7 @@ export function parseBitgetExecutionMessage(payload,receivedAt=Date.now()){
   }
   return null;
 }
-export function summarizeBitgetOneMinuteFlow(trades,startedAt,now=Date.now()){
+export function summarizeBitgetOneMinuteFlow(trades,startedAt,now=Date.now(),side=1){
   const windowStart=Math.max(now-60000,startedAt),windowEnd=now;
   const rows=(trades??[]).filter(t=>t.time>=windowStart&&t.time<=windowEnd)
     .sort((a,b)=>a.time-b.time);
@@ -68,8 +68,10 @@ export function summarizeBitgetOneMinuteFlow(trades,startedAt,now=Date.now()){
   }
   const status=age===null?"WAITING_FOR_TRADES":age>STALE_TRADE_MS?"STALE":
     !complete?"WARMING":signal;
-  const flowStatus=signal==="BUY_PRESSURE"||signal==="SELL_PRESSURE"?"FLOW_CONFIRMED":
-    signal==="BUYERS_ABSORBED_CANDIDATE"||signal==="SELLERS_ABSORBED_CANDIDATE"?"FLOW_CONFLICT":
+  const aligned=side===1?signal==="BUY_PRESSURE":signal==="SELL_PRESSURE";
+  const adverse=side===1?["SELL_PRESSURE","BUYERS_ABSORBED_CANDIDATE"].includes(signal):
+    ["BUY_PRESSURE","SELLERS_ABSORBED_CANDIDATE"].includes(signal);
+  const flowStatus=aligned?"FLOW_CONFIRMED":adverse?"FLOW_CONFLICT":
     status==="STALE"?"STALE":status==="WARMING"?"WARMING":"WAIT_FOR_FLOW";
   return {status:flowStatus,signal,windowStartAt:new Date(windowStart).toISOString(),
     windowEndAt:new Date(windowEnd).toISOString(),complete,tradeCount:rows.length,
@@ -116,9 +118,9 @@ export class BitgetEntryMarketStream{
     return q&&q.receivedAt<=now&&now-q.receivedAt<=STALE_BOOK_MS&&
       now>=q.exchangeAt&&now-q.exchangeAt<=3000?structuredClone(q):null;
   }
-  flow(symbol,now=this.clock()){
-    if(!this.trades.has(symbol))return null;
-    return summarizeBitgetOneMinuteFlow(this.trades.get(symbol),this.startedAt,now);
+  flow(symbol,side=1,now=this.clock()){
+    if(!this.trades.has(symbol)||![-1,1].includes(side))return null;
+    return summarizeBitgetOneMinuteFlow(this.trades.get(symbol),this.startedAt,now,side);
   }
   health(now=this.clock()){
     return {enabled:this.started,connected:this.connected,startedAt:new Date(this.startedAt).toISOString(),
@@ -127,7 +129,7 @@ export class BitgetEntryMarketStream{
       error:this.error,books:Object.fromEntries(this.symbols.map(s=>[s,{
         fresh:!!this.quote(s,now),quoteAt:this.books.get(s)?.quoteAt??null,
         depthLevels:5,source:"BITGET_UTA_BOOKS5_SNAPSHOT"}])),
-      flow:Object.fromEntries(this.symbols.map(s=>[s,this.flow(s,now)])),
+      flow:Object.fromEntries(this.symbols.map(s=>[s,{LONG:this.flow(s,1,now),SHORT:this.flow(s,-1,now)}])),
       realOrders:false};
   }
   start(){
@@ -177,4 +179,32 @@ export class BitgetEntryMarketStream{
     try{this.socket?.close();}catch{}
     this.socket=null;
   }
+}
+
+
+const TF_MS=Object.freeze({"1m":60000,"5m":300000});
+export async function fetchBitgetExecutionCandles(symbol,timeframe,{fetcher=fetch,clock=Date.now}={}){
+  if(!SYMBOLS.includes(symbol)||!Object.hasOwn(TF_MS,timeframe))throw Error("UNAPPROVED_BITGET_EXECUTION_CANDLES");
+  const now=clock(),step=TF_MS[timeframe],url=new URL("https://api.bitget.com/api/v3/market/candles");
+  for(const [k,v] of Object.entries({category:"USDT-FUTURES",symbol,interval:timeframe,type:"market",limit:"100"}))
+    url.searchParams.set(k,v);
+  const response=await fetcher(url,{signal:AbortSignal.timeout(10000),headers:{Accept:"application/json"}});
+  if(!response.ok)throw Error("BITGET_EXECUTION_CANDLES_HTTP_"+response.status);
+  const json=await response.json();
+  if(json?.code!=="00000"||!Array.isArray(json.data))throw Error("BITGET_EXECUTION_CANDLES_INVALID_RESPONSE");
+  const bars=json.data.map(x=>({time:Number(x[0]),open:Number(x[1]),high:Number(x[2]),
+    low:Number(x[3]),close:Number(x[4]),volume:Number(x[5])}))
+    .filter(x=>Number.isSafeInteger(x.time)&&x.time+step<=now)
+    .sort((a,b)=>a.time-b.time);
+  const unique=[...new Map(bars.map(x=>[x.time,x])).values()];
+  if(unique.length<24||unique.at(-1)?.time!==Math.floor(now/step)*step-step)
+    throw Error("BITGET_EXECUTION_CANDLES_STALE_OR_INCOMPLETE");
+  for(let i=0;i<unique.length;i++){
+    const x=unique[i];
+    if(x.time%step!==0||![x.open,x.high,x.low,x.close,x.volume].every(finite)||
+      !(x.open>0&&x.high>0&&x.low>0&&x.close>0&&x.volume>=0)||
+      x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close,x.high)||
+      (i&&x.time-unique[i-1].time!==step))throw Error("BITGET_EXECUTION_CANDLES_GAP_OR_INVALID");
+  }
+  return unique;
 }

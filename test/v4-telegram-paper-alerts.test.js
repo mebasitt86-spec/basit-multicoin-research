@@ -5,7 +5,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {ACTIVE_V4_COINS} from "../src/active-regime-v4-paper.js";
 import {V4TelegramPaperAlerts,v4TelegramEvents,v5TelegramEvents,failedLongTelegramEvents,
- v4TelegramEntryText,v4TelegramExitText,spotLeverageTelegramEvents,v8LeverageChallengerTelegramEvents} from "../src/v4-telegram-paper-alerts.js";
+ v4TelegramEntryText,v4TelegramExitText,rankV4BestHistoricalPolicy,
+ spotLeverageTelegramEvents,v8LeverageChallengerTelegramEvents} from "../src/v4-telegram-paper-alerts.js";
 const when=Date.UTC(2026,10,27,10),t=()=>when;
 const base=()=>({mode:"ACTIVE_V4_ONLY_FORWARD_PAPER",version:4,
  paperOnly:true,liveOrders:false,oldDataVisible:false,historyImported:false,
@@ -14,6 +15,24 @@ const ledger=()=>Object.fromEntries(ACTIVE_V4_COINS.map(coin=>[coin,{trades:[]}]
 const opened={side:"SHORT",entry:10,qty:2,stop:10.2,target:9.7,
  enteredAt:new Date(when+1000).toISOString(),
  policy:"V4_TREND_RECLAIM_SHORT",riskBudgetUSDT:.55};
+function verifiedV4Trade(policy,coin,index,net){
+ const at=when-86400000+index*60000;
+ return {side:policy.endsWith("_SHORT")?"SHORT":"LONG",
+  entryTime:new Date(at).toISOString(),exitTime:new Date(at+30000).toISOString(),
+  entryPrice:10,exitPrice:net>0?9.8:10.2,qty:1,netPnl:net,
+  reason:net>0?"TARGET":"STOP",signalPolicy:policy,
+  entryExecutionSource:"OBSERVED_SPOT_BOOK",
+  executionSource:"BINANCE_SPOT_BEST_BID_ASK",
+  entryFee:.02,exitFee:.02,entrySpreadBps:2,exitSpreadBps:2,
+  entryQuoteAgeMs:100,exitQuoteAgeMs:120};
+}
+function attachVerifiedPolicyTrades(books,policy,wins,losses){
+ const coins=["BTC","ETH","SOL","XRP","ADA"];
+ for(let i=0;i<wins+losses;i++){
+  const coin=coins[i%coins.length];
+  books[coin].trades.push(verifiedV4Trade(policy,coin,i,i<wins?.30:-.10));
+ }
+}
 const closed={side:"SHORT",entryTime:new Date(when+1000).toISOString(),
  exitTime:new Date(when+60000).toISOString(),entryPrice:10,exitPrice:10.3,
  qty:2,netPnl:-.61,reason:"STOP",signalPolicy:"V4_TREND_RECLAIM_SHORT",
@@ -68,6 +87,79 @@ test("V4 Telegram messages contain actual saved stop, target, net PnL and PAPER 
  assert.match(exit,/SAVED NET PnL: -0.61/);
  assert.match(exit,/BINANCE_SPOT_BEST_BID_ASK/);
  assert.match(exit,/PAPER FILL, NOT A REAL ORDER/);
+});
+test("V4 best-policy ranking uses only fully quote-verified net forward trades",()=>{
+ const books=ledger();
+ attachVerifiedPolicyTrades(books,"V4_TREND_RECLAIM_SHORT",14,6);
+ attachVerifiedPolicyTrades(books,"V4_SWEEP_RECLAIM_SHORT",14,6);
+ books.BTC.trades.push({...verifiedV4Trade("V4_TREND_RECLAIM_SHORT","BTC",99,500),
+  executionSource:"CLOSED_SPOT_OHLC_FALLBACK"});
+ books.ETH.trades.push({...verifiedV4Trade("V4_TREND_RECLAIM_SHORT","ETH",100,500),
+  entryExecutionSource:"LEGACY_OR_UNVERIFIED_ENTRY"});
+ const ranking=rankV4BestHistoricalPolicy(books);
+ assert.equal(ranking.topPolicy.policy,"V4_TREND_RECLAIM_SHORT");
+ assert.equal(ranking.topPolicy.closed,20);
+ assert.equal(ranking.topPolicy.affectedCoins,5);
+ assert.equal(ranking.topPolicy.wins,14);
+ assert.equal(ranking.topPolicy.losses,6);
+ assert.equal(ranking.topPolicy.winRatePct,70);
+ assert.equal(ranking.topPolicy.profitFactor,7);
+ assert.equal(ranking.policies.some(x=>x.policy==="V4_SWEEP_RECLAIM_SHORT"),false);
+ assert.equal(ranking.policyRankingOnly,true);
+ assert.equal(ranking.calibratedWinProbability,false);
+});
+test("V4 best-policy rank stays unset below the minimum quote-verified sample",()=>{
+ const books=ledger();
+ attachVerifiedPolicyTrades(books,"V4_TREND_RECLAIM_SHORT",13,6);
+ const ranking=rankV4BestHistoricalPolicy(books);
+ assert.equal(ranking.topPolicy,null);
+ assert.equal(ranking.policies.find(x=>x.policy==="V4_TREND_RECLAIM_SHORT").closed,19);
+});
+test("V4 Telegram marks only the qualified historical top policy, not other policies or V5",()=>{
+ const books=ledger();
+ attachVerifiedPolicyTrades(books,"V4_TREND_RECLAIM_SHORT",14,6);
+ const ranking=rankV4BestHistoricalPolicy(books);
+ const best=v4TelegramEntryText("LINK",{...opened,policy:"V4_TREND_RECLAIM_SHORT"},"V4",ranking);
+ const other=v4TelegramEntryText("LINK",{...opened,policy:"V4_SWEEP_RECLAIM_SHORT"},"V4",ranking);
+ const v5=v4TelegramEntryText("BTC",{...opened,policy:"V4_TREND_RECLAIM_SHORT"},"V5",ranking);
+ assert.match(best,/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY/);
+ assert.match(best,/20 across 5 coins/);
+ assert.match(best,/does not score this coin's current entry/);
+ assert.match(other,/OUTSIDE TREND RECLAIM RANKING/);
+ assert.doesNotMatch(other,/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY/);
+ assert.doesNotMatch(v5,/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY/);
+});
+test("already-alerted current V4 position gets one best-policy update without another trade alert",async()=>{
+ const env=await setup();try{
+  await env.notifier.tick();
+  env.snapshot.coins[0].open={...opened,policy:"V4_TREND_RECLAIM_SHORT"};
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().tradeAlertsSent,1);
+  assert.equal(env.notifier.health().v4BestPolicyUpdatesSent,0);
+  attachVerifiedPolicyTrades(env.books,"V4_TREND_RECLAIM_SHORT",14,6);
+  for(const coin of ["BTC","ETH","SOL","XRP","ADA"]){
+   for(const t of env.books[coin].trades){
+    const openKey="V4_OPEN|"+[
+     coin,t.side,new Date(t.entryTime).toISOString(),t.entryPrice,t.qty
+    ].join("|");
+    const exitKey="V4_EXIT|"+[
+     coin,t.entryTime,t.exitTime,t.exitPrice,t.reason
+    ].join("|");
+    env.notifier.state.seen[openKey]=true;
+    env.notifier.state.seen[exitKey]=true;
+   }
+  }
+  await env.notifier.tick();
+  const messages=env.tg.calls.filter(c=>c.method==="sendMessage").map(c=>c.data.text);
+  assert.match(messages.at(-1),/V4 TREND RECLAIM RANK UPDATE — /);
+  assert.match(messages.at(-1),/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY — V4_TREND_RECLAIM_SHORT/);
+  assert.match(messages.at(-1),/historical policy label only/);
+  assert.equal(env.notifier.health().v4BestPolicyUpdatesSent,1);
+  assert.equal(env.notifier.health().tradeAlertsSent,1);
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().v4BestPolicyUpdatesSent,1);
+  assert.equal(env.tg.calls.filter(c=>c.method==="sendMessage").length,3);
+ }finally{await env.cleanup();}
 });
 test("strictly reject legacy, non-V4 or fake positions before Telegram can send",()=>{
  const s=base(),b=ledger();

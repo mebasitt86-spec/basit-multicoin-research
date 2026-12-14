@@ -1,7 +1,7 @@
 export const COINS = ["BTC","ETH","SOL","BNB","XRP","DOGE","ADA","LINK","AVAX","SUI","NIGHT","NEAR","UNI","AAVE","PEPE","TRX","LTC","BCH","XLM","HBAR","ETC","DOT","ATOM","FIL","ICP","SHIB","OP","ARB","TON","XAU","XAG"];
 export const V4_EXPANSION_SPOT_COINS=Object.freeze(["FET","RENDER","APT"]);
 export const TIMEFRAMES = ["15m", "30m", "1h", "4h"];
-export const INTERVAL_MS = {"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000};
+export const INTERVAL_MS = {"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000};
 export const STRATEGIES = ["trend_pullback","channel_breakout","rsi_reversion","regime_adaptive"];
 export const DIRECTIONS = ["normal","reverse"];
 export const EXIT_MODES = ["fixed","atr_trail"];

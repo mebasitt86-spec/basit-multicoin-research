@@ -3,8 +3,8 @@ import {COINS,V4_EXPANSION_SPOT_COINS,INTERVAL_MS,NON_BINANCE,TIMEFRAMES} from "
 const cache=new Map();
 const BASE="https://data-api.binance.vision/api/v3/klines";
 const MAX_BARS=6000;
-// 5m is an internal confirmation feed for V8B, not a selectable strategy timeframe.
-const FETCH_TIMEFRAMES=new Set([...TIMEFRAMES,"5m"]);
+// 1m and 5m are internal execution-confirmation feeds, not selectable strategy timeframes.
+const FETCH_TIMEFRAMES=new Set([...TIMEFRAMES,"1m","5m"]);
 
 export function validateCandles(bars, tf) {
   if(!FETCH_TIMEFRAMES.has(tf))throw new Error("Invalid timeframe");

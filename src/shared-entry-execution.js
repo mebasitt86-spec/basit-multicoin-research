@@ -188,8 +188,14 @@ function entryPreview(candidate,quote,levels){
   const stopLoss=side*qty*(entry-stressStop)+entryFee+qty*stressStop*feeBps/10000;
   const targetNet=side*qty*(stressTarget-entry)-entryFee-qty*stressTarget*feeBps/10000;
   const netR=stopLoss>0?targetNet/stopLoss:null;
-  if(!(finite(netR)&&netR>=1.3))return {ok:false,reason:"COST_ADJUSTED_R_BELOW_1_3",netR};
+  const minimumNetReferenceR=finite(candidate.minimumNetReferenceR)&&
+    candidate.minimumNetReferenceR>=1&&candidate.minimumNetReferenceR<=4?
+    candidate.minimumNetReferenceR:1.3;
+  if(!(finite(netR)&&netR>=minimumNetReferenceR))
+    return {ok:false,reason:"COST_ADJUSTED_R_BELOW_SOURCE_FLOOR",
+      netR,minimumNetReferenceR};
   return {ok:true,entry,quoteSide,qty,entryFee,spreadBps:spread,chase,netReferenceR:netR,
+    minimumNetReferenceR,
     feeBps,entrySlippageBps:entrySlipBps,stressExitSlippageBps:exitStressBps,
     depthLevels:Number.isInteger(quote.depthLevels)?quote.depthLevels:1,
     depthMode:quote.depthMode??"L1_TOP_OF_BOOK"};
@@ -323,6 +329,7 @@ export class SharedEntryExecutionResearch{
           exitSlippageBps:c.exitSlippageBps??null,stressExitSlippageBps:c.stressExitSlippageBps??null,
           entryEnabled:c.entryEnabled===true,instrument:c.instrument??null,
           sourceAdmission:c.sourceAdmission??null,
+          minimumNetReferenceR:c.minimumNetReferenceR??1.3,
           dynamicSpread:c.dynamicSpread??null,
           plan:c.plan??null,levels:null,
           status:"WAITING",bookSamples:[],gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},
@@ -479,6 +486,7 @@ export class SharedEntryExecutionResearch{
         sourceAdmissionReason:row.sourceAdmissionReason??null,
         sourceAdmission:row.sourceAdmission??null,
         registeredAdmission:row.sourceAdmission??null,
+        minimumNetReferenceR:row.minimumNetReferenceR??1.3,
         sourceCapacity:row.sourceCapacity??null,
         gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
         lastBookSample:row.bookSamples?.length?{

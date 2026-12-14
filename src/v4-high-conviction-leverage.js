@@ -139,45 +139,43 @@ export class V4HighConvictionLeverageWallet{
    throw Error("HIGH_CONVICTION_WALLET_INVALID_SYNC_INPUT");
   let changed=false;
   const sourceOpened=Object.entries(books).sort(([a],[b])=>a.localeCompare(b));
-  for(const [coin,book] of sourceOpened){
-   const p=book?.position;
-   const key=sourceKey(coin,p?.entryTime);
-   const saved=this.state.positions[key];
-   const q=quotes?.get?.(coin)??null,fp=footprints?.get?.(coin)??null;
-   if(saved){
-    const mark=quoteMark(saved,q,now);
-    if(mark.markStatus==="FRESH_SPOT_TOP_OF_BOOK_INDICATIVE"){
-     const executable=saved.side===1?q.bid:q.ask;
-     const favorableR=saved.side*(executable-saved.entryPrice)/saved.stopDistance;
-     let updated=saved;
-     if(saved.breakEvenArmed!==true&&favorableR>=HIGH_CONVICTION_RULES.breakEvenTriggerR){
-      updated={...updated,stopPrice:saved.entryPrice*(1+saved.side*saved.modeledCostBps/10000),
-       breakEvenArmed:true,breakEvenArmedAt:new Date(q.receivedAt).toISOString()};
-      this.state.positions[key]=updated;changed=true;
-      this.state.events.push({at:updated.breakEvenArmedAt,type:"BREAK_EVEN_ARMED",
-       coin,sourceEntryAt:saved.sourceEntryAt,stopPrice:updated.stopPrice});
-     }
-     const stopHit=updated.side===1?executable<=updated.stopPrice:executable>=updated.stopPrice;
-     const targetHit=updated.side===1?executable>=updated.targetPrice:executable<=updated.targetPrice;
-     const depth=updated.side===1?q.bidQty:q.askQty;
-     if((stopHit||targetHit)&&depth>=updated.qty){
-      const closed=closePosition(updated,q,now,stopHit?
-       (updated.breakEvenArmed?"FEE_AWARE_BREAK_EVEN":"STOP_TOUCH"):"TARGET_TOUCH");
-      if(closed){
-       this.state.closed.push(closed);delete this.state.positions[key];changed=true;
-       this.state.events.push({at:closed.exitAt,type:"POSITION_CLOSED",id:closed.id,
-        coin,reason:closed.exitReason,netPnlUSDT:closed.netPnlUSDT});
-      }
-     }else if((stopHit||targetHit)&&depth<updated.qty){
-      updated={...updated,lastExitBlock:"INSUFFICIENT_EXIT_TOP_BOOK_DEPTH"};
-      this.state.positions[key]=updated;changed=true;
-     }else{
-      updated={...updated,mark:{status:mark.markStatus,at:new Date(q.receivedAt).toISOString(),
-       spotPrice:mark.spotPrice,unrealizedNetPnlUSDT:mark.unrealizedNetPnlUSDT}};
-      this.state.positions[key]=updated;
-     }
+  // Manage every saved wallet position even when its V4 source has rolled to a
+  // different trade or no longer has an open position for that coin.
+  for(const [key,saved] of Object.entries({...this.state.positions})){
+   const q=quotes?.get?.(saved.coin)??null,book=books?.[saved.coin]??null;
+   const mark=quoteMark(saved,q,now);
+   if(mark.markStatus!=="FRESH_SPOT_TOP_OF_BOOK_INDICATIVE")continue;
+   const executable=saved.side===1?q.bid:q.ask;
+   let updated=saved;
+   const favorableR=saved.stopDistance>0?
+    saved.side*(executable-saved.entryPrice)/saved.stopDistance:0;
+   if(saved.breakEvenArmed!==true&&favorableR>=HIGH_CONVICTION_RULES.breakEvenTriggerR){
+    updated={...updated,stopPrice:saved.breakEvenStopPrice,
+     breakEvenArmed:true,breakEvenArmedAt:new Date(q.receivedAt).toISOString()};
+    this.state.positions[key]=updated;changed=true;
+    this.state.events.push({at:updated.breakEvenArmedAt,type:"BREAK_EVEN_ARMED",
+     coin:saved.coin,sourceEntryAt:saved.sourceEntryAt,stopPrice:updated.stopPrice});
+   }
+   const stopHit=updated.side===1?executable<=updated.stopPrice:executable>=updated.stopPrice;
+   const targetHit=updated.side===1?executable>=updated.targetPrice:executable<=updated.targetPrice;
+   const depth=updated.side===1?q.bidQty:q.askQty;
+   const sourceEntryMs=time(updated.sourceEntryAt);
+   const sourceStillOpen=book?.position&&time(book.position.entryTime)===sourceEntryMs&&
+    Number(book.position.side)===updated.side;
+   const sourceClose=(book?.trades??[]).find(t=>
+    time(t?.entryTime)===sourceEntryMs&&t?.side===sideName(updated.side)&&
+    time(t?.exitTime)!==null&&time(t.exitTime)<=now&&finite(t?.exitPrice));
+   let exitReason=null;
+   if(stopHit)exitReason=updated.breakEvenArmed?"FEE_AWARE_BREAK_EVEN":"STOP_TOUCH";
+   else if(targetHit)exitReason="TARGET_TOUCH";
+   else if(!sourceStillOpen&&sourceClose)exitReason="SOURCE_V4_TRADE_CLOSED";
+   if(exitReason&&depth>=updated.qty){
+    const closed=closePosition(updated,q,now,exitReason);
+    if(closed){
+     this.state.closed.push(closed);delete this.state.positions[key];changed=true;
+     this.state.events.push({at:closed.exitAt,type:"POSITION_CLOSED",id:closed.id,
+      coin:saved.coin,reason:closed.exitReason,netPnlUSDT:closed.netPnlUSDT});
     }
-    continue;
    }
   }
   // Existing V4 positions at wallet creation are intentionally not adopted.

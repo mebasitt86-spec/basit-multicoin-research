@@ -259,7 +259,7 @@ export class SharedEntryExecutionResearch{
           row.bookSamples.push(sample);row.bookSamples=row.bookSamples.filter(x=>now-x.receivedAt<=7000).slice(-5);
           changed=true;
         }
-        const flow=data?.flow??null,confirmation=evaluateSharedEntryConfirmation(row,
+        const flow=data?.flowBySide?.[sideName(row.side)]??data?.flow??null,confirmation=evaluateSharedEntryConfirmation(row,
           {oneMinuteBars:data?.oneMinuteBars,fiveMinuteBars:data?.fiveMinuteBars,flow},
           row.bookSamples,now);
         row.lastConfirmation={ok:confirmation.ok,reason:confirmation.reason,

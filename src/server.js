@@ -1419,33 +1419,32 @@ function collectSharedEntryCandidates(now=Date.now()){
  const rows=[];
  const diagnostics=sharedEntryCollectorDiagnostics={
   asOf:new Date(now).toISOString(),pendingByEngine:{},eligibleByEngine:{},
-  capacityBlockedByEngine:{},sameCoinPositionByEngine:{},capacityBlockedMarkets:[]
+  entryPausedByEngine:{},excludedByEngine:{},capacityBlockedByEngine:{},
+  sameCoinPositionByEngine:{},alreadyFilledByEngine:{},
+  capacityBlockedMarkets:[],admissionBlockedMarkets:[]
  };
  const addBooks=(engine,books,profiles,{timeframe="30m",venue="BINANCE_SPOT",
    entryWindowBars=1,entryEnabled=true,maxSpreadBps=18,defaultProfile={},
-   expanded=false}={})=>{
-  // Do not simulate entries for challenger books whose new-entry switch is paused.
-  if(!entryEnabled)return;
+   expanded=false,allowedSides=null}={})=>{
   for(const [coin,book] of Object.entries(books??{})){
    const side=Number(book?.pendingSignal);
-   if(!book||![1,-1].includes(side))continue;
+   if(!book||![-1,1].includes(side))continue;
    diagnostics.pendingByEngine[engine]=(diagnostics.pendingByEngine[engine]??0)+1;
-   if(book.position){
-    diagnostics.sameCoinPositionByEngine[engine]=(diagnostics.sameCoinPositionByEngine[engine]??0)+1;
-    continue;
-   }
    const profile={...defaultProfile,...(profiles?.[coin]??{})};
    const tf=profile.timeframe??timeframe,step=EXECUTION_STEP_MS[tf];
    const signalAt=Number(book.pendingSignalTime);
    const atr=Number(book.pendingSignalAtr??book.pendingEntryPlan?.atr);
-   if(!step||!Number.isSafeInteger(signalAt)||!Number.isFinite(atr)||atr<=0)continue;
+   if(!step||!Number.isSafeInteger(signalAt)||!Number.isFinite(atr)||atr<=0){
+    diagnostics.excludedByEngine[engine]??={};
+    diagnostics.excludedByEngine[engine].INVALID_OR_MISSING_SIGNAL_DATA=
+      (diagnostics.excludedByEngine[engine].INVALID_OR_MISSING_SIGNAL_DATA??0)+1;
+    continue;
+   }
    const plan=book.pendingEntryPlan??null;
    const requiresAnchoredPlan=(engine==="V4_ACTIVE"&&
      Number.isSafeInteger(activeV4Paper?.state?.anchoredEntryAt)&&
      signalAt+step>activeV4Paper.state.anchoredEntryAt)||
      engine==="V8A"||engine==="V8B";
-   if(requiresAnchoredPlan&&!plan)continue;
-   if(plan&&plan.invalidatedAt!==null&&plan.invalidatedAt!==undefined)continue;
    const window=entryWindowBars;
    let expiresAt=signalAt+step*(1+window);
    if((engine==="V8A"||engine==="V8B")&&Number.isSafeInteger(plan?.observedAt))
@@ -1456,19 +1455,54 @@ function collectSharedEntryCandidates(now=Date.now()){
     maxSpreadBps,entryEnabled,policy:book.pendingSignalPolicy??null,
     plan:plan?{observedAt:plan.observedAt,stop:plan.stop,target:plan.target,
       referenceClose:plan.referenceClose,maxChase:plan.maxChase}:null};
-   const capacity=sourceEntryCapacity({engine,coin,books,expanded,
-    baseCoins:V8_FORWARD_COINS,expansionCoins:V8_EXPANSION_COINS});
-   if(capacity&&!capacity.available){
-    diagnostics.capacityBlockedByEngine[engine]=(diagnostics.capacityBlockedByEngine[engine]??0)+1;
-    diagnostics.capacityBlockedMarkets.push({engine,coin,side:side===1?"LONG":"SHORT",
-      reason:capacity.reason,scope:capacity.scope,openPositions:capacity.openPositions,
-      maxOpenPositions:capacity.maxOpenPositions,signalAt});
-    rows.push({...candidate,sourceCapacityBlocked:true,
-      capacityReason:capacity.reason,sourceCapacity:capacity});
+   const block=(reason,detail={},capacity=false)=>{
+    diagnostics.excludedByEngine[engine]??={};
+    diagnostics.excludedByEngine[engine][reason]=(diagnostics.excludedByEngine[engine][reason]??0)+1;
+    const row={engine,coin,side:side===1?"LONG":"SHORT",reason,signalAt,...detail};
+    diagnostics.admissionBlockedMarkets.push(row);
+    if(capacity){
+     diagnostics.capacityBlockedByEngine[engine]=(diagnostics.capacityBlockedByEngine[engine]??0)+1;
+     diagnostics.capacityBlockedMarkets.push(row);
+    }
+    rows.push({...candidate,sourceAdmissionBlocked:true,
+      sourceAdmissionReason:reason,sourceAdmission:detail,
+      sourceCapacityBlocked:capacity,
+      ...(capacity?{capacityReason:reason,sourceCapacity:detail}:{})});
+   };
+   if(book.position){
+    diagnostics.sameCoinPositionByEngine[engine]=(diagnostics.sameCoinPositionByEngine[engine]??0)+1;
+    if(book.position.signalCandleStart===signalAt){
+     diagnostics.alreadyFilledByEngine[engine]=(diagnostics.alreadyFilledByEngine[engine]??0)+1;
+     continue;
+    }
+    block("SOURCE_COIN_POSITION_ALREADY_OPEN",{scope:"SAME_MARKET",openSide:book.position.side});
+    continue;
+   }
+   if(!entryEnabled){
+    diagnostics.entryPausedByEngine[engine]=(diagnostics.entryPausedByEngine[engine]??0)+1;
+    block("SOURCE_ENGINE_NEW_ENTRIES_PAUSED",{scope:"ENGINE_ENTRY_SWITCH"});
+    continue;
+   }
+   if(Array.isArray(allowedSides)&&!allowedSides.includes(side)){
+    block("SOURCE_ENGINE_DIRECTION_NOT_ALLOWED",{scope:"ENGINE_DIRECTION",allowedSides});
+    continue;
+   }
+   if(requiresAnchoredPlan&&!plan){
+    block("SOURCE_ENTRY_PLAN_MISSING",{scope:"ANCHORED_ENTRY_PLAN"});
+    continue;
+   }
+   if(plan&&plan.invalidatedAt!==null&&plan.invalidatedAt!==undefined){
+    block("SOURCE_ENTRY_PLAN_INVALIDATED",{scope:"ANCHORED_ENTRY_PLAN",invalidatedAt:plan.invalidatedAt});
+    continue;
+   }
+   const admission=sourceEntryCapacity({engine,coin,books,book,expanded,
+    baseCoins:V8_FORWARD_COINS,expansionCoins:V8_EXPANSION_COINS,allowedSides});
+   if(admission&&!admission.available){
+    block(admission.reason,admission,true);
     continue;
    }
    diagnostics.eligibleByEngine[engine]=(diagnostics.eligibleByEngine[engine]??0)+1;
-   rows.push(candidate);
+   rows.push({...candidate,sourceAdmission:admission??{scope:"UNRESTRICTED",available:true}});
   }
  };
  addBooks("V4_ACTIVE",activeV4Paper?.state?.books,activeV4Paper?.state?.profiles,
@@ -1485,16 +1519,19 @@ function collectSharedEntryCandidates(now=Date.now()){
  if(nightPaper?.state?.book)addBooks("NIGHT_4H_VOLUME",{"NIGHT":nightPaper.state.book},
   {"NIGHT":NIGHT_PAPER_PROFILE},{timeframe:"4h",entryEnabled:true,maxSpreadBps:25});
  addBooks("V4_FREQ_LONG",v4FrequencyChallenger?.state?.books,v4FrequencyChallenger?.state?.profiles,
-  {entryEnabled:!!v4FrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18});
+  {entryEnabled:!!v4FrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18,
+   allowedSides:v4FrequencyChallenger?.allowedSides??[1]});
  addBooks("V4_FREQ_SHORT",v4ShortFrequencyChallenger?.state?.books,v4ShortFrequencyChallenger?.state?.profiles,
-  {entryEnabled:!!v4ShortFrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18});
+  {entryEnabled:!!v4ShortFrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18,
+   allowedSides:v4ShortFrequencyChallenger?.allowedSides??[-1]});
  addBooks("V5",v5Shadow?.state?.books,null,
   {timeframe:"1h",defaultProfile:V5_PROFILE,entryEnabled:!!v5Shadow?.entriesEnabled,
    maxSpreadBps:18});
  for(const [name,engine] of [["V8",v8Paper],["V8A",v8aPaper],["V8B",v8bPaper],
    ["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]]){
   addBooks(name,engine?.state?.books,null,{timeframe:"30m",defaultProfile:V8_PROFILE,
-   entryEnabled:!!engine?.entriesEnabled,maxSpreadBps:18,expanded:name==="V8"&&!!engine?.expanded});
+   entryEnabled:!!engine?.entriesEnabled,maxSpreadBps:18,
+   expanded:name==="V8"&&!!engine?.expanded});
  }
  if(!activeV4Paper){
   addBooks("ORIGINAL_BASELINE",store.state?.paper,store.state?.coins,
@@ -1503,7 +1540,7 @@ function collectSharedEntryCandidates(now=Date.now()){
  const silver=bitgetSilverPaper?.state?.pending;
  if(silver&&Number.isSafeInteger(silver.signalAt)&&now<silver.expiresAt&&
    [1,-1].includes(Number(silver.side))&&Number.isFinite(Number(silver.atr))){
-  rows.push({engine:"XAG_BITGET_RELATIVE",coin:"XAG",venue:"BITGET",timeframe:"15m",
+  const candidate={engine:"XAG_BITGET_RELATIVE",coin:"XAG",venue:"BITGET",timeframe:"15m",
    side:Number(silver.side),signalAt:silver.signalAt,eligibleAt:silver.signalAt+900000,
    expiresAt:silver.expiresAt,horizonMs:8*3600000,atr:Number(silver.atr),
    stopAtr:1.5,targetAtr:3.1,maxSpreadBps:8,entryEnabled:true,policy:silver.policy??null,
@@ -1511,11 +1548,26 @@ function collectSharedEntryCandidates(now=Date.now()){
    plan:{observedAt:silver.observedAt,stop:silver.stop,target:silver.target,referenceClose:silver.reference},
    instrument:bitgetSilverPaper?.meta?{minQty:bitgetSilverPaper.meta.minQty,
     step:bitgetSilverPaper.meta.step,minNotional:bitgetSilverPaper.meta.minNotional,
-    maxQty:Number.MAX_SAFE_INTEGER,precision:bitgetSilverPaper.meta.precision}:null});
+    maxQty:Number.MAX_SAFE_INTEGER,precision:bitgetSilverPaper.meta.precision}:null};
+  if(bitgetSilverPaper?.state?.position){
+   diagnostics.excludedByEngine.XAG_BITGET_RELATIVE??={};
+   diagnostics.excludedByEngine.XAG_BITGET_RELATIVE.SOURCE_COIN_POSITION_ALREADY_OPEN=1;
+   diagnostics.admissionBlockedMarkets.push({engine:candidate.engine,coin:"XAG",
+    side:candidate.side===1?"LONG":"SHORT",reason:"SOURCE_COIN_POSITION_ALREADY_OPEN",
+    scope:"SAME_MARKET",signalAt:candidate.signalAt});
+   rows.push({...candidate,sourceAdmissionBlocked:true,
+    sourceAdmissionReason:"SOURCE_COIN_POSITION_ALREADY_OPEN",
+    sourceAdmission:{scope:"SAME_MARKET"}});
+  }else rows.push(candidate);
  }
  for(const [id,candidate] of sharedMetalSignals){
-  if(now<candidate.expiresAt&&!bitgetGoldPaper?.state?.position)rows.push(candidate);
-  else if(now>=candidate.expiresAt)sharedMetalSignals.delete(id);
+  if(now>=candidate.expiresAt){sharedMetalSignals.delete(id);continue;}
+  // The gold paper wallet is a single-instrument ledger. A candidate can only
+  // be registered while flat; a disabled ledger cannot accept a new paper entry.
+  if(bitgetGoldPaper?.disabled){
+   rows.push({...candidate,sourceAdmissionBlocked:true,
+    sourceAdmissionReason:"SOURCE_ENGINE_DISABLED",sourceAdmission:{scope:"XAU_BITGET_WALLET"}});
+  }else rows.push(candidate);
  }
  return rows;
 }

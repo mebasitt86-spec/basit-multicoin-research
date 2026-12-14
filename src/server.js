@@ -1450,8 +1450,7 @@ function collectSharedEntryCandidates(now=Date.now()){
  addBooks("SELECTIVE_REVERSAL_V3",selectiveV3Paper?.state?.books,selectiveV3Paper?.state?.profiles,
   {entryEnabled:!!selectiveV3Paper,maxSpreadBps:15});
  addBooks("FAILED_LONG_PILOT",failedLongPilot?.state?.books,
-  Object.fromEntries(FAILED_LONG_PILOT_COINS.map(c=>[c,{...defaultCoinConfig(c),
-   ...FAILED_LONG_PROFILE,timeframe:"30m",maxHoldingBars:32}])),
+  Object.fromEntries(FAILED_LONG_PILOT_COINS.map(c=>[c,{...FAILED_LONG_PROFILE}])),
   {entryEnabled:!!failedLongPilot,maxSpreadBps:12});
  addBooks("STRICT_SHORT_REGIME",shortRegimePaper?.state?.books,shortRegimePaper?.state?.profiles,
   {entryEnabled:!!shortRegimePaper,maxSpreadBps:25});

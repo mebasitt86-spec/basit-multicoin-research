@@ -112,7 +112,7 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
 
 test("Binance Spot parser accepts only valid sorted five-level combined book snapshots",()=>{
   const bids=[["100","5"],["99.9","4"],["99.8","3"],["99.7","2"],["99.6","1"]];
-  const asks=[["100.1","2"],["100.2","3"],["100.3","4"],["100.4","5"],["100.5","6"]];
+  const asks=[["100.1","0.2"],["100.2","0.3"],["100.3","0.4"],["100.4","0.5"],["100.5","0.6"]];
   const parsed=parseBinanceDepth5Message({stream:"btcusdt@depth5@100ms",
     data:{lastUpdateId:123,bids,asks}},now,["BTC"]);
   assert.equal(parsed.coin,"BTC");

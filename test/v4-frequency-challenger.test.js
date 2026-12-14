@@ -118,3 +118,76 @@ test("frequency challenger can enter in its second completed 30m window with red
   {entryWindowBars:2,maxAgeMs:1500,maxSpreadBps:18,minNetReferenceR:1.15});
  assert.equal(expired.reason,"SIGNAL_EXPIRED");
 });
+
+
+test("production pause cancels only pending challenger signals and blocks future entries",async()=>{
+ const {dir,c,cleanup}=await setup();
+ try{
+  const first=await c.scan("BTC",bars(base),{feeBps:10,slippageBps:5},base+H);
+  assert.equal(first.pending,"LONG");
+  const beforeEvents=c.state.books.BTC.events.length;
+  const paused=await new V4FrequencyChallenger(dir,{
+   clock:()=>base+H,signalFn:fakeSignals,entriesEnabled:false
+  }).init();
+  const book=paused.state.books.BTC;
+  assert.equal(paused.entriesEnabled,false);
+  assert.equal(book.pendingSignal,0);
+  assert.equal(book.pendingSignalTime,null);
+  assert.equal(book.pendingSignalAtr,null);
+  assert.equal(book.pendingSignalPolicy,null);
+  assert.equal(book.events.length,beforeEvents+1);
+  assert.equal(book.events.at(-1).type,"CHALLENGER_ENTRY_PAUSED");
+  assert.equal(book.trades.length,0);
+  assert.equal(book.lastProcessedTime,base);
+  assert.equal(paused.snapshot().entriesEnabled,false);
+  assert.equal(paused.snapshot().entryPaused,true);
+  assert.equal(paused.snapshot().existingPositionsContinueToExit,true);
+  const blockedScan=await paused.scan("BTC",bars(base+H),{},base+2*H);
+  assert.equal(blockedScan.reason,"NEW_ENTRIES_PAUSED");
+  assert.equal(paused.state.books.BTC.lastProcessedTime,base);
+  const blockedQuote=await paused.observedQuote("BTC",{
+   coin:"BTC",symbol:"BTCUSDT",bid:100,ask:100.01,
+   bidQty:1000,askQty:1000,spreadBps:1,receivedAt:base+H+1000
+  },{feeBps:10,slippageBps:5},base+H+1000);
+  assert.equal(blockedQuote.reason,"NEW_ENTRIES_PAUSED");
+  assert.equal(paused.state.books.BTC.position,null);
+ }finally{await cleanup();}
+});
+
+test("paused challenger preserves an existing position and continues its quote-driven target exit",async()=>{
+ const {dir,c,cleanup}=await setup();
+ try{
+  const first=await c.scan("BTC",bars(base),{feeBps:10,slippageBps:5},base+H);
+  assert.equal(first.pending,"LONG");
+  const entryAt=base+H+1000;
+  const entry=await c.observedQuote("BTC",{
+   coin:"BTC",symbol:"BTCUSDT",bid:100,ask:100.01,
+   bidQty:1000,askQty:1000,spreadBps:1,receivedAt:entryAt
+  },{feeBps:10,slippageBps:5},entryAt);
+  assert.equal(entry.changed,true,entry.reason);
+  assert.equal(entry.kind,"ENTRY");
+  const saved=structuredClone(c.state.books.BTC.position);
+  const paused=await new V4FrequencyChallenger(dir,{
+   clock:()=>entryAt+1000,signalFn:fakeSignals,entriesEnabled:false
+  }).init();
+  const reopened=paused.state.books.BTC.position;
+  assert.ok(reopened);
+  assert.equal(reopened.entry,saved.entry);
+  assert.equal(reopened.stop,saved.stop);
+  assert.equal(reopened.target,saved.target);
+  assert.equal(reopened.qty,saved.qty);
+  assert.equal(reopened.entryTime,saved.entryTime);
+  assert.equal(paused.snapshot().openPositions,1);
+  assert.equal(paused.snapshot().entriesEnabled,false);
+  const exitAt=entryAt+60000,bid=reopened.target+0.1;
+  const exit=await paused.observedQuote("BTC",{
+   coin:"BTC",symbol:"BTCUSDT",bid,ask:bid+0.01,
+   bidQty:1000,askQty:1000,spreadBps:1,receivedAt:exitAt
+  },{feeBps:10,slippageBps:5},exitAt);
+  assert.equal(exit.changed,true,exit.reason);
+  assert.equal(exit.kind,"EXIT");
+  assert.equal(paused.state.books.BTC.position,null);
+  assert.equal(paused.state.books.BTC.trades.length,1);
+  assert.equal(paused.snapshot().openPositions,0);
+ }finally{await cleanup();}
+});

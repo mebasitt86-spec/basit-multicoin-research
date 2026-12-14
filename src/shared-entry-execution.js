@@ -389,6 +389,31 @@ export class SharedEntryExecutionResearch{
     const byEngine=Object.fromEntries(Object.entries(grouped).map(([k,g])=>[k,shape(g)]));
     const byEngineAndMarket=Object.fromEntries(Object.entries(groupedByMarket)
       .map(([k,g])=>[k,{engine:g.engine,venue:g.venue,coin:g.coin,...shape(g)}]));
+    const gateReasonCounts={};
+    for(const row of rows)for(const [reason,count] of Object.entries(row.gateCounts??{}))
+      gateReasonCounts[reason]=(gateReasonCounts[reason]??0)+count;
+    const recentCases=[...rows].sort((a,b)=>(b.lastUpdatedAt??b.registeredAt??0)-
+      (a.lastUpdatedAt??a.registeredAt??0)).slice(0,30).map(row=>({
+        id:row.id,engine:row.engine,coin:row.coin,venue:row.venue,timeframe:row.timeframe,
+        side:sideName(row.side),policy:row.policy,signalAt:row.signalAt,eligibleAt:row.eligibleAt,
+        expiresAt:row.expiresAt,registeredAt:row.registeredAt,
+        registrationLagMs:row.registrationLagMs,status:row.status,
+        lastUpdatedAt:row.lastUpdatedAt,lastConfirmation:row.lastConfirmation??null,
+        gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
+        lastBookSample:row.bookSamples?.length?{
+          receivedAt:row.bookSamples.at(-1).receivedAt,
+          ageMs:now-row.bookSamples.at(-1).receivedAt,
+          depthLevels:row.bookSamples.at(-1).depthLevels,
+          bidNotional:row.bookSamples.at(-1).bidNotional??null,
+          askNotional:row.bookSamples.at(-1).askNotional??null}:null,
+        legs:Object.fromEntries(Object.entries(row.legs).map(([name,leg])=>[name,{
+          status:leg.status,lastReason:leg.lastReason??null,reason:leg.reason??null,
+          entryAt:leg.entryAt??null,entryDelayMs:leg.entryDelayMs??null,
+          entrySpreadBps:leg.entrySpreadBps??null,entryDepthLevels:leg.depthLevels??null,
+          depthMode:leg.depthMode??null,entryPrice:leg.entryPrice??null,
+          exitReason:leg.exitReason??null,netUSDT:leg.netUSDT??null
+        }]))
+      }));
     return {mode:"SHARED_ENTRY_EXECUTION_FORWARD_RESEARCH",asOf:new Date(now).toISOString(),
       startedAt:this.state?new Date(this.state.startedAt).toISOString():null,
       opportunities:rows.length,waiting:rows.filter(x=>x.status==="WAITING").length,

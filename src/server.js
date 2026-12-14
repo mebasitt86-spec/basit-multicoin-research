@@ -1552,7 +1552,9 @@ async function refreshSharedEntryResearch(){
  const now=Date.now();
  try{
   const candidates=collectSharedEntryCandidates(now);
-  const feeds=[...candidates];
+  // Capacity-blocked pending setups are invalidation signals only; do not fetch
+  // market data or count them as executable research opportunities.
+  const feeds=candidates.filter(c=>!c.sourceCapacityBlocked);
   for(const c of Object.values(sharedEntryExecution.state?.cases??{})){
    if(!["CLOSED","EXPIRED","INVALIDATED"].includes(c.status)&&now<c.expiresAt+c.horizonMs)
     feeds.push(c);
@@ -1593,6 +1595,7 @@ async function refreshSharedEntryResearch(){
    const feedHealthAt=Date.now();
    console.log("SHARED_ENTRY_EXECUTION_HEALTH "+JSON.stringify({
      ...sharedEntryExecution.report(now),
+     collector:sharedEntryCollectorDiagnostics,
      feedHealthAt:new Date(feedHealthAt).toISOString(),
      binanceDepth:binanceDepthObserver.health(feedHealthAt),
      bitget:bitgetEntryStream.health(feedHealthAt),

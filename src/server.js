@@ -1498,7 +1498,7 @@ function collectSharedEntryCandidates(now=Date.now()){
    const admission=sourceEntryCapacity({engine,coin,books,book,expanded,
     baseCoins:V8_FORWARD_COINS,expansionCoins:V8_EXPANSION_COINS,allowedSides});
    if(admission&&!admission.available){
-    block(admission.reason,admission,true);
+    block(admission.reason,admission,admission.capacityBlocked===true);
     continue;
    }
    diagnostics.eligibleByEngine[engine]=(diagnostics.eligibleByEngine[engine]??0)+1;

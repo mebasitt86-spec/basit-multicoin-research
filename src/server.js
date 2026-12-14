@@ -1606,7 +1606,7 @@ async function refreshSharedEntryResearch(){
   const candidates=collectSharedEntryCandidates(now);
   // Capacity-blocked pending setups are invalidation signals only; do not fetch
   // market data or count them as executable research opportunities.
-  const feeds=candidates.filter(c=>!c.sourceCapacityBlocked);
+  const feeds=candidates.filter(c=>!c.sourceCapacityBlocked&&!c.sourceAdmissionBlocked);
   for(const c of Object.values(sharedEntryExecution.state?.cases??{})){
    if(!["CLOSED","EXPIRED","INVALIDATED"].includes(c.status)&&now<c.expiresAt+c.horizonMs)
     feeds.push(c);

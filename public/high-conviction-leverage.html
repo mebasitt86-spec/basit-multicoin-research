@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="color-scheme" content="dark">
+ <meta name="description" content="Independent V4 high-conviction leverage paper wallet.">
+ <title>High-Conviction Leverage · Basit Trading</title>
+ <link rel="stylesheet" href="/high-conviction-leverage.css">
+ <script type="module" src="/high-conviction-leverage.js"></script>
+</head>
+<body>
+ <div class="shell">
+  <header class="topbar">
+   <a class="brand" href="/" aria-label="Return to V4 trading terminal">
+    <span class="brand-mark">B</span>
+    <span><b>BASIT <em>TRADING</em></b><small>INDEPENDENT V4 WALLET</small></span>
+   </a>
+   <nav aria-label="Trading navigation">
+    <a href="/">V4 Terminal</a>
+    <a href="/leverage">Leverage Overview</a>
+    <a class="active" href="/leverage-pro" aria-current="page">High-Conviction Desk</a>
+   </nav>
+   <div class="top-actions">
+    <span id="connectionStatus" class="status-pill">● CONNECTING</span>
+    <button id="refreshButton" class="button secondary" type="button">Refresh</button>
+    <button id="logoutButton" class="button secondary" type="button" hidden>Sign out</button>
+   </div>
+  </header>
+
+  <main>
+   <section class="hero">
+    <div class="hero-copy">
+     <p class="eyebrow">V4 SOURCE · MULTI-TIMEFRAME FLOW · SEPARATE PAPER CAPITAL</p>
+     <h1>High-Conviction <span>Leverage Desk</span></h1>
+     <p>One independent paper wallet for fresh V4 entries that pass strict Spot execution and directional-flow checks. No V8, no copied legacy trades, no exchange orders.</p>
+    </div>
+    <div class="hero-status">
+     <span class="flag good">SPOT DATA ONLY</span>
+     <span class="flag">PAPER WALLET</span>
+     <span class="flag danger">REAL ORDERS OFF</span>
+    </div>
+   </section>
+
+   <section id="authGate" class="auth-card" aria-label="Secure sign in">
+    <div>
+     <p class="eyebrow">SECURE DASHBOARD ACCESS</p>
+     <h2>Unlock your private leverage wallet</h2>
+     <p>Use the same Railway ADMIN_TOKEN as the V4 terminal. The key stays in this browser session and is sent only in the Authorization header.</p>
+    </div>
+    <form id="authForm" autocomplete="off">
+     <label for="adminToken">Administrator access key</label>
+     <input id="adminToken" type="password" minlength="32" required autocomplete="off" spellcheck="false" placeholder="Paste your Railway ADMIN_TOKEN">
+     <button class="button primary" type="submit">Unlock wallet</button>
+     <p id="authError" class="error" role="status" aria-live="polite"></p>
+    </form>
+   </section>
+
+   <section id="dashboard" hidden>
+    <section class="wallet-panel">
+     <div class="wallet-head">
+      <div>
+       <p class="eyebrow">DEDICATED V4 HIGH-CONVICTION PAPER WALLET</p>
+       <h2>Wallet overview</h2>
+       <p class="subtext">Independent balance and trade history · default starting balance 1,000 USDT</p>
+      </div>
+      <div class="wallet-mark"><span class="wallet-dot"></span><span>WALLET ACTIVE · PAPER ONLY</span></div>
+     </div>
+     <div class="wallet-grid">
+      <article class="wallet-primary">
+       <small>WALLET EQUITY</small><strong id="equityValue">—</strong>
+       <span id="equityMeta">Waiting for fresh marks</span>
+      </article>
+      <article class="wallet-stat"><small>FREE MARGIN</small><strong id="freeMargin">—</strong><span>Equity less reserved margin</span></article>
+      <article class="wallet-stat"><small>MARGIN IN USE</small><strong id="marginUsed">—</strong><span id="marginMeta">Open positions only</span></article>
+      <article class="wallet-stat"><small>REALIZED NET P&amp;L</small><strong id="realizedPnl">—</strong><span>After modeled fees</span></article>
+      <article class="wallet-stat"><small>OPEN NET P&amp;L</small><strong id="floatingPnl">—</strong><span id="floatingMeta">Requires fresh marks for all open trades</span></article>
+     </div>
+     <div class="wallet-foot">
+      <span>Starting capital <b id="startingBalance">1,000.00 USDT</b></span>
+      <span>Closed trades <b id="closedCount">0</b></span>
+      <span>Win rate <b id="winRate">—</b></span>
+      <span>Profit factor <b id="profitFactor">—</b></span>
+      <span>Max closed drawdown <b id="drawdown">0.00 USDT</b></span>
+     </div>
+    </section>
+
+    <section class="section-grid">
+     <section class="panel open-panel">
+      <div class="section-head">
+       <div><p class="eyebrow">LIVE PAPER POSITIONS</p><h2>Open trades</h2><p class="subtext">V4 source entries mirrored only after the high-conviction gate passes.</p></div>
+       <span class="count-pill" id="openCount">0 OPEN</span>
+      </div>
+      <div id="openGrid" class="trade-grid"><div class="empty-state">No qualifying V4 position yet. The wallet is waiting for the next valid setup.</div></div>
+     </section>
+     <aside class="panel rules-panel">
+      <p class="eyebrow">ENTRY QUALITY ENGINE</p>
+      <h2>What must agree</h2>
+      <p class="subtext">A trade opens only when every mandatory gate passes.</p>
+      <div class="rule-list">
+       <div><span>V4 source direction &amp; structure</span><b>Required</b></div>
+       <div><span>Spot 5m taker flow</span><b>Aligned</b></div>
+       <div><span>Spot 15m taker flow</span><b>Aligned</b></div>
+       <div><span>Spot 60m flow</span><b>Rejects conflict</b></div>
+       <div><span>Quote age / spread</span><b>≤ 1.5s / ≤ 10 bps</b></div>
+       <div><span>Visible entry depth</span><b>Must cover size</b></div>
+       <div><span>Setup age</span><b>≤ 5 minutes</b></div>
+      </div>
+      <div class="score-note"><b>Setup quality score</b><strong>90 / 100 minimum</strong><p>This is a checklist score, not a predicted win probability or guaranteed success rate.</p></div>
+      <div class="risk-list">
+       <div><span>Risk budget</span><b>0.5% wallet equity / trade</b></div>
+       <div><span>Maximum leverage</span><b>20×</b></div>
+       <div><span>Stop-risk cap</span><b>15% of margin</b></div>
+       <div><span>Margin limits</span><b>8% / trade · 20% total</b></div>
+       <div><span>Exit plan</span><b>1.10× source stop · 2R TP</b></div>
+       <div><span>Protection</span><b>Fee-aware break-even at +1R</b></div>
+      </div>
+     </aside>
+    </section>
+
+    <section class="panel performance-panel">
+     <div class="section-head">
+      <div><p class="eyebrow">FORWARD RESULTS · THIS WALLET ONLY</p><h2>Closed trade history</h2><p class="subtext">Realized net results from this page's separate ledger. No old V4, V8, challenger, or backtest trades are imported.</p></div>
+      <span class="count-pill" id="historyCount">0 CLOSED</span>
+     </div>
+     <div class="table-wrap">
+      <table>
+       <thead><tr><th>Coin / side</th><th>Score</th><th>Leverage</th><th>Margin</th><th>Entry → exit</th><th>Net P&amp;L</th><th>Return on margin</th><th>Exit reason / time</th></tr></thead>
+       <tbody id="closedRows"><tr><td colspan="8">No closed trades yet.</td></tr></tbody>
+      </table>
+     </div>
+    </section>
+
+    <section class="panel denied-panel">
+     <div class="section-head">
+      <div><p class="eyebrow">TRANSPARENCY · NO HIDDEN SIGNALS</p><h2>Why setups were rejected</h2><p class="subtext">Recent V4 entries that did not qualify. The V4 source trade is not blocked or changed by this wallet.</p></div>
+      <span class="count-pill" id="deniedCount">0 GATES</span>
+     </div>
+     <div id="deniedGrid" class="denied-grid"><div class="empty-state">No rejected new V4 entries recorded yet.</div></div>
+    </section>
+
+    <section class="disclosure">
+     <div class="disclosure-icon">i</div>
+     <div><b>Simulation limits</b><p>Prices come from Binance Spot bookTicker and aggregate trades, not a Futures feed or exchange account. P&amp;L includes modeled entry/exit fees and slippage, but funding, maintenance margin, liquidation tiers, partial fills and real execution latency are not modeled. Top-of-book depth is a conservative entry/exit check, not proof of a fill. Stale marks are not counted. Real orders are disabled.</p></div>
+    </section>
+    <p id="dataStamp" class="data-stamp">Waiting for authenticated wallet snapshot…</p>
+   </section>
+  </main>
+  <footer><a href="/">← V4 Trading Terminal</a><span>New V4 entries only · independent file in persistent /data · no exchange orders</span></footer>
+ </div>
+</body>
+</html>

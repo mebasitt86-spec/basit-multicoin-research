@@ -36,8 +36,48 @@ export function freshestValidGoldQuote(current,incoming,now){
  return structuredClone(Date.parse(incomingValid.quoteAt)>Date.parse(currentValid.quoteAt)
   ?incomingValid:currentValid);
 }
+const numeric=x=>x!==null&&x!==undefined&&String(x).trim()!==""?Number(x):NaN;
+export function parseGoldInstrument(row,now){
+ if(row?.symbol!==SYMBOL||row.category!=="USDT-FUTURES"||row.baseCoin!=="XAU"||
+    row.quoteCoin!=="USDT"||row.type!=="perpetual"||row.status!=="online"||
+    row.symbolType!=="metal"||row.instrumentType!=="metal")return null;
+ const minQty=numeric(row.minOrderQty),step=numeric(row.quantityMultiplier),
+  minNotional=numeric(row.minOrderAmount),maxQty=numeric(row.maxOrderQty),
+  precision=numeric(row.quantityPrecision),pricePrecision=numeric(row.pricePrecision),
+  priceStep=numeric(row.priceMultiplier),fundInterval=numeric(row.fundInterval),
+  makerFeeRate=numeric(row.makerFeeRate),takerFeeRate=numeric(row.takerFeeRate),
+  feeRateUpRatio=numeric(row.feeRateUpRatio),maxMarketOrderQty=numeric(row.maxMarketOrderQty);
+ if(![minQty,step,minNotional,maxQty,fundInterval,makerFeeRate,takerFeeRate,feeRateUpRatio,maxMarketOrderQty,priceStep].every(Number.isFinite)||
+    !(minQty>0&&step>0&&minNotional>=0&&maxQty>=minQty&&fundInterval>0&&makerFeeRate>=0&&takerFeeRate>=0&&
+      feeRateUpRatio>=0&&maxMarketOrderQty>=minQty&&priceStep>0)||
+    !Number.isInteger(precision)||precision<0||precision>12||
+    !Number.isInteger(pricePrecision)||pricePrecision<0||pricePrecision>12||
+    !Number.isSafeInteger(now))return null;
+ return {symbol:SYMBOL,venue:"BITGET",category:row.category,baseCoin:row.baseCoin,quoteCoin:row.quoteCoin,
+  symbolType:row.symbolType,instrumentType:row.instrumentType,type:row.type,status:row.status,
+  minQty,step,minNotional,maxQty,maxMarketOrderQty,precision,pricePrecision,priceStep,
+  fundInterval,makerFeeRate,takerFeeRate,feeRateUpRatio,checkedAt:now};
+}
+export function validGoldInstrument(meta,now){
+ return meta?.symbol===SYMBOL&&meta.venue==="BITGET"&&meta.category==="USDT-FUTURES"&&
+  meta.baseCoin==="XAU"&&meta.quoteCoin==="USDT"&&meta.type==="perpetual"&&meta.status==="online"&&
+  [meta.minQty,meta.step,meta.minNotional,meta.maxQty,meta.fundInterval].every(Number.isFinite)&&
+  meta.minQty>0&&meta.step>0&&meta.minNotional>=0&&meta.maxQty>=meta.minQty&&meta.fundInterval>0&&
+  Number.isSafeInteger(meta.checkedAt)&&now>=meta.checkedAt&&now-meta.checkedAt<=6*3600000;
+}
+export async function fetchGoldInstrument({fetcher=fetch,clock=Date.now}={}){
+ const url=new URL("https://api.bitget.com/api/v3/market/instruments");
+ url.searchParams.set("category","USDT-FUTURES");url.searchParams.set("symbol",SYMBOL);
+ const r=await fetcher(url,{signal:AbortSignal.timeout(10000),headers:{Accept:"application/json"}});
+ if(!r.ok)throw Error("GOLD_INSTRUMENT_HTTP_"+r.status);
+ const j=await r.json(),rows=j?.code==="00000"&&Array.isArray(j.data)?
+  j.data.filter(x=>x.symbol===SYMBOL&&x.category==="USDT-FUTURES"):[];
+ const meta=rows.length===1?parseGoldInstrument(rows[0],clock()):null;
+ if(!meta)throw Error("GOLD_INSTRUMENT_UNVERIFIED");
+ return meta;
+}
 const decision=(g,now,reason,detail={})=>{g.decisions.push({at:new Date(now).toISOString(),reason,...detail});g.decisions=g.decisions.slice(-100);};
-export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal){
+export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal,instrument=null,requireInstrumentRules=false){
  if(!validGoldQuote(q,now))return false;
  let changed=false;const spread=10000*(q.ask-q.bid)/((q.ask+q.bid)/2);
  if(g.position){
@@ -60,12 +100,41 @@ export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal){
  }
  const sig=signalFn(b);if(!sig||![-1,1].includes(sig.side)||!finite(sig.atr)||sig.atr<=0){decision(g,now,"NO_SIGNAL");return changed;}
  g.signals++;if(g.position){decision(g,now,"POSITION_OPEN",{policy:sig.policy});return changed;}
+ if(requireInstrumentRules&&!validGoldInstrument(instrument,now)){
+  decision(g,now,"INSTRUMENT_UNVERIFIED");return changed;
+ }
  const today=g.trades.filter(t=>new Date(t.exitAt).toISOString().slice(0,10)===new Date(now).toISOString().slice(0,10));
  if(today.length>=5||today.reduce((a,t)=>a+t.net,0)<=-g.initialCapital*.005||today.filter(t=>t.net<0).length>=3){decision(g,now,"DAILY_RISK_LIMIT");return changed;}
  if(spread>3.5){decision(g,now,"WIDE_SPREAD");return changed;}
  const entry=(sig.side===1?q.ask:q.bid)*(1+sig.side*SLIP/10000),dist=1.7*sig.atr;
- const size=sizeObservedPaperPosition({side:sig.side,entry,stopDistance:dist,equity:g.equity,riskPct:.05,maxExposurePct:2,feeBps:FEE,slippageBps:SLIP});
- if(!size){decision(g,now,"SIZE_REJECTED");return changed;}
+ const rawSize=sizeObservedPaperPosition({side:sig.side,entry,stopDistance:dist,equity:g.equity,
+  riskPct:.10,maxExposurePct:5,feeBps:FEE,slippageBps:SLIP});
+ if(!rawSize){decision(g,now,"SIZE_REJECTED");return changed;}
+ let size=rawSize;
+ if(requireInstrumentRules){
+  const steps=Math.floor((rawSize.qty+1e-10)/instrument.step);
+  const qty=Number((steps*instrument.step).toFixed(instrument.precision));
+  if(!finite(qty)||qty<instrument.minQty-1e-10){
+   decision(g,now,"BELOW_MINIMUM_CONTRACT_QUANTITY",{minimumQty:instrument.minQty,step:instrument.step,maximumRiskSizedQty:rawSize.qty});
+   return changed;
+  }
+  const notional=qty*entry,entryFee=notional*FEE/10000;
+  const plannedStopLossAtEntryUSDT=qty*rawSize.stopLossPerUnit;
+  if(qty>instrument.maxQty+1e-10||notional>rawSize.maxExposureUSDT+1e-8||
+     plannedStopLossAtEntryUSDT>rawSize.effectiveRiskBudgetUSDT+1e-8){
+   decision(g,now,"CONTRACT_SIZE_EXCEEDS_RISK_CAP",{qty,notional,plannedStopLossAtEntryUSDT,
+    maxExposureUSDT:rawSize.maxExposureUSDT,effectiveRiskBudgetUSDT:rawSize.effectiveRiskBudgetUSDT});
+   return changed;
+  }
+  if(notional<instrument.minNotional-1e-8){
+   decision(g,now,"BELOW_MINIMUM_CONTRACT_NOTIONAL",{notional,minimumNotional:instrument.minNotional});
+   return changed;
+  }
+  size={...rawSize,qty,notional,entryFee,plannedStopLossAtEntryUSDT,
+   plannedStopLossPct:100*plannedStopLossAtEntryUSDT/g.equity,contractQuantityRounded:true};
+ }
+ // Risk remains capped at 0.10% of paper equity; 5% is a notional ceiling to fit
+ // Bitget's verified 0.01 XAU minimum lot, not borrowed leverage.
  // Require at least 1.3R under both ordinary and stressed exit-cost assumptions.
  const quality=evaluatePaperEntryQuality({side:sig.side,entry,qty:size.qty,entryFee:size.entryFee,referenceDistance:3.1*sig.atr,plannedStopLossAtEntryUSDT:size.plannedStopLossAtEntryUSDT,feeBps:FEE,slippageBps:SLIP,referenceKind:"FIXED_TARGET"});
  const stressStopExit=(entry-sig.side*dist)*(1-sig.side*19/10000);
@@ -73,15 +142,28 @@ export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal){
  const stress=evaluatePaperEntryQuality({side:sig.side,entry,qty:size.qty,entryFee:size.entryFee,referenceDistance:3.1*sig.atr,plannedStopLossAtEntryUSDT:stressLoss,feeBps:FEE,slippageBps:19,referenceKind:"FIXED_TARGET"});
  if(!quality.eligible||quality.referenceRewardRisk<1.3||!stress.eligible||stress.referenceRewardRisk<1){decision(g,now,"COST_RISK_REJECTED",{policy:sig.policy,netR:quality.referenceRewardRisk??null,stressR:stress.referenceRewardRisk??null});return changed;}
  if(size.qty>(sig.side===1?q.askQty:q.bidQty)){decision(g,now,"DISPLAYED_DEPTH_TOO_SMALL");return changed;}
- g.position={symbol:SYMBOL,venue:"BITGET",side:sig.side,policy:sig.policy,entry,entryAt:now,entryQuoteAt:q.quoteAt,qty:size.qty,entryFee:size.entryFee,stop:entry-sig.side*dist,target:entry+sig.side*3.1*sig.atr,netR:quality.referenceRewardRisk};
+ g.position={symbol:SYMBOL,venue:"BITGET",side:sig.side,policy:sig.policy,entry,entryAt:now,entryQuoteAt:q.quoteAt,qty:size.qty,entryFee:size.entryFee,stop:entry-sig.side*dist,target:entry+sig.side*3.1*sig.atr,netR:quality.referenceRewardRisk,
+  ...(requireInstrumentRules?{contractRules:{minQty:instrument.minQty,step:instrument.step,minNotional:instrument.minNotional,
+    quantityPrecision:instrument.precision,maxQty:instrument.maxQty,fundInterval:instrument.fundInterval}}:{})};
  decision(g,now,"PAPER_ENTRY",{policy:sig.policy,side:sig.side,entry});return changed;
 }
 export class BitgetGoldPaper {
- constructor(dir){this.file=join(dir,"bitget-xau-paper-v1.json");this.dir=dir;this.state=null;this.quote=null;this.disabled=false;}
+ constructor(dir){this.file=join(dir,"bitget-xau-paper-v1.json");this.dir=dir;this.state=null;this.quote=null;this.disabled=false;
+  this.instrument=null;this.instrumentError=null;this.instrumentBusy=false;}
  async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state=seed();}
  const g=this.state;if(g.version!==1||g.venue!=="BITGET"||g.symbol!==SYMBOL||g.realOrders!==false||g.paperOnly!==true||!finite(g.equity)||g.equity<0||!Array.isArray(g.trades)||!Array.isArray(g.decisions))throw Error("INVALID_BITGET_GOLD_LEDGER");return this;}
- async observe(b,q,now){if(this.disabled||!this.state)return;this.quote=freshestValidGoldQuote(this.quote,q,now);const next=structuredClone(this.state);if(!advanceBitgetGold(next,b,this.quote,now))return;
+ async refreshInstrument(){
+  if(this.instrumentBusy)return;
+  this.instrumentBusy=true;
+  try{this.instrument=await fetchGoldInstrument();this.instrumentError=null;}
+  catch(e){this.instrument=null;this.instrumentError=String(e?.message??e).slice(0,120);}
+  finally{this.instrumentBusy=false;}
+ }
+ async observe(b,q,now){if(this.disabled||!this.state)return;this.quote=freshestValidGoldQuote(this.quote,q,now);const next=structuredClone(this.state);
+  if(!advanceBitgetGold(next,b,this.quote,now,goldBitgetSignal,this.instrument,true))return;
  try{const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;}catch(e){this.disabled=true;throw e;}}
  report(now=Date.now()){const g=this.state??seed(),p=g.position,q=this.quote,valid=validGoldQuote(q,now),exit=p&&valid?(p.side===1?q.bid:q.ask)*(1-p.side*SLIP/10000):null,unrealized=p?(exit===null?null:p.side*p.qty*(exit-p.entry)-p.entryFee-p.qty*exit*FEE/10000):0;
- return {...structuredClone(g),asOf:new Date(now).toISOString(),quoteAt:q?.quoteAt??null,quoteSource:q?.source??"BITGET_REST_SAMPLE",bid:valid?q.bid:null,ask:valid?q.ask:null,enabled:!this.disabled&&!!this.state,quoteFresh:valid,exitDepthSufficient:p&&valid?(p.side===1?q.bidQty:q.askQty)>=p.qty:null,unrealizedPnl:unrealized,realizedPnl:g.equity-g.initialCapital,markedEquity:unrealized===null?null:g.equity+unrealized,qualified:false,warning:"Sampled Bitget quotes (not continuous execution); stops may be missed between samples; fees/slippage assumed, no funding, liquidation or real orders. Independent from V4/V5 and Binance."};}
+ return {...structuredClone(g),asOf:new Date(now).toISOString(),quoteAt:q?.quoteAt??null,quoteSource:q?.source??"BITGET_REST_SAMPLE",bid:valid?q.bid:null,ask:valid?q.ask:null,enabled:!this.disabled&&!!this.state,quoteFresh:valid,exitDepthSufficient:p&&valid?(p.side===1?q.bidQty:q.askQty)>=p.qty:null,unrealizedPnl:unrealized,realizedPnl:g.equity-g.initialCapital,markedEquity:unrealized===null?null:g.equity+unrealized,
+  instrument:this.instrument,instrumentError:this.instrumentError,instrumentReady:validGoldInstrument(this.instrument,now),
+  qualified:false,warning:"Sampled Bitget quotes (not continuous execution); stops may be missed between samples; fees/slippage assumed, no funding, liquidation or real orders. Independent from V4/V5 and Binance."};}
 }

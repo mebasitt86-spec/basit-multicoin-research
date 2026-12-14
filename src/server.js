@@ -1373,7 +1373,9 @@ async function refreshBitgetMetals(){
   const samples={};
   bitgetMetals=await probeBitgetMetals({onValidatedBars:(symbol,bars,now)=>{samples[symbol]={bars,now};}});
   if(metalsResearchObserver){try{await metalsResearchObserver.observe(samples);console.log("METALS_FORWARD_RESEARCH "+JSON.stringify(metalsResearchObserver.report()));}catch(err){console.warn("METALS_RESEARCH_WARNING "+String(err?.message??err).slice(0,120));}}
-  if(bitgetGoldPaper){try{const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(samples.XAUUSDT?.bars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,signals:g.signals,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
+  if(bitgetGoldPaper){try{const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(samples.XAUUSDT?.bars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrumentReady:g.instrumentReady,instrumentError:g.instrumentError,
+   contractMinQty:g.instrument?.minQty??null,contractStep:g.instrument?.step??null,minNotional:g.instrument?.minNotional??null,
+   signals:g.signals,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
   if(bitgetSilverPaper){try{await bitgetSilverPaper.observe(samples.XAGUSDT?.bars,samples.XAUUSDT?.bars,silverStream.fresh(),Date.now());const g=bitgetSilverPaper.report();console.log("BITGET_SILVER_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrument:g.instrument,instrumentError:g.instrumentError,signals:g.signals,pending:!!g.pending,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_SILVER_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
   console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
  }finally{bitgetProbeBusy=false;}
@@ -2559,7 +2561,15 @@ server.listen(PORT,HOST,()=>{
    const bitgetRun=()=>void refreshBitgetMetals().catch(err=>
     console.warn("BITGET_METALS_WARNING "+String(err?.message??err).slice(0,150)));
    setTimeout(bitgetRun,35000).unref();setInterval(bitgetRun,120000).unref();
-   if(bitgetGoldPaper){goldStream.start();const fast=()=>void refreshFastGoldQuote();setTimeout(fast,40000).unref();setInterval(fast,1000).unref();const health=()=>console.log("BITGET_GOLD_QUOTE_HEALTH "+JSON.stringify({...goldQuoteStats,stream:goldStream.health(),quoteFresh:bitgetGoldPaper.report().quoteFresh,realOrders:false}));setInterval(health,60000).unref();}
+   if(bitgetGoldPaper){
+    void bitgetGoldPaper.refreshInstrument();
+    setInterval(()=>void bitgetGoldPaper.refreshInstrument(),300000).unref();
+    goldStream.start();const fast=()=>void refreshFastGoldQuote();setTimeout(fast,40000).unref();setInterval(fast,1000).unref();
+    const health=()=>{const r=bitgetGoldPaper.report();console.log("BITGET_GOLD_QUOTE_HEALTH "+JSON.stringify({...goldQuoteStats,
+     stream:goldStream.health(),quoteFresh:r.quoteFresh,instrumentReady:r.instrumentReady,
+     instrumentError:r.instrumentError,minQty:r.instrument?.minQty??null,step:r.instrument?.step??null,
+     minNotional:r.instrument?.minNotional??null,realOrders:false}));};setInterval(health,60000).unref();
+   }
    if(bitgetSilverPaper){silverStream.start();void bitgetSilverPaper.refreshInstrument();setInterval(()=>void bitgetSilverPaper.refreshInstrument(),300000).unref();setInterval(()=>{if(!bitgetProbeBusy)void bitgetSilverPaper.observe(null,null,silverStream.fresh(),Date.now()).catch(err=>console.warn("BITGET_SILVER_QUOTE_WARNING "+String(err?.message??err).slice(0,120)));},1000).unref();}
   }
   if(PROD&&!V4_CUTOVER&&process.env.GOLD_SWEEP_FORWARD_ENABLED!=="false"&&!goldForward.disabled){

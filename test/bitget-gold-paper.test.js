@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {advanceBitgetGold,validGoldQuote,freshestValidGoldQuote,goldBitgetSignal,BitgetGoldPaper} from "../src/bitget-gold-paper.js";
+import {advanceBitgetGold,validGoldQuote,freshestValidGoldQuote,goldBitgetSignal,BitgetGoldPaper,parseGoldInstrument,fetchGoldInstrument} from "../src/bitget-gold-paper.js";
 import {mkdtemp,rm,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -106,4 +106,60 @@ test("gold quote-only sampler validates exact symbol, category, age and book",as
  const q=await sampleBitgetGoldQuote({fetcher,clock:()=>now});assert.equal(q.venue,"BITGET");assert.equal(q.bid,3600);
  await assert.rejects(()=>sampleBitgetGoldQuote({fetcher,clock:()=>now+10001}),/STALE/);
  row.ask1Price="3599";await assert.rejects(()=>sampleBitgetGoldQuote({fetcher,clock:()=>now}),/INVALID/);
+});
+
+
+const goldInstrumentRow={
+ symbol:"XAUUSDT",category:"USDT-FUTURES",baseCoin:"XAU",quoteCoin:"USDT",
+ symbolType:"metal",instrumentType:"metal",type:"perpetual",status:"online",
+ minOrderQty:"0.01",maxOrderQty:"2700",pricePrecision:"2",quantityPrecision:"2",
+ priceMultiplier:"0.01",quantityMultiplier:"0.01",minOrderAmount:"5",
+ maxMarketOrderQty:"500",fundInterval:"4",makerFeeRate:"0.0002",takerFeeRate:"0.0006",
+ feeRateUpRatio:"0.005"
+};
+
+test("XAU instrument rules are fetched and validated from Bitget USDT futures",async()=>{
+ const meta=parseGoldInstrument(goldInstrumentRow,now);
+ assert.ok(meta);assert.equal(meta.minQty,.01);assert.equal(meta.step,.01);
+ assert.equal(meta.minNotional,5);assert.equal(meta.maxQty,2700);
+ assert.equal(meta.takerFeeRate,.0006);assert.equal(meta.fundInterval,4);
+ assert.equal(parseGoldInstrument({...goldInstrumentRow,status:"offline"},now),null);
+ assert.equal(parseGoldInstrument({...goldInstrumentRow,symbol:"XAGUSDT"},now),null);
+ const fetched=await fetchGoldInstrument({clock:()=>now,fetcher:async url=>{
+  assert.equal(url.hostname,"api.bitget.com");
+  assert.equal(url.pathname,"/api/v3/market/instruments");
+  assert.equal(url.searchParams.get("category"),"USDT-FUTURES");
+  assert.equal(url.searchParams.get("symbol"),"XAUUSDT");
+  return {ok:true,json:async()=>({code:"00000",data:[goldInstrumentRow]})};
+ }});
+ assert.deepEqual(fetched,meta);
+});
+
+test("XAU forward paper entry rounds down to the verified 0.01 lot and stays within exposure and risk caps",()=>{
+ const meta=parseGoldInstrument(goldInstrumentRow,now),g=make();
+ assert.ok(advanceBitgetGold(g,bars,quote(),now,sig(1),meta,true));
+ assert.ok(advanceBitgetGold(g,later,quote(t),t,sig(1),meta,true));
+ assert.ok(g.position);
+ assert.equal(g.position.qty,.01);
+ assert.equal(g.position.contractRules.step,.01);
+ assert.ok(g.position.qty* g.position.entry<=50);
+ assert.ok(g.position.entryFee>0);
+ assert.ok(g.position.netR>=1.3);
+ assert.equal(g.position.side,1);
+});
+
+test("XAU refuses a contract minimum that would exceed the configured stop-risk budget",()=>{
+ const meta=parseGoldInstrument(goldInstrumentRow,now),g=make();
+ advanceBitgetGold(g,bars,quote(),now,sig(1),meta,true);
+ advanceBitgetGold(g,later,quote(t),t,()=>({side:1,atr:60,policy:"TEST_HIGH_ATR"}),meta,true);
+ assert.equal(g.position,null);
+ assert.equal(g.decisions.at(-1).reason,"BELOW_MINIMUM_CONTRACT_QUANTITY");
+});
+
+test("XAU keeps cost-adjusted reward-risk admission unchanged after contract rounding",()=>{
+ const meta=parseGoldInstrument(goldInstrumentRow,now),g=make();
+ advanceBitgetGold(g,bars,quote(),now,sig(1),meta,true);
+ advanceBitgetGold(g,later,quote(t),t,()=>({side:1,atr:25,policy:"TEST_LOW_NET_R"}),meta,true);
+ assert.equal(g.position,null);
+ assert.equal(g.decisions.at(-1).reason,"COST_RISK_REJECTED");
 });

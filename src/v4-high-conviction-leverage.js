@@ -195,7 +195,7 @@ export class V4HighConvictionLeverageWallet{
      at:new Date(now).toISOString(),terminal:false};this.lastDecision[coin]=reason;changed=true;
    };
    const sourceAge=now-entryMs;
-   if(sourceAge>HIGH_CONVICTION_RULES.maxSetupAgeMs){deny("V4_SETUP_TOO_OLD",{sourceAgeMs:sourceAge});continue;}
+   if(sourceAge>HIGH_CONVICTION_RULES.maxSetupAgeMs){\n    this.state.denied[key]={coin,sourceEntryAt:sourceAt,reason:"V4_SETUP_TOO_OLD",\n     details:{sourceAgeMs:sourceAge},at:new Date(now).toISOString(),terminal:true};\n    this.lastDecision[coin]="V4_SETUP_TOO_OLD";changed=true;continue;\n   }
    if(![-1,1].includes(Number(source.side))||
     source.entryQuoteSource!=="OBSERVED_SPOT_BOOK"||
     ![source.entry,source.qty,source.stop,source.target].every(finite)||

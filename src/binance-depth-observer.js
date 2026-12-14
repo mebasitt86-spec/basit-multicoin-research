@@ -35,7 +35,8 @@ export class BinanceDepthObserver{
     this.allowed=new Set(this.coins);this.WS=WebSocketClass;this.clock=clock;
     this.books=new Map();this.enabled=false;this.connected=false;this.error=null;
     this.messageCount=0;this.validCount=0;this.invalidCount=0;this.reconnectCount=0;
-    this.startedAt=null;this.lastValidAt=null;this.ws=null;this.timer=null;
+    this.startedAt=null;this.lastValidAt=null;this.lastConnectedAt=null;
+    this.ws=null;this.timer=null;this.watchdogTimer=null;this.stalledReconnects=0;
   }
   receive(raw,receivedAt=this.clock()){
     let decoded;try{decoded=typeof raw==="string"?JSON.parse(raw):raw;}catch{this.invalidCount++;return false;}
@@ -55,6 +56,8 @@ export class BinanceDepthObserver{
   start(){
     if(this.enabled)return;
     this.enabled=true;this.startedAt=new Date(this.clock()).toISOString();this.connect();
+    this.watchdogTimer=setInterval(()=>this.checkStreamHealth(),10000);
+    this.watchdogTimer.unref?.();
   }
   connect(){
     if(!this.enabled)return;
@@ -64,7 +67,8 @@ export class BinanceDepthObserver{
     const url="wss://data-stream.binance.vision:443/stream?streams="+streams;
     try{
       const ws=new this.WS(url);this.ws=ws;
-      ws.onopen=()=>{if(this.ws!==ws)return;this.connected=true;this.error=null;};
+      ws.onopen=()=>{if(this.ws!==ws)return;this.connected=true;this.error=null;
+        this.lastConnectedAt=this.clock();};
       ws.onmessage=e=>{if(this.ws!==ws)return;this.messageCount++;this.receive(e.data,this.clock());};
       ws.onerror=()=>{if(this.ws!==ws)return;this.error="BINANCE_DEPTH_WS_ERROR";this.connected=false;try{ws.close();}catch{}};
       ws.onclose=()=>{
@@ -79,15 +83,24 @@ export class BinanceDepthObserver{
       this.timer=setTimeout(()=>this.connect(),8000);this.timer.unref?.();
     }
   }
+  checkStreamHealth(now=this.clock()){
+    if(!this.enabled||!this.connected||!this.ws)return false;
+    const since=Math.max(this.lastConnectedAt??0,this.lastValidAt??0);
+    if(!Number.isSafeInteger(now)||since<=0||now<since||now-since<=45000)return false;
+    this.connected=false;this.error="BINANCE_DEPTH_STREAM_STALLED";this.stalledReconnects++;
+    try{this.ws.close();}catch{}return true;
+  }
   health(now=this.clock()){
     return {enabled:this.enabled,connected:this.connected,startedAt:this.startedAt,
       coins:this.coins.length,validBooks:[...this.coins].filter(c=>this.snapshot(c,now)).length,
       messageCount:this.messageCount,validCount:this.validCount,invalidCount:this.invalidCount,
-      reconnectCount:this.reconnectCount,lastValidAt:this.lastValidAt?
+      reconnectCount:this.reconnectCount,stalledReconnects:this.stalledReconnects,
+      lastConnectedAt:this.lastConnectedAt?new Date(this.lastConnectedAt).toISOString():null,
+      lastValidAt:this.lastValidAt?
         new Date(this.lastValidAt).toISOString():null,error:this.error,realOrders:false};
   }
   stop(){
-    this.enabled=false;this.connected=false;clearTimeout(this.timer);
+    this.enabled=false;this.connected=false;clearTimeout(this.timer);clearInterval(this.watchdogTimer);
     try{this.ws?.close();}catch{}this.ws=null;
   }
 }

@@ -3028,6 +3028,11 @@ server.listen(PORT,HOST,()=>{
       setTimeout(printSpotLeverageAdmissionAudit,15000).unref();
       setInterval(printSpotLeverageAdmissionAudit,60000).unref();
     }
+    if(v4HighConvictionWallet&&!spotLeverageOverlay){
+      void syncSpotLeverageOverlay();
+      setInterval(()=>void syncSpotLeverageOverlay(),1000).unref();
+      console.log("V4 HIGH-CONVICTION wallet auto-sync enabled; Binance Spot only; paper-only; no exchange orders.");
+    }
     if(activeV4Paper){
       // Independently scan CLOSED 30m bars every 2.5 minutes. Quote fills remain
       // after-close Spot observations; the active V4 policy gate is unchanged.

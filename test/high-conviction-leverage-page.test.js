@@ -47,7 +47,7 @@ test("new wallet is an isolated V4-only paper ledger with transparent non-probab
  assert.ok(module.includes('maxOpenPositions:2'));
  assert.ok(module.includes('realOrders:false'));
  assert.ok(!module.includes("fetch("));
- assert.ok(js.includes("not win probability"));
+ assert.ok(js.includes("NOT WIN PROBABILITY"));
  assert.ok(html.includes("not a predicted win probability"));
 });
 

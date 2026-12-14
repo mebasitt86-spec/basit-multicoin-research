@@ -1449,10 +1449,9 @@ function collectSharedEntryCandidates(now=Date.now()){
   {entryEnabled:!!activeV4Paper,maxSpreadBps:18});
  addBooks("SELECTIVE_REVERSAL_V3",selectiveV3Paper?.state?.books,selectiveV3Paper?.state?.profiles,
   {entryEnabled:!!selectiveV3Paper,maxSpreadBps:15});
- addBooks("FAILED_LONG_PILOT",failedLongPilot?.state?.books,
-  Object.fromEntries(FAILED_LONG_PILOT_COINS.map(c=>[c,{...defaultCoinConfig(c),
-   ...FAILED_LONG_PROFILE,timeframe:"30m",maxHoldingBars:32}])),
-  {entryEnabled:!!failedLongPilot,maxSpreadBps:12});
+ addBooks("FAILED_LONG_PILOT",failedLongPilot?.state?.books,null,
+  {timeframe:"30m",defaultProfile:{...FAILED_LONG_PROFILE,maxHoldingBars:32},
+   entryEnabled:!!failedLongPilot,maxSpreadBps:12});
  addBooks("STRICT_SHORT_REGIME",shortRegimePaper?.state?.books,shortRegimePaper?.state?.profiles,
   {entryEnabled:!!shortRegimePaper,maxSpreadBps:25});
  if(suiCanary?.state?.book)addBooks("SUI_4H_VOLUME",{"SUI":suiCanary.state.book},

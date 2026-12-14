@@ -107,7 +107,9 @@ test("shared admission mirrors V4 total, same-side, pilot and historical policy 
     book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_LONG"}});
   assert.equal(wrongSide.available,false);
   assert.equal(wrongSide.capacityBlocked,false);
-  assert.equal(wrongSide.reason,"POLICY_SIDE_MISMATCH_FAIL_CLOSED");
+  // The authoritative V4 policy guard blocks this historical LONG policy
+  // before the separate policy/side mismatch check.
+  assert.equal(wrongSide.reason,"V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
 });
 
 test("shared admission mirrors every remaining global challenger position cap",()=>{

@@ -329,6 +329,9 @@ export class SharedEntryExecutionResearch{
   }
   report(now=this.clock()){
     const rows=Object.values(this.state?.cases??{}),metric=legs=>{
+      const closed=legs.filter(x=>x.status==="CLOSED"),wins=closed.filter(x=>x.netUSDT>0),
+        losses=closed.filter(x=>x.netUSDT<0),gain=wins.reduce((a,x)=>a+x.netUSDT,0),
+        loss=losses.reduce((a,x)=>a+Math.abs(x.netUSDT),0),net=closed.reduce((a,x)=>a+x.netUSDT,0);
       const chronological=[...closed].sort((a,b)=>(a.exitAt??0)-(b.exitAt??0));
       let equity=0,peak=0,maxDrawdown=0;
       for(const trade of chronological){equity+=trade.netUSDT??0;peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,peak-equity);}

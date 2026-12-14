@@ -420,6 +420,7 @@ export class SharedEntryExecutionResearch{
       open:rows.filter(x=>x.status==="OPEN").length,
       completed:rows.filter(x=>["CLOSED","EXPIRED","INVALIDATED"].includes(x.status)).length,
       counters:this.state?.counters??null,byEngine,byEngineAndMarket,
+      gateReasonCounts,recentCases,
       realOrders:false,paperEntriesCreated:false,
       activeEntryRulesChanged:false,existingLedgersTouched:false,historyImported:false,
       depthDisclosure:"Confirmed entries require three fresh Binance Spot depth5 partial-book snapshots or three Bitget UTA books5 snapshots. Binance L1 bookTicker is retained only as the executable quote; it is not accepted as depth confirmation.",

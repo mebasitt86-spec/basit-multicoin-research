@@ -1498,16 +1498,21 @@ async function loadSharedExecutionCandles(coin,venue,now){
  const key=venue+":"+coin,prior=sharedExecutionContextCache.get(key);
  if(prior&&now-prior.at<15000)return prior;
  if(prior?.busy)return prior.promise;
- const row={at:now,busy:true,oneMinuteBars:null,fiveMinuteBars:null,error:null};
+ const row={at:now,busy:true,oneMinuteBars:null,fiveMinuteBars:null,
+  oneMinuteError:null,fiveMinuteError:null,error:null};
  row.promise=(async()=>{
-  try{
-   const values=venue==="BITGET"?
-    await Promise.all([fetchBitgetExecutionCandles(coin+"USDT","1m"),
-      fetchBitgetExecutionCandles(coin+"USDT","5m")]):
-    await Promise.all([fetchCandles(coin,"1m",100,{noCache:true,now}),
-      fetchCandles(coin,"5m",100,{noCache:true,now})]);
-   row.oneMinuteBars=values[0];row.fiveMinuteBars=values[1];
-  }catch(err){row.error=String(err?.message??err).slice(0,140);}
+  const requests=venue==="BITGET"?
+   [fetchBitgetExecutionCandles(coin+"USDT","1m"),
+    fetchBitgetExecutionCandles(coin+"USDT","5m")]:
+   [fetchCandles(coin,"1m",100,{noCache:true,now}),
+    fetchCandles(coin,"5m",100,{noCache:true,now})];
+  const [oneMinute,fiveMinute]=await Promise.allSettled(requests);
+  if(oneMinute.status==="fulfilled")row.oneMinuteBars=oneMinute.value;
+  else row.oneMinuteError=String(oneMinute.reason?.message??oneMinute.reason).slice(0,140);
+  if(fiveMinute.status==="fulfilled")row.fiveMinuteBars=fiveMinute.value;
+  else row.fiveMinuteError=String(fiveMinute.reason?.message??fiveMinute.reason).slice(0,140);
+  row.error=[row.oneMinuteError&&"1m: "+row.oneMinuteError,
+    row.fiveMinuteError&&"5m: "+row.fiveMinuteError].filter(Boolean).join(" | ")||null;
   row.busy=false;row.at=Date.now();delete row.promise;sharedExecutionContextCache.set(key,row);
   return row;
  })();
@@ -1551,7 +1556,8 @@ async function refreshSharedEntryResearch(){
    marketData[coin]??={};
    marketData[coin][venue]={quote,book,flowBySide,
     oneMinuteBars:cache.oneMinuteBars,fiveMinuteBars:cache.fiveMinuteBars,
-    contextError:cache.error??null};
+    oneMinuteError:cache.oneMinuteError??null,
+    fiveMinuteError:cache.fiveMinuteError??null,contextError:cache.error??null};
   }
   await sharedEntryExecution.tick(candidates,marketData,now);
   sharedEntryLastError=null;

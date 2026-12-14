@@ -172,7 +172,7 @@ function markLegExit(leg,quote,candidate,now){
   const timed=now-leg.entryAt>=candidate.horizonMs;
   if(!stop&&!target&&!timed)return false;
   const reason=stop?"STOP":target?"TARGET":"TIME";
-  const qty=leg.qty,fee=FEE_BPS/10000;
+  const qty=leg.qty;
   const normalExit=px*(1-side*exitSlipBps/10000);
   const stressExit=px*(1-side*stressExitBps/10000);
   const fee=feeBps/10000;

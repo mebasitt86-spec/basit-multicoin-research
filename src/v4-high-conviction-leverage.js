@@ -187,6 +187,7 @@ export class V4HighConvictionLeverageWallet{
    const entryMs=time(source.entryTime);
    if(entryMs===null||entryMs<walletStartedAt||entryMs>now)continue;
    const sourceAt=new Date(entryMs).toISOString(),key=sourceKey(coin,sourceAt);
+   const q=quotes?.get?.(coin)??null,fp=footprints?.get?.(coin)??null;
    if(this.state.positions[key]||this.state.closed.some(t=>t.coin===coin&&t.sourceEntryAt===sourceAt))continue;
    const deniedAt=this.state.denied[key];
    if(deniedAt?.terminal===true)continue;

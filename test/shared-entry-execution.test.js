@@ -26,7 +26,7 @@ const candidate=(eligibleAt=now-360000)=>({
   entryEnabled:true,policy:"TEST"
 });
 const quote=(at,coin="BTC",venue="BINANCE_SPOT")=>({
-  coin,symbol:coin+"USDT",venue,bid:99.99,ask:100.01,bidQty:10,askQty:10,
+  coin,symbol:coin+"USDT",venue,bid:99.99,ask:100.01,bidQty:10,askQty:2,
   spreadBps:2,receivedAt:at,depthLevels:1,depthMode:"TEST_L1"
 });
 const bars1m=makeBars(60000,100,now-60000);

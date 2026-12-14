@@ -1617,6 +1617,9 @@ function collectSharedEntryCandidates(now=Date.now()){
     side:candidate.side===1?"LONG":"SHORT",reason:goldBlock,signalAt:candidate.signalAt,...detail});
    rows.push({...candidate,sourceAdmissionBlocked:true,
     sourceAdmissionReason:goldBlock,sourceAdmission:detail});
+   // XAU source paper evaluates each closed candle once; a rejected setup is
+   // not retried later when its instrument/daily-risk gate changes.
+   sharedMetalSignals.delete(id);
   }else rows.push({...candidate,sourceAdmission:{scope:"XAU_BITGET_WALLET",
    instrumentReady:true,dailyClosedTrades:todaysGoldTrades.length}});
 

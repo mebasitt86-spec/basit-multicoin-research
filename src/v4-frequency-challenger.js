@@ -36,12 +36,14 @@ export class V4FrequencyChallenger{
   constructor(dir,{clock=Date.now,signalFn=v4FrequencyLongSignals,
     id=V4_FREQUENCY_CHALLENGER_ID,fileName="v4-frequency-challenger-v1.json",
     allowedSides=[1],hypotheses=["RELAXED_TREND_RECLAIM_LONG",
-      "SHORTER_LOOKBACK_SWEEP_RECLAIM_LONG"]}={}){
+      "SHORTER_LOOKBACK_SWEEP_RECLAIM_LONG"],entriesEnabled=true}={}){
     this.dir=resolve(dir);
     this.file=join(this.dir,fileName);this.fileName=fileName;
     this.clock=clock;this.signalFn=signalFn;this.id=id;
     this.allowedSides=Object.freeze([...allowedSides]);
     this.hypotheses=Object.freeze([...hypotheses]);
+    if(typeof entriesEnabled!=="boolean")throw Error("V4 challenger entriesEnabled must be boolean");
+    this.entriesEnabled=entriesEnabled;
     this.direction=this.allowedSides.length===1?
       (this.allowedSides[0]===1?"LONG":"SHORT"):"BIDIRECTIONAL";
     this.state=null;this.queue=Promise.resolve();this.errors={};this.denials={};
@@ -61,12 +63,53 @@ export class V4FrequencyChallenger{
         d.books[c]&&(d.books[c].coin!==c||d.books[c].timeframe!==TIMEFRAME||
           !Array.isArray(d.books[c].trades))))
       throw Error("V4_FREQUENCY_CHALLENGER_INVALID_STATE_NO_RESET");
-    await this.save(d);return this;
+    this.state=d;
+    await this.save(d);
+    if(!this.entriesEnabled)await this.pauseNewEntries();
+    return this;
   }
   async save(d){
     const temp=join(this.dir,".v4-frequency-challenger-"+randomUUID()+".tmp");
     await writeFile(temp,JSON.stringify(d),{mode:0o600});
     await rename(temp,this.file);
+  }
+  pauseNewEntries(reason="PRODUCTION_CHALLENGER_ENTRY_PAUSE"){
+    if(this.entriesEnabled)return Promise.resolve({changed:false,reason:"ENTRIES_ENABLED"});
+    return this.edit(d=>{
+      let cancelled=0;
+      const now=this.clock(),eventTime=new Date(now).toISOString();
+      for(const coin of V4_FREQUENCY_COINS){
+        const book=d.books?.[coin];
+        if(!book||book.position)continue;
+        const side=Number(book.pendingSignal);
+        if(!this.allowedSides.includes(side))continue;
+        book.events=[...(book.events??[]),{
+          time:eventTime,type:"CHALLENGER_ENTRY_PAUSED",
+          side:this.sideLabel(side),signalPolicy:book.pendingSignalPolicy??null,
+          signalCandleStart:book.pendingSignalTime??null,
+          reason,note:"Pending unfilled signal cancelled by production entry pause. Closed history and open positions are preserved."
+        }].slice(-800);
+        book.pendingSignal=0;
+        book.pendingSignalTime=null;
+        book.pendingSignalAtr=null;
+        book.pendingSignalPolicy=null;
+        cancelled++;
+      }
+      const previous=d.entryControl??{};
+      if(previous.entriesEnabled===false&&cancelled===0)
+        return {changed:false,entriesEnabled:false,cancelledPendingSignals:0};
+      const previousTotal=Number.isSafeInteger(previous.totalCancelledPendingSignals)?
+        previous.totalCancelledPendingSignals:0;
+      d.entryControl={
+        entriesEnabled:false,pausedAt:previous.pausedAt??eventTime,
+        updatedAt:eventTime,reason,
+        cancelledPendingSignalsThisBoot:cancelled,
+        totalCancelledPendingSignals:previousTotal+cancelled,
+        existingPositionsContinueToExit:true
+      };
+      return {changed:true,entriesEnabled:false,cancelledPendingSignals:cancelled,
+        totalCancelledPendingSignals:d.entryControl.totalCancelledPendingSignals};
+    });
   }
   edit(fn){
     const job=this.queue.then(async()=>{
@@ -83,6 +126,8 @@ export class V4FrequencyChallenger{
   scan(coin,bars,costs={},now=this.clock()){
     if(!V4_FREQUENCY_COINS.includes(coin))
       return Promise.resolve({changed:false,reason:"OUTSIDE_V4_FREQUENCY_UNIVERSE"});
+    if(!this.entriesEnabled)
+      return Promise.resolve({changed:false,reason:"NEW_ENTRIES_PAUSED",entriesEnabled:false});
     return this.edit(d=>{
       const previous=d.books[coin],last=bars?.at(-1)?.time;
       if(!Number.isSafeInteger(last)||last+STEP>now)
@@ -117,7 +162,10 @@ export class V4FrequencyChallenger{
     if(!V4_FREQUENCY_COINS.includes(coin))
       return Promise.resolve({changed:false,reason:"OUTSIDE_V4_FREQUENCY_UNIVERSE"});
     const book=this.state?.books?.[coin],profile=this.state?.profiles?.[coin];
-    if(!book||(!book.position&&!this.allowedSides.includes(Number(book.pendingSignal))))
+    if(!book)return Promise.resolve({changed:false,reason:"IDLE"});
+    if(!book.position&&!this.entriesEnabled)
+      return Promise.resolve({changed:false,reason:"NEW_ENTRIES_PAUSED",entriesEnabled:false});
+    if(!book.position&&!this.allowedSides.includes(Number(book.pendingSignal)))
       return Promise.resolve({changed:false,reason:"IDLE"});
     const limits={maxAgeMs:V4_FREQUENCY_LIMITS.maxAgeMs,
       maxSpreadBps:V4_FREQUENCY_LIMITS.maxSpreadBps,
@@ -197,6 +245,8 @@ export class V4FrequencyChallenger{
       engine:"v4_frequency_challenger",timeframe:TIMEFRAME,
       universe:V4_FREQUENCY_COINS,markets:V4_FREQUENCY_COINS.length,
       paperOnly:true,realOrders:false,liveExecutionEnabled:false,
+      entriesEnabled:this.entriesEnabled,entryPaused:!this.entriesEnabled,
+      existingPositionsContinueToExit:true,
       independentFromActiveV4:true,activeV4LongGuardUnchanged:true,
       separateStateFile:this.fileName,
       historyImported:false,autoPromotion:false,profitabilityProven:false,
@@ -210,7 +260,9 @@ export class V4FrequencyChallenger{
       winRatePct:allTrades.length?Number((wins.length/allTrades.length*100).toFixed(2)):null,
       profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):null,
       coins,
-      note:"Independent "+this.direction.toLowerCase()+" frequency challenger with 0.05% risk per trade, 2% max exposure, four concurrent positions maximum and two completed 30m entry candles. Each coin has its own 1,000 USDT virtual wallet. No funding/borrow costs; not proven profitable."
+      note:this.entriesEnabled?
+        "Independent "+this.direction.toLowerCase()+" frequency paper ledger. No funding/borrow costs; not proven profitable.":
+        "New challenger entries are paused. Existing open paper positions remain managed by the normal fresh-quote stop/target exit path. Saved trade history and per-coin wallets are preserved."
     };
   }
 }

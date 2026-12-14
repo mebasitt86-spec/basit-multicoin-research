@@ -71,14 +71,18 @@ function flowAllows(flow,candidate){
 }
 function depthSamplesAllow(rows,side,now){
   const valid=rows.filter(x=>Number.isSafeInteger(x.receivedAt)&&now>=x.receivedAt&&
-    now-x.receivedAt<=5000&&[x.bidQty,x.askQty].every(v=>finite(v)&&v>=0)&&
-    x.bidQty+x.askQty>0).slice(-3);
+    now-x.receivedAt<=5000&&
+    [x.bidNotional??x.bidQty,x.askNotional??x.askQty].every(v=>finite(v)&&v>=0)&&
+    (x.bidNotional??x.bidQty)+(x.askNotional??x.askQty)>0).slice(-3);
   if(valid.length<3)return {ok:false,reason:"WAIT_THREE_BOOK_SAMPLES",samples:valid.length};
   const span=valid.at(-1).receivedAt-valid[0].receivedAt;
   const gaps=valid.slice(1).map((x,i)=>x.receivedAt-valid[i].receivedAt);
   if(span<1000||gaps.some(x=>x<400||x>2500))
     return {ok:false,reason:"WAIT_BOOK_SAMPLE_SPAN",samples:valid.length,spanMs:span};
-  const aligned=valid.map(x=>side*(x.bidQty-x.askQty)/(x.bidQty+x.askQty));
+  const aligned=valid.map(x=>{
+    const bid=x.bidNotional??x.bidQty,ask=x.askNotional??x.askQty;
+    return side*(bid-ask)/(bid+ask);
+  });
   const favourable=aligned.filter(x=>x>=.10).length;
   const mean=aligned.reduce((a,b)=>a+b,0)/aligned.length;
   const ok=favourable>=2&&mean>=.12;
@@ -288,8 +292,10 @@ export class SharedEntryExecutionResearch{
           if(!row.levels){row.status="INVALIDATED";row.invalidReason="INVALID_OR_MISSING_LEVELS";row.lastUpdatedAt=now;changed=true;continue;}
           row.stop=row.levels.stop;row.target=row.levels.target;row.referencePrice=row.levels.reference;
         }
-        const sample={receivedAt:q.receivedAt,bidQty:q.bidDepthQty??q.bidQty,
-          askQty:q.askDepthQty??q.askQty,depthLevels:q.depthLevels??1};
+        const book=data?.book??null;
+        const sample={receivedAt:book?.receivedAt,bidQty:book?.bidDepthQty??book?.bidQty,
+          askQty:book?.askDepthQty??book?.askQty,bidNotional:book?.bidNotional??null,
+          askNotional:book?.askNotional??null,depthLevels:book?.depthLevels??0};
         if(!row.bookSamples.some(x=>x.receivedAt===sample.receivedAt)&&
           (!row.bookSamples.length||sample.receivedAt-row.bookSamples.at(-1).receivedAt>=400)){
           row.bookSamples.push(sample);row.bookSamples=row.bookSamples.filter(x=>now-x.receivedAt<=7000).slice(-5);
@@ -384,7 +390,7 @@ export class SharedEntryExecutionResearch{
       completed:rows.filter(x=>["CLOSED","EXPIRED","INVALIDATED"].includes(x.status)).length,
       counters:this.state?.counters??null,byEngine,realOrders:false,paperEntriesCreated:false,
       activeEntryRulesChanged:false,existingLedgersTouched:false,historyImported:false,
-      depthDisclosure:"Binance quotes supply only L1 top-of-book size. Bitget can supply 5-level snapshots where enabled. This report labels the depth level used per case.",
+      depthDisclosure:"Confirmed entries require three fresh Binance Spot depth5 partial-book snapshots or three Bitget UTA books5 snapshots. Binance L1 bookTicker is retained only as the executable quote; it is not accepted as depth confirmation.",
       costModel:{referenceNotionalUSDT:NOTIONAL_USDT,feeBpsPerSide:FEE_BPS,
         entrySlippageBpsPerSide:ENTRY_SLIP_BPS,exitSlippageBpsPerSide:EXIT_SLIP_BPS,
         stressExitSlippageBpsPerSide:STRESS_EXIT_SLIP_BPS},

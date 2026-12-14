@@ -8,6 +8,7 @@ import {
   evaluateFiveMinuteStructure,evaluateSharedEntryConfirmation
 } from "../src/shared-entry-execution.js";
 import {parseBitgetExecutionMessage,summarizeBitgetOneMinuteFlow} from "../src/bitget-entry-market-stream.js";
+import {parseBinanceDepth5Message} from "../src/binance-depth-observer.js";
 
 const now=Date.UTC(2026,11,14,12,0,0);
 const makeBars=(step,count,lastTime)=>{
@@ -60,6 +61,7 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     const c=candidate(now-360000),engineBook={pendingSignal:1,pendingSignalTime:c.signalAt,position:null};
     const observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
     const makeData=at=>({BTC:{BINANCE_SPOT:{quote:quote(at),
+      book:{...quote(at),depthLevels:5,bidNotional:10000,askNotional:2000},
       oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
     const first=await observer.tick([c],makeData(now),now);
     assert.equal(first.changed,true);
@@ -77,6 +79,8 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     assert.equal(observer.report(now+2000).paperEntriesCreated,false);
     const exitData=makeData(now+3000);
     exitData.BTC.BINANCE_SPOT.quote={...quote(now+3000),bid:103.1,ask:103.12};
+    exitData.BTC.BINANCE_SPOT.book={...exitData.BTC.BINANCE_SPOT.quote,
+      depthLevels:5,bidNotional:12000,askNotional:2000};
     await observer.tick([],exitData,now+3000);
     const report=observer.report(now+3000);
     assert.equal(report.byEngine.V4_ACTIVE.market.closed,1);
@@ -89,6 +93,23 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     assert.equal(restarted.report(now+4000).byEngine.V4_ACTIVE.market.closed,1,
       "the independent research ledger must survive a restart");
   }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+
+test("Binance Spot parser accepts only valid sorted five-level combined book snapshots",()=>{
+  const bids=[["100","5"],["99.9","4"],["99.8","3"],["99.7","2"],["99.6","1"]];
+  const asks=[["100.1","2"],["100.2","3"],["100.3","4"],["100.4","5"],["100.5","6"]];
+  const parsed=parseBinanceDepth5Message({stream:"btcusdt@depth5@100ms",
+    data:{lastUpdateId:123,bids,asks}},now,["BTC"]);
+  assert.equal(parsed.coin,"BTC");
+  assert.equal(parsed.depthLevels,5);
+  assert.equal(parsed.source,"BINANCE_SPOT_DEPTH5");
+  assert.ok(parsed.bidNotional>parsed.askNotional);
+  assert.equal(parseBinanceDepth5Message({stream:"ethusdt@depth5@100ms",
+    data:{lastUpdateId:123,bids,asks}},now,["BTC"]),null);
+  assert.equal(parseBinanceDepth5Message({stream:"btcusdt@depth5@100ms",
+    data:{lastUpdateId:123,bids:[...bids].reverse(),asks}},now,["BTC"]),null,
+    "unsorted book levels must not be treated as depth evidence");
 });
 
 test("Bitget parser accepts XAU/XAG UTA books5 snapshots and incremental trade updates only",()=>{

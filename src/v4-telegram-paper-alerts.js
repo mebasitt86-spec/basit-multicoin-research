@@ -15,7 +15,7 @@ const initial=()=>({version:1,offset:0,chatId:null,baseline:false,
  lastPollError:null,pollFailures:0,lastTradeError:null,
  pollRetryAttempts:0,pollRetryRecoveries:0,lastPollFailureAt:null,
  lastPollFailureCode:null,lastPollFailureName:null,lastPollDurationMs:null,
- v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0,spotLeverageBaselineAt:null,spotLeverageTradeAlertsSent:0,v8LeverageChallengerBaselineAt:null,v8LeverageChallengerTradeAlertsSent:0});
+ v5TradeAlertsSent:0,failedLongTradeAlertsSent:0,goldTradeAlertsSent:0,goldBaselineAt:null,researchBaselines:{},researchTradeAlertsSent:{},lastHeartbeatAt:null,heartbeatCount:0,spotLeverageBaselineAt:null,spotLeverageTradeAlertsSent:0,v8LeverageChallengerBaselineAt:null,v8LeverageChallengerTradeAlertsSent:0,v4BestPolicyUpdatesSent:0});
 const epoch=x=>typeof x==="number"&&Number.isSafeInteger(x)&&x>0?x:
  typeof x==="string"&&x.length>0&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
 const iso=x=>epoch(x)===null?"UNRECORDED":new Date(epoch(x)).toLocaleString(
@@ -26,6 +26,126 @@ const validSide=x=>x==="LONG"||x==="SHORT";
 const identifier=parts=>parts.map(x=>String(x??"")).join("|");
 const redact=x=>String(x??"UNKNOWN").replace(/\d{8,}:[A-Za-z0-9_-]{30,}/g,"[REDACTED_BOT_TOKEN]").slice(0,150);
 const safeAtom=x=>typeof x==="string"&&/^[A-Za-z0-9_.:-]{1,48}$/.test(x)?x:null;
+
+export const V4_BEST_POLICY_RULES=Object.freeze({
+ minQuoteVerifiedClosed:20,minAffectedCoins:5,minWinRatePct:40,
+ minProfitFactor:1.25,requirePositiveNet:true
+});
+const V4_POLICY_NAMES=Object.freeze([
+ "V4_TREND_RECLAIM_LONG","V4_TREND_RECLAIM_SHORT",
+ "V4_SWEEP_RECLAIM_LONG","V4_SWEEP_RECLAIM_SHORT"
+]);
+const v4Round=(n,p=4)=>Number.isFinite(n)?Number(n.toFixed(p)):null;
+const validV4Metric=(value,min=0)=>typeof value==="number"&&
+ Number.isFinite(value)&&value>=min;
+
+/**
+ * Rank policy families using complete saved forward trades only. Both entry
+ * and exit must have observed Spot provenance, fresh recorded quote ages,
+ * spreads and fees. This never grades a coin's current setup.
+ */
+export function rankV4BestHistoricalPolicy(books){
+ const accum=new Map(V4_POLICY_NAMES.map(policy=>[policy,{
+  policy,closed:0,wins:0,losses:0,flats:0,net:0,grossWin:0,grossLoss:0,
+  affectedCoins:new Set(),duplicateRows:0
+ }]));
+ const seen=new Set();let excluded=0;
+ for(const [coin,book] of Object.entries(books??{})){
+  if(!book||!Array.isArray(book.trades))continue;
+  for(const trade of book.trades){
+   const policy=trade?.signalPolicy;
+   if(!accum.has(policy))continue;
+   if((policy.endsWith("_SHORT")&&trade.side!=="SHORT")||
+      (policy.endsWith("_LONG")&&trade.side!=="LONG")){excluded++;continue;}
+   const entryAt=Date.parse(trade.entryTime??"");
+   const exitAt=Date.parse(trade.exitTime??"");
+   const net=trade.netPnl;
+   const verified=
+    trade.entryExecutionSource==="OBSERVED_SPOT_BOOK"&&
+    trade.executionSource==="BINANCE_SPOT_BEST_BID_ASK"&&
+    validV4Metric(trade.entryFee)&&validV4Metric(trade.exitFee)&&
+    validV4Metric(trade.entrySpreadBps)&&validV4Metric(trade.exitSpreadBps)&&
+    validV4Metric(trade.entryQuoteAgeMs)&&trade.entryQuoteAgeMs<=1500&&
+    validV4Metric(trade.exitQuoteAgeMs)&&trade.exitQuoteAgeMs<=1500&&
+    Number.isFinite(entryAt)&&Number.isFinite(exitAt)&&exitAt>=entryAt&&
+    typeof net==="number"&&Number.isFinite(net);
+   if(!verified){excluded++;continue;}
+   const key=[coin,policy,trade.entryTime,trade.exitTime,trade.side,
+    trade.entryPrice,trade.exitPrice,trade.qty].join("|");
+   if(seen.has(key)){accum.get(policy).duplicateRows++;continue;}
+   seen.add(key);
+   const row=accum.get(policy);
+   row.closed++;row.net+=net;row.affectedCoins.add(coin);
+   if(net>0){row.wins++;row.grossWin+=net;}
+   else if(net<0){row.losses++;row.grossLoss+=Math.abs(net);}
+   else row.flats++;
+  }
+ }
+ const policies=[...accum.values()].map(row=>{
+  const winRatePct=row.closed?v4Round(row.wins/row.closed*100,2):null;
+  const expectancyUSDT=row.closed?v4Round(row.net/row.closed,6):null;
+  const pf=row.grossLoss>0?v4Round(row.grossWin/row.grossLoss,4):
+   row.grossWin>0?"INF":null;
+  const pfValue=pf==="INF"?Number.POSITIVE_INFINITY:pf;
+  const qualifies=row.closed>=V4_BEST_POLICY_RULES.minQuoteVerifiedClosed&&
+   row.affectedCoins.size>=V4_BEST_POLICY_RULES.minAffectedCoins&&
+   winRatePct>=V4_BEST_POLICY_RULES.minWinRatePct&&
+   (pfValue===Number.POSITIVE_INFINITY||
+    (typeof pfValue==="number"&&pfValue>=V4_BEST_POLICY_RULES.minProfitFactor))&&
+   row.net>0&&expectancyUSDT>0;
+  return {policy:row.policy,closed:row.closed,affectedCoins:row.affectedCoins.size,
+   wins:row.wins,losses:row.losses,flats:row.flats,winRatePct,
+   netUSDT:v4Round(row.net,6),expectancyUSDT,profitFactor:pf,
+   qualifies,duplicateRows:row.duplicateRows,provenProfitability:false};
+ });
+ const pfValue=x=>x==="INF"?Number.POSITIVE_INFINITY:
+  (typeof x==="number"?x:Number.NEGATIVE_INFINITY);
+ const qualified=policies.filter(x=>x.qualifies).sort((a,b)=>
+  b.expectancyUSDT-a.expectancyUSDT||pfValue(b.profitFactor)-pfValue(a.profitFactor)||
+  b.closed-a.closed||a.policy.localeCompare(b.policy));
+ return {
+  mode:"V4_FORWARD_QUOTE_VERIFIED_POLICY_RANK",asOf:new Date().toISOString(),
+  paperOnly:true,realOrders:false,thresholds:{...V4_BEST_POLICY_RULES},
+  topPolicy:qualified.length?{...qualified[0],rank:1}:null,
+  policies:policies.sort((a,b)=>
+   (b.expectancyUSDT??-Infinity)-(a.expectancyUSDT??-Infinity)||
+   b.closed-a.closed||a.policy.localeCompare(b.policy)),
+  eligiblePolicyTrades:policies.reduce((n,x)=>n+x.closed,0),
+  excludedOrUnverifiedRows:excluded,policyRankingOnly:true,
+  calibratedWinProbability:false,
+  note:"Ranks V4 policy families using saved paper trades only. Entry and exit must both be Spot-quote verified, quote ages fresh, and spreads/fees recorded. Not a rating of this coin's live setup, not a win probability, and not a real exchange fill."
+ };
+}
+function v4PolicyRankLines(policy,ranking){
+ if(!ranking?.topPolicy)
+  return ["Policy status: UNRANKED — no policy met the verified sample thresholds."];
+ const top=ranking.topPolicy;
+ const pf=top.profitFactor==="INF"?"∞":num(top.profitFactor,2);
+ if(policy===top.policy)return [
+  "⭐ BEST HISTORICAL V4 POLICY — "+top.policy,
+  "Verified Spot trades: "+top.closed+" across "+top.affectedCoins+
+   " coins | Wins: "+top.wins+" / Losses: "+top.losses,
+  "Win rate: "+num(top.winRatePct,1)+"% | PF: "+pf+
+   " | Net: "+num(top.netUSDT,4)+" USDT | Avg: "+num(top.expectancyUSDT,4)+" USDT",
+  "Policy-level historical ranking only; it does not score this coin's current entry or predict its outcome."
+ ];
+ return [
+  "Policy status: NOT THE TOP HISTORICAL POLICY",
+  "Current policy: "+String(policy??"NOT_RECORDED")+
+   " | Top ranked: "+top.policy+" ("+top.closed+" quote-verified closes)",
+  "The historical rank does not grade this individual entry or predict its outcome."
+ ];
+}
+export function v4TelegramPolicyRankUpdateText(coin,p,ranking){
+ const policy=String(p.policy??p.signalPolicy??"NOT_RECORDED");
+ return [
+  "📌 V4 POLICY RANK UPDATE — "+coin+"USDT",
+  "Existing saved V4 position: "+p.side+" | Policy: "+policy,
+  ...v4PolicyRankLines(policy,ranking),
+  "This is a historical policy label only, not a new entry signal. Check the current chart and saved SL/TP before making any decision.",
+  "V4 PAPER LEDGER · NOT A REAL EXCHANGE ORDER"
+ ].join("\n");
+}
 function pollErrorDetails(error){
  const causes=[error,error?.cause,...(Array.isArray(error?.cause?.errors)?error.cause.errors:[])].filter(Boolean);
  const name=safeAtom(error?.name)??"Error";
@@ -48,7 +168,7 @@ function retryablePollError(error){
 const pollDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 
-export function v4TelegramEntryText(coin,p,engine="V4"){
+export function v4TelegramEntryText(coin,p,engine="V4",policyRanking=null){
  return ["🟢 "+engine+" PAPER TRADE OPENED — "+coin+"USDT",
   "Side: "+p.side+" | "+(engine==="V5"?"1h research signal":"30m confirmed signal"),
   "Policy: "+String(p.policy??"NOT_RECORDED"),
@@ -56,6 +176,7 @@ export function v4TelegramEntryText(coin,p,engine="V4"){
   "Saved SL: "+num(p.stop)+" | Saved TP: "+num(p.target),
   "Paper notional: "+num(Number(p.entry)*Number(p.qty),4)+" USDT",
   "Saved risk budget: "+num(p.riskBudgetUSDT,4)+" USDT",
+  ...(engine==="V4"?v4PolicyRankLines(p.policy??p.signalPolicy,policyRanking):[]),
   "Opened: "+iso(p.enteredAt),
   engine==="V5"?"INDEPENDENT V5 RESEARCH · NOT V4 PNL":
    engine==="FAILED LONG"?"INDEPENDENT FAILED LONG EXPERIMENT · NOT V4/V5 PNL":
@@ -220,9 +341,10 @@ export function v8LeverageChallengerTelegramEvents(snapshot,seen={},baselineAt=n
  return {events,baselineKeys};
 }
 
-export function v4TelegramRecoveredEntryText(coin,t,engine="V4"){
+export function v4TelegramRecoveredEntryText(coin,t,engine="V4",policyRanking=null){
  return ["🟠 "+engine+" PAPER ENTRY RECOVERED AFTER CLOSE — "+coin+"USDT",
   "Side: "+t.side+" | Policy: "+String(t.policy??t.signalPolicy??"NOT_RECORDED"),
+  ...(engine==="V4"?v4PolicyRankLines(t.policy??t.signalPolicy,policyRanking):[]),
   "Saved entry: "+num(t.entryPrice)+" | Qty: "+num(t.qty,8),
   "Originally opened: "+iso(t.entryTime),
   "Already closed. A separate saved exit alert follows.",
@@ -236,7 +358,8 @@ export function v4TelegramEvents(snapshot,books,seen={},lastScanAt=null){
      !Array.isArray(snapshot.coins)||snapshot.coins.length!==ACTIVE_V4_COINS.length||
      snapshot.coins.map(x=>x.coin).sort().join(",")!==[...ACTIVE_V4_COINS].sort().join(","))
   throw Error("V4_TELEGRAM_SOURCE_ISOLATION_FAILED");
-  return savedEvents(snapshot.coins,books,seen,lastScanAt,"V4",ACTIVE_V4_COINS.length);
+  const policyRanking=rankV4BestHistoricalPolicy(books);
+  return savedEvents(snapshot.coins,books,seen,lastScanAt,"V4",ACTIVE_V4_COINS.length,policyRanking);
 }
 export function v5TelegramEvents(snapshot,books,seen={}){
  if(snapshot?.mode!=="V5_FOUR_COIN_FORWARD_SHADOW"||snapshot.paperOnly!==true||
@@ -271,7 +394,7 @@ export function failedLongTelegramEvents(snapshot,books,seen={}){
  });
  return savedEvents(rows,books,seen,snapshot.startedAt,"FAILED LONG");
 }
-function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==="V4"?28:4){
+function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==="V4"?28:4,policyRanking=null){
  const previous=epoch(recoverySince),out=[],baselines=[],coins=new Set();
  for(const row of rows){
   const coin=row?.coin;
@@ -286,7 +409,17 @@ function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==
    const key=engine+"_OPEN|"+identifier([coin,p.side,new Date(epoch(p.enteredAt)).toISOString(),p.entry,p.qty]);
    baselines.push(key);
    if(!seen[key])out.push({key,at:epoch(p.enteredAt),
-    message:v4TelegramEntryText(coin,p,engine),kind:"ENTRY",coin});
+    message:v4TelegramEntryText(coin,p,engine,engine==="V4"?policyRanking:null),kind:"ENTRY",coin});
+   else if(engine==="V4"&&previous!==null&&policyRanking?.topPolicy&&
+    (p.policy??p.signalPolicy)===policyRanking.topPolicy.policy){
+    const updateKey="V4_POLICY_BEST_LABEL_V1|"+identifier([
+     coin,p.side,new Date(epoch(p.enteredAt)).toISOString(),p.entry,p.qty
+    ]);
+    baselines.push(updateKey);
+    if(!seen[updateKey])out.push({key:updateKey,at:Date.now(),
+     message:v4TelegramPolicyRankUpdateText(coin,p,policyRanking),
+     kind:"POLICY_UPDATE",coin});
+   }
   }
   // Read the authoritative saved V4 exit ledger, not a 5-row UI tail or
   // the old Original/Challenger/4H books. Saved V4 tail max is 300 per coin.
@@ -309,7 +442,7 @@ function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==
    // RECOVERED rather than showing an already-closed trade as newly opened.
    if(!seen[openKey]&&previous!==null&&openAt>=previous-1500&&
       !out.some(e=>e.key===openKey)){
-    out.push({key:openKey,at:openAt,message:v4TelegramRecoveredEntryText(coin,t,engine),
+    out.push({key:openKey,at:openAt,message:v4TelegramRecoveredEntryText(coin,t,engine,engine==="V4"?policyRanking:null),
      kind:"RECOVERED_ENTRY",coin});
    }
    out.push({key:exitKey,at:closeAt,message:v4TelegramExitText(coin,t,engine),
@@ -394,6 +527,7 @@ export class V4TelegramPaperAlerts {
    spotLeverageTradeAlertsSent:this.state.spotLeverageTradeAlertsSent,
    v8LeverageChallengerBaselineEstablished:!!this.state.v8LeverageChallengerBaselineAt,
    v8LeverageChallengerTradeAlertsSent:this.state.v8LeverageChallengerTradeAlertsSent,
+   v4BestPolicyUpdatesSent:this.state.v4BestPolicyUpdatesSent,
    statusIntervalMinutes:this.statusIntervalMs/60000,
    lastHeartbeatAt:this.state.lastHeartbeatAt,heartbeatCount:this.state.heartbeatCount,
    baselineEstablished:this.state.baseline===true,
@@ -510,7 +644,8 @@ export class V4TelegramPaperAlerts {
    if(this.state.seen[event.key]||sent>=30)continue;
    await this.send(event.message);
    this.state.seen[event.key]=true;
-   if(engine==="V4")this.state.tradeAlertsSent++;
+   if(engine==="V4"&&event.kind==="POLICY_UPDATE")this.state.v4BestPolicyUpdatesSent++;
+   else if(engine==="V4")this.state.tradeAlertsSent++;
    else if(engine==="V5")this.state.v5TradeAlertsSent++;
    else if(engine==="FAILED LONG")this.state.failedLongTradeAlertsSent++;
    else if(engine==="BITGET GOLD")this.state.goldTradeAlertsSent++;

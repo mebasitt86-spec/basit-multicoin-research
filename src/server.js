@@ -24,6 +24,7 @@ import {recentClosed,auditClosedCoin,summarizeClosedReview} from "./v4-closed-tr
 import {v11SignalSeries} from "./v11-structure-reversal.js";
 import {compareSavedExits,summarizeExitComparisons} from "./v11-exit-comparison.js";
 import {FailedLongForwardPilot,FAILED_LONG_PILOT_COINS} from "./failed-long-forward-pilot.js";
+import {FAILED_LONG_PROFILE} from "./failed-long-pilot-signals.js";
 import {probeDirectMetals} from "./metals-direct-probe.js";
 import {restoreMetalsArchive} from "./metals-public-archive.js";
 import {probeBitgetMetals,sampleBitgetGoldQuote} from "./bitget-metals-probe.js";
@@ -1427,6 +1428,18 @@ function collectSharedEntryCandidates(now=Date.now()){
  };
  addBooks("V4_ACTIVE",activeV4Paper?.state?.books,activeV4Paper?.state?.profiles,
   {entryEnabled:!!activeV4Paper,maxSpreadBps:18});
+ addBooks("SELECTIVE_REVERSAL_V3",selectiveV3Paper?.state?.books,selectiveV3Paper?.state?.profiles,
+  {entryEnabled:!!selectiveV3Paper,maxSpreadBps:15});
+ addBooks("FAILED_LONG_PILOT",failedLongPilot?.state?.books,
+  Object.fromEntries(FAILED_LONG_PILOT_COINS.map(c=>[c,{...defaultCoinConfig(c),
+   ...FAILED_LONG_PROFILE,timeframe:"30m",maxHoldingBars:32}])),
+  {entryEnabled:!!failedLongPilot,maxSpreadBps:12});
+ addBooks("STRICT_SHORT_REGIME",shortRegimePaper?.state?.books,shortRegimePaper?.state?.profiles,
+  {entryEnabled:!!shortRegimePaper,maxSpreadBps:25});
+ if(suiCanary?.state?.book)addBooks("SUI_4H_VOLUME",{"SUI":suiCanary.state.book},
+  {"SUI":SUI_CANARY_PROFILE},{timeframe:"4h",entryEnabled:true,maxSpreadBps:25});
+ if(nightPaper?.state?.book)addBooks("NIGHT_4H_VOLUME",{"NIGHT":nightPaper.state.book},
+  {"NIGHT":NIGHT_PAPER_PROFILE},{timeframe:"4h",entryEnabled:true,maxSpreadBps:25});
  addBooks("V4_FREQ_LONG",v4FrequencyChallenger?.state?.books,v4FrequencyChallenger?.state?.profiles,
   {entryEnabled:!!v4FrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18});
  addBooks("V4_FREQ_SHORT",v4ShortFrequencyChallenger?.state?.books,v4ShortFrequencyChallenger?.state?.profiles,

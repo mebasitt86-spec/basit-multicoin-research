@@ -8,7 +8,7 @@ import {
   evaluateFiveMinuteStructure,evaluateSharedEntryConfirmation
 } from "../src/shared-entry-execution.js";
 import {parseBitgetExecutionMessage,summarizeBitgetOneMinuteFlow} from "../src/bitget-entry-market-stream.js";
-import {parseBinanceDepth5Message} from "../src/binance-depth-observer.js";
+import {BinanceDepthObserver,parseBinanceDepth5Message} from "../src/binance-depth-observer.js";
 
 const now=Date.UTC(2026,11,14,12,0,0);
 const makeBars=(step,count,lastTime)=>{
@@ -50,6 +50,11 @@ test("shared entry confirmation requires post-setup 1m price, 5m structure, flow
   assert.equal(gates.structure.reason,"FIVE_MINUTE_STRUCTURE_CONFIRMED");
   assert.equal(gates.flow.reason,"ONE_MINUTE_TAKER_FLOW_CONFIRMED");
   assert.equal(gates.book.reason,"BOOK_IMBALANCE_CONFIRMED");
+  const l1Only=bookSamples.map(x=>({...x,depthLevels:1}));
+  const l1Gate=evaluateSharedEntryConfirmation(c,{oneMinuteBars:bars1m,
+    fiveMinuteBars:bars5m,flow},l1Only,now);
+  assert.equal(l1Gate.book.reason,"WAIT_THREE_BOOK_SAMPLES",
+    "repeated L1 quotes must not qualify as five-level depth");
   assert.equal(evaluateSharedEntryConfirmation(c,{oneMinuteBars:bars1m,
     fiveMinuteBars:bars5m,flow:{...flow,windowStartAt:new Date(c.eligibleAt-1).toISOString()}},
     bookSamples,now).ok,false,"pre-setup flow must not confirm a later setup");
@@ -105,6 +110,13 @@ test("Binance Spot parser accepts only valid sorted five-level combined book sna
   assert.equal(parsed.depthLevels,5);
   assert.equal(parsed.source,"BINANCE_SPOT_DEPTH5");
   assert.ok(parsed.bidNotional>parsed.askNotional);
+  const observer=new BinanceDepthObserver({coins:["BTC"],WebSocketClass:null,clock:()=>now});
+  assert.equal(observer.receive({stream:"btcusdt@depth5@100ms",
+    data:{lastUpdateId:123,bids,asks}},now),true);
+  assert.ok(observer.snapshot("BTC",now));
+  assert.equal(observer.snapshot("BTC",now+2000),null,"stale L2 depth must fail closed");
+  assert.equal(observer.receive({stream:"btcusdt@depth5@100ms",
+    data:{lastUpdateId:122,bids,asks}},now+200),false,"older depth updates must be ignored");
   assert.equal(parseBinanceDepth5Message({stream:"ethusdt@depth5@100ms",
     data:{lastUpdateId:123,bids,asks}},now,["BTC"]),null);
   assert.equal(parseBinanceDepth5Message({stream:"btcusdt@depth5@100ms",

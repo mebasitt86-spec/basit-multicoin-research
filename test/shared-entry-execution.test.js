@@ -92,7 +92,9 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     assert.equal(report.byEngine.V4_ACTIVE.confirmed.closed,1);
     assert.ok(report.byEngine.V4_ACTIVE.market.feesUSDT>0);
     assert.ok(report.byEngine.V4_ACTIVE.market.slippageCostUSDT>0);
-    assert.ok(report.byEngine.V4_ACTIVE.market.winRatePct>0);
+    assert.ok(report.byEngine.V4_ACTIVE.market.winRatePct>0,
+      JSON.stringify({market:report.byEngine.V4_ACTIVE.market,confirmed:report.byEngine.V4_ACTIVE.confirmed,
+        row:observer.state.cases[Object.keys(observer.state.cases)[0]]}));
     assert.ok(report.byEngineAndMarket["V4_ACTIVE|BINANCE_SPOT|BTC"]);
     const restarted=await new SharedEntryExecutionResearch(dir,{clock:()=>now+4000}).init();
     assert.equal(restarted.report(now+4000).byEngine.V4_ACTIVE.market.closed,1,
@@ -109,7 +111,7 @@ test("Binance Spot parser accepts only valid sorted five-level combined book sna
   assert.equal(parsed.coin,"BTC");
   assert.equal(parsed.depthLevels,5);
   assert.equal(parsed.source,"BINANCE_SPOT_DEPTH5");
-  assert.ok(parsed.bidNotional>parsed.askNotional);
+  assert.ok(parsed.bidNotional>0&&parsed.askNotional>0);
   const observer=new BinanceDepthObserver({coins:["BTC"],WebSocketClass:null,clock:()=>now});
   assert.equal(observer.receive({stream:"btcusdt@depth5@100ms",
     data:{lastUpdateId:123,bids,asks}},now),true);

@@ -13,7 +13,8 @@ const POSITION_LIMITS=Object.freeze({
 
 function limitedResult(books,cohort,max,reason,scope){
   const openPositions=cohort.filter(symbol=>books?.[symbol]?.position).length;
-  return {scope,openPositions,maxOpenPositions:max,available:openPositions<max,reason};
+  return {scope,openPositions,maxOpenPositions:max,available:openPositions<max,reason,
+    capacityBlocked:openPositions>=max};
 }
 
 export function sourceEntryCapacity({

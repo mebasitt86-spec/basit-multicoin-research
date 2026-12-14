@@ -9,6 +9,7 @@ import {
 } from "../src/shared-entry-execution.js";
 import {parseBitgetExecutionMessage,summarizeBitgetOneMinuteFlow} from "../src/bitget-entry-market-stream.js";
 import {BinanceDepthObserver,parseBinanceDepth5Message} from "../src/binance-depth-observer.js";
+import {sourceEntryCapacity} from "../src/shared-entry-capacity.js";
 
 const now=Date.UTC(2026,11,14,12,0,0);
 const makeBars=(step,count,lastTime)=>{
@@ -58,6 +59,81 @@ test("shared entry confirmation requires post-setup 1m price, 5m structure, flow
   assert.equal(evaluateSharedEntryConfirmation(c,{oneMinuteBars:bars1m,
     fiveMinuteBars:bars5m,flow:{...flow,windowStartAt:new Date(c.eligibleAt-1).toISOString()}},
     bookSamples,now).ok,false,"pre-setup flow must not confirm a later setup");
+});
+
+test("source capacity mirrors the separate V8 original and expansion position limits",()=>{
+  const base=["BTC","ETH","SOL","XRP","ADA","UNI","OP","DOGE"];
+  const expansion=["LINK","LTC","AAVE","ETC","FIL","ATOM","BCH","NEAR"];
+  const books={ATOM:{position:{side:-1}},NEAR:{pendingSignal:-1}};
+  const blocked=sourceEntryCapacity({engine:"V8",coin:"NEAR",books,expanded:true,
+    baseCoins:base,expansionCoins:expansion});
+  assert.equal(blocked.available,false);
+  assert.equal(blocked.reason,"V8_EXPANSION_ONE_POSITION_LIMIT");
+  assert.equal(blocked.openPositions,1);
+  assert.equal(blocked.maxOpenPositions,1);
+  const baseBooks={BTC:{position:{side:-1}},ETH:{position:{side:1}},SOL:{pendingSignal:-1}};
+  const baseBlocked=sourceEntryCapacity({engine:"V8",coin:"SOL",books:baseBooks,
+    expanded:true,baseCoins:base,expansionCoins:expansion});
+  assert.equal(baseBlocked.available,false);
+  assert.equal(baseBlocked.reason,"V8_SHADOW_TWO_POSITION_LIMIT");
+  const v5=sourceEntryCapacity({engine:"V5",coin:"SOL",books:{
+    BTC:{position:{}},ETC:{position:{}},FIL:{pendingSignal:1}
+  }});
+  assert.equal(v5.available,false);
+  assert.equal(v5.reason,"V5_SHADOW_TWO_POSITION_LIMIT");
+});
+
+test("source-capacity-blocked setup censors both comparison legs without counting a trade",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"shared-entry-capacity-test-"));
+  try{
+    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-10000}).init();
+    const makeData=at=>({BTC:{BINANCE_SPOT:{quote:quote(at),
+      book:{...quote(at),depthLevels:5,bidNotional:10000,askNotional:2000},
+      oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
+    await observer.tick([c],makeData(now),now);
+    const key=Object.keys(observer.state.cases)[0];
+    assert.equal(observer.state.cases[key].legs.market.status,"OPEN");
+    assert.equal(observer.state.cases[key].legs.confirmed.status,"WAITING");
+    await observer.tick([{...c,sourceCapacityBlocked:true,
+      capacityReason:"V8_EXPANSION_ONE_POSITION_LIMIT",
+      sourceCapacity:{scope:"V8_EXPANSION_COHORT",openPositions:1,maxOpenPositions:1}}],
+      {},now+1000);
+    const row=observer.state.cases[key];
+    assert.equal(row.status,"INVALIDATED");
+    assert.equal(row.censorReason,"SOURCE_ENGINE_CAPACITY_BLOCKED");
+    assert.equal(row.sourceCapacity.scope,"V8_EXPANSION_COHORT");
+    assert.equal(row.legs.market.status,"INVALIDATED");
+    assert.equal(row.legs.confirmed.status,"INVALIDATED");
+    assert.equal(row.legs.market.reason,"SOURCE_ENGINE_CAPACITY_BLOCKED");
+    const report=observer.report(now+1000);
+    assert.equal(report.sourceCapacityInvalidated,1);
+    assert.equal(report.byEngine.V4_ACTIVE.market.open,0);
+    assert.equal(report.byEngine.V4_ACTIVE.market.closed,0);
+    assert.equal(report.byEngine.V4_ACTIVE.market.invalidated,1);
+    assert.equal(report.byEngine.V4_ACTIVE.confirmed.invalidated,1);
+    assert.equal(report.realOrders,false);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("source-capacity-blocked setup is not registered when no prior research case exists",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"shared-entry-capacity-skip-"));
+  try{
+    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-10000}).init();
+    await observer.tick([{...c,sourceCapacityBlocked:true,
+      capacityReason:"V8_EXPANSION_ONE_POSITION_LIMIT",
+      sourceCapacity:{scope:"V8_EXPANSION_COHORT",openPositions:1,maxOpenPositions:1}}],{},now);
+    assert.equal(Object.keys(observer.state.cases).length,0);
+    assert.equal(observer.report(now).opportunities,0);
+    assert.equal(observer.state.counters.registered,0);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("server collector applies source capacity to V5 and V8 and logs candidate exclusions",async()=>{
+  const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+  assert.match(source,/sourceEntryCapacity\(/);
+  assert.match(source,/expanded:name==="V8"/);
+  assert.match(source,/capacityBlockedMarkets/);
+  assert.match(source,/collector:sharedEntryCollectorDiagnostics/);
 });
 
 test("1m trigger tolerates one delayed closed candle but rejects two-bar stale data",()=>{

@@ -153,14 +153,14 @@ const activeV4Paper=V4_CUTOVER?
 // Separate experimental long-only frequency hypothesis; never mutates the active V4 books.
 let v4FrequencyChallenger=null,v4FrequencyChallengerInitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){
- try{v4FrequencyChallenger=await new V4FrequencyChallenger(process.env.DATA_DIR).init();}
+ try{v4FrequencyChallenger=await new V4FrequencyChallenger(process.env.DATA_DIR,{entriesEnabled:false}).init();}
  catch(err){v4FrequencyChallengerInitError=String(err?.message??err).slice(0,150);
   console.warn("V4_FREQUENCY_CHALLENGER_INIT_WARNING "+v4FrequencyChallengerInitError);}
 }
 // Separate SHORT-only frequency test; independent of active V4 and the long challenger.
 let v4ShortFrequencyChallenger=null,v4ShortFrequencyChallengerInitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER&&PAPER_SPOT_INTRABAR_EXIT){
- try{v4ShortFrequencyChallenger=await new V4ShortFrequencyChallenger(process.env.DATA_DIR).init();}
+ try{v4ShortFrequencyChallenger=await new V4ShortFrequencyChallenger(process.env.DATA_DIR,{entriesEnabled:false}).init();}
  catch(err){v4ShortFrequencyChallengerInitError=String(err?.message??err).slice(0,150);
   console.warn("V4_SHORT_FREQUENCY_CHALLENGER_INIT_WARNING "+v4ShortFrequencyChallengerInitError);}
 }
@@ -1508,6 +1508,13 @@ async function scanFailedLongPilot(){
 let v4FrequencyScanBusy=false;
 async function scanV4FrequencyChallenger(update=()=>{}){
  if(!v4FrequencyChallenger)return {enabled:false,error:v4FrequencyChallengerInitError};
+ if(!v4FrequencyChallenger.entriesEnabled){
+  const snapshot=v4FrequencyChallenger.snapshot(Date.now(),quoteObserver.quotes,DEFAULT_COSTS);
+  return {enabled:true,entriesEnabled:false,entryPaused:true,noNewSignals:true,
+   universe:V4_FREQUENCY_COINS.length,scanned:0,upToDate:V4_FREQUENCY_COINS.length,
+   errors:[],pendingSignals:snapshot.pendingSignals,openPositions:snapshot.openPositions,
+   paperOnly:true,realOrders:false};
+ }
  if(v4FrequencyScanBusy)return {enabled:true,busy:true};
  v4FrequencyScanBusy=true;
  const report={enabled:true,universe:V4_FREQUENCY_COINS.length,scanned:0,
@@ -1544,6 +1551,13 @@ async function scanV4FrequencyChallenger(update=()=>{}){
 let v4ShortFrequencyScanBusy=false;
 async function scanV4ShortFrequencyChallenger(update=()=>{}){
  if(!v4ShortFrequencyChallenger)return {enabled:false,error:v4ShortFrequencyChallengerInitError};
+ if(!v4ShortFrequencyChallenger.entriesEnabled){
+  const snapshot=v4ShortFrequencyChallenger.snapshot(Date.now(),quoteObserver.quotes,DEFAULT_COSTS);
+  return {enabled:true,entriesEnabled:false,entryPaused:true,noNewSignals:true,
+   universe:V4_FREQUENCY_COINS.length,scanned:0,upToDate:V4_FREQUENCY_COINS.length,
+   errors:[],pendingSignals:snapshot.pendingSignals,openPositions:snapshot.openPositions,
+   paperOnly:true,realOrders:false};
+ }
  if(v4ShortFrequencyScanBusy)return {enabled:true,busy:true};
  v4ShortFrequencyScanBusy=true;
  const report={enabled:true,universe:V4_FREQUENCY_COINS.length,scanned:0,
@@ -2596,13 +2610,13 @@ server.listen(PORT,HOST,()=>{
         console.warn("ACTIVE_V4_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,160)));
       },150000).unref();
     }
-    if(v4FrequencyChallenger){
+    if(v4FrequencyChallenger?.entriesEnabled){
       setTimeout(()=>void scanV4FrequencyChallenger().catch(err=>
         console.warn("V4_FREQUENCY_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,150))),22000).unref();
       setInterval(()=>void scanV4FrequencyChallenger().catch(err=>
         console.warn("V4_FREQUENCY_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,150))),90000).unref();
     }
-    if(v4ShortFrequencyChallenger){
+    if(v4ShortFrequencyChallenger?.entriesEnabled){
       setTimeout(()=>void scanV4ShortFrequencyChallenger().catch(err=>
         console.warn("V4_SHORT_FREQUENCY_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,150))),24000).unref();
       setInterval(()=>void scanV4ShortFrequencyChallenger().catch(err=>

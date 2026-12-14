@@ -76,11 +76,13 @@ test("source capacity mirrors the separate V8 original and expansion position li
     expanded:true,baseCoins:base,expansionCoins:expansion});
   assert.equal(baseBlocked.available,false);
   assert.equal(baseBlocked.reason,"V8_SHADOW_TWO_POSITION_LIMIT");
+  assert.equal(baseBlocked.minimumNetReferenceR,1.3);
   const v5=sourceEntryCapacity({engine:"V5",coin:"SOL",books:{
     BTC:{position:{}},ETC:{position:{}},FIL:{pendingSignal:1}
   }});
   assert.equal(v5.available,false);
   assert.equal(v5.reason,"V5_SHADOW_TWO_POSITION_LIMIT");
+  assert.equal(v5.minimumNetReferenceR,1.2);
 });
 
 test("shared admission mirrors V4 total, same-side, pilot and historical policy gates",()=>{
@@ -91,6 +93,10 @@ test("shared admission mirrors V4 total, same-side, pilot and historical policy 
   assert.equal(thirdPilot.pilot,true);
   assert.equal(thirdPilot.sameSideOpenPositions,2);
   assert.equal(thirdPilot.maxOpenPositions,4);
+  assert.equal(thirdPilot.minimumNetReferenceR,1.45);
+  const ordinaryShort=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
+    book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"}});
+  assert.equal(ordinaryShort.minimumNetReferenceR,1.3);
   const fourOpen={BTC:{position:{side:-1}},ETH:{position:{side:-1}},
     SOL:{position:{side:1}},XRP:{position:{side:1}}};
   const totalBlocked=sourceEntryCapacity({engine:"V4_ACTIVE",books:fourOpen,
@@ -118,18 +124,21 @@ test("shared admission mirrors every remaining global challenger position cap",(
   }});
   assert.equal(v4Freq.available,false);
   assert.equal(v4Freq.maxOpenPositions,4);
+  assert.equal(v4Freq.minimumNetReferenceR,1.15);
   assert.equal(v4Freq.reason,"V4_FREQUENCY_MAX_OPEN_POSITIONS");
   const v3=sourceEntryCapacity({engine:"SELECTIVE_REVERSAL_V3",books:{
     LINK:{position:{}},DOGE:{position:{}},XRP:{pendingSignal:-1}
   }});
   assert.equal(v3.available,false);
   assert.equal(v3.maxOpenPositions,2);
+  assert.equal(v3.minimumNetReferenceR,1);
   assert.equal(v3.reason,"V3_FORWARD_CAPACITY_REACHED");
   const failedLong=sourceEntryCapacity({engine:"FAILED_LONG_PILOT",books:{
     SOL:{position:{}},UNI:{position:{}},NEAR:{pendingSignal:-1}
   }});
   assert.equal(failedLong.available,false);
   assert.equal(failedLong.maxOpenPositions,2);
+  assert.equal(failedLong.minimumNetReferenceR,1.25);
   assert.equal(failedLong.reason,"FAILED_LONG_PILOT_TWO_POSITION_LIMIT");
   const shortRegime=sourceEntryCapacity({engine:"STRICT_SHORT_REGIME",books:{
     LINK:{position:{}},NEAR:{position:{}}

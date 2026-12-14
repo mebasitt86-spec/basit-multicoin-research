@@ -32,8 +32,7 @@ export const V4_BEST_POLICY_RULES=Object.freeze({
  minProfitFactor:1.25,requirePositiveNet:true
 });
 const V4_POLICY_NAMES=Object.freeze([
- "V4_TREND_RECLAIM_LONG","V4_TREND_RECLAIM_SHORT",
- "V4_SWEEP_RECLAIM_LONG","V4_SWEEP_RECLAIM_SHORT"
+ "V4_TREND_RECLAIM_LONG","V4_TREND_RECLAIM_SHORT"
 ]);
 const v4Round=(n,p=4)=>Number.isFinite(n)?Number(n.toFixed(p)):null;
 const validV4Metric=(value,min=0)=>typeof value==="number"&&
@@ -104,7 +103,7 @@ export function rankV4BestHistoricalPolicy(books){
   b.expectancyUSDT-a.expectancyUSDT||pfValue(b.profitFactor)-pfValue(a.profitFactor)||
   b.closed-a.closed||a.policy.localeCompare(b.policy));
  return {
-  mode:"V4_FORWARD_QUOTE_VERIFIED_POLICY_RANK",asOf:new Date().toISOString(),
+  mode:"V4_TREND_RECLAIM_FORWARD_POLICY_RANK",asOf:new Date().toISOString(),
   paperOnly:true,realOrders:false,thresholds:{...V4_BEST_POLICY_RULES},
   topPolicy:qualified.length?{...qualified[0],rank:1}:null,
   policies:policies.sort((a,b)=>
@@ -113,16 +112,18 @@ export function rankV4BestHistoricalPolicy(books){
   eligiblePolicyTrades:policies.reduce((n,x)=>n+x.closed,0),
   excludedOrUnverifiedRows:excluded,policyRankingOnly:true,
   calibratedWinProbability:false,
-  note:"Ranks V4 policy families using saved paper trades only. Entry and exit must both be Spot-quote verified, quote ages fresh, and spreads/fees recorded. Not a rating of this coin's live setup, not a win probability, and not a real exchange fill."
+  note:"Ranks only V4 Trend Reclaim LONG versus SHORT from saved paper trades. Entry and exit must both be Spot-quote verified, quote ages fresh, and spreads/fees recorded. Sweep Reclaim is outside this ranking. Not a rating of this coin's live setup, not a win probability, and not a real exchange fill."
  };
 }
 function v4PolicyRankLines(policy,ranking){
+ if(!V4_POLICY_NAMES.includes(policy))
+  return ["Policy status: OUTSIDE TREND RECLAIM RANKING — this is not a V4 Trend Reclaim policy."];
  if(!ranking?.topPolicy)
   return ["Policy status: UNRANKED — no policy met the verified sample thresholds."];
  const top=ranking.topPolicy;
  const pf=top.profitFactor==="INF"?"∞":num(top.profitFactor,2);
  if(policy===top.policy)return [
-  "⭐ BEST HISTORICAL V4 POLICY — "+top.policy,
+  "⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY — "+top.policy,
   "Verified Spot trades: "+top.closed+" across "+top.affectedCoins+
    " coins | Wins: "+top.wins+" / Losses: "+top.losses,
   "Win rate: "+num(top.winRatePct,1)+"% | PF: "+pf+
@@ -139,7 +140,7 @@ function v4PolicyRankLines(policy,ranking){
 export function v4TelegramPolicyRankUpdateText(coin,p,ranking){
  const policy=String(p.policy??p.signalPolicy??"NOT_RECORDED");
  return [
-  "📌 V4 POLICY RANK UPDATE — "+coin+"USDT",
+  "📌 V4 TREND RECLAIM RANK UPDATE — "+coin+"USDT",
   "Existing saved V4 position: "+p.side+" | Policy: "+policy,
   ...v4PolicyRankLines(policy,ranking),
   "This is a historical policy label only, not a new entry signal. Check the current chart and saved SL/TP before making any decision.",

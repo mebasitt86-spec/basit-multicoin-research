@@ -1394,6 +1394,7 @@ async function refreshBitgetMetals(){
        timeframe:"30m",side:sig.side,signalAt:latestGold.time,eligibleAt:latestGold.time+1800000,
        expiresAt:latestGold.time+1800000+300000,horizonMs:8*3600000,atr:sig.atr,
        stopAtr:1.7,targetAtr:3.1,maxSpreadBps:3.5,entryEnabled:true,policy:sig.policy??null,
+       feeBps:10,entrySlippageBps:8,exitSlippageBps:8,stressExitSlippageBps:19,
        plan:{observedAt:Date.now()},
        instrument:meta?{minQty:meta.minQty,step:meta.step,minNotional:meta.minNotional,
         maxQty:meta.maxQty,precision:meta.precision}:null});
@@ -1476,6 +1477,7 @@ function collectSharedEntryCandidates(now=Date.now()){
    side:Number(silver.side),signalAt:silver.signalAt,eligibleAt:silver.signalAt+900000,
    expiresAt:silver.expiresAt,horizonMs:8*3600000,atr:Number(silver.atr),
    stopAtr:1.5,targetAtr:3.1,maxSpreadBps:8,entryEnabled:true,policy:silver.policy??null,
+   feeBps:10,entrySlippageBps:8,exitSlippageBps:8,stressExitSlippageBps:19,
    plan:{observedAt:silver.observedAt,stop:silver.stop,target:silver.target,referenceClose:silver.reference},
    instrument:bitgetSilverPaper?.meta?{minQty:bitgetSilverPaper.meta.minQty,
     step:bitgetSilverPaper.meta.step,minNotional:bitgetSilverPaper.meta.minNotional,

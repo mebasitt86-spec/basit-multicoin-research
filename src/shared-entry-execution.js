@@ -180,8 +180,8 @@ function markLegExit(leg,quote,candidate,now){
   const normalExit=px*(1-side*exitSlipBps/10000);
   const stressExit=px*(1-side*stressExitBps/10000);
   const fee=feeBps/10000;
-  const net=side*qty*(normalExit-leg.entry)-leg.entryFee-qty*normalExit*fee;
-  const stressNet=side*qty*(stressExit-leg.entry)-leg.entryFee-qty*stressExit*fee;
+  const net=side*qty*(normalExit-leg.entryPrice)-leg.entryFee-qty*normalExit*fee;
+  const stressNet=side*qty*(stressExit-leg.entryPrice)-leg.entryFee-qty*stressExit*fee;
   leg.status="CLOSED";leg.exitAt=now;leg.exitPrice=normalExit;leg.exitQuotePrice=px;leg.exitReason=reason;
   leg.exitFee=round(qty*normalExit*fee);leg.exitSlippageCostUSDT=round(qty*Math.abs(normalExit-px));
   leg.netUSDT=round(net);leg.stressNetUSDT=round(stressNet);
@@ -308,11 +308,13 @@ export class SharedEntryExecutionResearch{
           price:confirmation.price.reason,structure:confirmation.structure.reason,
           flow:confirmation.flow.reason,book:confirmation.book.reason};
         row.gateCounts[confirmation.reason]=(row.gateCounts[confirmation.reason]??0)+1;
+        const executionQuote={...q,depthLevels:sample.depthLevels,
+          depthMode:book?.depthMode??book?.source??"UNKNOWN_DEPTH"};
         for(const [name,leg] of Object.entries(row.legs)){
-          if(leg.status==="OPEN"){if(markLegExit(leg,q,row,now))changed=true;continue;}
+          if(leg.status==="OPEN"){if(markLegExit(leg,executionQuote,row,now))changed=true;continue;}
           if(leg.status!=="WAITING")continue;
           if(name==="confirmed"&&!confirmation.ok)continue;
-          if(startLeg(leg,name,row,q,row.levels,now))changed=true;
+          if(startLeg(leg,name,row,executionQuote,row.levels,now))changed=true;
           else if(leg.status==="INVALIDATED")changed=true;
           else if(leg.lastReason)row.gateCounts[leg.lastReason]=(row.gateCounts[leg.lastReason]??0)+1;
         }

@@ -311,6 +311,7 @@ export class SharedEntryExecutionResearch{
           feeBps:c.feeBps??null,entrySlippageBps:c.entrySlippageBps??null,
           exitSlippageBps:c.exitSlippageBps??null,stressExitSlippageBps:c.stressExitSlippageBps??null,
           entryEnabled:c.entryEnabled===true,instrument:c.instrument??null,
+          sourceAdmission:c.sourceAdmission??null,
           plan:c.plan??null,levels:null,
           status:"WAITING",bookSamples:[],gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},
           lastUpdatedAt:now,realOrders:false};
@@ -465,6 +466,7 @@ export class SharedEntryExecutionResearch{
         censorReason:row.censorReason??null,
         sourceAdmissionReason:row.sourceAdmissionReason??null,
         sourceAdmission:row.sourceAdmission??null,
+        registeredAdmission:row.sourceAdmission??null,
         sourceCapacity:row.sourceCapacity??null,
         gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
         lastBookSample:row.bookSamples?.length?{

@@ -68,6 +68,10 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     const makeData=at=>({BTC:{BINANCE_SPOT:{quote:quote(at),
       book:{...quote(at),depthLevels:5,bidNotional:10000,askNotional:2000},
       oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
+    const early=await observer.tick([c],makeData(c.eligibleAt-1),c.eligibleAt-1);
+    assert.equal(early.changed,true);
+    assert.equal(observer.state.cases[Object.keys(observer.state.cases)[0]].legs.market.status,"WAITING",
+      "no quote may fill before the setup candle closes");
     const first=await observer.tick([c],makeData(now),now);
     assert.equal(first.changed,true);
     assert.equal(observer.state.cases[Object.keys(observer.state.cases)[0]].legs.market.status,"OPEN",
@@ -90,6 +94,9 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     const report=observer.report(now+3000);
     assert.equal(report.byEngine.V4_ACTIVE.market.closed,1);
     assert.equal(report.byEngine.V4_ACTIVE.confirmed.closed,1);
+    assert.ok(Number.isFinite(Object.values(observer.state.cases)[0].legs.market.netUSDT),
+      "closed observed research fills must record a numeric net result");
+    assert.equal(Object.values(observer.state.cases)[0].legs.market.depthLevels,5);
     assert.ok(report.byEngine.V4_ACTIVE.market.feesUSDT>0);
     assert.ok(report.byEngine.V4_ACTIVE.market.slippageCostUSDT>0);
     assert.ok(report.byEngine.V4_ACTIVE.market.winRatePct>0,

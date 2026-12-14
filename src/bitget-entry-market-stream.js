@@ -37,9 +37,10 @@ export function parseBitgetExecutionMessage(payload,receivedAt=Date.now()){
     const ask=a.reduce((x,y)=>x.price<y.price?x:y),bid=b.reduce((x,y)=>x.price>y.price?x:y);
     if(ask.price<bid.price)return null;
     const askDepthQty=a.reduce((s,x)=>s+x.qty,0),bidDepthQty=b.reduce((s,x)=>s+x.qty,0);
+    const askNotional=a.reduce((s,x)=>s+x.price*x.qty,0),bidNotional=b.reduce((s,x)=>s+x.price*x.qty,0);
     return {kind:"BOOK",quote:{coin,symbol,venue:"BITGET",source:"BITGET_UTA_BOOKS5",
       bid:bid.price,ask:ask.price,bidQty:bidDepthQty,askQty:askDepthQty,
-      bidDepthQty,askDepthQty,topBidQty:bid.qty,topAskQty:ask.qty,
+      bidDepthQty,askDepthQty,bidNotional,askNotional,topBidQty:bid.qty,topAskQty:ask.qty,
       spreadBps:(ask.price-bid.price)/((ask.price+bid.price)/2)*10000,
       depthLevels:5,depthMode:"BITGET_BOOKS5_SNAPSHOT",receivedAt,
       quoteAt:new Date(ts).toISOString(),exchangeAt:ts}};

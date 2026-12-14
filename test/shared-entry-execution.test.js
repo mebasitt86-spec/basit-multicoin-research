@@ -208,6 +208,9 @@ test("server collector exposes all-engine admission exclusions without changing 
   assert.match(source,/sourceAdmissionBlocked:true/);
   assert.match(source,/entryPausedByEngine/);
   assert.match(source,/SOURCE_ENTRY_PLAN_MISSING/);
+  assert.match(source,/engine==="V5"&&v5Shadow\?\.reclaim===true/);
+  assert.match(source,/signalAt\+step>v5Shadow\.state\.reclaimAt/);
+  assert.match(source,/minimumNetReferenceR:admission\?\.minimumNetReferenceR\?\?1/);
   assert.match(source,/SOURCE_EXIT_MODEL_UNSUPPORTED_ATR_TRAIL/);
   assert.match(source,/dynamicSpread:\{multiplier:800,floorBps:4,capBps:25\}/);
   assert.match(source,/SOURCE_FUNDING_RESERVE_MODEL_UNSUPPORTED/);

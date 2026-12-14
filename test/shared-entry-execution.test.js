@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {
+  SharedEntryExecutionResearch,evaluateOneMinutePriceTrigger,
+  evaluateFiveMinuteStructure,evaluateSharedEntryConfirmation
+} from "../src/shared-entry-execution.js";
+import {parseBitgetExecutionMessage,summarizeBitgetOneMinuteFlow} from "../src/bitget-entry-market-stream.js";
+
+const now=Date.UTC(2026,11,14,12,0,0);
+const makeBars=(step,count,lastTime)=>{
+  const rows=[];
+  for(let i=0;i<count;i++){
+    const close=100+i*.2;
+    rows.push({time:lastTime-(count-1-i)*step,open:close-.1,high:close+.15,
+      low:close-.2,close,volume:100+i});
+  }
+  return rows;
+};
+const candidate=(eligibleAt=now-360000)=>({
+  engine:"V4_ACTIVE",coin:"BTC",venue:"BINANCE_SPOT",timeframe:"30m",side:1,
+  signalAt:eligibleAt-1800000,eligibleAt,expiresAt:eligibleAt+1800000,
+  horizonMs:32*1800000,atr:1,stopAtr:1,targetAtr:3,maxSpreadBps:18,
+  entryEnabled:true,policy:"TEST"
+});
+const quote=(at,coin="BTC",venue="BINANCE_SPOT")=>({
+  coin,symbol:coin+"USDT",venue,bid:99.99,ask:100.01,bidQty:10,askQty:10,
+  spreadBps:2,receivedAt:at,depthLevels:1,depthMode:"TEST_L1"
+});
+const bars1m=makeBars(60000,100,now-60000);
+const bars5m=makeBars(300000,100,now-300000);
+const bookSamples=[
+  {receivedAt:now-2000,bidQty:10,askQty:2},
+  {receivedAt:now-1000,bidQty:10,askQty:2},
+  {receivedAt:now,bidQty:10,askQty:2}
+];
+const flow={status:"FLOW_CONFIRMED",windowStartAt:new Date(now-240000).toISOString()};
+
+test("shared entry confirmation requires post-setup 1m price, 5m structure, flow and three book samples",()=>{
+  const c=candidate();
+  assert.equal(evaluateOneMinutePriceTrigger(c,bars1m,now).ok,true);
+  assert.equal(evaluateFiveMinuteStructure(c,bars5m,now).ok,true);
+  const gates=evaluateSharedEntryConfirmation(c,{oneMinuteBars:bars1m,
+    fiveMinuteBars:bars5m,flow},bookSamples,now);
+  assert.equal(gates.ok,true);
+  assert.equal(gates.price.reason,"ONE_MINUTE_PRICE_TRIGGER");
+  assert.equal(gates.structure.reason,"FIVE_MINUTE_STRUCTURE_CONFIRMED");
+  assert.equal(gates.flow.reason,"ONE_MINUTE_TAKER_FLOW_CONFIRMED");
+  assert.equal(gates.book.reason,"BOOK_IMBALANCE_CONFIRMED");
+  assert.equal(evaluateSharedEntryConfirmation(c,{oneMinuteBars:bars1m,
+    fiveMinuteBars:bars5m,flow:{...flow,windowStartAt:new Date(c.eligibleAt-1).toISOString()}},
+    bookSamples,now).ok,false,"pre-setup flow must not confirm a later setup");
+});
+
+test("shared observer compares first acceptable quote with confirmation-gated quote without touching strategy books",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"shared-entry-test-"));
+  try{
+    const c=candidate(now-360000),engineBook={pendingSignal:1,pendingSignalTime:c.signalAt,position:null};
+    const observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
+    const makeData=at=>({BTC:{BINANCE_SPOT:{quote:quote(at),
+      oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
+    const first=await observer.tick([c],makeData(now),now);
+    assert.equal(first.changed,true);
+    assert.equal(observer.state.cases[Object.keys(observer.state.cases)[0]].legs.market.status,"OPEN");
+    assert.equal(observer.state.cases[Object.keys(observer.state.cases)[0]].legs.confirmed.status,"WAITING");
+    await observer.tick([c],makeData(now+1000),now+1000);
+    await observer.tick([c],makeData(now+2000),now+2000);
+    const row=Object.values(observer.state.cases)[0];
+    assert.equal(row.legs.confirmed.status,"OPEN");
+    assert.equal(row.legs.market.entryKind,"market");
+    assert.equal(row.legs.confirmed.entryKind,"confirmed");
+    assert.equal(engineBook.pendingSignal,1,"research observer must not mutate source strategy book");
+    assert.equal(observer.report(now+2000).realOrders,false);
+    assert.equal(observer.report(now+2000).paperEntriesCreated,false);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("Bitget parser accepts XAU/XAG UTA books5 snapshots and incremental trade updates only",()=>{
+  const book=parseBitgetExecutionMessage({arg:{instType:"usdt-futures",topic:"books5",symbol:"XAUUSDT"},
+    action:"snapshot",data:[{ts:String(now),seq:"123",a:[["2700","2"],["2701","1"]],
+      b:[["2699","3"],["2698","1"]]}]},now);
+  assert.equal(book.kind,"BOOK");
+  assert.equal(book.quote.venue,"BITGET");
+  assert.equal(book.quote.depthLevels,5);
+  assert.equal(book.quote.bid,2699);
+  assert.equal(book.quote.ask,2700);
+  assert.equal(book.quote.bidQty,4);
+  assert.equal(book.quote.askQty,3);
+  const trades=Array.from({length:8},(_,i)=>({p:String(2700+i),v:"0.1",S:"buy",
+    T:String(now-50000+i*6000),i:String(i+1)}));
+  const update=parseBitgetExecutionMessage({arg:{instType:"usdt-futures",
+    topic:"publicTrade",symbol:"XAUUSDT"},action:"update",data:trades},now);
+  assert.equal(update.kind,"TRADES");
+  assert.equal(update.rows.length,8);
+  const snapshot=parseBitgetExecutionMessage({arg:{instType:"usdt-futures",
+    topic:"publicTrade",symbol:"XAUUSDT"},action:"snapshot",data:trades},now);
+  assert.equal(snapshot.kind,"IGNORED_TRADE_SNAPSHOT");
+  assert.equal(parseBitgetExecutionMessage({arg:{instType:"spot",topic:"publicTrade",
+    symbol:"XAUUSDT"},action:"update",data:trades},now),null);
+});
+
+test("Bitget one-minute flow is directional and waits for a complete forward-only window",()=>{
+  const startedAt=now-120000;
+  const trades=Array.from({length:8},(_,i)=>({time:now-50000+i*6000,receivedAt:now,
+    price:2700+i,size:.1,side:"buy",notional:(2700+i)*.1,id:String(i)}));
+  const long=summarizeBitgetOneMinuteFlow(trades,startedAt,now,1);
+  const short=summarizeBitgetOneMinuteFlow(trades,startedAt,now,-1);
+  assert.equal(long.status,"FLOW_CONFIRMED");
+  assert.equal(long.signal,"BUY_PRESSURE");
+  assert.equal(short.status,"FLOW_CONFLICT");
+  assert.equal(summarizeBitgetOneMinuteFlow(trades,now-30000,now,1).status,"WARMING");
+});

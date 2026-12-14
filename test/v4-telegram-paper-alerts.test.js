@@ -91,7 +91,7 @@ test("V4 Telegram messages contain actual saved stop, target, net PnL and PAPER 
 test("V4 best-policy ranking uses only fully quote-verified net forward trades",()=>{
  const books=ledger();
  attachVerifiedPolicyTrades(books,"V4_TREND_RECLAIM_SHORT",14,6);
- attachVerifiedPolicyTrades(books,"V4_SWEEP_RECLAIM_SHORT",8,12);
+ attachVerifiedPolicyTrades(books,"V4_SWEEP_RECLAIM_SHORT",7,13);
  books.BTC.trades.push({...verifiedV4Trade("V4_TREND_RECLAIM_SHORT","BTC",99,500),
   executionSource:"CLOSED_SPOT_OHLC_FALLBACK"});
  books.ETH.trades.push({...verifiedV4Trade("V4_TREND_RECLAIM_SHORT","ETH",100,500),

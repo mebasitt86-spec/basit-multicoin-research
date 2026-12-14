@@ -1397,8 +1397,134 @@ async function refreshBitgetMetals(){
    contractMinQty:g.instrument?.minQty??null,contractStep:g.instrument?.step??null,minNotional:g.instrument?.minNotional??null,
    signals:g.signals,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
   if(bitgetSilverPaper){try{await bitgetSilverPaper.observe(samples.XAGUSDT?.bars,samples.XAUUSDT?.bars,silverStream.fresh(),Date.now());const g=bitgetSilverPaper.report();console.log("BITGET_SILVER_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrument:g.instrument,instrumentError:g.instrumentError,signals:g.signals,pending:!!g.pending,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_SILVER_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
+
   console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
  }finally{bitgetProbeBusy=false;}
+}
+
+function collectSharedEntryCandidates(now=Date.now()){
+ const rows=[];
+ const addBooks=(engine,books,profiles,{timeframe="30m",venue="BINANCE_SPOT",
+   entryWindowBars=1,entryEnabled=true,maxSpreadBps=18,defaultProfile={}}={})=>{
+  for(const [coin,book] of Object.entries(books??{})){
+   const side=Number(book?.pendingSignal);
+   if(!book||book.position||![1,-1].includes(side))continue;
+   const profile={...defaultProfile,...(profiles?.[coin]??{})};
+   const tf=profile.timeframe??timeframe,step=EXECUTION_STEP_MS[tf];
+   const signalAt=Number(book.pendingSignalTime);
+   const atr=Number(book.pendingSignalAtr??book.pendingEntryPlan?.atr);
+   if(!step||!Number.isSafeInteger(signalAt)||!Number.isFinite(atr)||atr<=0)continue;
+   const plan=book.pendingEntryPlan??null;
+   if(plan&&plan.invalidatedAt!==null&&plan.invalidatedAt!==undefined)continue;
+   const window=entryWindowBars;
+   rows.push({engine,coin,venue,timeframe:tf,side,signalAt,eligibleAt:signalAt+step,
+    expiresAt:signalAt+step*(1+window),horizonMs:step*(profile.maxHoldingBars??32),
+    atr,stopAtr:profile.stopAtr??1.7,targetAtr:profile.targetAtr??3.1,
+    maxSpreadBps,entryEnabled,policy:book.pendingSignalPolicy??null,
+    plan:plan?{stop:plan.stop,target:plan.target,
+      referenceClose:plan.referenceClose,maxChase:plan.maxChase}:null});
+  }
+ };
+ addBooks("V4_ACTIVE",activeV4Paper?.state?.books,activeV4Paper?.state?.profiles,
+  {entryEnabled:!!activeV4Paper,maxSpreadBps:18});
+ addBooks("V4_FREQ_LONG",v4FrequencyChallenger?.state?.books,v4FrequencyChallenger?.state?.profiles,
+  {entryEnabled:!!v4FrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18});
+ addBooks("V4_FREQ_SHORT",v4ShortFrequencyChallenger?.state?.books,v4ShortFrequencyChallenger?.state?.profiles,
+  {entryEnabled:!!v4ShortFrequencyChallenger?.entriesEnabled,entryWindowBars:2,maxSpreadBps:18});
+ addBooks("V5",v5Shadow?.state?.books,null,
+  {timeframe:"1h",defaultProfile:V5_PROFILE,entryEnabled:!!v5Shadow?.entriesEnabled,maxSpreadBps:18});
+ for(const [name,engine] of [["V8",v8Paper],["V8A",v8aPaper],["V8B",v8bPaper],
+   ["V9",v9Paper],["V10",v10Paper],["V11",v11Paper]]){
+  addBooks(name,engine?.state?.books,null,{timeframe:"30m",defaultProfile:V8_PROFILE,
+   entryEnabled:!!engine?.entriesEnabled,maxSpreadBps:18});
+ }
+ if(!activeV4Paper){
+  addBooks("ORIGINAL_BASELINE",store.state?.paper,store.state?.coins,
+   {timeframe:"30m",entryEnabled:PAPER_SPOT_QUOTE_ENTRIES,maxSpreadBps:18});
+ }
+ const silver=bitgetSilverPaper?.state?.pending;
+ if(silver&&Number.isSafeInteger(silver.signalAt)&&now<silver.expiresAt&&
+   [1,-1].includes(Number(silver.side))&&Number.isFinite(Number(silver.atr))){
+  rows.push({engine:"XAG_BITGET_RELATIVE",coin:"XAG",venue:"BITGET",timeframe:"15m",
+   side:Number(silver.side),signalAt:silver.signalAt,eligibleAt:silver.signalAt+900000,
+   expiresAt:silver.expiresAt,horizonMs:8*3600000,atr:Number(silver.atr),
+   stopAtr:1.5,targetAtr:3.1,maxSpreadBps:8,entryEnabled:true,policy:silver.policy??null,
+   plan:{stop:silver.stop,target:silver.target,referenceClose:silver.reference}});
+ }
+ for(const [id,candidate] of sharedMetalSignals){
+  if(now<candidate.expiresAt)rows.push(candidate);else sharedMetalSignals.delete(id);
+ }
+ return rows;
+}
+const sharedExecutionContextCache=new Map();
+let sharedEntryRefreshBusy=false,lastSharedEntryLogAt=0,sharedEntryLastError=null;
+async function loadSharedExecutionCandles(coin,venue,now){
+ const key=venue+":"+coin,prior=sharedExecutionContextCache.get(key);
+ if(prior&&now-prior.at<15000)return prior;
+ if(prior?.busy)return prior.promise;
+ const row={at:now,busy:true,oneMinuteBars:null,fiveMinuteBars:null,error:null};
+ row.promise=(async()=>{
+  try{
+   const values=venue==="BITGET"?
+    await Promise.all([fetchBitgetExecutionCandles(coin+"USDT","1m"),
+      fetchBitgetExecutionCandles(coin+"USDT","5m")]):
+    await Promise.all([fetchCandles(coin,"1m",100,{noCache:true,now}),
+      fetchCandles(coin,"5m",100,{noCache:true,now})]);
+   row.oneMinuteBars=values[0];row.fiveMinuteBars=values[1];
+  }catch(err){row.error=String(err?.message??err).slice(0,140);}
+  row.busy=false;row.at=Date.now();delete row.promise;sharedExecutionContextCache.set(key,row);
+  return row;
+ })();
+ sharedExecutionContextCache.set(key,row);
+ return row.promise;
+}
+async function refreshSharedEntryResearch(){
+ if(!sharedEntryExecution||sharedEntryRefreshBusy)return;
+ sharedEntryRefreshBusy=true;
+ const now=Date.now();
+ try{
+  const candidates=collectSharedEntryCandidates(now);
+  const feeds=[...candidates];
+  for(const c of Object.values(sharedEntryExecution.state?.cases??{})){
+   if(!["CLOSED","EXPIRED","INVALIDATED"].includes(c.status)&&now<c.expiresAt+c.horizonMs)
+    feeds.push(c);
+  }
+  const keys=[...new Map(feeds.map(c=>[c.venue+":"+c.coin,{coin:c.coin,venue:c.venue}])).values()];
+  for(let i=0;i<keys.length;i+=4)
+   await Promise.all(keys.slice(i,i+4).map(x=>loadSharedExecutionCandles(x.coin,x.venue,now)));
+  const marketData={};
+  for(const {coin,venue} of keys){
+   const cache=sharedExecutionContextCache.get(venue+":"+coin)??{};
+   let quote=null,flowBySide={};
+   if(venue==="BINANCE_SPOT"){
+    const q=quoteObserver.quotes.get(coin);
+    if(q)quote={...q,venue:"BINANCE_SPOT",depthLevels:1,depthMode:"BINANCE_BOOKTICKER_L1"};
+    const footprint=quoteObserver.footprint.snapshot(coin,now,q);
+    const startAt=footprint?.windows?.["1m"]?.startAt??null;
+    flowBySide={
+     LONG:{...(footprint?.entryFlow1m?.LONG??{}),windowStartAt:startAt},
+     SHORT:{...(footprint?.entryFlow1m?.SHORT??{}),windowStartAt:startAt}
+    };
+   }else{
+    const symbol=coin+"USDT";quote=bitgetEntryStream.quote(symbol,now);
+    flowBySide={LONG:bitgetEntryStream.flow(symbol,1,now),
+     SHORT:bitgetEntryStream.flow(symbol,-1,now)};
+   }
+   marketData[coin]??={};
+   marketData[coin][venue]={quote,flowBySide,
+    oneMinuteBars:cache.oneMinuteBars,fiveMinuteBars:cache.fiveMinuteBars,
+    contextError:cache.error??null};
+  }
+  await sharedEntryExecution.tick(candidates,marketData,now);
+  sharedEntryLastError=null;
+  if(now-lastSharedEntryLogAt>=60000){
+   lastSharedEntryLogAt=now;
+   console.log("SHARED_ENTRY_EXECUTION_HEALTH "+JSON.stringify(sharedEntryExecution.report(now)));
+  }
+ }catch(err){
+  sharedEntryLastError=String(err?.message??err).slice(0,150);
+  console.warn("SHARED_ENTRY_EXECUTION_WARNING "+sharedEntryLastError);
+ }finally{sharedEntryRefreshBusy=false;}
 }
 let matchedExitReview=null,closedTradeReview=null,blockedOutcomeAudit=null,unfilledShortAudit=null,blockedOutcomeBusy=false,lastBlockedOutcomeBoundary=null;
 async function refreshBlockedOutcomeAudit(){

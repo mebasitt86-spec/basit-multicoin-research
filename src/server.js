@@ -1388,10 +1388,16 @@ async function refreshBitgetMetals(){
     const sig=goldBitgetSignal(goldBars);
     if(sig?.side===1||sig?.side===-1){
      const signalId=["XAU_BITGET_GOLD",latestGold.time,sig.side,sig.policy??""].join("|");
-     sharedMetalSignals.set(signalId,{engine:"XAU_BITGET_GOLD",coin:"XAU",venue:"BITGET",
-      timeframe:"30m",side:sig.side,signalAt:latestGold.time,eligibleAt:latestGold.time+1800000,
-      expiresAt:latestGold.time+1800000+300000,horizonMs:8*3600000,atr:sig.atr,
-      stopAtr:1.7,targetAtr:3.1,maxSpreadBps:3.5,entryEnabled:true,policy:sig.policy??null});
+     if(!bitgetGoldPaper.state.position){
+      const meta=bitgetGoldPaper.instrument;
+      sharedMetalSignals.set(signalId,{engine:"XAU_BITGET_GOLD",coin:"XAU",venue:"BITGET",
+       timeframe:"30m",side:sig.side,signalAt:latestGold.time,eligibleAt:latestGold.time+1800000,
+       expiresAt:latestGold.time+1800000+300000,horizonMs:8*3600000,atr:sig.atr,
+       stopAtr:1.7,targetAtr:3.1,maxSpreadBps:3.5,entryEnabled:true,policy:sig.policy??null,
+       plan:{observedAt:Date.now()},
+       instrument:meta?{minQty:meta.minQty,step:meta.step,minNotional:meta.minNotional,
+        maxQty:meta.maxQty,precision:meta.precision}:null});
+     }
     }
    }
    const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(goldBars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrumentReady:g.instrumentReady,instrumentError:g.instrumentError,
@@ -1416,13 +1422,21 @@ function collectSharedEntryCandidates(now=Date.now()){
    const atr=Number(book.pendingSignalAtr??book.pendingEntryPlan?.atr);
    if(!step||!Number.isSafeInteger(signalAt)||!Number.isFinite(atr)||atr<=0)continue;
    const plan=book.pendingEntryPlan??null;
+   const requiresAnchoredPlan=(engine==="V4_ACTIVE"&&
+     Number.isSafeInteger(activeV4Paper?.state?.anchoredEntryAt)&&
+     signalAt+step>activeV4Paper.state.anchoredEntryAt)||
+     engine==="V8A"||engine==="V8B";
+   if(requiresAnchoredPlan&&!plan)continue;
    if(plan&&plan.invalidatedAt!==null&&plan.invalidatedAt!==undefined)continue;
    const window=entryWindowBars;
+   let expiresAt=signalAt+step*(1+window);
+   if((engine==="V8A"||engine==="V8B")&&Number.isSafeInteger(plan?.observedAt))
+     expiresAt=Math.min(expiresAt,plan.observedAt+15*60*1000);
    rows.push({engine,coin,venue,timeframe:tf,side,signalAt,eligibleAt:signalAt+step,
-    expiresAt:signalAt+step*(1+window),horizonMs:step*(profile.maxHoldingBars??32),
+    expiresAt,horizonMs:step*(profile.maxHoldingBars??32),
     atr,stopAtr:profile.stopAtr??1.7,targetAtr:profile.targetAtr??3.1,
     maxSpreadBps,entryEnabled,policy:book.pendingSignalPolicy??null,
-    plan:plan?{stop:plan.stop,target:plan.target,
+    plan:plan?{observedAt:plan.observedAt,stop:plan.stop,target:plan.target,
       referenceClose:plan.referenceClose,maxChase:plan.maxChase}:null});
   }
  };
@@ -1462,10 +1476,14 @@ function collectSharedEntryCandidates(now=Date.now()){
    side:Number(silver.side),signalAt:silver.signalAt,eligibleAt:silver.signalAt+900000,
    expiresAt:silver.expiresAt,horizonMs:8*3600000,atr:Number(silver.atr),
    stopAtr:1.5,targetAtr:3.1,maxSpreadBps:8,entryEnabled:true,policy:silver.policy??null,
-   plan:{stop:silver.stop,target:silver.target,referenceClose:silver.reference}});
+   plan:{observedAt:silver.observedAt,stop:silver.stop,target:silver.target,referenceClose:silver.reference},
+   instrument:bitgetSilverPaper?.meta?{minQty:bitgetSilverPaper.meta.minQty,
+    step:bitgetSilverPaper.meta.step,minNotional:bitgetSilverPaper.meta.minNotional,
+    maxQty:Number.MAX_SAFE_INTEGER,precision:bitgetSilverPaper.meta.precision}:null});
  }
  for(const [id,candidate] of sharedMetalSignals){
-  if(now<candidate.expiresAt)rows.push(candidate);else sharedMetalSignals.delete(id);
+  if(now<candidate.expiresAt&&!bitgetGoldPaper?.state?.position)rows.push(candidate);
+  else if(now>=candidate.expiresAt)sharedMetalSignals.delete(id);
  }
  return rows;
 }

@@ -1462,6 +1462,9 @@ function collectSharedEntryCandidates(now=Date.now()){
    const requiresAnchoredPlan=(engine==="V4_ACTIVE"&&
      Number.isSafeInteger(activeV4Paper?.state?.anchoredEntryAt)&&
      signalAt+step>activeV4Paper.state.anchoredEntryAt)||
+     (engine==="V5"&&v5Shadow?.reclaim===true&&
+      Number.isSafeInteger(v5Shadow.state?.reclaimAt)&&
+      signalAt+step>v5Shadow.state.reclaimAt)||
      engine==="V8A"||engine==="V8B";
    const window=entryWindowBars;
    let expiresAt=signalAt+step*(1+window);

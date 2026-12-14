@@ -55,6 +55,7 @@ import {BinanceDepthObserver} from "./binance-depth-observer.js";
 import {SpotLeverageOverlay} from "./spot-leverage-overlay.js";
 import {SpotLeverageFlowExitShadow} from "./spot-leverage-flow-exit-shadow.js";
 import {V8SpotStructureLeverageChallenger} from "./v8-leverage-challenger.js";
+import {V4HighConvictionLeverageWallet} from "./v4-high-conviction-leverage.js";
 import {applySpotPaperExit} from "./spot-paper-exit.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
 import {originalLossRiskReport} from "./original-loss-risk-guard.js";
@@ -627,6 +628,12 @@ if(activeV4Paper&&v8Paper){
  catch(err){v8LeverageChallengerInitError=String(err?.message??err).slice(0,150);
   console.warn("V8_LEVERAGE_CHALLENGER_INIT_WARNING "+v8LeverageChallengerInitError);}
 }
+let v4HighConvictionWallet=null,v4HighConvictionWalletInitError=null;
+if(activeV4Paper){
+ try{v4HighConvictionWallet=await new V4HighConvictionLeverageWallet(process.env.DATA_DIR).init();}
+ catch(err){v4HighConvictionWalletInitError=String(err?.message??err).slice(0,150);
+  console.warn("V4_HIGH_CONVICTION_WALLET_INIT_WARNING "+v4HighConvictionWalletInitError);}
+}
 
 console.log("DEDICATED_PAPER_SPOT_ROUTE_AUDIT "+JSON.stringify({
   suiCanaryEnabled:!!suiCanary,
@@ -662,8 +669,8 @@ const allDeskGroups=()=>({V4:{books:activeV4Paper?.state?.books,costs:DEFAULT_CO
 let spotLeverageSyncBusy=false;
 let lastSpotLeverageOutcomeSignature=null;
 async function syncSpotLeverageOverlay(){
- if(spotLeverageSyncBusy||!activeV4Paper||!v8Paper||
-    (!spotLeverageOverlay&&!v8LeverageChallenger))return;
+ if(spotLeverageSyncBusy||!activeV4Paper||
+    (!spotLeverageOverlay&&!v8LeverageChallenger&&!v4HighConvictionWallet))return;
  spotLeverageSyncBusy=true;
  try{
   const now=Date.now();
@@ -687,6 +694,15 @@ async function syncSpotLeverageOverlay(){
    await v8LeverageChallenger.sync({books:v8Paper.state.books,
     quotes:quoteObserver.quotes,footprints,now});
   }catch(err){console.warn("V8_LEVERAGE_CHALLENGER_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
+  if(v4HighConvictionWallet)try{
+   const result=await v4HighConvictionWallet.sync({
+    books:activeV4Paper.state.books,quotes:quoteObserver.quotes,footprints,now
+   });
+   if(result.changed)console.log("V4_HIGH_CONVICTION_WALLET_SYNC "+JSON.stringify({
+    at:new Date(now).toISOString(),open:result.open,closed:result.closed,
+    paperOnly:true,realOrders:false
+   }));
+  }catch(err){console.warn("V4_HIGH_CONVICTION_WALLET_SYNC_WARNING "+String(err?.message??err).slice(0,150));}
  }catch(err){console.warn("SPOT_LEVERAGE_OBSERVATION_WARNING "+String(err?.message??err).slice(0,150));}
  finally{spotLeverageSyncBusy=false;}
 }
@@ -2304,6 +2320,13 @@ const server=http.createServer(async(req,res)=>{
        quoteFresh:!!goldForward.freshQuote(),
        source:"BINANCE_XAU_FUTURES",realOrders:false
       }});
+    if((url.pathname==="/leverage-pro"||url.pathname==="/high-conviction-leverage")&&req.method==="GET"){
+      const html=await readFile(join(ROOT,"public","high-conviction-leverage.html"));
+      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
+        "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+        "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
+      return res.end(html);
+    }
     if((url.pathname==="/leverage"||url.pathname==="/leverage-trading")&&req.method==="GET"){
       const html=await readFile(join(ROOT,"public","leverage.html"));
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
@@ -2316,7 +2339,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='; style-src-attr 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
       return res.end(html);
     }
-    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js","/active-v4.js","/active-v4.css","/futures-leverage-lab.js","/leverage.js","/leverage-analytics.js","/leverage.css"].includes(url.pathname)&&req.method==="GET"){
+    if(["/app.js","/coin-ledger.js","/style.css","/trading-chart.js","/vendor/lightweight-charts.js","/active-v4.js","/active-v4.css","/futures-leverage-lab.js","/leverage.js","/leverage-analytics.js","/leverage.css"," /high-conviction-leverage.js","/high-conviction-leverage.css"].includes(url.pathname)&&req.method==="GET"){
       let asset;
       if(url.pathname==="/vendor/lightweight-charts.js"){
         // Self-hosted chart bundle. Nixpacks/build providers do not always run
@@ -2335,6 +2358,23 @@ const server=http.createServer(async(req,res)=>{
     if(!authorized(req))return json(res,401,{error:"Authorization required: enter ADMIN_TOKEN in dashboard"});
     // Protected active V4-only API. It never includes archived records,
     // any Original/Challenger trade or any historical backtest fill.
+    if(req.method==="GET"&&url.pathname==="/api/paper/v4/high-conviction-leverage"){
+      if(!activeV4Paper||!v4HighConvictionWallet)
+        return json(res,503,{error:"V4 high-conviction paper wallet is unavailable",
+          initError:v4HighConvictionWalletInitError});
+      await syncSpotLeverageOverlay();
+      const now=Date.now();
+      const wallet=v4HighConvictionWallet.snapshot({quotes:quoteObserver.quotes,now});
+      if(wallet.mode!=="V4_HIGH_CONVICTION_LEVERAGE_WALLET"||
+        wallet.executionMode!=="PAPER_ONLY"||wallet.paperOnly!==true||
+        wallet.realOrders!==false||wallet.liveExecutionEnabled!==false||
+        wallet.spotOnly!==true||wallet.calibratedWinProbability!==false||
+        !Array.isArray(wallet.positions)||!Array.isArray(wallet.closed)||!Array.isArray(wallet.denied))
+        return json(res,503,{error:"High-conviction wallet paper-only validation failed"});
+      return json(res,200,{mode:"V4_HIGH_CONVICTION_LEVERAGE_PAGE",
+        asOf:wallet.asOf,executionMode:"PAPER_ONLY",paperOnly:true,
+        realOrders:false,liveExecutionEnabled:false,futuresDataUsed:false,wallet});
+    }
     if(req.method==="GET"&&url.pathname==="/api/paper/v4/leverage"){
       if(!activeV4Paper||!v8Paper||!spotLeverageOverlay)
         return json(res,503,{error:"V4/V8 Spot leverage overlay is unavailable",

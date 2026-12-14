@@ -83,6 +83,107 @@ test("source capacity mirrors the separate V8 original and expansion position li
   assert.equal(v5.reason,"V5_SHADOW_TWO_POSITION_LIMIT");
 });
 
+test("shared admission mirrors V4 total, same-side, pilot and historical policy gates",()=>{
+  const twoShorts={BTC:{position:{side:-1}},ETH:{position:{side:-1}}};
+  const thirdPilot=sourceEntryCapacity({engine:"V4_ACTIVE",books:twoShorts,
+    book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
+  assert.equal(thirdPilot.available,true);
+  assert.equal(thirdPilot.pilot,true);
+  assert.equal(thirdPilot.sameSideOpenPositions,2);
+  assert.equal(thirdPilot.maxOpenPositions,4);
+  const fourOpen={BTC:{position:{side:-1}},ETH:{position:{side:-1}},
+    SOL:{position:{side:1}},XRP:{position:{side:1}}};
+  const totalBlocked=sourceEntryCapacity({engine:"V4_ACTIVE",books:fourOpen,
+    book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
+  assert.equal(totalBlocked.available,false);
+  assert.equal(totalBlocked.capacityBlocked,true);
+  assert.equal(totalBlocked.reason,"V4_PORTFOLIO_POSITION_LIMIT");
+  const blockedLong=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
+    book:{coin:"BTC",pendingSignal:1,pendingSignalPolicy:"V4_TREND_RECLAIM_LONG"}});
+  assert.equal(blockedLong.available,false);
+  assert.equal(blockedLong.capacityBlocked,false);
+  assert.equal(blockedLong.reason,"V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
+  const wrongSide=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
+    book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_LONG"}});
+  assert.equal(wrongSide.available,false);
+  assert.equal(wrongSide.capacityBlocked,false);
+  assert.equal(wrongSide.reason,"POLICY_SIDE_MISMATCH_FAIL_CLOSED");
+});
+
+test("shared admission mirrors every remaining global challenger position cap",()=>{
+  const v4Freq=sourceEntryCapacity({engine:"V4_FREQ_LONG",books:{
+    BTC:{position:{}},ETH:{position:{}},SOL:{position:{}},XRP:{position:{}}
+  }});
+  assert.equal(v4Freq.available,false);
+  assert.equal(v4Freq.maxOpenPositions,4);
+  assert.equal(v4Freq.reason,"V4_FREQUENCY_MAX_OPEN_POSITIONS");
+  const v3=sourceEntryCapacity({engine:"SELECTIVE_REVERSAL_V3",books:{
+    LINK:{position:{}},DOGE:{position:{}},XRP:{pendingSignal:-1}
+  }});
+  assert.equal(v3.available,false);
+  assert.equal(v3.maxOpenPositions,2);
+  assert.equal(v3.reason,"V3_FORWARD_CAPACITY_REACHED");
+  const failedLong=sourceEntryCapacity({engine:"FAILED_LONG_PILOT",books:{
+    SOL:{position:{}},UNI:{position:{}},NEAR:{pendingSignal:-1}
+  }});
+  assert.equal(failedLong.available,false);
+  assert.equal(failedLong.maxOpenPositions,2);
+  assert.equal(failedLong.reason,"FAILED_LONG_PILOT_TWO_POSITION_LIMIT");
+  const shortRegime=sourceEntryCapacity({engine:"STRICT_SHORT_REGIME",books:{
+    LINK:{position:{}},NEAR:{position:{}}
+  }});
+  assert.equal(shortRegime.available,true);
+  assert.equal(shortRegime.maxOpenPositions,null,
+    "source has no portfolio-wide cap; per-market book position is checked separately");
+});
+
+test("source direction pause is not mislabeled as a position capacity limit",()=>{
+  const longOnly=sourceEntryCapacity({engine:"UNLIMITED_MARKET",book:{pendingSignal:-1},
+    allowedSides:[1]});
+  assert.equal(longOnly.available,false);
+  assert.equal(longOnly.capacityBlocked,false);
+  assert.equal(longOnly.reason,"SOURCE_ENGINE_DIRECTION_NOT_ALLOWED");
+});
+
+test("source-admission-blocked setup censors both comparison legs and excludes PnL",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"shared-entry-admission-test-"));
+  try{
+    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
+    const makeData=at=>({BTC:{BINANCE_SPOT:{quote:quote(at),
+      book:{...quote(at),depthLevels:5,bidNotional:10000,askNotional:2000},
+      oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
+    await observer.tick([c],makeData(now),now);
+    const key=Object.keys(observer.state.cases)[0];
+    assert.equal(observer.state.cases[key].legs.market.status,"OPEN");
+    await observer.tick([{...c,sourceAdmissionBlocked:true,
+      sourceAdmissionReason:"SOURCE_ENTRY_PLAN_MISSING",
+      sourceAdmission:{scope:"ANCHORED_ENTRY_PLAN"}}],{},now+1000);
+    const row=observer.state.cases[key];
+    assert.equal(row.status,"INVALIDATED");
+    assert.equal(row.censorReason,"SOURCE_ENGINE_ADMISSION_BLOCKED");
+    assert.equal(row.sourceAdmissionReason,"SOURCE_ENTRY_PLAN_MISSING");
+    assert.equal(row.legs.market.status,"INVALIDATED");
+    assert.equal(row.legs.confirmed.status,"INVALIDATED");
+    const report=observer.report(now+1000);
+    assert.equal(report.sourceAdmissionInvalidated,1);
+    assert.equal(report.sourceCapacityInvalidated,0);
+    assert.equal(report.byEngine.V4_ACTIVE.market.closed,0);
+    assert.equal(report.byEngine.V4_ACTIVE.market.invalidated,1);
+    assert.equal(report.realOrders,false);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("server collector exposes all-engine admission exclusions without changing source entry methods",async()=>{
+  const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+  assert.match(source,/sourceAdmissionBlocked:true/);
+  assert.match(source,/entryPausedByEngine/);
+  assert.match(source,/SOURCE_ENTRY_PLAN_MISSING/);
+  assert.match(source,/v4FrequencyChallenger\?\.allowedSides/);
+  assert.match(source,/bitgetSilverPaper\?\.state\?\.position/);
+  assert.match(source,/candidates\.filter\(c=>!c\.sourceCapacityBlocked&&!c\.sourceAdmissionBlocked\)/);
+  assert.match(source,/activeV4Paper\.observedQuote/);
+});
+
 test("source-capacity-blocked setup censors both comparison legs without counting a trade",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"shared-entry-capacity-test-"));
   try{

@@ -15,7 +15,9 @@ import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS,ACTIVE_V4_
 import {V4FrequencyChallenger,V4ShortFrequencyChallenger,V4_FREQUENCY_COINS} from "./v4-frequency-challenger.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
-import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
+import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,
+ V8_FORWARD_COINS,V8_EXPANSION_COINS} from "./v8-forward-paper.js";
+import {sourceEntryCapacity} from "./shared-entry-capacity.js";
 import {V8_COSTS,V8_PROFILE} from "./v8-market-retest.js";
 import {V5_PROFILE} from "./v5-1h-expansion-research.js";
 import {v10IndependentSignalSeries} from "./v10-adaptive.js";

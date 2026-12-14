@@ -1441,6 +1441,24 @@ function collectSharedEntryCandidates(now=Date.now()){
     continue;
    }
    const plan=book.pendingEntryPlan??null;
+   // The comparator models fixed stop/target exits. SUI/NIGHT source books use
+   // close-updated ATR trails, so do not score a mismatched exit model.
+   if(profile.exitMode==="atr_trail"){
+    diagnostics.excludedByEngine[engine]??={};
+    diagnostics.excludedByEngine[engine].SOURCE_EXIT_MODEL_UNSUPPORTED_ATR_TRAIL=
+      (diagnostics.excludedByEngine[engine].SOURCE_EXIT_MODEL_UNSUPPORTED_ATR_TRAIL??0)+1;
+    const detail={scope:"EXIT_MODEL",exitMode:profile.exitMode};
+    diagnostics.admissionBlockedMarkets.push({engine,coin,side:side===1?"LONG":"SHORT",
+      reason:"SOURCE_EXIT_MODEL_UNSUPPORTED_ATR_TRAIL",signalAt,...detail});
+    rows.push({engine,coin,venue,timeframe:tf,side,signalAt,
+      eligibleAt:signalAt+step,expiresAt:signalAt+step*(1+entryWindowBars),
+      horizonMs:step*(profile.maxHoldingBars??32),atr,
+      stopAtr:profile.stopAtr??1.7,targetAtr:profile.targetAtr??3.1,
+      maxSpreadBps,entryEnabled,policy:book.pendingSignalPolicy??null,
+      sourceAdmissionBlocked:true,sourceAdmissionReason:"SOURCE_EXIT_MODEL_UNSUPPORTED_ATR_TRAIL",
+      sourceAdmission:detail});
+    continue;
+   }
    const requiresAnchoredPlan=(engine==="V4_ACTIVE"&&
      Number.isSafeInteger(activeV4Paper?.state?.anchoredEntryAt)&&
      signalAt+step>activeV4Paper.state.anchoredEntryAt)||
@@ -1559,6 +1577,7 @@ function collectSharedEntryCandidates(now=Date.now()){
   else if(!silverMeta||silverMeta.symbol!=="XAGUSDT"||silverMeta.category!=="USDT-FUTURES"||
     !Number.isSafeInteger(silverMeta.checkedAt)||now<silverMeta.checkedAt||
     now-silverMeta.checkedAt>6*3600000)silverBlock="SOURCE_INSTRUMENT_RULES_UNVERIFIED";
+  else silverBlock="SOURCE_FUNDING_RESERVE_MODEL_UNSUPPORTED";
   if(silverBlock){
    diagnostics.excludedByEngine.XAG_BITGET_RELATIVE??={};
    diagnostics.excludedByEngine.XAG_BITGET_RELATIVE[silverBlock]=
@@ -1584,6 +1603,7 @@ function collectSharedEntryCandidates(now=Date.now()){
   const goldRiskBlocked=todaysGoldTrades.length>=5||
     dailyGoldNet<=-Number(goldState?.initialCapital??1000)*.005||dailyGoldLosses>=3;
   const goldBlock=bitgetGoldPaper?.disabled?"SOURCE_ENGINE_DISABLED":
+    goldState?.position?"SOURCE_COIN_POSITION_ALREADY_OPEN":
     !validGoldInstrument(goldMeta,now)?"SOURCE_INSTRUMENT_RULES_UNVERIFIED":
     goldRiskBlocked?"XAU_DAILY_RISK_LIMIT":null;
   if(goldBlock){

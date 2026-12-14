@@ -48,6 +48,7 @@ import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
+import {BinanceDepthObserver} from "./binance-depth-observer.js";
 import {SpotLeverageOverlay} from "./spot-leverage-overlay.js";
 import {SpotLeverageFlowExitShadow} from "./spot-leverage-flow-exit-shadow.js";
 import {V8SpotStructureLeverageChallenger} from "./v8-leverage-challenger.js";
@@ -551,6 +552,7 @@ const quoteObserver=new SpotQuoteObserver({
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });
+const binanceDepthObserver=new BinanceDepthObserver({coins:quoteObserver.coins});
 let v4SpotQuoteFallbackBusy=false,lastV4SpotQuoteFallbackAt=0;
 let v4SpotQuoteFallbackError=null,v4SpotQuoteFallbackUpdatedAt=null;
 let v4SpotQuoteFallbackPausedUntil=0,v4SpotQuoteFallbackRequests=0;
@@ -1528,10 +1530,12 @@ async function refreshSharedEntryResearch(){
   const marketData={};
   for(const {coin,venue} of keys){
    const cache=sharedExecutionContextCache.get(venue+":"+coin)??{};
-   let quote=null,flowBySide={};
+   let quote=null,book=null,flowBySide={};
    if(venue==="BINANCE_SPOT"){
     const q=quoteObserver.quotes.get(coin);
     if(q)quote={...q,venue:"BINANCE_SPOT",depthLevels:1,depthMode:"BINANCE_BOOKTICKER_L1"};
+    // Confirmation requires the separately streamed five-level partial book.
+    book=binanceDepthObserver.snapshot(coin,now);
     const footprint=quoteObserver.footprint.snapshot(coin,now,q);
     const startAt=footprint?.windows?.["1m"]?.startAt??null;
     flowBySide={
@@ -1539,12 +1543,12 @@ async function refreshSharedEntryResearch(){
      SHORT:{...(footprint?.entryFlow1m?.SHORT??{}),windowStartAt:startAt}
     };
    }else{
-    const symbol=coin+"USDT";quote=bitgetEntryStream.quote(symbol,now);
+    const symbol=coin+"USDT";quote=bitgetEntryStream.quote(symbol,now);book=quote;
     flowBySide={LONG:bitgetEntryStream.flow(symbol,1,now),
      SHORT:bitgetEntryStream.flow(symbol,-1,now)};
    }
    marketData[coin]??={};
-   marketData[coin][venue]={quote,flowBySide,
+   marketData[coin][venue]={quote,book,flowBySide,
     oneMinuteBars:cache.oneMinuteBars,fiveMinuteBars:cache.fiveMinuteBars,
     contextError:cache.error??null};
   }
@@ -2481,6 +2485,7 @@ const server=http.createServer(async(req,res)=>{
         initError:sharedEntryExecutionInitError??"NOT_INITIALIZED",
         realOrders:false,paperEntriesCreated:false,activeEntryRulesChanged:false};
       return json(res,200,{...report,lastError:sharedEntryLastError,
+        binanceDepth:binanceDepthObserver.health(Date.now()),
         bitget:bitgetEntryStream.health(Date.now()),
         sourceEngines:["V4_ACTIVE","V4_FREQ_LONG","V4_FREQ_SHORT","V5",
           "V8","V8A","V8B","V9","V10","V11","SELECTIVE_REVERSAL_V3",
@@ -2740,6 +2745,7 @@ server.listen(PORT,HOST,()=>{
      setInterval(()=>{const {rows,...report}=executionResearch.report();console.log("OBSERVED_EXECUTION_HEALTH "+JSON.stringify({...report,silverQuoteHealth:silverStream.health()}));},60000).unref();
    }
    if(sharedEntryExecution){
+     if(PAPER_SPOT_QUOTE_OBSERVER)binanceDepthObserver.start();
      if(METALS_DIRECT_ENABLED)bitgetEntryStream.start();
      const observeSharedEntry=()=>void refreshSharedEntryResearch();
      setTimeout(observeSharedEntry,65000).unref();

@@ -240,7 +240,8 @@ export class SharedEntryExecutionResearch{
           registeredAt:now,registrationLagMs:Math.max(0,now-c.eligibleAt),
           expiresAt:c.expiresAt,horizonMs:c.horizonMs,atr:c.atr,stopAtr:c.stopAtr,
           targetAtr:c.targetAtr,maxSpreadBps:c.maxSpreadBps??null,
-          entryEnabled:c.entryEnabled===true,plan:c.plan??null,levels:null,
+          entryEnabled:c.entryEnabled===true,instrument:c.instrument??null,
+          plan:c.plan??null,levels:null,
           status:"WAITING",bookSamples:[],gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},
           lastUpdatedAt:now,realOrders:false};
         next.cases[id]=row;next.counters.registered++;
@@ -311,12 +312,18 @@ export class SharedEntryExecutionResearch{
     const rows=Object.values(this.state?.cases??{}),metric=legs=>{
       const closed=legs.filter(x=>x.status==="CLOSED"),wins=closed.filter(x=>x.netUSDT>0),
         losses=closed.filter(x=>x.netUSDT<0),gain=wins.reduce((a,x)=>a+x.netUSDT,0),
-        loss=losses.reduce((a,x)=>a+Math.abs(x.netUSDT),0),net=closed.reduce((a,x)=>a+x.netUSDT,0);
+        loss=losses.reduce((a,x)=>a+Math.abs(x.netUSDT),0),net=closed.reduce((a,x)=>a+x.netUSDT,0),
+        stressNet=closed.reduce((a,x)=>a+Number(x.stressNetUSDT??0),0),
+        stressGain=closed.filter(x=>x.stressNetUSDT>0).reduce((a,x)=>a+x.stressNetUSDT,0),
+        stressLoss=closed.filter(x=>x.stressNetUSDT<0).reduce((a,x)=>a+Math.abs(x.stressNetUSDT),0);
       return {closed:closed.length,open:legs.filter(x=>x.status==="OPEN").length,
         expired:legs.filter(x=>x.status==="EXPIRED").length,invalidated:legs.filter(x=>x.status==="INVALIDATED").length,
         wins:wins.length,losses:losses.length,netUSDT:round(net),
         expectancyUSDT:closed.length?round(net/closed.length):null,
         profitFactor:loss>0?round(gain/loss,4):null,
+        stressNetUSDT:round(stressNet),
+        stressExpectancyUSDT:closed.length?round(stressNet/closed.length):null,
+        stressProfitFactor:stressLoss>0?round(stressGain/stressLoss,4):null,
         averageEntryDelayMs:closed.length?round(closed.reduce((a,x)=>a+(x.entryDelayMs??0),0)/closed.length,1):null};
     };
     const grouped={};

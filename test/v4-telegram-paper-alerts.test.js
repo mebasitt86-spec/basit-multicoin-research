@@ -91,7 +91,7 @@ test("V4 Telegram messages contain actual saved stop, target, net PnL and PAPER 
 test("V4 best-policy ranking uses only fully quote-verified net forward trades",()=>{
  const books=ledger();
  attachVerifiedPolicyTrades(books,"V4_TREND_RECLAIM_SHORT",14,6);
- attachVerifiedPolicyTrades(books,"V4_SWEEP_RECLAIM_SHORT",7,13);
+ attachVerifiedPolicyTrades(books,"V4_SWEEP_RECLAIM_SHORT",14,6);
  books.BTC.trades.push({...verifiedV4Trade("V4_TREND_RECLAIM_SHORT","BTC",99,500),
   executionSource:"CLOSED_SPOT_OHLC_FALLBACK"});
  books.ETH.trades.push({...verifiedV4Trade("V4_TREND_RECLAIM_SHORT","ETH",100,500),
@@ -104,7 +104,7 @@ test("V4 best-policy ranking uses only fully quote-verified net forward trades",
  assert.equal(ranking.topPolicy.losses,6);
  assert.equal(ranking.topPolicy.winRatePct,70);
  assert.equal(ranking.topPolicy.profitFactor,7);
- assert.equal(ranking.policies.find(x=>x.policy==="V4_SWEEP_RECLAIM_SHORT").qualifies,false);
+ assert.equal(ranking.policies.some(x=>x.policy==="V4_SWEEP_RECLAIM_SHORT"),false);
  assert.equal(ranking.policyRankingOnly,true);
  assert.equal(ranking.calibratedWinProbability,false);
 });
@@ -122,12 +122,12 @@ test("V4 Telegram marks only the qualified historical top policy, not other poli
  const best=v4TelegramEntryText("LINK",{...opened,policy:"V4_TREND_RECLAIM_SHORT"},"V4",ranking);
  const other=v4TelegramEntryText("LINK",{...opened,policy:"V4_SWEEP_RECLAIM_SHORT"},"V4",ranking);
  const v5=v4TelegramEntryText("BTC",{...opened,policy:"V4_TREND_RECLAIM_SHORT"},"V5",ranking);
- assert.match(best,/⭐ BEST HISTORICAL V4 POLICY/);
+ assert.match(best,/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY/);
  assert.match(best,/20 across 5 coins/);
  assert.match(best,/does not score this coin's current entry/);
- assert.match(other,/NOT THE TOP HISTORICAL POLICY/);
- assert.doesNotMatch(other,/⭐ BEST HISTORICAL V4 POLICY/);
- assert.doesNotMatch(v5,/⭐ BEST HISTORICAL V4 POLICY/);
+ assert.match(other,/OUTSIDE TREND RECLAIM RANKING/);
+ assert.doesNotMatch(other,/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY/);
+ assert.doesNotMatch(v5,/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY/);
 });
 test("already-alerted current V4 position gets one best-policy update without another trade alert",async()=>{
  const env=await setup();try{
@@ -151,8 +151,8 @@ test("already-alerted current V4 position gets one best-policy update without an
   }
   await env.notifier.tick();
   const messages=env.tg.calls.filter(c=>c.method==="sendMessage").map(c=>c.data.text);
-  assert.match(messages.at(-1),/V4 POLICY RANK UPDATE — /);
-  assert.match(messages.at(-1),/⭐ BEST HISTORICAL V4 POLICY — V4_TREND_RECLAIM_SHORT/);
+  assert.match(messages.at(-1),/V4 TREND RECLAIM RANK UPDATE — /);
+  assert.match(messages.at(-1),/⭐ BEST HISTORICAL V4 TREND RECLAIM POLICY — V4_TREND_RECLAIM_SHORT/);
   assert.match(messages.at(-1),/historical policy label only/);
   assert.equal(env.notifier.health().v4BestPolicyUpdatesSent,1);
   assert.equal(env.notifier.health().tradeAlertsSent,1);

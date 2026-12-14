@@ -173,3 +173,10 @@ test("shared execution server collector has no unresolved default coin helper",a
   const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
   assert.equal(source.includes("defaultCoinConfig("),false);
 });
+
+test("shared execution health log exposes Binance depth5 and Bitget books5 stream status",async()=>{
+  const source=await readFile(new URL("../src/server.js",import.meta.url),"utf8");
+  assert.match(source,/binanceDepth:binanceDepthObserver\.health\(now\)/);
+  assert.match(source,/bitget:bitgetEntryStream\.health\(now\)/);
+  assert.match(source,/SHARED_ENTRY_EXECUTION_HEALTH/);
+});

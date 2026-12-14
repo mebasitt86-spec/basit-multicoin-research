@@ -16,7 +16,8 @@ import {V4FrequencyChallenger,V4ShortFrequencyChallenger,V4_FREQUENCY_COINS} fro
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,V8_FORWARD_COINS} from "./v8-forward-paper.js";
-import {V8_COSTS} from "./v8-market-retest.js";
+import {V8_COSTS,V8_PROFILE} from "./v8-market-retest.js";
+import {V5_PROFILE} from "./v5-1h-expansion-research.js";
 import {v10IndependentSignalSeries} from "./v10-adaptive.js";
 import {classifyEntryContext,summarizeEntryContext} from "./v4-entry-context-review.js";
 import {recentClosed,auditClosedCoin,summarizeClosedReview} from "./v4-closed-trade-review.js";
@@ -34,11 +35,13 @@ import {ExpansionObserver} from "./expansion-observer.js";
 import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
 import {FastResearch,compactFastResearchReport,STRUCTURAL_PROFILES} from "./fast-market-research.js";
 import {ObservedStructuralExecution} from "./observed-structural-execution.js";
+import {SharedEntryExecutionResearch,EXECUTION_STEP_MS} from "./shared-entry-execution.js";
+import {BitgetEntryMarketStream,fetchBitgetExecutionCandles} from "./bitget-entry-market-stream.js";
 import {SpotVenueObserver,ExactExitDepthObserver} from "./spot-venue-depth-research.js";
 import {SpotVenueEvidence} from "./spot-venue-evidence.js";
 import {activeCorrelationRisk} from "./active-correlation-risk.js";
 import {MetalsResearchObserver} from "./metals-research-observer.js";
-import {BitgetGoldPaper} from "./bitget-gold-paper.js";
+import {BitgetGoldPaper,goldBitgetSignal} from "./bitget-gold-paper.js";
 import {BitgetSilverPaper} from "./bitget-silver-paper.js";
 import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {DerivativeContext} from "./derivative-context.js";
@@ -232,6 +235,9 @@ let structuralResearch=null,structuralResearchInitError=null;
 if(activeV4Paper){try{structuralResearch=await new FastResearch(process.env.DATA_DIR,{structural:true}).init();}catch(err){structuralResearchInitError=String(err?.message??err).slice(0,120);console.warn("STRUCTURAL_RESEARCH_INIT_WARNING "+structuralResearchInitError);}}
 let executionResearch=null,executionResearchInitError=null;
 if(structuralResearch){try{executionResearch=await new ObservedStructuralExecution(process.env.DATA_DIR).init();}catch(err){executionResearchInitError=String(err?.message??err).slice(0,120);console.warn("EXECUTION_RESEARCH_INIT_WARNING "+executionResearchInitError);}}
+let sharedEntryExecution=null,sharedEntryExecutionInitError=null;
+if(activeV4Paper){try{sharedEntryExecution=await new SharedEntryExecutionResearch(process.env.DATA_DIR).init();}
+ catch(err){sharedEntryExecutionInitError=String(err?.message??err).slice(0,150);console.warn("SHARED_ENTRY_EXECUTION_INIT_WARNING "+sharedEntryExecutionInitError);}}
 let derivativeContext=null,derivativeContextInitError=null;
 if(activeV4Paper){
  try{derivativeContext=await new DerivativeContext(process.env.DATA_DIR).init();}

@@ -280,6 +280,9 @@ export class SharedEntryExecutionResearch{
             row.lastUpdatedAt=now;changed=true;}
           if(row.status==="EXPIRED")continue;
         }
+        // Never let an eligible setup fill before its signal candle has closed.
+        if(now<row.eligibleAt||!Number.isSafeInteger(q?.receivedAt)||q.receivedAt<row.eligibleAt)
+          continue;
         if(!quoteValid(q,row.coin,row.venue,now)){
           if(q)row.gateCounts.STALE_OR_INVALID_QUOTE=(row.gateCounts.STALE_OR_INVALID_QUOTE??0)+1;
           continue;
@@ -296,7 +299,8 @@ export class SharedEntryExecutionResearch{
         const sample={receivedAt:book?.receivedAt,bidQty:book?.bidDepthQty??book?.bidQty,
           askQty:book?.askDepthQty??book?.askQty,bidNotional:book?.bidNotional??null,
           askNotional:book?.askNotional??null,depthLevels:book?.depthLevels??0};
-        if(!row.bookSamples.some(x=>x.receivedAt===sample.receivedAt)&&
+        if(Number.isSafeInteger(sample.receivedAt)&&sample.receivedAt>=row.eligibleAt&&
+          sample.depthLevels>=5&&!row.bookSamples.some(x=>x.receivedAt===sample.receivedAt)&&
           (!row.bookSamples.length||sample.receivedAt-row.bookSamples.at(-1).receivedAt>=400)){
           row.bookSamples.push(sample);row.bookSamples=row.bookSamples.filter(x=>now-x.receivedAt<=7000).slice(-5);
           changed=true;

@@ -71,7 +71,7 @@ function flowAllows(flow,candidate){
 }
 function depthSamplesAllow(rows,side,now){
   const valid=rows.filter(x=>Number.isSafeInteger(x.receivedAt)&&now>=x.receivedAt&&
-    now-x.receivedAt<=5000&&
+    now-x.receivedAt<=5000&&Number.isInteger(x.depthLevels)&&x.depthLevels>=5&&
     [x.bidNotional??x.bidQty,x.askNotional??x.askQty].every(v=>finite(v)&&v>=0)&&
     (x.bidNotional??x.bidQty)+(x.askNotional??x.askQty)>0).slice(-3);
   if(valid.length<3)return {ok:false,reason:"WAIT_THREE_BOOK_SAMPLES",samples:valid.length};

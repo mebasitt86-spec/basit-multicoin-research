@@ -75,6 +75,19 @@ test("shared observer compares first acceptable quote with confirmation-gated qu
     assert.equal(engineBook.pendingSignal,1,"research observer must not mutate source strategy book");
     assert.equal(observer.report(now+2000).realOrders,false);
     assert.equal(observer.report(now+2000).paperEntriesCreated,false);
+    const exitData=makeData(now+3000);
+    exitData.BTC.BINANCE_SPOT.quote={...quote(now+3000),bid:103.1,ask:103.12};
+    await observer.tick([],exitData,now+3000);
+    const report=observer.report(now+3000);
+    assert.equal(report.byEngine.V4_ACTIVE.market.closed,1);
+    assert.equal(report.byEngine.V4_ACTIVE.confirmed.closed,1);
+    assert.ok(report.byEngine.V4_ACTIVE.market.feesUSDT>0);
+    assert.ok(report.byEngine.V4_ACTIVE.market.slippageCostUSDT>0);
+    assert.ok(report.byEngine.V4_ACTIVE.market.winRatePct>0);
+    assert.ok(report.byEngineAndMarket["V4_ACTIVE|BINANCE_SPOT|BTC"]);
+    const restarted=await new SharedEntryExecutionResearch(dir,{clock:()=>now+4000}).init();
+    assert.equal(restarted.report(now+4000).byEngine.V4_ACTIVE.market.closed,1,
+      "the independent research ledger must survive a restart");
   }finally{await rm(dir,{recursive:true,force:true});}
 });
 

@@ -350,7 +350,7 @@ test("initial welcome failure is retried without replaying baseline trades",asyn
 test("hourly status is a real non-trade message, rate-limited and persisted across restart",async()=>{
  let now=when;
  const env=await setup({statusIntervalMinutes:60,clock:()=>now});try{
-  Object.assign(env.snapshot,{coinsInitialized:28,openPositions:0,
+  Object.assign(env.snapshot,{coinsConfigured:31,coinsInitialized:31,openPositions:0,
    closedTradesRetained:0,allCoinIndependentRealizedNetUSDT:0,
    forwardSignalFunnel:{total:{signals:0,policyBlockedSignals:6,paperEntries:0,paperExits:0,pending:0}}});
   await env.notifier.tick();
@@ -358,6 +358,7 @@ test("hourly status is a real non-trade message, rate-limited and persisted acro
   assert.equal(env.notifier.health().tradeAlertsSent,0);
   const status=env.tg.calls.filter(x=>x.method==="sendMessage").at(-1).data.text;
   assert.match(status,/STATUS — NOT A TRADE/);
+  assert.match(status,/V4 markets initialized: 31 \/ 31/);
   assert.match(status,/blocked: 6/);
   assert.match(status,/no trade alert is expected/);
   assert.doesNotMatch(status,/TRADE OPENED/);

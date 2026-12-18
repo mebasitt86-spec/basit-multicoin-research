@@ -96,6 +96,12 @@ test("shared admission mirrors V4 unlimited global capacity and historical polic
  assert.equal(third.scope,"V4_ACTIVE_PER_MARKET_ONLY");
  assert.equal(third.capacityBlocked,false);
  assert.equal(third.minimumNetReferenceR,1.45);
+ const alreadyOpen=sourceEntryCapacity({engine:"V4_ACTIVE",coin:"BTC",
+  books:{BTC:{position:{side:-1}},ETH:{position:{side:-1}}},
+  book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"}});
+ assert.equal(alreadyOpen.available,false);
+ assert.equal(alreadyOpen.capacityBlocked,false);
+ assert.equal(alreadyOpen.reason,"V4_MARKET_ALREADY_OPEN");
  const ordinaryShort=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
   book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"}});
  assert.equal(ordinaryShort.available,true);

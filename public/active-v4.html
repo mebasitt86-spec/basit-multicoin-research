@@ -306,12 +306,16 @@
        <p class="fine">Sign in to view actual V4 closed-bar signals and entry blockers.</p>
       </div>
     </section>
-    <section class="panel">
-    <section class="panel" aria-label="V4 ten-second fast micro entry research">
-      <div class="panel-header"><div><small>FAST ENTRY HYPOTHESIS · SHADOW ONLY</small><h2>10-second micro confirmation</h2></div><strong id="v4TenSecondStatus">Waiting for Spot flow</strong></div>
-      <p class="fine">Live per-market diagnostics combine the latest completed 30m regime with contiguous completed 10-second Binance Spot trade bars. The table shows every market’s latest gate reason, flow, spread and quote age—not only candidate signals. Shadow only: no entries, no ledger changes and no reopening of protected primary LONG rules.</p>
-      <div id="v4TenSecondRows" class="fine" aria-live="polite">Sign in to view the 10-second shadow research.</div>
+    <section class="panel" aria-label="V4 ten-second signal monitor">
+      <div class="panel-header"><div><small>FAST SIGNAL MONITOR · LIVE GATES</small><h2>10-second micro confirmation</h2></div><strong id="v4TenSecondStatus">Waiting for Spot flow</strong></div>
+      <p class="fine">Per-market diagnostics combine the latest completed 30m regime with contiguous completed 10-second Binance Spot trade bars. The table shows each market's latest gate reason, flow, spread and quote age. A qualifying signal is sent to the separate paper challenger below; this monitor itself does not modify the original V4 ledger.</p>
+      <div id="v4TenSecondRows" class="fine" aria-live="polite">Sign in to view the 10-second signal monitor.</div>
     </section>
+    <section class="panel" aria-label="V4 independent ten-second paper challenger">
+      <div class="panel-header"><div><small>SEPARATE PAPER WALLET · NO LIVE ORDERS</small><h2>10-second paper challenger</h2></div><strong id="v4TenSecondPaperStatus">Waiting for paper engine</strong></div>
+      <div id="v4TenSecondPaperRows" class="fine" aria-live="polite">Sign in to view challenger entries, positions and rejection gates.</div>
+    </section>
+    <section class="panel" aria-label="V4 closed thirty-minute entry setup">
       <div class="panel-header"><div><small>CLOSED 30m SIGNALS</small><h2>V4 entry setup</h2></div></div>
       <div id="setupState" class="setup">Sign in to view saved V4 setups.</div>
       <p class="fine">A closed signal is not a filled trade. Only a later fresh quote, affordable spread and this market's own position slot are required. The portfolio-wide count cap has been removed. No cooldown.</p>

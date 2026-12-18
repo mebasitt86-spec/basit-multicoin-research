@@ -884,7 +884,7 @@ function renderV4TenSecondPaper(p){
  const open=Array.isArray(p.openPositions)?p.openPositions:[];
  const closed=Array.isArray(p.closedTrades)?p.closedTrades:[];
  const rejection=Object.entries(p.rejectionCounts??{}).sort((a,b)=>b[1]-a[1]).slice(0,5);
- const money=x=>Number.isFinite(Number(x))?f(Number(x),4)+" USDT":"—";
+ const money=x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))?f(Number(x),4)+" USDT":"—";
  const positionRows=open.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b></td>'+
   '<td class="'+(x.side===1?"positive":"negative")+'">'+e(x.sideName??(x.side===1?"LONG":"SHORT"))+'</td>'+
   '<td>'+e(f(x.entry,8))+'</td><td>'+e(f(x.stop,8))+' / '+e(f(x.target,8))+'</td>'+

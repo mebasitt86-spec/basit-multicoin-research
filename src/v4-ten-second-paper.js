@@ -54,9 +54,13 @@ function pnlAtExit(side,qty,entry,rawExit,exitSlipBps=EXIT_STRESS_SLIP_BPS){
 function increment(map,key){map[key]=(map[key]??0)+1;}
 
 export class V4TenSecondPaper{
- constructor(dir,{clock=Date.now,initialCapital=1000}={}){
+ constructor(dir,{clock=Date.now,initialCapital=1000,entriesEnabled=true,
+  entryPauseReason="NEW_ENTRIES_PAUSED"}={}){
+  if(typeof entriesEnabled!=="boolean")throw Error("V4 10s entriesEnabled must be boolean");
   this.dir=dir;this.file=join(dir,"v4-10s-paper-v1.json");
   this.clock=clock;this.initialCapital=initialCapital;
+  this.entriesEnabled=entriesEnabled;
+  this.entryPauseReason=String(entryPauseReason||"NEW_ENTRIES_PAUSED");
   this.state=null;this.queue=Promise.resolve();this.disabled=false;
  }
  async init(){
@@ -97,6 +101,8 @@ export class V4TenSecondPaper{
  }
  async processDecision(coin,decision,quote,contextBars,now=this.clock()){
   if(this.disabled||!this.state)return {changed:false,reason:"PAPER_LEDGER_DISABLED"};
+  if(!this.entriesEnabled)return {changed:false,created:false,reason:"NEW_ENTRIES_PAUSED",
+   pauseReason:this.entryPauseReason,paperOnly:true,realOrders:false};
   if(!/^[A-Z0-9]{2,16}$/.test(coin)||!Number.isSafeInteger(now)||
      !decision||![1,-1].includes(decision.side))return {changed:false,reason:"NO_CANDIDATE"};
   return this.#mutate(state=>{
@@ -249,7 +255,9 @@ export class V4TenSecondPaper{
   const averageLoss=losses.length?grossLoss/losses.length:null;
   return {mode:"V4_10_SECOND_SEPARATE_PAPER_CHALLENGER",id:LEDGER_ID,
    asOf:new Date(now).toISOString(),startedAt:new Date(s.startedAt).toISOString(),
-   enabled:!this.disabled&&!!this.state,paperOnly:true,realOrders:false,
+   enabled:!this.disabled&&!!this.state,entriesEnabled:this.entriesEnabled,
+   entryPaused:!this.entriesEnabled,entryPauseReason:this.entriesEnabled?null:this.entryPauseReason,
+   paperOnly:true,realOrders:false,
    separateFromActiveV4:true,activeV4LedgerModified:false,autoPromotion:false,
    initialCapital:s.initialCapital,equity:s.equity,realizedNetUSDT:s.equity-s.initialCapital,
    unrealizedNetUSDT:unrealized,markedEquity:s.equity+unrealized,
@@ -273,6 +281,8 @@ export class V4TenSecondPaper{
     stressedExitSlippageBps:EXIT_STRESS_SLIP_BPS,
     stopAtr30m:STOP_ATR30,targetR:TARGET_R,maxHoldingHours:MAX_HOLD_MS/3600000,
     perCoinSinglePosition:true,globalPositionCap:null},
-   note:"Independent simulated Spot quote challenger. Top-of-book observations are not broker fills; costs, depth, gaps and future market impact are estimates. No live orders or automatic promotion."};
+   note:this.entriesEnabled?
+    "Independent simulated Spot quote challenger. Top-of-book observations are not broker fills; costs, depth, gaps and future market impact are estimates. No live orders or automatic promotion.":
+    "New paper entries are paused after negative forward results. Existing open positions remain managed by fresh-quote stop/target/time exits. Saved trade history and positions are preserved; no live orders."};
  }
 }

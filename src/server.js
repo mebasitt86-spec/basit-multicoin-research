@@ -3091,14 +3091,18 @@ server.listen(PORT,HOST,()=>{
     if(activeV4Paper){
       // Independently scan CLOSED 30m bars every 2.5 minutes. Quote fills remain
       // after-close Spot observations; the active V4 policy gate is unchanged.
-      setTimeout(()=>{void scanActiveV4Paper().catch(err=>
+       setTimeout(()=>{void scanActiveV4Paper().catch(err=>
         console.warn("ACTIVE_V4_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,160)));
-      },12000).unref();
-      setInterval(()=>{void scanActiveV4Paper().catch(err=>
-       setTimeout(()=>{void scanV4TenSecondResearch().catch(err=>console.warn("V4_10S_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,150)));},22000).unref();
-       setInterval(()=>{void scanV4TenSecondResearch().catch(err=>console.warn("V4_10S_SCAN_WARNING "+String(err?.message??err).slice(0,150)));},10000).unref();
+       },12000).unref();
+       setInterval(()=>{void scanActiveV4Paper().catch(err=>
         console.warn("ACTIVE_V4_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,160)));
-      },150000).unref();
+       },150000).unref();
+       setTimeout(()=>{void scanV4TenSecondResearch().catch(err=>
+        console.warn("V4_10S_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,150)));
+       },22000).unref();
+       setInterval(()=>{void scanV4TenSecondResearch().catch(err=>
+        console.warn("V4_10S_SCAN_WARNING "+String(err?.message??err).slice(0,150)));
+       },10000).unref();
     }
     if(v4FrequencyChallenger?.entriesEnabled){
       setTimeout(()=>void scanV4FrequencyChallenger().catch(err=>

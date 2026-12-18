@@ -622,6 +622,7 @@ function renderSummary(){
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV4FrequencyChallenger(s.v4FrequencyChallenger,s.v4FrequencyChallengerInitError,s.spotQuoteCoverage);
  renderV4TenSecondResearch(s.v4TenSecondResearch);
+ renderV4TenSecondPaper(s.v4TenSecondPaper);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");
@@ -870,6 +871,49 @@ function renderDirectMetalsResearch(report){
    (good?px(x.mark):'UNAVAILABLE')+'</td><td>'+e(riya(x.checkedAt))+'</td></tr>';
  }).join("");
 }
+
+function renderV4TenSecondPaper(p){
+ const status=$("v4TenSecondPaperStatus"),host=$("v4TenSecondPaperRows");
+ if(!status||!host)return;
+ if(authRequired||p?.mode!=="V4_10_SECOND_SEPARATE_PAPER_CHALLENGER"||
+    p.paperOnly!==true||p.realOrders!==false||p.separateFromActiveV4!==true){
+  status.textContent="Unavailable";
+  host.textContent="Sign in to view the independent 10-second paper ledger.";
+  return;
+ }
+ const open=Array.isArray(p.openPositions)?p.openPositions:[];
+ const closed=Array.isArray(p.closedTrades)?p.closedTrades:[];
+ const rejection=Object.entries(p.rejectionCounts??{}).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const money=x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))?f(Number(x),4)+" USDT":"—";
+ const positionRows=open.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b></td>'+
+  '<td class="'+(x.side===1?"positive":"negative")+'">'+e(x.sideName??(x.side===1?"LONG":"SHORT"))+'</td>'+
+  '<td>'+e(f(x.entry,8))+'</td><td>'+e(f(x.stop,8))+' / '+e(f(x.target,8))+'</td>'+
+  '<td>'+e(f(x.qty,6))+' / '+e(money(x.notional))+'</td>'+
+  '<td>'+e(money(x.unrealizedNetUSDT))+'</td></tr>').join("");
+ const tradeRows=closed.slice(-8).reverse().map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b></td>'+
+  '<td class="'+(x.side===1?"positive":"negative")+'">'+e(x.sideName??(x.side===1?"LONG":"SHORT"))+'</td>'+
+  '<td>'+e(riya(x.entryAt))+'</td><td>'+e(riya(x.exitAt))+'</td>'+
+  '<td>'+e(x.reason??"—")+'</td><td class="'+signedClass(x.netPnlUSDT)+'">'+e(money(x.netPnlUSDT))+'</td></tr>').join("");
+ const rejects=rejection.map(([reason,count])=>'<span class="v4-paper-reject-chip">'+
+  e(reason.replaceAll("_"," "))+' <b>'+e(count)+'</b></span>').join("");
+ status.textContent=(p.enabled?"PAPER ENGINE ACTIVE":"PAPER ENGINE DISABLED")+
+  " · "+(p.entries??0)+" entries · "+(p.openCount??0)+" open · "+(p.exits??0)+" closed";
+ host.innerHTML='<div class="v4-paper-grid">'+
+  '<div><small>SEPARATE STARTING BALANCE</small><b>'+e(money(p.initialCapital))+'</b></div>'+
+  '<div><small>REALIZED NET</small><b class="'+signedClass(p.realizedNetUSDT)+'">'+e(money(p.realizedNetUSDT))+'</b></div>'+
+  '<div><small>UNREALIZED NET</small><b class="'+signedClass(p.unrealizedNetUSDT)+'">'+e(money(p.unrealizedNetUSDT))+'</b></div>'+
+  '<div><small>SAVED TRADES</small><b>'+e(p.entries??0)+' entries · '+e(p.exits??0)+' exits</b></div></div>'+
+  '<p class="fine">This is a separate 10-second paper challenger. It does not alter the original V4 positions, risk, history or protected LONG rules. Quotes are simulated observations—not executed exchange fills. Real orders are OFF.</p>'+
+  '<h3>Open 10-second paper positions</h3>'+
+  '<div class="history-wrap"><table class="v4-micro-table"><thead><tr><th>Market</th><th>Side</th><th>Entry</th><th>Stop / target</th><th>Quantity / notional</th><th>Unrealized net</th></tr></thead><tbody>'+
+  (positionRows||'<tr><td colspan="6">No open challenger positions.</td></tr>')+'</tbody></table></div>'+
+  '<h3>Recent closed challenger trades</h3>'+
+  '<div class="history-wrap"><table class="v4-micro-table"><thead><tr><th>Market</th><th>Side</th><th>Entry time (Riyadh)</th><th>Exit time (Riyadh)</th><th>Exit</th><th>Net PnL</th></tr></thead><tbody>'+
+  (tradeRows||'<tr><td colspan="6">No closed challenger trades yet.</td></tr>')+'</tbody></table></div>'+
+  '<p class="fine"><b>Top rejection gates:</b> '+(rejects||"None recorded yet")+
+  ' · Sample size is not yet qualified for profitability claims.</p>';
+}
+
 function renderV5ForwardResearch(report){
  const status=$("v5ForwardStatus"),rows=$("v5ForwardRows");if(!status||!rows)return;
  if(authRequired){status.textContent="Sign in to view independent V5 forward results.";

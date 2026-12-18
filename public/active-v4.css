@@ -156,3 +156,13 @@
 .metal-recent-decisions ol{margin:7px 0;padding-left:18px;line-height:1.7}
 .metal-recent-decisions li{padding:3px 0;border-bottom:1px solid #1d394a;overflow-wrap:anywhere}
 @media(max-width:760px){.metal-monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metal-watch{padding:9px}.metal-monitor-grid strong{font-size:10px}}
+
+/* Separate 10-second challenger ledger. */
+.v4-paper-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.v4-paper-grid>div{min-width:0;padding:10px;border:1px solid #31536a;border-radius:8px;background:#102637}
+.v4-paper-grid small{display:block;color:var(--muted);font-size:9px;line-height:1.4}
+.v4-paper-grid b{display:block;margin-top:5px;font-size:13px;overflow-wrap:anywhere}
+.v4-paper-reject-chip{display:inline-flex;gap:5px;align-items:center;margin:3px 5px 3px 0;padding:4px 8px;border:1px solid #34566b;border-radius:12px;background:#102a3b;color:#b8d1df;font-size:10px}
+.v4-paper-reject-chip b{color:#f2d49a}
+#v4TenSecondPaperRows h3{margin:14px 0 6px;font-size:12px}
+@media(max-width:760px){.v4-paper-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.v4-paper-grid>div{padding:8px}.v4-paper-grid b{font-size:11px}}

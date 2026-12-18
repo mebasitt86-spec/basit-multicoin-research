@@ -213,7 +213,7 @@ export class V4TenSecondPaper{
   const s=this.state??seed(now),positions=Object.entries(s.positions).map(([coin,p])=>{
    const q=quotes?.get?.(coin);let unrealized=null;
    if(currentQuote(q,now)&&q.receivedAt>p.entryQuoteAt){
-    const raw=q.bid;const exitQuote=p.side===1?q.bid:q.ask;
+    const exitQuote=p.side===1?q.bid:q.ask;
     unrealized=pnlAtExit(p.side,p.qty,p.entry,exitQuote).net;
    }
    return {...structuredClone(p),unrealizedNetUSDT:unrealized};
@@ -234,7 +234,7 @@ export class V4TenSecondPaper{
    lastDecisionByCoin:structuredClone(s.lastDecisionByCoin),rejectionCounts:rejections,
    stats:{closed:s.trades.length,wins:wins.length,losses:losses.length,
     winRatePct:s.trades.length?100*wins.length/s.trades.length:null,
-    profitFactor:grossLoss>0?grossWin/grossLoss:grossWin>0?null:null,
+    profitFactor:grossLoss>0?grossWin/grossLoss:null,
     sampleQualifiedForProfitClaims:false},
    risk:{riskPct:RISK_PCT,maxExposurePct:EXPOSURE_PCT,
     feeBpsPerSide:FEE_BPS,entrySlippageBps:ENTRY_SLIP_BPS,

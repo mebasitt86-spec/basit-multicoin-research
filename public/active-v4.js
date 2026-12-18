@@ -560,12 +560,9 @@ function renderSummary(){
  $("totalRealized").className=signedClass(s.allCoinIndependentRealizedNetUSDT);
  $("totalClosed").textContent=String(s.closedTradesRetained);
  $("totalOpen").textContent=String(s.openPositions);
- $("openLimit").textContent="Max "+s.maxConcurrentPositions+
-  " · "+s.maxSameSidePositions+" same side normally"+
-  (s.experimentalSweepShortSlot?.paperOnly&&
-   s.experimentalSweepShortSlot?.profitabilityProven===false?
-   " · shared third trend/sweep SHORT pilot at 0.075% risk"+
-   " · "+(s.experimentalSweepShortSlot.observedForward?.savedClosed??0)+" closed pilot trades":"");
+ $("openLimit").textContent=s.portfolioCapacityMode==="UNLIMITED_GLOBAL_PER_MARKET_EXCLUSIVE"?
+  "Global cap: none · one open position per market · "+s.coinsConfigured+" separate market wallets":
+  "Portfolio capacity unavailable";
  const open=s.coins.filter(x=>x.open);
  const priced=open.filter(x=>validQuote(s,x.mark));
  $("totalUnrealized").textContent=priced.length?
@@ -615,7 +612,7 @@ function renderSelected(){
  setup.innerHTML=c.pending?
   '<b>'+e(c.pending)+' candidate · CLOSED BAR</b><div>Policy: '+
   e(c.currentPolicy??"V4_UNKNOWN_POLICY")+'</div>'+
-  '<div>Entry not confirmed. Waiting for a fresh bid/ask in the next 30m bar, sufficient depth and portfolio capacity.</div>':
+  '<div>Entry not confirmed. Waiting for a fresh bid/ask in the next 30m bar, sufficient depth and this market's single-position slot.</div>':
   '<b>No pending V4 setup for '+e(c.coin)+'</b><div>'+
   (c.lastProcessedAt?'Last saved closed candle: '+e(riya(c.lastProcessedAt)):
   'First V4 30m close has not yet been recorded')+'</div>';

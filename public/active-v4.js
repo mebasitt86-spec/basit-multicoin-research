@@ -505,6 +505,26 @@ function renderV4FrequencyChallenger(r,error,quoteCoverage){
  }).join("")||'<tr><td colspan="6">No market rows.</td></tr>';
 }
 
+function renderV4TenSecondResearch(r){
+ const status=$("v4TenSecondStatus"),host=$("v4TenSecondRows");
+ if(!status||!host)return;
+ if(authRequired||r?.mode!=="V4_10_SECOND_MICRO_ENTRY_RESEARCH"||
+    r.paperOnly!==true||r.realOrders!==false||r.entriesEnabled!==false){
+  status.textContent="Unavailable";
+  host.textContent="Sign in to view the separate 10-second shadow research.";
+  return;
+ }
+ status.textContent=(r.marketsWithContext??0)+"/"+(r.marketsConfigured??0)+
+  " regimes ready · "+(r.barsScanned??0)+" completed 10s bars checked";
+ const rows=Object.values(r.latestByCoin??{}).filter(x=>x.side!==0)
+  .sort((a,b)=>String(b.checkedAt).localeCompare(String(a.checkedAt))).slice(0,12);
+ host.innerHTML="<b>Forward shadow only</b> · "+e(r.longSignals??0)+" LONG candidates · "+
+  e(r.shortSignals??0)+" SHORT candidates · no entries or ledger changes.<br>"+
+  (rows.length?rows.map(x=>"<span class=\""+(x.side===1?"positive":"negative")+"\">"+
+   e(x.coin)+" "+(x.side===1?"LONG":"SHORT")+"</span> · "+e(x.reason)+
+   " · "+e(riya(x.checkedAt))).join("<br>"):
+   "No qualified 10-second setups yet. This is not a missed-trade or fill count.");
+}
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
@@ -529,6 +549,7 @@ function renderSummary(){
  renderV7(s.v7Research,s.v7InitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV4FrequencyChallenger(s.v4FrequencyChallenger,s.v4FrequencyChallengerInitError,s.spotQuoteCoverage);
+ renderV4TenSecondResearch(s.v4TenSecondResearch);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");

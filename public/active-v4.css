@@ -133,3 +133,26 @@
 .actions a.leverage-nav-link{text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
 
 .leverage-page-cta{text-decoration:none;display:inline-flex;align-items:center}
+
+
+/* Live per-market and Bitget metals gate diagnostics; display only. */
+.v4-micro-table{min-width:1020px}
+.v4-micro-table td{vertical-align:top;line-height:1.45}
+.v4-micro-table td small{display:block;color:var(--muted);font-size:10px;margin-top:3px;white-space:normal;max-width:240px}
+.metal-watch{margin-top:12px;padding:12px;border:1px solid #31536a;border-radius:9px;background:#0c2031;overflow-wrap:anywhere}
+.metal-watch-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.metal-watch-head b{font-size:11px;letter-spacing:.04em}
+.metal-watch-head span{font-size:10px;color:var(--muted)}
+.metal-monitor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:10px}
+.metal-monitor-grid>div{min-width:0;padding:8px;border:1px solid #29485a;border-radius:7px;background:#102637}
+.metal-monitor-grid small{display:block;font-size:9px;color:var(--muted);line-height:1.35}
+.metal-monitor-grid strong{display:block;font-size:11px;margin-top:5px;overflow-wrap:anywhere}
+.metal-reason-breakdown{margin-top:9px;font-size:10px;color:#a9c0cf;line-height:1.6}
+.metal-reason-breakdown>b{display:block;margin-bottom:5px}
+.metal-reason-chip{display:inline-flex;gap:5px;align-items:center;margin:2px 4px 2px 0;padding:3px 7px;border:1px solid #34566b;border-radius:12px;background:#102a3b;color:#b8d1df}
+.metal-reason-chip b{color:#f2d49a}
+.metal-recent-decisions{margin-top:8px;font-size:10px;color:#adc2d0}
+.metal-recent-decisions summary{cursor:pointer}
+.metal-recent-decisions ol{margin:7px 0;padding-left:18px;line-height:1.7}
+.metal-recent-decisions li{padding:3px 0;border-bottom:1px solid #1d394a;overflow-wrap:anywhere}
+@media(max-width:760px){.metal-monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metal-watch{padding:9px}.metal-monitor-grid strong{font-size:10px}}

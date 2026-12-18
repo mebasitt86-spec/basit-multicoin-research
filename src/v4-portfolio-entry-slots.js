@@ -25,12 +25,13 @@ export function v4PortfolioEntrySlot(positions=[],book=null){
   reason:"NO_VERIFIED_CLOSED_SIGNAL",
   minimumNetReferenceR:V4_STANDARD_MIN_NET_REFERENCE_R};
  const sameSide=positions.filter(p=>Number(p.side)===side).length;
- if(sameSide>=V4_NORMAL_MAX_SAME_SIDE)return {
-  allowed:false,pilot:false,reason:"V4_SAME_SIDE_CONCENTRATION_LIMIT",sameSide};
  // Sweep SHORT was the weaker saved forward policy. Keep it available only
  // when its modeled, cost-adjusted reference reward is at least 1.45R.
  const minimumNetReferenceR=book?.pendingSignalPolicy===V4_SWEEP_SHORT_PILOT_POLICY?
   V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R:V4_STANDARD_MIN_NET_REFERENCE_R;
+ if(sameSide>=V4_NORMAL_MAX_SAME_SIDE)return {
+  allowed:false,pilot:false,reason:"V4_SAME_SIDE_CONCENTRATION_LIMIT",sameSide,
+  minimumNetReferenceR};
  return {allowed:true,pilot:false,reason:"V4_NORMAL_SAME_SIDE_SLOT",
   sameSide,minimumNetReferenceR};
 }

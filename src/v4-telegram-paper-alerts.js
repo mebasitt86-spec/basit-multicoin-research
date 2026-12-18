@@ -567,7 +567,7 @@ export class V4TelegramPaperAlerts {
    .filter(([,c])=>c.last24h?.policyBlockedSignals>0)
    .map(([coin,c])=>coin+" ("+c.last24h.policyBlockedSignals+")").join(", ");
   return ["📡 "+label,
-   "V4 markets initialized: "+count(snap?.coinsInitialized)+" / 28",
+   "V4 markets initialized: "+count(snap?.coinsInitialized)+" / "+count(snap?.coinsConfigured??snap?.coins?.length??28),
    "V4 open / closed: "+count(snap?.openPositions)+" / "+count(snap?.closedTradesRetained),
    "V4 realized net: "+num(snap?.allCoinIndependentRealizedNetUSDT,4)+" USDT",
    "Last 24h V4 allowed signals: "+count(f.signals)+" | blocked: "+count(f.policyBlockedSignals),

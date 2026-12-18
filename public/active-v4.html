@@ -309,14 +309,14 @@
     <section class="panel">
       <div class="panel-header"><div><small>CLOSED 30m SIGNALS</small><h2>V4 entry setup</h2></div></div>
       <div id="setupState" class="setup">Sign in to view saved V4 setups.</div>
-      <p class="fine">A closed signal is not a filled trade. Only a later fresh quote, affordable spread and available portfolio capacity can create a paper entry. No cooldown.</p>
+      <p class="fine">A closed signal is not a filled trade. Only a later fresh quote, affordable spread and this market's own position slot are required. The portfolio-wide count cap has been removed. No cooldown.</p>
     </section>
     <section class="panel">
       <div class="panel-header"><div><small>DECISION RULES</small><h2>How V4 enters</h2></div></div>
       <div class="rules"><p><b>Trend reclaim:</b> 21/55/144 EMA-aligned pullbacks. NEW LONG entries are blocked after repeat-negative train/review/holdout evidence; SHORT remains experimental.</p>
        <p><b>Sweep rejection:</b> failed 20-bar high/low break and close back inside range, only in less-trending conditions.</p>
-       <p><b>Risk:</b> standard entries use 0.15% per trade, 5% maximum notional per coin, 1.7 ATR stop / 3.1 ATR target and modeled cost-aware entry checks. The optional shared third trend/sweep SHORT slot uses half those risk and exposure limits.</p>
-       <p><b>Portfolio:</b> maximum 4 open trades, normally 2 in the same direction. Experimental shared third SHORT for trend-reclaim or sweep-rejection signals: 0.075% risk, 2.5% maximum notional and minimum 1.45 net modeled target R. Existing positions unchanged. No forced reversal or cooldown. This is unqualified paper research, not a verified profitable strategy.</p></div>
+       <p><b>Risk:</b> standard entries use 0.15% per trade, 5% maximum notional per coin, 1.7 ATR stop / 3.1 ATR target and modeled cost-aware entry checks. The old half-risk third-slot pilot is no longer used; ordinary qualified entries follow the normal per-trade risk limits.</p>
+       <p><b>Portfolio:</b> no global open-position or same-direction count cap. Each of the 31 markets can hold one independent V4 position; the per-market position lock prevents duplicate entries. Every entry still passes its own 0.15% risk sizing, 5% per-coin exposure ceiling, quote freshness, spread, depth and cost-adjusted reward checks. These are 31 separate simulated wallets, not one funded portfolio, so correlated exposure can accumulate. Sweep SHORT still requires 1.45 net modeled target R; Trend SHORT remains 1.30R. No forced reversal or cooldown. Paper results are not proof of profitability.</p></div>
     </section>
    </aside>
   </section>

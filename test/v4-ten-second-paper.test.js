@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {V4TenSecondPaper} from "../src/v4-ten-second-paper.js";
@@ -100,14 +100,14 @@ test("10s challenger enforces one open paper position per coin and does not impo
  await withDir(async dir=>{
   const now=Date.UTC(2026,11,18,12,0,20),engine=await new V4TenSecondPaper(dir).init();
   const ctx=context(now,100);
-  const first=await engine.processDecision("BTC",candidate(1,now-STEP10),quote(now),ctx,now);
+  const first=await engine.processDecision("BTC",candidate(1,now-STEP10,now-STEP30),quote(now),ctx,now);
   assert.equal(first.created,true);
   const nextAt=now+STEP10;
   const second=await engine.processDecision("BTC",candidate(-1,nextAt-STEP10,nextAt-STEP30),
    quote(nextAt),context(nextAt,100),nextAt);
   assert.equal(second.created,false);
   assert.equal(second.reason,"POSITION_ALREADY_OPEN");
-  const third=await engine.processDecision("ETH",candidate(-1,nextAt-STEP10),
+  const third=await engine.processDecision("ETH",candidate(-1,nextAt-STEP10,nextAt-STEP30),
    quote(nextAt),context(nextAt,100),nextAt);
   assert.equal(third.created,true,third.reason);
   assert.equal(engine.snapshot(nextAt).openCount,2);
@@ -117,7 +117,8 @@ test("10s challenger enforces one open paper position per coin and does not impo
 test("10s challenger refuses to reset an incompatible saved ledger",async()=>{
  await withDir(async dir=>{
   const engine=await new V4TenSecondPaper(dir).init();
-  engine.state.realOrders=true;
+  const file=join(dir,"v4-10s-paper-v1.json");
+  await writeFile(file,JSON.stringify({...engine.state,realOrders:true}));
   await assert.rejects(()=>new V4TenSecondPaper(dir).init(),/INVALID_V4_10S_PAPER_LEDGER_PRESERVED/);
  });
 });

@@ -85,15 +85,23 @@ test("source capacity mirrors the separate V8 original and expansion position li
   assert.equal(v5.minimumNetReferenceR,1.2);
 });
 
-test("shared admission mirrors V4 total, same-side, pilot and historical policy gates",()=>{
+test("shared admission mirrors V4 total, two-side cap, Sweep reward floor and historical policy gates",()=>{
   const twoShorts={BTC:{position:{side:-1}},ETH:{position:{side:-1}}};
-  const thirdPilot=sourceEntryCapacity({engine:"V4_ACTIVE",books:twoShorts,
+  const third=sourceEntryCapacity({engine:"V4_ACTIVE",books:twoShorts,
     book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
-  assert.equal(thirdPilot.available,true);
-  assert.equal(thirdPilot.pilot,true);
-  assert.equal(thirdPilot.sameSideOpenPositions,2);
-  assert.equal(thirdPilot.maxOpenPositions,4);
-  assert.equal(thirdPilot.minimumNetReferenceR,1.45);
+  assert.equal(third.available,false);
+  assert.equal(third.pilot,false);
+  assert.equal(third.sameSideOpenPositions,2);
+  assert.equal(third.maxOpenPositions,4);
+  assert.equal(third.minimumNetReferenceR,1.45);
+  assert.equal(third.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
+  assert.equal(third.capacityBlocked,true);
+  const secondSweep=sourceEntryCapacity({engine:"V4_ACTIVE",books:{BTC:{position:{side:-1}}},
+    book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
+  assert.equal(secondSweep.available,true);
+  assert.equal(secondSweep.pilot,false);
+  assert.equal(secondSweep.sameSideOpenPositions,1);
+  assert.equal(secondSweep.minimumNetReferenceR,1.45);
   const ordinaryShort=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
     book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"}});
   assert.equal(ordinaryShort.minimumNetReferenceR,1.3);
@@ -113,8 +121,6 @@ test("shared admission mirrors V4 total, same-side, pilot and historical policy 
     book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_LONG"}});
   assert.equal(wrongSide.available,false);
   assert.equal(wrongSide.capacityBlocked,false);
-  // The authoritative V4 policy guard blocks this historical LONG policy
-  // before the separate policy/side mismatch check.
   assert.equal(wrongSide.reason,"V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
 });
 

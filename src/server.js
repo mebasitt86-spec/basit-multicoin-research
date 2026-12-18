@@ -561,10 +561,15 @@ const quoteObserver=new SpotQuoteObserver({
 let v4TenSecondPaper=null,v4TenSecondPaperInitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER){
  try{
-  v4TenSecondPaper=await new V4TenSecondPaper(process.env.DATA_DIR).init();
+  v4TenSecondPaper=await new V4TenSecondPaper(process.env.DATA_DIR,{
+   entriesEnabled:false,
+   entryPauseReason:"PAUSED_AFTER_36_CLOSED_FORWARD_TRADES_NET_MINUS_3_358943_USDT"
+  }).init();
   const paper=v4TenSecondPaper.snapshot(Date.now(),quoteObserver.quotes);
   console.log("V4_10S_PAPER_READY "+JSON.stringify({
-   enabled:paper.enabled,id:paper.id,initialCapital:paper.initialCapital,
+   enabled:paper.enabled,entriesEnabled:paper.entriesEnabled,
+   entryPaused:paper.entryPaused,entryPauseReason:paper.entryPauseReason,
+   id:paper.id,initialCapital:paper.initialCapital,
    entries:paper.entries,open:paper.openCount,closed:paper.exits,
    realizedNetUSDT:paper.realizedNetUSDT,stats:paper.stats,
    recentClosed:paper.closedTrades.slice(-8).map(t=>({
@@ -3173,6 +3178,8 @@ server.listen(PORT,HOST,()=>{
           entries:p.entries,open:p.openCount,closed:p.exits,
           realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,
           stats:p.stats,rejectionCounts:p.rejectionCounts,disabled:!p.enabled,
+          entriesEnabled:p.entriesEnabled,entryPaused:p.entryPaused,
+          entryPauseReason:p.entryPauseReason,
           recentClosed:p.closedTrades.slice(-8).map(t=>({
            coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,
            entryAt:t.entryAt,exitAt:t.exitAt,durationMs:t.exitAt-t.entryAt

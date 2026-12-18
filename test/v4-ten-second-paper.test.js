@@ -129,3 +129,46 @@ test("10s challenger refuses to reset an incompatible saved ledger",async()=>{
   await assert.rejects(()=>new V4TenSecondPaper(dir).init(),/INVALID_V4_10S_PAPER_LEDGER_PRESERVED/);
  });
 });
+
+
+test("production entry pause preserves saved positions and continues quote exits",async()=>{
+ await withDir(async dir=>{
+  const now=Date.UTC(2026,11,18,12,0,20),ctx=context(now,100);
+  const active=await new V4TenSecondPaper(dir).init();
+  const entered=await active.processDecision("BTC",
+   candidate(1,now-STEP10,now-STEP30),quote(now),ctx,now);
+  assert.equal(entered.created,true,entered.reason);
+  const p=entered.position;
+  const paused=await new V4TenSecondPaper(dir,{
+   entriesEnabled:false,
+   entryPauseReason:"PAUSED_AFTER_NEGATIVE_FORWARD_RESULTS"
+  }).init();
+  const snap=paused.snapshot(now, new Map());
+  assert.equal(snap.enabled,true);
+  assert.equal(snap.entriesEnabled,false);
+  assert.equal(snap.entryPaused,true);
+  assert.equal(snap.entryPauseReason,"PAUSED_AFTER_NEGATIVE_FORWARD_RESULTS");
+  assert.equal(snap.openCount,1);
+  assert.equal(snap.entries,1);
+  const blocked=await paused.processDecision("ETH",
+   candidate(1,now,now-STEP30),quote(now),ctx,now);
+  assert.equal(blocked.created,false);
+  assert.equal(blocked.reason,"NEW_ENTRIES_PAUSED");
+  assert.equal(paused.snapshot(now).entries,1);
+  assert.equal(paused.snapshot(now).openCount,1);
+  const exitAt=now+1000;
+  const bid=p.target+5;
+  const exited=await paused.observeQuotes(new Map([["BTC",quote(exitAt,{
+   bid,ask:bid+.1,qty:1
+  })]]),exitAt);
+  assert.equal(exited.closed.length,1);
+  assert.equal(exited.closed[0].reason,"TARGET");
+  assert.equal(paused.snapshot(exitAt).openCount,0);
+  assert.equal(paused.snapshot(exitAt).exits,1);
+  const reopened=await new V4TenSecondPaper(dir,{entriesEnabled:false}).init();
+  assert.equal(reopened.snapshot(exitAt).entries,1);
+  assert.equal(reopened.snapshot(exitAt).exits,1);
+  assert.equal(reopened.snapshot(exitAt).closedTrades.length,1);
+  assert.equal(reopened.snapshot(exitAt).entriesEnabled,false);
+ });
+});

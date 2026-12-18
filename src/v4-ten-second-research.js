@@ -38,17 +38,23 @@ function higherTimeframeBias(bars,now){
 }
 
 export function v4TenSecondDecision({contextBars,microBars,quote,now=Date.now()}={}){
- if(!Number.isSafeInteger(now))return {side:0,reason:"INVALID_CLOCK",policy:null};
+ const base={id:V4_TEN_SECOND_RESEARCH_ID,side:0,policy:null,
+  mode:"FORWARD_10S_SIGNAL_SHADOW",paperOnly:true,
+  entriesCreated:false,ledgerModified:false,realOrders:false};
+ const wait=(reason,bias=null,extra={})=>({...base,reason,
+  bias:bias?.reason??null,contextAt:bias?.candleAt??null,...extra,
+  note:"Independent 10-second paper-signal shadow only. No V4 position or ledger is changed."});
+ if(!Number.isSafeInteger(now))return wait("INVALID_CLOCK");
  const bias=higherTimeframeBias(contextBars,now);
- if(!bias.side)return {side:0,reason:bias.reason,policy:null,bias};
+ if(!bias.side)return wait(bias.reason,bias);
  if(!validSeries(microBars,STEP_10,40,now))
-  return {side:0,reason:"WAIT_FOR_40_CONTIGUOUS_CLOSED_10S_BARS",policy:null,bias};
+  return wait("WAIT_FOR_40_CONTIGUOUS_CLOSED_10S_BARS",bias);
  const bars=microBars.slice(-40),closes=bars.map(b=>b.close),
   fast=ema(closes,9),slow=ema(closes,21),vol=atr(bars,14),i=bars.length-1;
  if(![fast[i],slow[i],slow[i-3],vol[i]].every(finite)||!(vol[i]>0))
-  return {side:0,reason:"10S_INDICATORS_UNAVAILABLE",policy:null,bias};
+  return wait("10S_INDICATORS_UNAVAILABLE",bias);
  const b=bars[i],prior=bars.slice(i-3,i),range=b.high-b.low;
- if(!(range>0))return {side:0,reason:"10S_ZERO_RANGE",policy:null,bias};
+ if(!(range>0))return wait("10S_ZERO_RANGE",bias);
  const closeLocation=(b.close-b.low)/range;
  const previousHigh=Math.max(...prior.map(x=>x.high));
  const previousLow=Math.min(...prior.map(x=>x.low));
@@ -79,19 +85,17 @@ export function v4TenSecondDecision({contextBars,microBars,quote,now=Date.now()}
  else if(bias.side===1&&!flowLong)reason="10S_BUY_FLOW_NOT_CONFIRMED";
  else if(bias.side===-1&&!flowShort)reason="10S_SELL_FLOW_NOT_CONFIRMED";
  else if(side)reason=side===1?"V4_10S_LONG_SHADOW_SIGNAL":"V4_10S_SHORT_SHADOW_SIGNAL";
- return {id:V4_TEN_SECOND_RESEARCH_ID,side,
+ return {...base,side,
   policy:side===1?"V4_10S_REGIME_PULLBACK_LONG":side===-1?"V4_10S_REGIME_PULLBACK_SHORT":null,
   reason,bias:bias.reason,contextAt:bias.candleAt,
   microBarAt:b.time,close:b.close,atr10s:vol[i],
   spreadBps:spread,quoteAgeMs:quoteFresh?now-q.receivedAt:null,
+  quoteSource:q?.source??"UNKNOWN_QUOTE_SOURCE",
   closeLocation:round(closeLocation,3),buySharePct:round(buyShare===null?null:buyShare*100,2),
   quoteVolumeUSDT:round(flowTotal,2),tradeCount:Number(b.tradeCount)||0,
   evidence:{priceLong,priceShort,flowLong,flowShort,quoteOK},
-  mode:"FORWARD_10S_SIGNAL_SHADOW",paperOnly:true,
-  entriesCreated:false,ledgerModified:false,realOrders:false,
-  note:"This is a new independent 10-second entry hypothesis. It does not reopen either blocked primary V4 LONG policy and is not a saved paper fill."};
+  note:"Independent 10-second signal hypothesis. It does not reopen either blocked primary V4 LONG policy and is not a saved paper fill."};
 }
-
 export function v4TenSecondResearchSnapshot(state){
  const rows=Object.entries(state?.latestByCoin??{}).map(([coin,row])=>({coin,...row}));
  return {mode:"V4_10_SECOND_MICRO_ENTRY_RESEARCH",

@@ -407,11 +407,15 @@ export class ActiveRegimeV4Paper{
    entryAdmission:{minimumNetReferenceR:V4_STANDARD_MIN_NET_REFERENCE_R,
     policyMinimumNetReferenceR:{V4_SWEEP_RECLAIM_SHORT:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R},
     thirdSameSideShortSlotEnabled:false,existingPositionsUnaffected:true,
+     globalPositionCap:null,globalSameSideCap:null,
+     ordinaryEntriesHaveNoSameSideCap:true,perMarketSinglePosition:true,
     paperOnly:true,realOrders:false},
    sweepShortQualityShadow:this.sweepShortQualityShadowReport(),
-   experimentalTrendShortSlot:{policy:"V4_TREND_RECLAIM_SHORT",thirdSameSideLimit:V4_NORMAL_MAX_SAME_SIDE,thirdSlotEnabled:false,newEntriesEnabled:false,historicalPilotOnly:true,disabledReason:"V4_THIRD_SHORT_PILOT_DISABLED_AFTER_NEGATIVE_FORWARD_RESULTS",sharesThirdSlotWithSweep:true,riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,version:V4_TREND_SHORT_PILOT_ID,existingPositionsUnaffected:true,paperOnly:true,profitabilityProven:false,observedForward:{savedOpen:trendPilotOpen,savedClosed:trendPilotTrades.length,realizedNetUSDT:Math.round(trendPilotTrades.reduce((a,t)=>a+Number(t.netPnl??0),0)*10000)/10000,quoteObservedExits:trendPilotTrades.filter(t=>t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length}},
+   experimentalTrendShortSlot:{policy:"V4_TREND_RECLAIM_SHORT",thirdSameSideLimit:null,thirdSlotEnabled:false,newEntriesEnabled:false,historicalPilotOnly:true,
+    ordinaryEntriesHaveNoSameSideCap:true,perMarketSinglePosition:true,disabledReason:"V4_THIRD_SHORT_PILOT_DISABLED_AFTER_NEGATIVE_FORWARD_RESULTS",sharesThirdSlotWithSweep:true,riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,maxExposurePct:V4_SWEEP_SHORT_PILOT_MAX_EXPOSURE_PCT,minimumNetReferenceR:V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R,version:V4_TREND_SHORT_PILOT_ID,existingPositionsUnaffected:true,paperOnly:true,profitabilityProven:false,observedForward:{savedOpen:trendPilotOpen,savedClosed:trendPilotTrades.length,realizedNetUSDT:Math.round(trendPilotTrades.reduce((a,t)=>a+Number(t.netPnl??0),0)*10000)/10000,quoteObservedExits:trendPilotTrades.filter(t=>t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length}},
    experimentalSweepShortSlot:{
-    policy:"V4_SWEEP_RECLAIM_SHORT",thirdSameSideLimit:V4_NORMAL_MAX_SAME_SIDE,
+    policy:"V4_SWEEP_RECLAIM_SHORT",thirdSameSideLimit:null,
+     ordinaryEntriesHaveNoSameSideCap:true,perMarketSinglePosition:true,
     thirdSlotEnabled:false,newEntriesEnabled:false,historicalPilotOnly:true,
     disabledReason:"V4_THIRD_SHORT_PILOT_DISABLED_AFTER_NEGATIVE_FORWARD_RESULTS",
     riskPct:V4_SWEEP_SHORT_PILOT_RISK_PCT,
@@ -424,7 +428,7 @@ export class ActiveRegimeV4Paper{
      realizedNetUSDT:Math.round(pilotTrades.reduce((a,t)=>a+Number(t.netPnl??0),0)*10000)/10000,
      quoteObservedExits:pilotTrades.filter(t=>
       t.executionSource==="BINANCE_SPOT_BEST_BID_ASK").length,
-     note:"Historical forward V4 pilot exits only. New third same-side entries are disabled; saved results remain visible."
+     note:"Historical third-slot pilot attribution only. Ordinary V4 entries now have no global or same-side count cap; the pilot-specific half-risk mode is not used."
     }},
    universeExpansion:{id:ACTIVE_V4_UNIVERSE_EXPANSION_ID,
     activatedAt:Number.isSafeInteger(this.state?.universeExpansionAt)?new Date(this.state.universeExpansionAt).toISOString():null,

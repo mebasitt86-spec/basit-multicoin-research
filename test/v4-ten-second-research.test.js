@@ -18,11 +18,15 @@ function micro(direction=1){
   let close=direction===1?110+i*.004:120-i*.004;
   let open=direction===1?close-.002:close+.002;
   let high=close+.006,low=close-.006;
+  if(i===37){
+   low=direction===1?close-.03:close-.006;
+   high=direction===-1?close+.03:close+.006;
+  }
   if(i===39){
-   close=direction===1?rowsafe(110+38*.004)+.03:rowsafe(120-38*.004)-.03;
+   close=direction===1?110+38*.004+.03:120-38*.004-.03;
    open=direction===1?close-.025:close+.025;
-   high=direction===1?close+.002:close+.015;
-   low=direction===1?close-.015:close-.002;
+   high=direction===1?close+.005:close+.03;
+   low=direction===1?close-.03:close-.005;
   }
   const buy=direction===1?700:250,sell=direction===1?250:700;
   return {time:start+i*STEP10,open,high,low,close,volume:10,
@@ -31,7 +35,6 @@ function micro(direction=1){
  });
  return rows;
 }
-function rowsafe(x){return x;}
 
 test("10-second independent LONG signal requires completed bullish 30m regime, micro reclaim, trade flow and fresh quote",()=>{
  const contextBars=context(1),microBars=micro(1);

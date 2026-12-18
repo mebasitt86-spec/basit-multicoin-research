@@ -351,15 +351,68 @@ function renderGoldPaper(g,health,error,metal="gold"){
   status.textContent=authRequired?"Sign in to view":error?"Unavailable · "+String(error).slice(0,100):"Not enabled";
   totals.textContent="No verified metal account.";open.textContent="Unavailable";closed.innerHTML='<tr><td colspan="6">Unavailable</td></tr>';decision.textContent="No verified decision.";return;
  }
- const age=Date.now()-Date.parse(g.quoteAt??""),fresh=g.quoteFresh===true&&Number.isFinite(age)&&age>=0&&age<=10000;
- status.textContent=(g.enabled?"PAPER ACTIVE":"DISABLED")+" · "+(fresh?"QUOTE "+f(age/1000,1)+"s old":"QUOTE UNAVAILABLE");
+ const age=Date.now()-Date.parse(g.quoteAt??""),maxQuoteAgeMs=metal==="silver"?3000:10000;
+ const fresh=g.quoteFresh===true&&Number.isFinite(age)&&age>=0&&age<=maxQuoteAgeMs;
+ const stream=health?.stream??null;
+ const streamText=stream?.fresh?"WEBSOCKET FRESH":stream?.connected?"WEBSOCKET CONNECTED · WAITING FOR TICK":"REST / STREAM FALLBACK";
+ const instrumentReady=metal==="silver"?!!g.instrument: g.instrumentReady===true;
+ status.textContent=(g.enabled?"PAPER ACTIVE":"DISABLED")+" · "+(fresh?"QUOTE "+f(age/1000,1)+"s old":"QUOTE UNAVAILABLE")+
+  " · "+(instrumentReady?"CONTRACT VERIFIED":"CONTRACT NOT VERIFIED");
  const unrealized=g.position&&!fresh?null:g.unrealizedPnl,eq=g.position&&!fresh?null:g.markedEquity;
  const metric=(label,value)=>'<div class="desk-kpi"><small>'+e(label)+'</small><strong class="'+signedClass(value)+'">'+e(pnl(value))+'</strong></div>';
  totals.innerHTML=metric("Initial capital",g.initialCapital)+metric("Current equity",eq)+metric("Realized PnL",g.realizedPnl)+metric("Unrealized PnL",unrealized);
  const p=g.position,side=p?.side===1?"LONG":"SHORT";
  open.innerHTML=p?'<article class="desk-trade"><div class="desk-trade-head"><div><b>'+e(symbol)+' · '+e(side)+'</b><small>'+e(p.policy)+'</small></div><strong class="'+signedClass(unrealized)+'">'+e(pnl(unrealized))+'</strong></div><div class="desk-levels">'+[["Entry",px(p.entry)],["Current "+(p.side===1?"bid":"ask"),fresh?px(p.side===1?g.bid:g.ask):"UNAVAILABLE"],["Stop loss",px(p.stop)],["Take profit",px(p.target)],["Qty",f(p.qty,6)],["Entry time",riya(p.entryAt)]].map(([k,v])=>'<div><small>'+e(k)+'</small><b>'+e(v)+'</b></div>').join("")+'</div></article>':'<p class="empty">No open paper position.</p>';
  closed.innerHTML=g.trades.length?g.trades.slice(-50).reverse().map(t=>'<tr><td>'+e((t.side===1?"LONG":"SHORT")+" · "+t.policy)+'</td><td>'+e(px(t.entry))+'</td><td>'+e(px(t.exit))+'</td><td>'+e(px(t.stop)+" / "+px(t.target))+'</td><td class="'+signedClass(t.net)+'">'+e(pnl(t.net))+'</td><td>'+e(riya(t.exitAt)+" · "+t.reason)+'</td></tr>').join(""):'<tr><td colspan="6">No closed paper trades.</td></tr>';
- const last=g.decisions?.at(-1);decision.textContent=g.signals+" signals · "+g.trades.length+" closed · "+(last?last.reason+" · "+riya(last.at):"Waiting for first scan")+" · ticker samples "+(health?.samples??0)+" REST / "+(health?.streamSamples??0)+" stream · "+(health?.stream?.fresh?"STREAM FRESH":"REST FALLBACK")+" / errors "+(health?.errors??0)+(metal==="silver"?" · instrument "+(g.instrument?"verified":g.instrumentError??"unavailable")+" · funding reserve is modeled":"");
+
+ const decisions=Array.isArray(g.decisions)?g.decisions:[];
+ const counts={};
+ for(const d of decisions)counts[d.reason]=(counts[d.reason]??0)+1;
+ const reasonSummary=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5)
+  .map(([reason,count])=>'<span class="metal-reason-chip">'+e(reason.replaceAll("_"," "))+' <b>'+count+'</b></span>').join("");
+ const last=decisions.at(-1);
+ const evidence=last?.evidence??{};
+ const detail=[];
+ if(last?.policy)detail.push("setup "+String(last.policy).replaceAll("_"," "));
+ if(Number.isFinite(last?.netR))detail.push("normal RR "+f(last.netR,2)+" / min 1.30");
+ if(Number.isFinite(last?.stressR))detail.push("stress RR "+f(last.stressR,2)+" / min 1.00");
+ if(Number.isFinite(evidence.volumeRatio))detail.push("prior volume "+f(evidence.volumeRatio,2)+"x / min 1.20x");
+ if(Number.isFinite(evidence.relativePct))detail.push("silver relative "+f(evidence.relativePct,3)+"%");
+ if(Number.isFinite(evidence.goldMovePct))detail.push("gold move "+f(evidence.goldMovePct,3)+"%");
+ if(Number.isFinite(evidence.rangeAtr))detail.push("range "+f(evidence.rangeAtr,2)+" ATR");
+ if(Number.isFinite(last?.spreadBps))detail.push("spread "+f(last.spreadBps,2)+" bps");
+ const recent=decisions.slice(-8).reverse();
+ const recentRows=recent.length?recent.map(d=>{
+  const ev=d.evidence??{},parts=[];
+  if(d.policy)parts.push(String(d.policy).replaceAll("_"," "));
+  if(Number.isFinite(d.netR))parts.push("normal RR "+f(d.netR,2));
+  if(Number.isFinite(d.stressR))parts.push("stress RR "+f(d.stressR,2));
+  if(Number.isFinite(ev.volumeRatio))parts.push("volume "+f(ev.volumeRatio,2)+"x");
+  if(Number.isFinite(ev.relativePct))parts.push("relative "+f(ev.relativePct,3)+"%");
+  if(Number.isFinite(d.net))parts.push("net "+pnl(d.net));
+  return '<li><b>'+e(riya(d.at))+'</b> · '+e(String(d.reason??"UNKNOWN").replaceAll("_"," "))+
+   (parts.length?' · '+e(parts.join(" · ")):"")+'</li>';
+ }).join(""):'<li>Waiting for first completed candle decision.</li>';
+ const lastBarText=Number.isSafeInteger(g.lastBar)?riya(g.lastBar):"No completed bar recorded";
+ const pendingText=g.pending?" · pending "+String(g.pending.policy??"signal").replaceAll("_"," ")+" until "+riya(g.pending.expiresAt):"";
+ decision.innerHTML='<div class="metal-watch"><div class="metal-watch-head"><b>LIVE ENTRY / REJECTION MONITOR</b><span>'+e(metal==="silver"?"15m candle engine":"30m candle engine")+' · '+e(streamText)+'</span></div>'+
+  '<div class="metal-monitor-grid">'+
+   '<div><small>Completed candle processed</small><strong>'+e(lastBarText)+'</strong></div>'+
+   '<div><small>Latest decision</small><strong>'+e(last?String(last.reason).replaceAll("_"," "):"WAITING")+'</strong></div>'+
+   '<div><small>Instrument rules</small><strong>'+e(instrumentReady?"VERIFIED":(g.instrumentError??error??"NOT VERIFIED"))+'</strong></div>'+
+   '<div><small>Quote age / source</small><strong>'+e(fresh?f(age/1000,2)+"s":"STALE / UNAVAILABLE")+' · '+e(g.quoteSource??(metal==="silver"?"BITGET WS":"BITGET WS / REST"))+'</strong></div>'+
+  '</div>'+
+  '<p class="fine">Last decision '+e(last?riya(last.at):"not recorded")+
+   (detail.length?' · '+e(detail.join(" · ")):"")+
+   ' · '+e(g.signals??0)+' qualifying setup signals · '+e(g.trades.length)+' saved closes'+pendingText+
+   ' · ticker events '+e(stream?.events??health?.streamSamples??health?.samples??0)+
+   ' · reconnects '+e(stream?.reconnects??0)+
+   (stream?.error?' · feed error '+e(stream.error):"")+
+   (health?.lastError?' · sample error '+e(health.lastError):"")+'</p>'+
+  '<div class="metal-reason-breakdown"><b>Recent gate counts · last '+decisions.length+' retained decisions</b>'+
+   (reasonSummary||'<span class="metal-reason-chip">No completed decisions yet</span>')+'</div>'+
+  '<details class="metal-recent-decisions"><summary>Show latest '+recent.length+' decisions</summary><ol>'+recentRows+'</ol></details>'+
+  '<p class="fine">No open trade is not a missing display: a paper entry is saved only after the setup, quote freshness, spread, instrument, quantity, depth and cost-adjusted risk checks pass. Paper only; no real orders.</p></div>';
 }
 function renderV7(r,error){
  const status=$("v7Status"),rows=$("v7Rows");if(!status||!rows)return;
@@ -514,16 +567,35 @@ function renderV4TenSecondResearch(r){
   host.textContent="Sign in to view the separate 10-second shadow research.";
   return;
  }
+ const rows=Object.values(r.latestByCoin??{}).sort((a,b)=>String(a.coin).localeCompare(String(b.coin)));
+ const latestAt=rows.map(x=>Date.parse(x.checkedAt??"")).filter(Number.isFinite).sort((a,b)=>b-a)[0]??NaN;
+ const age=Number.isFinite(latestAt)?Date.now()-latestAt:NaN;
+ const reasons={};
+ for(const x of rows)reasons[x.reason]=(reasons[x.reason]??0)+1;
+ const topReasons=Object.entries(reasons).sort((a,b)=>b[1]-a[1]).slice(0,4);
  status.textContent=(r.marketsWithContext??0)+"/"+(r.marketsConfigured??0)+
-  " regimes ready · "+(r.barsScanned??0)+" completed 10s bars checked";
- const rows=Object.values(r.latestByCoin??{}).filter(x=>x.side!==0)
-  .sort((a,b)=>String(b.checkedAt).localeCompare(String(a.checkedAt))).slice(0,12);
- host.innerHTML="<b>Forward shadow only</b> · "+e(r.longSignals??0)+" LONG candidates · "+
-  e(r.shortSignals??0)+" SHORT candidates · no entries or ledger changes.<br>"+
-  (rows.length?rows.map(x=>"<span class=\""+(x.side===1?"positive":"negative")+"\">"+
-   e(x.coin)+" "+(x.side===1?"LONG":"SHORT")+"</span> · "+e(x.reason)+
-   " · "+e(riya(x.checkedAt))).join("<br>"):
-   "No qualified 10-second setups yet. This is not a missed-trade or fill count.");
+  " regimes ready · "+(r.barsScanned??0)+" completed 10s bars · "+
+  (Number.isFinite(age)&&age>=0?f(age/1000,1)+"s since latest check":"no recent checks");
+ const reasonSummary=topReasons.map(([k,v])=>e(k.replaceAll("_"," "))+" "+v).join(" · ");
+ const body=rows.map(x=>{
+  const candidate=x.side===1||x.side===-1;
+  const flow=(Number.isFinite(x.buySharePct)?f(x.buySharePct,1)+"% buy":"—")+
+   " / "+(Number.isFinite(x.quoteVolumeUSDT)?f(x.quoteVolumeUSDT,0)+" USDT":"—")+
+   " / "+(Number.isFinite(x.tradeCount)?x.tradeCount:"—")+" trades";
+  const quote=(Number.isFinite(x.spreadBps)?f(x.spreadBps,2)+" bps":"—")+
+   " / "+(Number.isFinite(x.quoteAgeMs)?f(x.quoteAgeMs/1000,2)+"s":"stale");
+  return '<tr><td><b>'+e(x.coin)+'USDT</b></td><td>'+e(String(x.bias??"NO 30m BIAS").replaceAll("_"," "))+'</td>'+
+   '<td class="'+(candidate?(x.side===1?"positive":"negative"):"")+'">'+
+   e(candidate?(x.side===1?"LONG CANDIDATE":"SHORT CANDIDATE"):"NO ENTRY")+'<br><small>'+e(String(x.reason??"UNKNOWN").replaceAll("_"," "))+'</small></td>'+
+   '<td>'+e(quote)+'</td><td>'+e(flow)+'</td><td>'+e(riya(x.checkedAt))+'<br><small>10s bar '+e(riya(x.completed10sBarAt))+'</small></td></tr>';
+ }).join("");
+ host.innerHTML='<p><b>Separate 10-second shadow monitor</b> · '+e(r.longSignals??0)+' cumulative LONG candidates · '+
+  e(r.shortSignals??0)+' cumulative SHORT candidates · '+e(rows.length)+' markets with a latest result. '+
+  'This scanner does not create paper entries or modify any ledger.</p>'+
+  '<p class="fine">Most common latest gates: '+(reasonSummary||"No per-market decisions yet")+
+  '. A “candidate” is not a saved trade.</p>'+
+  '<div class="history-wrap"><table class="v4-micro-table"><thead><tr><th>Market</th><th>30m regime</th><th>10s result / exact gate</th><th>Spread / quote age</th><th>Buy flow / notional / trades</th><th>Checked / completed bar (Riyadh)</th></tr></thead>'+
+  '<tbody>'+(body||'<tr><td colspan="6">Waiting for enough contiguous completed 10-second trade bars.</td></tr>')+'</tbody></table></div>';
 }
 function renderSummary(){
  const s=model.snapshot;if(!s)return;

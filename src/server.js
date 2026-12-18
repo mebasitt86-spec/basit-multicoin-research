@@ -52,6 +52,7 @@ import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver} from "./spot-quotes.js";
 import {v4TenSecondDecision,v4TenSecondResearchSnapshot} from "./v4-ten-second-research.js";
+import {V4TenSecondPaper} from "./v4-ten-second-paper.js";
 import {BinanceDepthObserver} from "./binance-depth-observer.js";
 import {SpotLeverageOverlay} from "./spot-leverage-overlay.js";
 import {SpotLeverageFlowExitShadow} from "./spot-leverage-flow-exit-shadow.js";
@@ -557,6 +558,21 @@ const quoteObserver=new SpotQuoteObserver({
   getPosition:coin=>quotePaperPosition(coin,store.state?.paper,
     suiCanary?.state?.book,nightPaper?.state?.book)
 });
+let v4TenSecondPaper=null,v4TenSecondPaperInitError=null;
+if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER){
+ try{
+  v4TenSecondPaper=await new V4TenSecondPaper(process.env.DATA_DIR).init();
+  const paper=v4TenSecondPaper.snapshot(Date.now(),quoteObserver.quotes);
+  console.log("V4_10S_PAPER_READY "+JSON.stringify({
+   enabled:paper.enabled,id:paper.id,initialCapital:paper.initialCapital,
+   entries:paper.entries,open:paper.openCount,closed:paper.exits,
+   separateFromActiveV4:true,paperOnly:true,realOrders:false
+  }));
+ }catch(err){
+  v4TenSecondPaperInitError=String(err?.message??err).slice(0,150);
+  console.warn("V4_10S_PAPER_INIT_WARNING "+v4TenSecondPaperInitError);
+ }
+}
 const binanceDepthObserver=new BinanceDepthObserver({coins:quoteObserver.coins});
 let v4SpotQuoteFallbackBusy=false,lastV4SpotQuoteFallbackAt=0;
 let v4SpotQuoteFallbackError=null,v4SpotQuoteFallbackUpdatedAt=null;
@@ -2161,8 +2177,9 @@ async function scanV4TenSecondResearch(){
   const last=micro.bars?.at(-1);
   if(!last||v4TenSecondLastScanned.get(coin)===last.time)continue;
   v4TenSecondLastScanned.set(coin,last.time);
-  const decision=v4TenSecondDecision({contextBars,microBars:micro.bars,
-    quote:quoteObserver.quotes.get(coin),now});
+  const evaluatedAt=Date.now();
+  const quote=quoteObserver.quotes.get(coin);
+  const decision=v4TenSecondDecision({contextBars,microBars:micro.bars,quote,now:evaluatedAt});
   evaluated++;v4TenSecondResearchState.barsScanned++;
   const row={...decision,coin,checkedAt:new Date(now).toISOString(),
     completed10sBarAt:new Date(last.closeAt).toISOString(),
@@ -2170,17 +2187,43 @@ async function scanV4TenSecondResearch(){
   v4TenSecondResearchState.latestByCoin[coin]=row;
   if(decision.side===1){newLong++;v4TenSecondResearchState.longSignals++;}
   if(decision.side===-1){newShort++;v4TenSecondResearchState.shortSignals++;}
-  if(decision.side!==0)console.log("V4_10S_SHADOW_SIGNAL "+JSON.stringify(row));
+  if(decision.side!==0){
+   console.log("V4_10S_SHADOW_SIGNAL "+JSON.stringify(row));
+   if(v4TenSecondPaper){
+    const paperResult=await v4TenSecondPaper.processDecision(
+      coin,decision,quote,contextBars,evaluatedAt);
+    if(paperResult?.created)
+     console.log("V4_10S_PAPER_ENTRY "+JSON.stringify({
+      coin,side:paperResult.position.sideName,policy:paperResult.position.policy,
+      entry:paperResult.position.entry,qty:paperResult.position.qty,
+      stop:paperResult.position.stop,target:paperResult.position.target,
+      stressedNetR:paperResult.position.stressedNetR,
+      riskBudgetUSDT:paperResult.position.riskBudgetUSDT,
+      separateFromActiveV4:true,paperOnly:true,realOrders:false
+     }));
+    else if(paperResult?.reason&&paperResult.reason!=="DUPLICATE_OR_INVALID_SIGNAL_BAR")
+     console.log("V4_10S_PAPER_REJECT "+JSON.stringify({
+      coin,side:decision.side,policy:decision.policy,reason:paperResult.reason,
+      details:paperResult,paperOnly:true,realOrders:false
+     }));
+   }
+  }
  }
  v4TenSecondResearchState.asOf=new Date(now).toISOString();
- if(evaluated)console.log("V4_10S_RESEARCH_SCAN "+JSON.stringify({
-  asOf:v4TenSecondResearchState.asOf,evaluated,
-  totalBarsScanned:v4TenSecondResearchState.barsScanned,
-  newLong,newShort,totalLongSignals:v4TenSecondResearchState.longSignals,
-  totalShortSignals:v4TenSecondResearchState.shortSignals,
-  marketsWithContext:v4TenSecondContextBars.size,
-  entriesCreated:false,ledgerModified:false,realOrders:false
- }));
+ if(evaluated){
+  const paper=v4TenSecondPaper?.snapshot(Date.now(),quoteObserver.quotes)??null;
+  console.log("V4_10S_RESEARCH_SCAN "+JSON.stringify({
+   asOf:v4TenSecondResearchState.asOf,evaluated,
+   totalBarsScanned:v4TenSecondResearchState.barsScanned,
+   newLong,newShort,totalLongSignals:v4TenSecondResearchState.longSignals,
+   totalShortSignals:v4TenSecondResearchState.shortSignals,
+   marketsWithContext:v4TenSecondContextBars.size,
+   separatePaperLedgerEnabled:!!v4TenSecondPaper,
+   paperEntries:paper?.entries??0,paperOpen:paper?.openCount??0,
+   paperClosed:paper?.exits??0,paperRealizedNetUSDT:paper?.realizedNetUSDT??0,
+   entriesCreated:false,ledgerModified:false,realOrders:false
+  }));
+ }
  return v4TenSecondResearchSnapshot(v4TenSecondResearchState);
 }
 
@@ -2491,6 +2534,7 @@ const server=http.createServer(async(req,res)=>{
               lastError:v4SpotQuoteFallbackError}};
         })(),
         v4TenSecondResearch:v4TenSecondResearchSnapshot(v4TenSecondResearchState),
+        v4TenSecondPaper:v4TenSecondPaper?.snapshot(Date.now(),quoteObserver.quotes)??{enabled:false,initError:v4TenSecondPaperInitError,paperOnly:true,realOrders:false},
         telegramNotifications:v4Telegram?.health()??null,
         activeSpotLeverage:spotLeverageOverlay?.snapshot({quotes:quoteObserver.quotes,now:Date.now()})??null,activeSpotLeverageInitError:spotLeverageOverlayInitError,
         v5ForwardResearch:v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,v8ForwardResearch:v8Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8InitError,v8aForwardResearch:v8aPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8aInitError,v8bForwardResearch:v8bPaper?.snapshot(Date.now(),quoteObserver.quotes)??null,v8bInitError,v9ForwardResearch:v9Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v9InitError,v10ForwardResearch:v10Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v10InitError,v11ForwardResearch:v11Paper?.snapshot(Date.now(),quoteObserver.quotes)??null,v11InitError,failedLongPilot:failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,failedLongInitError,metalsDirectResearch:metalsDirect,
@@ -3103,6 +3147,24 @@ server.listen(PORT,HOST,()=>{
        setInterval(()=>{void scanV4TenSecondResearch().catch(err=>
         console.warn("V4_10S_SCAN_WARNING "+String(err?.message??err).slice(0,150)));
        },10000).unref();
+       if(v4TenSecondPaper){
+        const manageV4TenSecondPaper=()=>void v4TenSecondPaper
+         .observeQuotes(quoteObserver.quotes,Date.now())
+         .catch(err=>console.warn("V4_10S_PAPER_EXIT_WARNING "+String(err?.message??err).slice(0,150)));
+        setTimeout(manageV4TenSecondPaper,5000).unref();
+        setInterval(manageV4TenSecondPaper,1000).unref();
+        const reportV4TenSecondPaper=()=>{
+         const p=v4TenSecondPaper.snapshot(Date.now(),quoteObserver.quotes);
+         console.log("V4_10S_PAPER_HEALTH "+JSON.stringify({
+          entries:p.entries,open:p.openCount,closed:p.exits,
+          realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,
+          rejectionCounts:p.rejectionCounts,disabled:!p.enabled,
+          paperOnly:true,realOrders:false
+         }));
+        };
+        setTimeout(reportV4TenSecondPaper,45000).unref();
+        setInterval(reportV4TenSecondPaper,60000).unref();
+       }
     }
     if(v4FrequencyChallenger?.entriesEnabled){
       setTimeout(()=>void scanV4FrequencyChallenger().catch(err=>

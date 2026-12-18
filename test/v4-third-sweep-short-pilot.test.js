@@ -97,7 +97,7 @@ test("Sweep SHORT setups in the 1.30R to 1.45R band are rejected without fabrica
   }
  }
  assert.ok(candidate,"must locate a deterministic setup admitted at 1.30R but rejected at 1.45R");
- assert.equal(candidate.baseline.kind,"ENTRY");
+ assert.equal(candidate.baseline.reason,"PAPER_ENTRY");
  assert.equal(candidate.tightened.changed,false);
  assert.match(candidate.tightened.reason,/NET_REFERENCE|REWARD/);
  assert.equal(book("V4_SWEEP_RECLAIM_SHORT",candidate.atr).position,null,

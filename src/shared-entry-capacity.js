@@ -22,6 +22,15 @@ export function sourceEntryCapacity({
 }={}){
  if(engine==="V4_ACTIVE"){
   const positions=Object.values(books??{}).map(x=>x?.position).filter(Boolean);
+  if(coin&&books?.[coin]?.position)return {
+   scope:"V4_ACTIVE_PER_MARKET_ONLY",openPositions:positions.length,
+   sameSideOpenPositions:positions.filter(x=>Number(x.side)===Number(book?.pendingSignal)).length,
+   maxOpenPositions:null,maxSameSidePositions:null,available:false,
+   reason:"V4_MARKET_ALREADY_OPEN",pilot:false,policyAllowed:true,
+   capacityBlocked:false,marketOccupied:true,minimumNetReferenceR:
+    book?.pendingSignalPolicy==="V4_SWEEP_RECLAIM_SHORT"?
+     V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R:V4_STANDARD_MIN_NET_REFERENCE_R
+  };
   const policy=v4PolicyEntryGate(book?.pendingSignal,book?.pendingSignalPolicy);
   if(!policy.allowed)return {scope:"V4_POLICY_ADMISSION",openPositions:positions.length,
    maxOpenPositions:null,available:false,reason:policy.reason,

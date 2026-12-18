@@ -633,7 +633,7 @@ function renderSelected(){
  setup.innerHTML=c.pending?
   '<b>'+e(c.pending)+' candidate · CLOSED BAR</b><div>Policy: '+
   e(c.currentPolicy??"V4_UNKNOWN_POLICY")+'</div>'+
-  '<div>Entry not confirmed. Waiting for a fresh bid/ask in the next 30m bar, sufficient depth and this market's single-position slot.</div>':
+  '<div>Entry not confirmed. Waiting for a fresh bid/ask in the next 30m bar, sufficient depth and this market&#39;s single-position slot.</div>':
   '<b>No pending V4 setup for '+e(c.coin)+'</b><div>'+
   (c.lastProcessedAt?'Last saved closed candle: '+e(riya(c.lastProcessedAt)):
   'First V4 30m close has not yet been recorded')+'</div>';

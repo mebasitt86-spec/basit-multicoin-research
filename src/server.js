@@ -2096,7 +2096,7 @@ async function scanActiveV4Paper(update=()=>{}){
     profitFactor:row.profitFactor,
     stopExits:row.stopExits,targetExits:row.targetExits,
     timeExits:row.timeExits,candleFallbackExits:row.candleFallbackExits,
-    quoteObservedExits:row.quoteObservedExits
+    quoteObservedExits:row.quoteObservedExits,
      quoteObservedExitNetUSDT:row.quoteObservedExitNetUSDT,
      quoteObservedExitWins:row.quoteObservedExitWins,
      quoteObservedExitLosses:row.quoteObservedExitLosses,

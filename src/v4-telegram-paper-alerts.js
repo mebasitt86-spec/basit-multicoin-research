@@ -562,6 +562,7 @@ export class V4TelegramPaperAlerts {
  statusMessage(label="V4 + V5 PAPER SYSTEM STATUS"){
   const snap=this.getSnapshot(),f=snap?.forwardSignalFunnel?.total??{};
   const count=x=>Number.isFinite(x)?String(x):"UNAVAILABLE";
+  const exitEvidence=snap?.savedForwardPolicyAttribution?.exitEvidenceBreakdown??null;
   const v5=this.getV5Snapshot?.(),pilot=this.getFailedLongSnapshot?.(),gold=this.getGoldSnapshot?.();
   const blocked=Object.entries(snap?.forwardSignalFunnel?.coins??{})
    .filter(([,c])=>c.last24h?.policyBlockedSignals>0)
@@ -570,6 +571,8 @@ export class V4TelegramPaperAlerts {
    "V4 markets initialized: "+count(snap?.coinsInitialized)+" / "+count(snap?.coinsConfigured??snap?.coins?.length??28),
    "V4 open / closed: "+count(snap?.openPositions)+" / "+count(snap?.closedTradesRetained),
    "V4 realized net: "+num(snap?.allCoinIndependentRealizedNetUSDT,4)+" USDT",
+   ...(exitEvidence?["V4 quote-observed exits: "+count(exitEvidence.observedQuoteExitCount)+" | "+num(exitEvidence.observedQuoteExitNetUSDT,4)+" USDT (not broker fills)",
+    "V4 OHLC fallback exits: "+count(exitEvidence.closedOHLCFallbackExitCount)+" | "+num(exitEvidence.closedOHLCFallbackExitNetUSDT,4)+" USDT (candle estimates)"]:[]),
    "Last 24h V4 allowed signals: "+count(f.signals)+" | blocked: "+count(f.policyBlockedSignals),
    ...(blocked?["Policy-blocked markets: "+blocked]:[]),
    "Saved entries / exits: "+count(f.paperEntries)+" / "+count(f.paperExits),

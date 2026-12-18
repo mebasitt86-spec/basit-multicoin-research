@@ -8,6 +8,8 @@ const MAX_TRADES_PER_COIN=36000;
 const STALE_AFTER_MS=30000;
 const MIN_TRADES=8;
 const MIN_NOTIONAL_USDT=500;
+const TEN_SECOND_MS=10000;
+const MAX_TEN_SECOND_BARS=600;
 const finite=Number.isFinite;
 
 export function parseSpotAggTrade(payload,receivedAt=Date.now()){
@@ -134,6 +136,9 @@ export class SpotFootprintObserver{
   this.lastAggId=new Map();this.lastReceivedAt=new Map();this.droppedRows=new Map();
   this.droppedThroughTradeTime=new Map();
   this.receivedCount=0;this.acceptedCount=0;this.duplicateCount=0;this.invalidCount=0;
+  this.tenSecondCurrent=new Map();
+  this.tenSecondClosed=new Map(this.coins.map(c=>[c,[]]));
+  this.tenSecondLastFinalized=new Map();
  }
  receive(payload,receivedAt=this.clock()){
   const trade=parseSpotAggTrade(payload,receivedAt);
@@ -141,6 +146,7 @@ export class SpotFootprintObserver{
   const prior=this.lastAggId.get(trade.coin);
   if(prior!==undefined&&trade.aggId<=prior){this.duplicateCount++;return false;}
   const list=this.rows.get(trade.coin);
+  this.addTenSecondTrade(trade);
   list.push(trade);this.lastAggId.set(trade.coin,trade.aggId);
   this.lastReceivedAt.set(trade.coin,receivedAt);
   this.receivedCount++;this.acceptedCount++;
@@ -155,6 +161,61 @@ export class SpotFootprintObserver{
    this.droppedRows.set(trade.coin,(this.droppedRows.get(trade.coin)??0)+remove);
   }
   return true;
+ }
+ closeTenSecondBucket(coin,b){
+  if(!b||b.time<=Number(this.tenSecondLastFinalized.get(coin)??0))return false;
+  const rows=this.tenSecondClosed.get(coin);
+  if(!rows)return false;
+  rows.push({...b,closeAt:b.time+TEN_SECOND_MS,complete:true});
+  if(rows.length>MAX_TEN_SECOND_BARS)rows.splice(0,rows.length-MAX_TEN_SECOND_BARS);
+  this.tenSecondLastFinalized.set(coin,b.time);
+  return true;
+ }
+ addTenSecondTrade(t){
+  const time=Math.floor(t.tradeTime/TEN_SECOND_MS)*TEN_SECOND_MS;
+  const finalized=Number(this.tenSecondLastFinalized.get(t.coin)??0);
+  if(time<=finalized)return false;
+  let current=this.tenSecondCurrent.get(t.coin)??null;
+  if(current&&time<current.time)return false;
+  if(current&&time>current.time){
+   this.closeTenSecondBucket(t.coin,current);
+   this.tenSecondCurrent.delete(t.coin);current=null;
+  }
+  if(!current){
+   current={time,open:t.price,high:t.price,low:t.price,close:t.price,
+    volume:0,buyVolume:0,sellVolume:0,buyNotionalUSDT:0,
+    sellNotionalUSDT:0,quoteVolumeUSDT:0,tradeCount:0};
+   this.tenSecondCurrent.set(t.coin,current);
+  }
+  current.high=Math.max(current.high,t.price);
+  current.low=Math.min(current.low,t.price);
+  current.close=t.price;
+  const notional=t.price*t.qty;
+  current.volume+=t.qty;current.quoteVolumeUSDT+=notional;
+  current.tradeCount++;
+  if(t.aggressorSide==="BUY"){
+   current.buyVolume+=t.qty;current.buyNotionalUSDT+=notional;
+  }else{
+   current.sellVolume+=t.qty;current.sellNotionalUSDT+=notional;
+  }
+  return true;
+ }
+ tenSecondBars(coin,now=this.clock()){
+  if(!this.rows.has(coin)||!Number.isSafeInteger(now))
+   return {bars:[],current:null,intervalMs:TEN_SECOND_MS,complete:false};
+  const current=this.tenSecondCurrent.get(coin)??null;
+  // Finalize only after the whole 10-second bucket has elapsed; no empty bars are made.
+  if(current&&now>=current.time+TEN_SECOND_MS){
+   this.closeTenSecondBucket(coin,current);
+   this.tenSecondCurrent.delete(coin);
+  }
+  const recent=(this.tenSecondClosed.get(coin)??[]).slice(-MAX_TEN_SECOND_BARS).map(x=>({...x}));
+  const gaps=recent.slice(1).filter((x,i)=>x.time-recent[i].time!==TEN_SECOND_MS).length;
+  return {bars:recent,current:this.tenSecondCurrent.has(coin)?
+   {...this.tenSecondCurrent.get(coin)}:null,intervalMs:TEN_SECOND_MS,
+   complete:recent.length>0&&gaps===0,gaps,retained:recent.length,
+   latestClosedAt:recent.length?new Date(recent.at(-1).closeAt).toISOString():null,
+   note:"Locally aggregated 10-second OHLC and taker-volume bars from Binance Spot aggTrade prints. Empty intervals are not fabricated; gaps invalidate contiguous-window signals."};
  }
  snapshot(coin,now=this.clock(),quote=null){
   if(!this.rows.has(coin))return null;

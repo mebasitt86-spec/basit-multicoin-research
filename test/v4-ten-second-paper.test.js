@@ -57,6 +57,13 @@ test("10s challenger persists an isolated quote-based paper entry and closes it 
   assert.equal(snap.closedTrades.length,1);
   assert.equal(snap.realOrders,false);
   assert.equal(snap.separateFromActiveV4,true);
+  assert.equal(snap.stats.closed,1);
+  assert.equal(snap.stats.wins,1);
+  assert.equal(snap.stats.losses,0);
+  assert.equal(snap.stats.bySide.LONG.closed,1);
+  assert.equal(snap.stats.byCoin.BTC.closed,1);
+  assert.equal(snap.stats.byExitReason.TARGET.closed,1);
+  assert.equal(snap.stats.byExitReason.TARGET.netUSDT,snap.closedTrades[0].netPnlUSDT.toFixed(6)*1);
  });
 });
 

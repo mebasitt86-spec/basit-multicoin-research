@@ -566,6 +566,11 @@ if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER){
   console.log("V4_10S_PAPER_READY "+JSON.stringify({
    enabled:paper.enabled,id:paper.id,initialCapital:paper.initialCapital,
    entries:paper.entries,open:paper.openCount,closed:paper.exits,
+   realizedNetUSDT:paper.realizedNetUSDT,stats:paper.stats,
+   recentClosed:paper.closedTrades.slice(-8).map(t=>({
+    coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,
+    entryAt:t.entryAt,exitAt:t.exitAt,durationMs:t.exitAt-t.entryAt
+   })),
    separateFromActiveV4:true,paperOnly:true,realOrders:false
   }));
  }catch(err){
@@ -3148,9 +3153,18 @@ server.listen(PORT,HOST,()=>{
         console.warn("V4_10S_SCAN_WARNING "+String(err?.message??err).slice(0,150)));
        },10000).unref();
        if(v4TenSecondPaper){
-        const manageV4TenSecondPaper=()=>void v4TenSecondPaper
-         .observeQuotes(quoteObserver.quotes,Date.now())
-         .catch(err=>console.warn("V4_10S_PAPER_EXIT_WARNING "+String(err?.message??err).slice(0,150)));
+        const manageV4TenSecondPaper=async()=>{
+         try{
+          const result=await v4TenSecondPaper.observeQuotes(quoteObserver.quotes,Date.now());
+          for(const t of result?.closed??[])console.log("V4_10S_PAPER_EXIT "+JSON.stringify({
+           coin:t.coin,side:t.sideName,reason:t.reason,entry:t.entry,exit:t.exitPrice,
+           netPnlUSDT:t.netPnlUSDT,feesUSDT:t.totalEstimatedFeesUSDT,
+           entryAt:t.entryAt,exitAt:t.exitAt,durationMs:t.exitAt-t.entryAt,
+           exitSpreadBps:t.exitSpreadBps,quoteObservedExit:t.quoteObservedExit,
+           paperOnly:true,realOrders:false
+          }));
+         }catch(err){console.warn("V4_10S_PAPER_EXIT_WARNING "+String(err?.message??err).slice(0,150));}
+        };
         setTimeout(manageV4TenSecondPaper,5000).unref();
         setInterval(manageV4TenSecondPaper,1000).unref();
         const reportV4TenSecondPaper=()=>{
@@ -3158,7 +3172,15 @@ server.listen(PORT,HOST,()=>{
          console.log("V4_10S_PAPER_HEALTH "+JSON.stringify({
           entries:p.entries,open:p.openCount,closed:p.exits,
           realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,
-          rejectionCounts:p.rejectionCounts,disabled:!p.enabled,
+          stats:p.stats,rejectionCounts:p.rejectionCounts,disabled:!p.enabled,
+          recentClosed:p.closedTrades.slice(-8).map(t=>({
+           coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,
+           entryAt:t.entryAt,exitAt:t.exitAt,durationMs:t.exitAt-t.entryAt
+          })),
+          openPositions:p.openPositions.map(t=>({
+           coin:t.coin,side:t.sideName,unrealizedNetUSDT:t.unrealizedNetUSDT,
+           stop:t.stop,target:t.target,entryAt:t.entryAt
+          })),
           paperOnly:true,realOrders:false
          }));
         };

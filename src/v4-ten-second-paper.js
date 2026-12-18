@@ -223,6 +223,30 @@ export class V4TenSecondPaper{
   const grossLoss=-losses.reduce((n,t)=>n+t.netPnlUSDT,0);
   const unrealized=positions.reduce((n,p)=>n+(p.unrealizedNetUSDT??0),0);
   const rejections=Object.fromEntries(Object.entries(s.rejectionCounts).sort((a,b)=>b[1]-a[1]));
+  const breakdown=(keyOf)=>{
+   const groups=new Map();
+   for(const trade of s.trades){
+    const key=String(keyOf(trade)??"UNKNOWN");
+    const list=groups.get(key)??[];list.push(trade);groups.set(key,list);
+   }
+   return Object.fromEntries([...groups.entries()].map(([key,trades])=>{
+    const groupWins=trades.filter(t=>t.netPnlUSDT>0);
+    const groupLosses=trades.filter(t=>t.netPnlUSDT<0);
+    const net=trades.reduce((n,t)=>n+t.netPnlUSDT,0);
+    const grossPositive=groupWins.reduce((n,t)=>n+t.netPnlUSDT,0);
+    const grossNegative=-groupLosses.reduce((n,t)=>n+t.netPnlUSDT,0);
+    return [key,{closed:trades.length,wins:groupWins.length,losses:groupLosses.length,
+     breakeven:trades.length-groupWins.length-groupLosses.length,
+     winRatePct:trades.length?100*groupWins.length/trades.length:null,
+     netUSDT:round(net,6),averageNetUSDT:round(net/trades.length,6),
+     averageWinUSDT:groupWins.length?round(grossPositive/groupWins.length,6):null,
+     averageLossUSDT:groupLosses.length?round(-grossNegative/groupLosses.length,6):null,
+     profitFactor:grossNegative>0?round(grossPositive/grossNegative,4):null}];
+   }).sort((a,b)=>a[0].localeCompare(b[0])));
+  };
+  const totalNet=s.trades.reduce((n,t)=>n+t.netPnlUSDT,0);
+  const averageWin=wins.length?grossWin/wins.length:null;
+  const averageLoss=losses.length?grossLoss/losses.length:null;
   return {mode:"V4_10_SECOND_SEPARATE_PAPER_CHALLENGER",id:LEDGER_ID,
    asOf:new Date(now).toISOString(),startedAt:new Date(s.startedAt).toISOString(),
    enabled:!this.disabled&&!!this.state,paperOnly:true,realOrders:false,
@@ -233,8 +257,16 @@ export class V4TenSecondPaper{
    openPositions:positions,closedTrades:s.trades.slice(-30).map(t=>structuredClone(t)),
    lastDecisionByCoin:structuredClone(s.lastDecisionByCoin),rejectionCounts:rejections,
    stats:{closed:s.trades.length,wins:wins.length,losses:losses.length,
+    breakeven:s.trades.length-wins.length-losses.length,
     winRatePct:s.trades.length?100*wins.length/s.trades.length:null,
-    profitFactor:grossLoss>0?grossWin/grossLoss:null,
+    netUSDT:round(totalNet,6),
+    averageNetUSDT:s.trades.length?round(totalNet/s.trades.length,6):null,
+    averageWinUSDT:averageWin===null?null:round(averageWin,6),
+    averageLossUSDT:averageLoss===null?null:round(-averageLoss,6),
+    profitFactor:grossLoss>0?round(grossWin/grossLoss,4):null,
+    bySide:breakdown(t=>t.sideName),
+    byCoin:breakdown(t=>t.coin),
+    byExitReason:breakdown(t=>t.reason),
     sampleQualifiedForProfitClaims:false},
    risk:{riskPct:RISK_PCT,maxExposurePct:EXPOSURE_PCT,
     feeBpsPerSide:FEE_BPS,entrySlippageBps:ENTRY_SLIP_BPS,

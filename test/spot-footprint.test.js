@@ -149,3 +149,36 @@ test("SpotQuoteObserver subscribes to bookTicker and aggTrade on Binance Spot on
   assert.match(url,/wss:\/\/data-stream\.binance\.vision/);
  }finally{observer.stop();}
 });
+
+test("footprint builds closed 10-second OHLC and taker-volume buckets without fabricating gaps",()=>{
+ const observer=new SpotFootprintObserver({coins:["FIL"],clock:()=>now-60000});
+ const base=Math.floor((now-60000)/10000)*10000;
+ let id=1;
+ for(let bucket=0;bucket<5;bucket++){
+  observer.receive(agg(id++,base+bucket*10000+1000,"BUY",.4+bucket*.001,10),now-1);
+  observer.receive(agg(id++,base+bucket*10000+6000,"SELL",.401+bucket*.001,4),now-1);
+ }
+ const out=observer.tenSecondBars("FIL",base+60000);
+ assert.equal(out.intervalMs,10000);
+ assert.equal(out.bars.length,5);
+ assert.equal(out.complete,true);
+ assert.equal(out.gaps,0);
+ assert.equal(out.bars[0].open,.4);
+ assert.equal(out.bars[0].high,.401);
+ assert.equal(out.bars[0].low,.4);
+ assert.equal(out.bars[0].close,.401);
+ assert.equal(out.bars[0].tradeCount,2);
+ assert.ok(out.bars[0].buyNotionalUSDT>out.bars[0].sellNotionalUSDT);
+});
+
+test("10-second footprint marks missing trade buckets as gaps",()=>{
+ const observer=new SpotFootprintObserver({coins:["FIL"],clock:()=>now-60000});
+ const base=Math.floor((now-60000)/10000)*10000;
+ [0,1,3,4].forEach((bucket,i)=>observer.receive(
+  agg(i+1,base+bucket*10000+1000,"BUY",.4+i*.001,10),now-1));
+ const out=observer.tenSecondBars("FIL",base+60000);
+ assert.equal(out.bars.length,4);
+ assert.equal(out.complete,false);
+ assert.equal(out.gaps,1);
+ assert.equal(out.bars.every(x=>x.complete),true);
+});

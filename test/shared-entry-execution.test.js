@@ -85,43 +85,32 @@ test("source capacity mirrors the separate V8 original and expansion position li
   assert.equal(v5.minimumNetReferenceR,1.2);
 });
 
-test("shared admission mirrors V4 total, two-side cap, Sweep reward floor and historical policy gates",()=>{
-  const twoShorts={BTC:{position:{side:-1}},ETH:{position:{side:-1}}};
-  const third=sourceEntryCapacity({engine:"V4_ACTIVE",books:twoShorts,
-    book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
-  assert.equal(third.available,false);
-  assert.equal(third.pilot,false);
-  assert.equal(third.sameSideOpenPositions,2);
-  assert.equal(third.maxOpenPositions,4);
-  assert.equal(third.minimumNetReferenceR,1.45);
-  assert.equal(third.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
-  assert.equal(third.capacityBlocked,true);
-  const secondSweep=sourceEntryCapacity({engine:"V4_ACTIVE",books:{BTC:{position:{side:-1}}},
-    book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
-  assert.equal(secondSweep.available,true);
-  assert.equal(secondSweep.pilot,false);
-  assert.equal(secondSweep.sameSideOpenPositions,1);
-  assert.equal(secondSweep.minimumNetReferenceR,1.45);
-  const ordinaryShort=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
-    book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"}});
-  assert.equal(ordinaryShort.minimumNetReferenceR,1.3);
-  const fourOpen={BTC:{position:{side:-1}},ETH:{position:{side:-1}},
-    SOL:{position:{side:1}},XRP:{position:{side:1}}};
-  const totalBlocked=sourceEntryCapacity({engine:"V4_ACTIVE",books:fourOpen,
-    book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
-  assert.equal(totalBlocked.available,false);
-  assert.equal(totalBlocked.capacityBlocked,true);
-  assert.equal(totalBlocked.reason,"V4_PORTFOLIO_POSITION_LIMIT");
-  const blockedLong=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
-    book:{coin:"BTC",pendingSignal:1,pendingSignalPolicy:"V4_TREND_RECLAIM_LONG"}});
-  assert.equal(blockedLong.available,false);
-  assert.equal(blockedLong.capacityBlocked,false);
-  assert.equal(blockedLong.reason,"V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
-  const wrongSide=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
-    book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_LONG"}});
-  assert.equal(wrongSide.available,false);
-  assert.equal(wrongSide.capacityBlocked,false);
-  assert.equal(wrongSide.reason,"V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
+test("shared admission mirrors V4 unlimited global capacity and historical policy gates",()=>{
+ const manyShorts=Object.fromEntries(Array.from({length:10},(_,i)=>["COIN"+i,{position:{side:-1}}]));
+ const third=sourceEntryCapacity({engine:"V4_ACTIVE",books:manyShorts,
+  book:{coin:"NEAR",pendingSignal:-1,pendingSignalPolicy:"V4_SWEEP_RECLAIM_SHORT"}});
+ assert.equal(third.available,true);
+ assert.equal(third.maxOpenPositions,null);
+ assert.equal(third.maxSameSidePositions,null);
+ assert.equal(third.sameSideOpenPositions,10);
+ assert.equal(third.scope,"V4_ACTIVE_PER_MARKET_ONLY");
+ assert.equal(third.capacityBlocked,false);
+ assert.equal(third.minimumNetReferenceR,1.45);
+ const alreadyOpen=sourceEntryCapacity({engine:"V4_ACTIVE",coin:"BTC",
+  books:{BTC:{position:{side:-1}},ETH:{position:{side:-1}}},
+  book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"}});
+ assert.equal(alreadyOpen.available,false);
+ assert.equal(alreadyOpen.capacityBlocked,false);
+ assert.equal(alreadyOpen.reason,"V4_MARKET_ALREADY_OPEN");
+ const ordinaryShort=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
+  book:{coin:"BTC",pendingSignal:-1,pendingSignalPolicy:"V4_TREND_RECLAIM_SHORT"}});
+ assert.equal(ordinaryShort.available,true);
+ assert.equal(ordinaryShort.minimumNetReferenceR,1.3);
+ const blockedLong=sourceEntryCapacity({engine:"V4_ACTIVE",books:{},
+  book:{coin:"BTC",pendingSignal:1,pendingSignalPolicy:"V4_TREND_RECLAIM_LONG"}});
+ assert.equal(blockedLong.available,false);
+ assert.equal(blockedLong.capacityBlocked,false);
+ assert.equal(blockedLong.reason,"V4_TREND_LONG_NEGATIVE_HISTORICAL_EVIDENCE");
 });
 
 test("shared admission mirrors every remaining global challenger position cap",()=>{

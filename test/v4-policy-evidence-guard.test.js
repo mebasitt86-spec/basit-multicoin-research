@@ -114,6 +114,9 @@ test("published historical OHLC report is explicitly separated from actual V4 fo
  assert.match(app,/SAVED_V4_FORWARD_POLICY_ATTRIBUTION/);
  assert.match(app,/historicalBacktestsIncluded|historical V4|Historical V4/i);
  assert.match(server,/HISTORICAL_V4_RESEARCH_READ_ONLY/);
+  assert.match(server,/entriesEnabled:r\.entriesEnabled,entryPaused:r\.entryPaused/);
+  assert.match(server,/quoteObservedExitNetUSDT:row\.quoteObservedExitNetUSDT/);
+  assert.match(server,/closedOHLCFallbackExitNetUSDT:row\.closedOHLCFallbackExitNetUSDT/);
  assert.doesNotMatch(app,/\/api\/paper\/all-trades|\/api\/paper\/coin-history/);
 });
 

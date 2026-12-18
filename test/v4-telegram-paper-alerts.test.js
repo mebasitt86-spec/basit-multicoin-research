@@ -352,6 +352,7 @@ test("hourly status is a real non-trade message, rate-limited and persisted acro
  const env=await setup({statusIntervalMinutes:60,clock:()=>now});try{
   Object.assign(env.snapshot,{coinsConfigured:31,coinsInitialized:31,openPositions:0,
    closedTradesRetained:0,allCoinIndependentRealizedNetUSDT:0,
+    savedForwardPolicyAttribution:{exitEvidenceBreakdown:{observedQuoteExitCount:66,observedQuoteExitNetUSDT:-0.0887,closedOHLCFallbackExitCount:4,closedOHLCFallbackExitNetUSDT:0.2787}},
    forwardSignalFunnel:{total:{signals:0,policyBlockedSignals:6,paperEntries:0,paperExits:0,pending:0}}});
   await env.notifier.tick();
   assert.equal(env.notifier.health().heartbeatCount,1);
@@ -359,6 +360,8 @@ test("hourly status is a real non-trade message, rate-limited and persisted acro
   const status=env.tg.calls.filter(x=>x.method==="sendMessage").at(-1).data.text;
   assert.match(status,/STATUS — NOT A TRADE/);
   assert.match(status,/V4 markets initialized: 31 \/ 31/);
+   assert.match(status,/V4 quote-observed exits: 66 \| -0\.0887 USDT/);
+   assert.match(status,/V4 OHLC fallback exits: 4 \| 0\.2787 USDT/);
   assert.match(status,/blocked: 6/);
   assert.match(status,/no trade alert is expected/);
   assert.doesNotMatch(status,/TRADE OPENED/);

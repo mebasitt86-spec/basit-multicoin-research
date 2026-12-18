@@ -62,23 +62,28 @@ test("Sweep SHORT uses a 1.45R cost-adjusted admission floor while Trend SHORT r
  assert.equal(profile.maxExposurePct,5);
 });
 
-test("third same-side SHORT slot is disabled for both Sweep and Trend; normal two-slot cap remains",()=>{
- assert.equal(V4_NORMAL_MAX_SAME_SIDE,2);
- assert.equal(V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,2);
+test("V4 has no global or same-direction position cap across independent markets",()=>{
+ assert.equal(V4_NORMAL_MAX_SAME_SIDE,null);
+ assert.equal(V4_MAX_TOTAL,null);
+ assert.equal(V4_SWEEP_SHORT_PILOT_MAX_SAME_SIDE,null);
  for(const policy of ["V4_SWEEP_RECLAIM_SHORT","V4_TREND_RECLAIM_SHORT"]){
-  const one=v4PortfolioEntrySlot([short()],book(policy));
-  assert.equal(one.allowed,true,policy);
-  assert.equal(one.pilot,false,policy);
-  const third=v4PortfolioEntrySlot(shortPositions,book(policy));
-  assert.equal(third.allowed,false,policy);
-  assert.equal(third.pilot,false,policy);
-  assert.equal(third.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT");
+  const positions=Array.from({length:31},(_,i)=>({side:i%3===0?1:-1}));
+  const slot=v4PortfolioEntrySlot(positions,book(policy));
+  assert.equal(slot.allowed,true,policy);
+  assert.equal(slot.pilot,false,policy);
+  assert.equal(slot.reason,"V4_NO_GLOBAL_PORTFOLIO_CAP");
+  assert.equal(slot.maxOpenPositions,null);
+  assert.equal(slot.maxSameSidePositions,null);
  }
- assert.equal(v4PortfolioEntrySlot([short(),short(),{side:1},{side:1}],book()).allowed,false);
- assert.equal(v4PortfolioEntrySlot(Array.from({length:V4_MAX_TOTAL},(_,i)=>({side:i%2?1:-1})),book()).reason,
-  "V4_PORTFOLIO_POSITION_LIMIT");
- assert.throws(()=>v4EntryAdmissionForSlot({riskPct:.15,maxExposurePct:5},
-  {allowed:true,pilot:true}),/V4_THIRD_SHORT_PILOT_DISABLED/);
+ const sweep=v4PortfolioEntrySlot([short(),short(),short()],book("V4_SWEEP_RECLAIM_SHORT"));
+ const trend=v4PortfolioEntrySlot([short(),short(),short()],book("V4_TREND_RECLAIM_SHORT"));
+ assert.equal(sweep.minimumNetReferenceR,1.45);
+ assert.equal(trend.minimumNetReferenceR,1.30);
+ const profile={coin:"LINK",riskPct:.15,maxExposurePct:5};
+ assert.equal(v4EntryAdmissionForSlot(profile,sweep).minimumNetReferenceR,1.45);
+ assert.equal(profile.riskPct,.15);
+ assert.equal(profile.maxExposurePct,5);
+ assert.throws(()=>v4EntryAdmissionForSlot(profile,{allowed:true,pilot:true}),/V4_THIRD_SHORT_PILOT_DISABLED/);
 });
 
 test("Sweep SHORT setups in the 1.30R to 1.45R band are rejected without fabricating a paper entry",()=>{
@@ -104,33 +109,27 @@ test("Sweep SHORT setups in the 1.30R to 1.45R band are rejected without fabrica
   "the test candidate must not be saved into any V4 ledger");
 });
 
-test("active V4 refuses a third same-side short for either policy and leaves saved positions unchanged",async()=>{
+test("active V4 admits qualified same-side positions without a global cap",async()=>{
  const {dir,p}=await harness();
  try{
-  for(const policy of ["V4_SWEEP_RECLAIM_SHORT","V4_TREND_RECLAIM_SHORT"]){
-   p.state.books.LINK=book(policy);
-   p.state.books.BTC=existingShort("BTC");
-   p.state.books.ETH=existingShort("ETH");
-   const before=JSON.stringify(p.state.books.LINK);
-   const result=await p.observedQuote("LINK",quote,{},now);
-   assert.equal(result.changed,false,policy);
-   assert.equal(result.reason,"V4_SAME_SIDE_CONCENTRATION_LIMIT",policy);
-   assert.equal(p.state.books.LINK.position,null,policy);
-   assert.equal(JSON.stringify(p.state.books.LINK),before,policy);
-   assert.equal(p.state.books.BTC.position.entry,10,policy);
-   assert.equal(p.state.books.ETH.position.entry,10,policy);
-   p.state.books.BTC=null;p.state.books.ETH=null;
-  }
+  p.state.books.LINK=book("V4_TREND_RECLAIM_SHORT");
+  p.state.books.BTC=existingShort("BTC");
+  p.state.books.ETH=existingShort("ETH");
+  p.state.books.SOL=existingShort("SOL");
+  const result=await p.observedQuote("LINK",quote,{},now);
+  assert.equal(result.changed,true);
+  assert.equal(result.kind,"ENTRY");
+  assert.equal(p.state.books.LINK.position.side,-1);
+  for(const coin of ["BTC","ETH","SOL"])assert.equal(p.state.books[coin].position.entry,10);
   const snap=p.snapshot(now);
-  assert.equal(snap.maxSameSidePositions,2);
+  assert.equal(snap.maxSameSidePositions,null);
+  assert.equal(snap.maxConcurrentPositions,null);
+  assert.equal(snap.portfolioCapacityMode,"UNLIMITED_GLOBAL_PER_MARKET_EXCLUSIVE");
+  assert.equal(snap.entryPolicyGuard.disabledForNewEntries.includes("V4_TREND_RECLAIM_LONG"),true);
   assert.equal(snap.entryAdmission.policyMinimumNetReferenceR.V4_SWEEP_RECLAIM_SHORT,1.45);
   assert.equal(snap.entryAdmission.thirdSameSideShortSlotEnabled,false);
   assert.equal(snap.experimentalTrendShortSlot.thirdSlotEnabled,false);
-  assert.equal(snap.experimentalTrendShortSlot.newEntriesEnabled,false);
   assert.equal(snap.experimentalSweepShortSlot.thirdSlotEnabled,false);
-  assert.equal(snap.experimentalSweepShortSlot.newEntriesEnabled,false);
-  assert.equal(snap.experimentalTrendShortSlot.observedForward.savedOpen,0);
-  assert.equal(snap.experimentalSweepShortSlot.observedForward.savedOpen,0);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 

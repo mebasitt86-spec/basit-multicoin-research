@@ -505,6 +505,26 @@ function renderV4FrequencyChallenger(r,error,quoteCoverage){
  }).join("")||'<tr><td colspan="6">No market rows.</td></tr>';
 }
 
+function renderV4TenSecondResearch(r){
+ const status=$("v4TenSecondStatus"),host=$("v4TenSecondRows");
+ if(!status||!host)return;
+ if(authRequired||r?.mode!=="V4_10_SECOND_MICRO_ENTRY_RESEARCH"||
+    r.paperOnly!==true||r.realOrders!==false||r.entriesEnabled!==false){
+  status.textContent="Unavailable";
+  host.textContent="Sign in to view the separate 10-second shadow research.";
+  return;
+ }
+ status.textContent=(r.marketsWithContext??0)+"/"+(r.marketsConfigured??0)+
+  " regimes ready · "+(r.barsScanned??0)+" completed 10s bars checked";
+ const rows=Object.values(r.latestByCoin??{}).filter(x=>x.side!==0)
+  .sort((a,b)=>String(b.checkedAt).localeCompare(String(a.checkedAt))).slice(0,12);
+ host.innerHTML="<b>Forward shadow only</b> · "+e(r.longSignals??0)+" LONG candidates · "+
+  e(r.shortSignals??0)+" SHORT candidates · no entries or ledger changes.<br>"+
+  (rows.length?rows.map(x=>"<span class=\""+(x.side===1?"positive":"negative")+"\">"+
+   e(x.coin)+" "+(x.side===1?"LONG":"SHORT")+"</span> · "+e(x.reason)+
+   " · "+e(riya(x.checkedAt))).join("<br>"):
+   "No qualified 10-second setups yet. This is not a missed-trade or fill count.");
+}
 function renderSummary(){
  const s=model.snapshot;if(!s)return;
  $("marketCount").textContent=s.coinsConfigured;
@@ -529,6 +549,7 @@ function renderSummary(){
  renderV7(s.v7Research,s.v7InitError);
  renderExpansion(s.expansionResearch,s.expansionInitError);
  renderV4FrequencyChallenger(s.v4FrequencyChallenger,s.v4FrequencyChallengerInitError,s.spotQuoteCoverage);
+ renderV4TenSecondResearch(s.v4TenSecondResearch);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");
@@ -560,12 +581,9 @@ function renderSummary(){
  $("totalRealized").className=signedClass(s.allCoinIndependentRealizedNetUSDT);
  $("totalClosed").textContent=String(s.closedTradesRetained);
  $("totalOpen").textContent=String(s.openPositions);
- $("openLimit").textContent="Max "+s.maxConcurrentPositions+
-  " · "+s.maxSameSidePositions+" same side normally"+
-  (s.experimentalSweepShortSlot?.paperOnly&&
-   s.experimentalSweepShortSlot?.profitabilityProven===false?
-   " · shared third trend/sweep SHORT pilot at 0.075% risk"+
-   " · "+(s.experimentalSweepShortSlot.observedForward?.savedClosed??0)+" closed pilot trades":"");
+ $("openLimit").textContent=s.portfolioCapacityMode==="UNLIMITED_GLOBAL_PER_MARKET_EXCLUSIVE"?
+  "Global cap: none · one open position per market · "+s.coinsConfigured+" separate market wallets":
+  "Portfolio capacity unavailable";
  const open=s.coins.filter(x=>x.open);
  const priced=open.filter(x=>validQuote(s,x.mark));
  $("totalUnrealized").textContent=priced.length?
@@ -615,7 +633,7 @@ function renderSelected(){
  setup.innerHTML=c.pending?
   '<b>'+e(c.pending)+' candidate · CLOSED BAR</b><div>Policy: '+
   e(c.currentPolicy??"V4_UNKNOWN_POLICY")+'</div>'+
-  '<div>Entry not confirmed. Waiting for a fresh bid/ask in the next 30m bar, sufficient depth and portfolio capacity.</div>':
+  '<div>Entry not confirmed. Waiting for a fresh bid/ask in the next 30m bar, sufficient depth and this market&#39;s single-position slot.</div>':
   '<b>No pending V4 setup for '+e(c.coin)+'</b><div>'+
   (c.lastProcessedAt?'Last saved closed candle: '+e(riya(c.lastProcessedAt)):
   'First V4 30m close has not yet been recorded')+'</div>';

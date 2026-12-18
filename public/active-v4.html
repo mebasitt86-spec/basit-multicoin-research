@@ -72,18 +72,18 @@
    <p class="fine">★ Follow saves a personal observation marker on this browser, including after a trade closes. It is not a recommendation, order or copy-trading connection. These prices are Binance Spot paper estimates, not WEEX futures prices. Compare contract, fees, spread and leverage independently; no real account is connected.</p>
   </section>
   <section class="panel exchange-desk" aria-label="Independent Bitget gold paper account">
-   <div class="panel-header"><div><small>BITGET · INDEPENDENT PAPER PILOT</small><h2>XAUUSDT · Gold trading account</h2></div><span id="goldPaperStatus" class="connection">Sign in to view</span></div>
+   <div class="panel-header"><div><small>BITGET · INDEPENDENT PAPER PILOT · LIVE DECISION MONITOR</small><h2>XAUUSDT · Gold trading account</h2></div><span id="goldPaperStatus" class="connection">Sign in to view</span></div>
    <div id="goldPaperTotals" class="desk-all-totals"><p class="empty">Sign in to view gold balances.</p></div>
    <h3>Open position</h3><div id="goldPaperOpen" class="desk-rows"><p class="empty">Sign in to view.</p></div>
    <h3>Closed trades · latest 50</h3><div class="history-wrap"><table><thead><tr><th>Side / strategy</th><th>Entry</th><th>Exit</th><th>SL / TP</th><th>Net PnL</th><th>Exit time / reason</th></tr></thead><tbody id="goldPaperClosed"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div>
-   <p id="goldPaperDecision" class="fine">Sign in to view signal decision.</p><p class="fine">Independent 1,000 USDT reference wallet. Sampled Bitget bid/ask, not continuous executable fills; stops may be missed between quotes. No real orders or automatic promotion. Not included in Binance Spot totals above.</p>
+   <div id="goldPaperDecision" class="fine" aria-live="polite">Sign in to view signal decision and recent entry gates.</div><p class="fine">Independent 1,000 USDT reference wallet. Sampled Bitget bid/ask, not continuous executable fills; stops may be missed between quotes. No real orders or automatic promotion. Not included in Binance Spot totals above.</p>
   </section>
 <section class="panel exchange-desk" aria-label="Independent Bitget gold paper account">
-   <div class="panel-header"><div><small>BITGET · INDEPENDENT PAPER PILOT</small><h2>XAGUSDT · Silver trading account</h2></div><span id="silverPaperStatus" class="connection">Sign in to view</span></div>
+   <div class="panel-header"><div><small>BITGET · INDEPENDENT PAPER PILOT · LIVE DECISION MONITOR</small><h2>XAGUSDT · Silver trading account</h2></div><span id="silverPaperStatus" class="connection">Sign in to view</span></div>
    <div id="silverPaperTotals" class="desk-all-totals"><p class="empty">Sign in to view silver balances.</p></div>
    <h3>Open position</h3><div id="silverPaperOpen" class="desk-rows"><p class="empty">Sign in to view.</p></div>
    <h3>Closed trades · latest 50</h3><div class="history-wrap"><table><thead><tr><th>Side / strategy</th><th>Entry</th><th>Exit</th><th>SL / TP</th><th>Net PnL</th><th>Exit time / reason</th></tr></thead><tbody id="silverPaperClosed"><tr><td colspan="6">Sign in to view.</td></tr></tbody></table></div>
-   <p id="silverPaperDecision" class="fine">Sign in to view signal decision.</p><p class="fine">Independent 1,000 USDT paper wallet · gold-relative silver breakout/retest. Verified instrument rules, observed fresh quotes and visible depth. Adverse funding reserve is a sensitivity, not actual funding. No real orders, leverage or automatic promotion.</p>
+   <div id="silverPaperDecision" class="fine" aria-live="polite">Sign in to view signal decision and recent entry gates.</div><p class="fine">Independent 1,000 USDT paper wallet · gold-relative silver breakout/retest. Verified instrument rules, observed fresh quotes and visible depth. Adverse funding reserve is a sensitivity, not actual funding. No real orders, leverage or automatic promotion.</p>
   </section>
   <details class="desk-legacy-metrics"><summary>V4 detailed execution metrics</summary>
   <section class="metrics">
@@ -309,7 +309,7 @@
     <section class="panel">
     <section class="panel" aria-label="V4 ten-second fast micro entry research">
       <div class="panel-header"><div><small>FAST ENTRY HYPOTHESIS · SHADOW ONLY</small><h2>10-second micro confirmation</h2></div><strong id="v4TenSecondStatus">Waiting for Spot flow</strong></div>
-      <p class="fine">A separate candidate combines the latest completed 30m regime with locally aggregated 10-second Spot trade bars and taker-volume confirmation. Missing 10-second intervals are not filled. It does not create trades, alter the primary V4 book, or reopen the blocked legacy LONG setups.</p>
+      <p class="fine">Live per-market diagnostics combine the latest completed 30m regime with contiguous completed 10-second Binance Spot trade bars. The table shows every market’s latest gate reason, flow, spread and quote age—not only candidate signals. Shadow only: no entries, no ledger changes and no reopening of protected primary LONG rules.</p>
       <div id="v4TenSecondRows" class="fine" aria-live="polite">Sign in to view the 10-second shadow research.</div>
     </section>
       <div class="panel-header"><div><small>CLOSED 30m SIGNALS</small><h2>V4 entry setup</h2></div></div>

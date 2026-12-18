@@ -351,8 +351,8 @@ function renderGoldPaper(g,health,error,metal="gold"){
   status.textContent=authRequired?"Sign in to view":error?"Unavailable · "+String(error).slice(0,100):"Not enabled";
   totals.textContent="No verified metal account.";open.textContent="Unavailable";closed.innerHTML='<tr><td colspan="6">Unavailable</td></tr>';decision.textContent="No verified decision.";return;
  }
- const age=Date.now()-Date.parse(g.quoteAt??""),maxQuoteAgeMs=metal==="silver"?3000:10000;
- const fresh=g.quoteFresh===true&&Number.isFinite(age)&&age>=0&&age<=maxQuoteAgeMs;
+ const age=Date.now()-Date.parse(g.quoteAt??"");
+ const fresh=g.quoteFresh===true&&Number.isFinite(age)&&age>=0&&(metal==="silver"?age<=3000:age<=10000);
  const stream=health?.stream??null;
  const streamText=stream?.fresh?"WEBSOCKET FRESH":stream?.connected?"WEBSOCKET CONNECTED · WAITING FOR TICK":"REST / STREAM FALLBACK";
  const instrumentReady=metal==="silver"?!!g.instrument: g.instrumentReady===true;

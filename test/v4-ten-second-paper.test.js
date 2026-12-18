@@ -13,9 +13,9 @@ function context(now,range=100){
   low:10000-range/2,close:10000,volume:100000
  }));
 }
-function candidate(side=1,barAt=Date.UTC(2026,11,18,12,0,0)){
+function candidate(side=1,barAt=Date.UTC(2026,11,18,12,0,0),contextAt=barAt-STEP30){
  return {side,policy:side===1?"V4_10S_REGIME_PULLBACK_LONG":"V4_10S_REGIME_PULLBACK_SHORT",
-  microBarAt:barAt,contextAt:barAt-STEP30*2,atr10s:.5};
+  microBarAt:barAt,contextAt,atr10s:.5};
 }
 function quote(now,{bid=10000,ask=10000.1,qty=1,spreadBps=.1}={}){
  return {symbol:"BTCUSDT",coin:"BTC",bid,ask,bidQty:qty,askQty:qty,
@@ -30,7 +30,7 @@ test("10s challenger persists an isolated quote-based paper entry and closes it 
  await withDir(async dir=>{
   const start=Date.UTC(2026,11,18,12,0,20),ctx=context(start,100);
   const engine=await new V4TenSecondPaper(dir).init();
-  const signal=candidate(1,start-STEP10);
+  const signal=candidate(1,start-STEP10,start-STEP30);
   const entered=await engine.processDecision("BTC",signal,quote(start),ctx,start);
   assert.equal(entered.created,true);
   assert.equal(entered.position.side,1);
@@ -65,7 +65,7 @@ test("10s challenger supports SHORT entries and exits using the ask side",async(
   const now=Date.UTC(2026,11,18,12,0,20),ctx=context(now,100);
   const engine=await new V4TenSecondPaper(dir).init();
   const entryQuote=quote(now,{bid:10000,ask:10000.1});
-  const entered=await engine.processDecision("ETH",candidate(-1,now-STEP10),
+  const entered=await engine.processDecision("ETH",candidate(-1,now-STEP10,now-STEP30),
    entryQuote,ctx,now);
   assert.equal(entered.created,true,entered.reason);
   assert.equal(entered.position.side,-1);
@@ -83,12 +83,12 @@ test("10s challenger rejects poor cost-adjusted setups and stale quotes instead 
  await withDir(async dir=>{
   const now=Date.UTC(2026,11,18,12,0,20),engine=await new V4TenSecondPaper(dir).init();
   const ctxLowVol=context(now,1);
-  const costRejected=await engine.processDecision("BTC",candidate(1,now-STEP10),
+  const costRejected=await engine.processDecision("BTC",candidate(1,now-STEP10,now-STEP30),
    quote(now),ctxLowVol,now);
   assert.equal(costRejected.created,false);
   assert.equal(costRejected.reason,"COST_OR_STRESSED_REWARD_RISK_REJECTED");
   const staleAt=now+STEP10;
-  const stale=await engine.processDecision("ETH",candidate(1,staleAt-STEP10),
+  const stale=await engine.processDecision("ETH",candidate(1,staleAt-STEP10,staleAt-STEP30),
    quote(staleAt-2000),context(staleAt,100),staleAt);
   assert.equal(stale.created,false);
   assert.equal(stale.reason,"STALE_OR_UNSAFE_SPOT_QUOTE");
@@ -103,7 +103,7 @@ test("10s challenger enforces one open paper position per coin and does not impo
   const first=await engine.processDecision("BTC",candidate(1,now-STEP10),quote(now),ctx,now);
   assert.equal(first.created,true);
   const nextAt=now+STEP10;
-  const second=await engine.processDecision("BTC",candidate(-1,nextAt-STEP10),
+  const second=await engine.processDecision("BTC",candidate(-1,nextAt-STEP10,nextAt-STEP30),
    quote(nextAt),context(nextAt,100),nextAt);
   assert.equal(second.created,false);
   assert.equal(second.reason,"POSITION_ALREADY_OPEN");

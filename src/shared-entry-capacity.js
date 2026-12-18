@@ -1,7 +1,6 @@
 // Read-only mirror of source-engine admission/capacity rules for shared research.
 // Never reserves a position or mutates a strategy book.
-import {v4PortfolioEntrySlot,V4_MAX_TOTAL,V4_STANDARD_MIN_NET_REFERENCE_R,
- V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R} from "./v4-portfolio-entry-slots.js";
+import {v4PortfolioEntrySlot,V4_MAX_TOTAL,V4_STANDARD_MIN_NET_REFERENCE_R} from "./v4-portfolio-entry-slots.js";
 import {v4PolicyEntryGate} from "./v4-entry-policy.js";
 
 const POSITION_LIMITS=Object.freeze({
@@ -33,8 +32,7 @@ export function sourceEntryCapacity({
     return {scope:"V4_ACTIVE_PORTFOLIO",openPositions:positions.length,
       sameSideOpenPositions:slot.sameSide??null,maxOpenPositions:V4_MAX_TOTAL,
       available:slot.allowed===true,reason:slot.reason,pilot:slot.pilot===true,
-      minimumNetReferenceR:slot.pilot?V4_SWEEP_SHORT_PILOT_MIN_NET_REFERENCE_R:
-        V4_STANDARD_MIN_NET_REFERENCE_R,
+      minimumNetReferenceR:slot.minimumNetReferenceR??V4_STANDARD_MIN_NET_REFERENCE_R,
       policyAllowed:true,capacityBlocked:slot.allowed!==true};
   }
   if(POSITION_LIMITS[engine]){

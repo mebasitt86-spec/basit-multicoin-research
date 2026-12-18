@@ -1,6 +1,6 @@
 // V4 active-paper-only, deterministic entry-cap policy.
-// The optional THIRD short is isolated to verified sweep or trend reclaim SHORT and costs half
-// the risk of a normal entry. Does not change any existing saved position.
+// The former third same-side SHORT pilot is retired after negative forward results.
+// Sweep SHORT still needs a higher modeled net reward/risk floor; saved exits remain unchanged.
 export const V4_NORMAL_MAX_SAME_SIDE=2;
 export const V4_MAX_TOTAL=4;
 // Historical pilot attribution remains available, but the optional third slot is disabled.

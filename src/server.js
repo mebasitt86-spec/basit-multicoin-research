@@ -2097,6 +2097,14 @@ async function scanActiveV4Paper(update=()=>{}){
     stopExits:row.stopExits,targetExits:row.targetExits,
     timeExits:row.timeExits,candleFallbackExits:row.candleFallbackExits,
     quoteObservedExits:row.quoteObservedExits
+     quoteObservedExitNetUSDT:row.quoteObservedExitNetUSDT,
+     quoteObservedExitWins:row.quoteObservedExitWins,
+     quoteObservedExitLosses:row.quoteObservedExitLosses,
+     quoteObservedExitProfitFactor:row.quoteObservedExitProfitFactor,
+     closedOHLCFallbackExitNetUSDT:row.closedOHLCFallbackExitNetUSDT,
+     unverifiedExitSources:row.unverifiedExitSources,
+     unverifiedExitSourceNetUSDT:row.unverifiedExitSourceNetUSDT,
+     sourcePnlReconciled:row.sourcePnlReconciled
    }]));
   const recentExits=auditSnapshot.coins
    .flatMap(c=>(c.lastExits??[]).map(t=>({
@@ -2246,6 +2254,8 @@ const server=http.createServer(async(req,res)=>{
          pendingSignals:r.pendingSignals,openPositions:r.openPositions,
          entries:r.entries,closedTrades:r.closedTrades,realizedNetUSDT:r.realizedNetUSDT,
          scanErrorCount:Object.keys(v4FrequencyChallenger.errors).length,
+         entriesEnabled:r.entriesEnabled,entryPaused:r.entryPaused,
+         existingPositionsContinueToExit:r.existingPositionsContinueToExit,
          risk:r.risk,forwardOnly:true,historyImported:false,autoPromotion:false,
          paperOnly:true,realOrders:false,profitabilityProven:false};
        })():{enabled:false,initError:v4FrequencyChallengerInitError,
@@ -2258,6 +2268,8 @@ const server=http.createServer(async(req,res)=>{
          pendingSignals:r.pendingSignals,openPositions:r.openPositions,
          entries:r.entries,closedTrades:r.closedTrades,realizedNetUSDT:r.realizedNetUSDT,
          scanErrorCount:Object.keys(v4ShortFrequencyChallenger.errors).length,
+         entriesEnabled:r.entriesEnabled,entryPaused:r.entryPaused,
+         existingPositionsContinueToExit:r.existingPositionsContinueToExit,
          risk:r.risk,forwardOnly:true,historyImported:false,autoPromotion:false,
          paperOnly:true,realOrders:false,profitabilityProven:false};
        })():{enabled:false,initError:v4ShortFrequencyChallengerInitError,

@@ -1,0 +1,141 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtemp,rm,writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {aggregateOneMinuteBars,v4OneMinutePullbackDecision} from "../src/v4-one-minute-pullback.js";
+import {V4OneMinutePullbackPaper} from "../src/v4-one-minute-pullback-paper.js";
+
+const STEP10=10000,STEP1M=60000,STEP30=1800000;
+const START=Date.UTC(2026,11,19,0,0,0);
+function context(now){
+ const last=Math.floor(now/STEP30)*STEP30-STEP30;
+ return Array.from({length:180},(_,i)=>{
+  const close=9946+i*.3;
+  return {time:last-(179-i)*STEP30,open:close-.1,high:close+.7,
+   low:close-.7,close,volume:100000};
+ });
+}
+function marketBars(){
+ const bars=[];let price=10000;
+ for(let i=0;i<38;i++){
+  let move=[.15,.15,-.18][i%3];
+  if(i===35)move=-.22;
+  if(i===36)move=.12;
+  if(i===37)move=.50;
+  const open=price,close=price+move;
+  const high=Math.max(open,close)+.12,low=Math.min(open,close)-.12;
+  const minuteAt=START+i*STEP1M;
+  for(let j=0;j<6;j++){
+   const microOpen=open+(close-open)*j/6;
+   const microClose=open+(close-open)*(j+1)/6;
+   let microHigh=Math.max(microOpen,microClose)+.015;
+   let microLow=Math.min(microOpen,microClose)-.015;
+   if(j===5)microHigh=Math.max(microHigh,high);
+   if(j===0)microLow=Math.min(microLow,low);
+   bars.push({time:minuteAt+j*STEP10,closeAt:minuteAt+(j+1)*STEP10,
+    open:microOpen,high:microHigh,low:microLow,close:microClose,
+    volume:1,buyVolume:.8,sellVolume:.2,buyNotionalUSDT:800,
+    sellNotionalUSDT:200,quoteVolumeUSDT:1000,tradeCount:10,complete:true});
+  }
+  price=close;
+ }
+ const triggerAt=START+38*STEP1M;
+ const open=price+.12,close=price+.55;
+ bars.push({time:triggerAt,closeAt:triggerAt+STEP10,open,
+  high:close+.12,low:open-.04,close,volume:1,buyVolume:.8,sellVolume:.2,
+  buyNotionalUSDT:900,sellNotionalUSDT:100,quoteVolumeUSDT:1000,
+  tradeCount:20,complete:true});
+ return {bars,triggerAt,now:triggerAt+STEP10,setupBarAt:START+37*STEP1M};
+}
+function quote(now,{bid=10000,ask=10000.1,qty=10,spreadBps=.1}={}){
+ return {symbol:"BTCUSDT",coin:"BTC",bid,ask,bidQty:qty,askQty:qty,
+  spreadBps,receivedAt:now,source:"BINANCE_SPOT_BOOKTICKER_WS"};
+}
+async function withDir(fn){
+ const dir=await mkdtemp(join(tmpdir(),"v4-1m-pullback-paper-"));
+ try{return await fn(dir);}finally{await rm(dir,{recursive:true,force:true});}
+}
+function candidate(fixture){
+ const ctx=context(fixture.now);
+ const decision=v4OneMinutePullbackDecision({contextBars:ctx,
+  microBars:fixture.bars,quote:quote(fixture.now),now:fixture.now});
+ return {ctx,decision};
+}
+
+test("one-minute bars require six contiguous completed 10s Spot bars",()=>{
+ const fixture=marketBars();
+ const aggregated=aggregateOneMinuteBars(fixture.bars,fixture.now);
+ assert.equal(aggregated.length,38);
+ assert.equal(aggregated.at(-1).time,fixture.setupBarAt);
+ assert.equal(aggregated.at(-1).source,"BINANCE_SPOT_AGGTRADE_6X10S");
+ const damaged=fixture.bars.filter((x,i)=>i!==10);
+ const withoutGapMinute=aggregateOneMinuteBars(damaged,fixture.now);
+ assert.equal(withoutGapMinute.length,37);
+ assert.equal(withoutGapMinute.some(x=>x.time===START+STEP1M),false);
+});
+
+test("30m bias, 1m pullback and later 10s price/flow confirmation create a separate signal",()=>{
+ const fixture=marketBars();
+ const {decision}=candidate(fixture);
+ assert.equal(decision.side,1,JSON.stringify(decision));
+ assert.equal(decision.policy,"V4_1M_PULLBACK_LONG");
+ assert.equal(decision.setupBarAt,fixture.setupBarAt);
+ assert.equal(decision.microBarAt,fixture.triggerAt);
+ assert.equal(decision.paperOnly,true);
+ assert.equal(decision.realOrders,false);
+ assert.equal(decision.evidence.flowLong,true);
+ assert.equal(decision.evidence.quoteOK,true);
+});
+
+test("separate 1m challenger persists entries and manages quote-observed exits",async()=>{
+ await withDir(async dir=>{
+  const fixture=marketBars(),{ctx,decision}=candidate(fixture);
+  assert.equal(decision.side,1,JSON.stringify(decision));
+  const engine=await new V4OneMinutePullbackPaper(dir).init();
+  const entered=await engine.processDecision("BTC",decision,
+   quote(fixture.now),ctx,fixture.now);
+  assert.equal(entered.created,true,entered.reason);
+  assert.equal(entered.position.side,1);
+  assert.equal(entered.position.paperOnly,true);
+  assert.equal(entered.position.realOrders,false);
+  assert.equal(entered.position.stressedNetR>=1.05,true);
+  assert.equal(engine.snapshot(fixture.now).openCount,1);
+  assert.equal(engine.snapshot(fixture.now).separateFromPaused10sLedger,true);
+  const duplicate=await engine.processDecision("BTC",decision,
+   quote(fixture.now),ctx,fixture.now);
+  assert.equal(duplicate.created,undefined);
+  assert.equal(duplicate.reason,"DUPLICATE_OR_INVALID_SIGNAL_BAR");
+  const p=entered.position,exitAt=fixture.now+1000;
+  const bid=p.target+5;
+  const exited=await engine.observeQuotes(new Map([["BTC",quote(exitAt,{
+   bid,ask:bid+.1,qty:10})]]),exitAt);
+  assert.equal(exited.closed.length,1);
+  assert.equal(exited.closed[0].reason,"TARGET");
+  assert.ok(exited.closed[0].netPnlUSDT>0);
+  const reloaded=await new V4OneMinutePullbackPaper(dir).init();
+  const snap=reloaded.snapshot(exitAt);
+  assert.equal(snap.entries,1);assert.equal(snap.exits,1);
+  assert.equal(snap.openCount,0);assert.equal(snap.closedTrades.length,1);
+  assert.equal(snap.stats.closed,1);assert.equal(snap.stats.wins,1);
+  assert.equal(snap.realOrders,false);assert.equal(snap.activeV4LedgerModified,false);
+ });
+});
+
+test("stale quote and incompatible saved ledger fail closed without making entries",async()=>{
+ await withDir(async dir=>{
+  const fixture=marketBars(),{ctx,decision}=candidate(fixture);
+  assert.equal(decision.side,1,JSON.stringify(decision));
+  const engine=await new V4OneMinutePullbackPaper(dir).init();
+  const stale=await engine.processDecision("BTC",decision,
+   quote(fixture.now-2000),ctx,fixture.now);
+  assert.equal(stale.created,false);
+  assert.equal(stale.reason,"STALE_OR_UNSAFE_BINANCE_SPOT_QUOTE");
+  assert.equal(engine.snapshot(fixture.now).entries,0);
+  assert.equal(engine.snapshot(fixture.now).openCount,0);
+  const file=join(dir,"v4-1m-pullback-10s-confirm-paper-v1.json");
+  await writeFile(file,JSON.stringify({...engine.state,realOrders:true}));
+  await assert.rejects(()=>new V4OneMinutePullbackPaper(dir).init(),
+   /INVALID_V4_1M_PULLBACK_PAPER_LEDGER_PRESERVED/);
+ });
+});

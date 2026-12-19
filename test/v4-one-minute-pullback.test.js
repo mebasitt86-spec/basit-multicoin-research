@@ -72,7 +72,7 @@ test("one-minute bars require six contiguous completed 10s Spot bars",()=>{
  const damaged=fixture.bars.filter((x,i)=>i!==10);
  const withoutGapMinute=aggregateOneMinuteBars(damaged,fixture.now);
  assert.equal(withoutGapMinute.length,37);
- assert.equal(withoutGapMinute.some(x=>x.time===START),false);
+ assert.equal(withoutGapMinute.some(x=>x.time===START+STEP1M),false);
 });
 
 test("30m bias, 1m pullback and later 10s price/flow confirmation create a separate signal",()=>{

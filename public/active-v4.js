@@ -623,6 +623,7 @@ function renderSummary(){
  renderV4FrequencyChallenger(s.v4FrequencyChallenger,s.v4FrequencyChallengerInitError,s.spotQuoteCoverage);
  renderV4TenSecondResearch(s.v4TenSecondResearch);
  renderV4TenSecondPaper(s.v4TenSecondPaper);
+ renderV4OneMinutePullback(s.v4OneMinutePullbackResearch,s.v4OneMinutePullbackPaper,s.v4OneMinutePullbackPaper?.initError);
  renderV5ForwardResearch(s.v5ForwardResearch);
  renderV8ForwardResearch(s.v8ForwardResearch);
  renderV8ForwardResearch(s.v8aForwardResearch,"V8A");
@@ -912,6 +913,73 @@ function renderV4TenSecondPaper(p){
   (tradeRows||'<tr><td colspan="6">No closed challenger trades yet.</td></tr>')+'</tbody></table></div>'+
   '<p class="fine"><b>Top rejection gates:</b> '+(rejects||"None recorded yet")+
   ' · Sample size is not yet qualified for profitability claims.</p>';
+}
+
+function renderV4OneMinutePullback(research,paper,error){
+ const status=$("v4OneMinuteStatus"),host=$("v4OneMinuteRows");
+ if(!status||!host)return;
+ if(authRequired||research?.mode!=="V4_1M_PULLBACK_PLUS_10S_CONFIRM_RESEARCH"||
+    research.paperOnly!==true||research.realOrders!==false||research.activeV4LedgerModified!==false||
+    paper?.mode!=="V4_1M_PULLBACK_10S_CONFIRM_SEPARATE_PAPER"||
+    paper.paperOnly!==true||paper.realOrders!==false||paper.separateFromActiveV4!==true||
+    paper.separateFromPaused10sLedger!==true||paper.autoPromotion!==false){
+  status.textContent="Unavailable";
+  host.textContent=error?"Challenger unavailable · "+String(error).slice(0,140):
+   "Waiting for validated independent paper status.";
+  return;
+ }
+ const rows=Object.values(research.latestByCoin??{}).sort((a,b)=>String(a.coin).localeCompare(String(b.coin)));
+ const open=Array.isArray(paper.openPositions)?paper.openPositions:[];
+ const closed=Array.isArray(paper.closedTrades)?paper.closedTrades:[];
+ const reasons=Object.entries(paper.rejectionCounts??{}).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const money=x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))?f(Number(x),4)+" USDT":"—";
+ const latestAt=rows.map(x=>Date.parse(x.checkedAt??"")).filter(Number.isFinite).sort((a,b)=>b-a)[0]??NaN;
+ const age=Number.isFinite(latestAt)?Date.now()-latestAt:NaN;
+ status.textContent=(research.marketsWithContext??0)+"/"+(research.marketsConfigured??0)+
+  " markets · "+(paper.entries??0)+" entries · "+(paper.openCount??0)+" open · "+(paper.exits??0)+" closed";
+ const openRows=open.map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b></td>'+
+  '<td class="'+(x.side===1?"positive":"negative")+'">'+e(x.sideName)+'</td>'+
+  '<td>'+e(f(x.entry,8))+'</td><td>'+e(f(x.stop,8))+' / '+e(f(x.target,8))+'</td>'+
+  '<td>'+e(f(x.qty,6))+' / '+e(money(x.notional))+'</td>'+
+  '<td class="'+signedClass(x.unrealizedNetUSDT)+'">'+e(money(x.unrealizedNetUSDT))+'</td></tr>').join("");
+ const closedRows=closed.slice(-8).reverse().map(x=>'<tr><td><b>'+e(x.coin)+'USDT</b></td>'+
+  '<td>'+e(x.sideName)+'</td><td>'+e(riya(x.entryAt))+'</td><td>'+e(riya(x.exitAt))+'</td>'+
+  '<td>'+e(x.reason??"—")+'</td><td class="'+signedClass(x.netPnlUSDT)+'">'+e(money(x.netPnlUSDT))+'</td></tr>').join("");
+ const decisionRows=rows.map(x=>{
+  const side=x.side===1?"LONG":x.side===-1?"SHORT":"NO ENTRY";
+  const flow=(Number.isFinite(x.buySharePct)?f(x.buySharePct,1)+"% buy":"—")+
+   " / "+(Number.isFinite(x.quoteVolumeUSDT)?f(x.quoteVolumeUSDT,0)+" USDT":"—")+
+   " / "+(x.tradeCount??0)+" trades";
+  const quote=(Number.isFinite(x.spreadBps)?f(x.spreadBps,2)+" bps":"—")+
+   " / "+(Number.isFinite(x.quoteAgeMs)?f(x.quoteAgeMs/1000,2)+"s":"stale");
+  return '<tr><td><b>'+e(x.coin)+'USDT</b></td><td>'+e(String(x.bias??"NO BIAS").replaceAll("_"," "))+
+   '</td><td>'+e(side)+'<br><small>'+e(String(x.reason??"UNKNOWN").replaceAll("_"," "))+
+   '</small></td><td>'+e(x.rsi1m??"—")+'</td><td>'+e(flow)+'</td><td>'+e(quote)+
+   '</td><td>'+e(riya(x.checkedAt))+'</td></tr>';
+ }).join("");
+ const rejectHtml=reasons.map(([reason,count])=>'<span class="v4-paper-reject-chip">'+
+  e(reason.replaceAll("_"," "))+' <b>'+e(count)+'</b></span>').join("");
+ host.innerHTML='<div class="v4-paper-grid">'+
+  '<div><small>PAPER EQUITY</small><b>'+e(money(paper.equity))+'</b></div>'+
+  '<div><small>REALIZED NET</small><b class="'+signedClass(paper.realizedNetUSDT)+'">'+e(money(paper.realizedNetUSDT))+'</b></div>'+
+  '<div><small>UNREALIZED NET</small><b class="'+signedClass(paper.unrealizedNetUSDT)+'">'+e(money(paper.unrealizedNetUSDT))+'</b></div>'+
+  '<div><small>FORWARD RESULTS</small><b>'+e(paper.stats?.wins??0)+' wins / '+e(paper.stats?.losses??0)+
+   ' losses · '+e(paper.stats?.closed??0)+' closed</b></div></div>'+
+  '<p class="fine">Risk '+e(paper.risk?.riskPct)+'% / trade · Max exposure '+e(paper.risk?.maxExposurePct)+
+   '% · Target '+e(paper.risk?.targetR)+'R · One position per coin · No global cap. '+
+   'Last scan '+(Number.isFinite(age)&&age>=0?e(f(age/1000,1))+"s ago":"not yet scanned")+
+   ' · '+e(research.barsScanned??0)+' completed 10s evaluation cycles. Sample is not qualified for profitability claims.</p>'+
+  '<h3>Latest market gates</h3><div class="history-wrap"><table class="v4-micro-table"><thead><tr>'+
+   '<th>Market</th><th>30m regime</th><th>1m / 10s decision</th><th>1m RSI</th><th>Buy flow / notional / trades</th><th>Spread / quote age</th><th>Checked (Riyadh)</th>'+
+   '</tr></thead><tbody>'+(decisionRows||'<tr><td colspan="7">Warming up contiguous Spot bars.</td></tr>')+'</tbody></table></div>'+
+  '<h3>Open paper positions</h3><div class="history-wrap"><table class="v4-micro-table"><thead><tr>'+
+   '<th>Market</th><th>Side</th><th>Entry</th><th>Stop / target</th><th>Qty / notional</th><th>Unrealized net</th>'+
+   '</tr></thead><tbody>'+(openRows||'<tr><td colspan="6">No open positions.</td></tr>')+'</tbody></table></div>'+
+  '<h3>Recent closed paper trades</h3><div class="history-wrap"><table class="v4-micro-table"><thead><tr>'+
+   '<th>Market</th><th>Side</th><th>Entry (Riyadh)</th><th>Exit (Riyadh)</th><th>Reason</th><th>Net PnL</th>'+
+   '</tr></thead><tbody>'+(closedRows||'<tr><td colspan="6">No closed trades yet.</td></tr>')+'</tbody></table></div>'+
+  '<p class="fine"><b>Top paper rejection gates:</b> '+(rejectHtml||"None recorded yet")+
+   '. Existing main V4 and paused legacy 10-second books are not modified; real exchange orders remain OFF.</p>';
 }
 
 function renderV5ForwardResearch(report){

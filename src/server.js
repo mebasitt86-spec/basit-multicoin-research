@@ -3228,6 +3228,23 @@ server.listen(PORT,HOST,()=>{
         setTimeout(reportV4TenSecondPaper,45000).unref();
         setInterval(reportV4TenSecondPaper,60000).unref();
        }
+
+       if(v4OneMinutePullbackPaper){
+        const manageV4OneMinutePullbackPaper=async()=>{
+         try{
+          const result=await v4OneMinutePullbackPaper.observeQuotes(quoteObserver.quotes,Date.now());
+          for(const t of result?.closed??[])console.log("V4_1M_PULLBACK_PAPER_EXIT "+JSON.stringify({coin:t.coin,side:t.sideName,reason:t.reason,entry:t.entry,exit:t.exitPrice,netPnlUSDT:t.netPnlUSDT,feesUSDT:t.totalEstimatedFeesUSDT,entryAt:t.entryAt,exitAt:t.exitAt,durationMs:t.exitAt-t.entryAt,exitSpreadBps:t.exitSpreadBps,quoteObservedExit:t.quoteObservedExit,paperOnly:true,realOrders:false}));
+         }catch(err){console.warn("V4_1M_PULLBACK_PAPER_EXIT_WARNING "+String(err?.message??err).slice(0,150));}
+        };
+        setTimeout(manageV4OneMinutePullbackPaper,5000).unref();
+        setInterval(manageV4OneMinutePullbackPaper,1000).unref();
+        const reportV4OneMinutePullbackPaper=()=>{
+         const p=v4OneMinutePullbackPaper.snapshot(Date.now(),quoteObserver.quotes);
+         console.log("V4_1M_PULLBACK_PAPER_HEALTH "+JSON.stringify({entries:p.entries,open:p.openCount,closed:p.exits,realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,stats:p.stats,rejectionCounts:p.rejectionCounts,disabled:!p.enabled,recentClosed:p.closedTrades.slice(-8).map(t=>({coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,entryAt:t.entryAt,exitAt:t.exitAt})),openPositions:p.openPositions.map(t=>({coin:t.coin,side:t.sideName,unrealizedNetUSDT:t.unrealizedNetUSDT,stop:t.stop,target:t.target,entryAt:t.entryAt})),paperOnly:true,realOrders:false}));
+        };
+        setTimeout(reportV4OneMinutePullbackPaper,45000).unref();
+        setInterval(reportV4OneMinutePullbackPaper,60000).unref();
+       }
     }
     if(v4FrequencyChallenger?.entriesEnabled){
       setTimeout(()=>void scanV4FrequencyChallenger().catch(err=>

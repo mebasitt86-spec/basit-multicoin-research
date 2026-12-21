@@ -332,12 +332,20 @@ export class SharedEntryExecutionResearch{
           minimumNetReferenceR:c.minimumNetReferenceR??1.3,
           dynamicSpread:c.dynamicSpread??null,
           plan:c.plan??null,levels:null,
-          status:"WAITING",bookSamples:[],gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},
+          status:"WAITING",bookSamples:[],gateCountVersion:2,gateCounts:{},legs:{market:emptyLeg(),confirmed:emptyLeg()},
           lastUpdatedAt:now,realOrders:false};
         next.cases[id]=row;next.counters.registered++;
       }
       changed=changed||JSON.stringify(next.counters)!==before;
       for(const row of Object.values(next.cases)){
+        // Preserve pre-fix observations separately: their entry-window timing
+        // cannot be reconstructed reliably. Do not modify either trade leg.
+        if(row.gateCountVersion!==2){
+          row.legacyGateCounts={...(row.gateCounts??{})};
+          row.gateCounts={};row.gateCountVersion=2;
+          row.legacyLastConfirmation=row.lastConfirmation??null;
+          row.lastConfirmation=null;changed=true;
+        }
         if(["CLOSED","EXPIRED","INVALIDATED"].includes(row.status))continue;
         const data=marketData?.[row.coin]?.[row.venue]??marketData?.[row.coin]??null;
         const q=data?.quote??null;
@@ -350,11 +358,13 @@ export class SharedEntryExecutionResearch{
             row.lastUpdatedAt=now;changed=true;}
           if(row.status==="EXPIRED")continue;
         }
+        const confirmedWaiting=row.legs.confirmed.status==="WAITING"&&now<row.expiresAt;
+        const entryWaiting=now<row.expiresAt&&Object.values(row.legs).some(x=>x.status==="WAITING");
         // Never let an eligible setup fill before its signal candle has closed.
         if(now<row.eligibleAt||!Number.isSafeInteger(q?.receivedAt)||q.receivedAt<row.eligibleAt)
           continue;
         if(!quoteValid(q,row.coin,row.venue,now)){
-          if(q)row.gateCounts.STALE_OR_INVALID_QUOTE=(row.gateCounts.STALE_OR_INVALID_QUOTE??0)+1;
+          if(q&&entryWaiting){row.gateCounts.STALE_OR_INVALID_QUOTE=(row.gateCounts.STALE_OR_INVALID_QUOTE??0)+1;changed=true;}
           continue;
         }
         if(!row.levels){
@@ -369,40 +379,44 @@ export class SharedEntryExecutionResearch{
         const sample={receivedAt:book?.receivedAt,bidQty:book?.bidDepthQty??book?.bidQty,
           askQty:book?.askDepthQty??book?.askQty,bidNotional:book?.bidNotional??null,
           askNotional:book?.askNotional??null,depthLevels:book?.depthLevels??0};
-        if(Number.isSafeInteger(sample.receivedAt)&&sample.receivedAt>=row.eligibleAt&&
-          sample.depthLevels>=5&&!row.bookSamples.some(x=>x.receivedAt===sample.receivedAt)&&
-          (!row.bookSamples.length||sample.receivedAt-row.bookSamples.at(-1).receivedAt>=400)){
-          row.bookSamples.push(sample);row.bookSamples=row.bookSamples.filter(x=>now-x.receivedAt<=7000).slice(-5);
-          changed=true;
+        let confirmation=null;
+        if(confirmedWaiting){
+          if(Number.isSafeInteger(sample.receivedAt)&&sample.receivedAt>=row.eligibleAt&&
+            sample.depthLevels>=5&&!row.bookSamples.some(x=>x.receivedAt===sample.receivedAt)&&
+            (!row.bookSamples.length||sample.receivedAt-row.bookSamples.at(-1).receivedAt>=400)){
+            row.bookSamples.push(sample);row.bookSamples=row.bookSamples.filter(x=>now-x.receivedAt<=7000).slice(-5);
+            changed=true;
+          }
+          const flow=data?.flowBySide?.[sideName(row.side)]??data?.flow??null;
+          confirmation=evaluateSharedEntryConfirmation(row,
+            {oneMinuteBars:data?.oneMinuteBars,fiveMinuteBars:data?.fiveMinuteBars,flow},
+            row.bookSamples,now);
+          const oneLast=Array.isArray(data?.oneMinuteBars)?data.oneMinuteBars.at(-1):null;
+          const fiveLast=Array.isArray(data?.fiveMinuteBars)?data.fiveMinuteBars.at(-1):null;
+          row.lastDataStatus={
+            oneMinuteBars:Array.isArray(data?.oneMinuteBars)?data.oneMinuteBars.length:0,
+            oneMinuteLastAt:Number.isSafeInteger(oneLast?.time)?oneLast.time:null,
+            oneMinuteLagBars:oneLast?closedBarLagCount(data.oneMinuteBars,ONE_MINUTE,now):null,
+            fiveMinuteBars:Array.isArray(data?.fiveMinuteBars)?data.fiveMinuteBars.length:0,
+            fiveMinuteLastAt:Number.isSafeInteger(fiveLast?.time)?fiveLast.time:null,
+            fiveMinuteLagBars:fiveLast?closedBarLagCount(data.fiveMinuteBars,FIVE_MINUTES,now):null,
+            oneMinuteError:data?.oneMinuteError??null,fiveMinuteError:data?.fiveMinuteError??null,
+            contextError:data?.contextError??null
+          };
+          row.lastConfirmation={ok:confirmation.ok,reason:confirmation.reason,
+            price:confirmation.price,structure:confirmation.structure,
+            flow:confirmation.flow,book:confirmation.book};
+          row.gateCounts[confirmation.reason]=(row.gateCounts[confirmation.reason]??0)+1;changed=true;
         }
-        const flow=data?.flowBySide?.[sideName(row.side)]??data?.flow??null,confirmation=evaluateSharedEntryConfirmation(row,
-          {oneMinuteBars:data?.oneMinuteBars,fiveMinuteBars:data?.fiveMinuteBars,flow},
-          row.bookSamples,now);
-        const oneLast=Array.isArray(data?.oneMinuteBars)?data.oneMinuteBars.at(-1):null;
-        const fiveLast=Array.isArray(data?.fiveMinuteBars)?data.fiveMinuteBars.at(-1):null;
-        row.lastDataStatus={
-          oneMinuteBars:Array.isArray(data?.oneMinuteBars)?data.oneMinuteBars.length:0,
-          oneMinuteLastAt:Number.isSafeInteger(oneLast?.time)?oneLast.time:null,
-          oneMinuteLagBars:oneLast?closedBarLagCount(data.oneMinuteBars,ONE_MINUTE,now):null,
-          fiveMinuteBars:Array.isArray(data?.fiveMinuteBars)?data.fiveMinuteBars.length:0,
-          fiveMinuteLastAt:Number.isSafeInteger(fiveLast?.time)?fiveLast.time:null,
-          fiveMinuteLagBars:fiveLast?closedBarLagCount(data.fiveMinuteBars,FIVE_MINUTES,now):null,
-          oneMinuteError:data?.oneMinuteError??null,fiveMinuteError:data?.fiveMinuteError??null,
-          contextError:data?.contextError??null
-        };
-        row.lastConfirmation={ok:confirmation.ok,reason:confirmation.reason,
-          price:confirmation.price,structure:confirmation.structure,
-          flow:confirmation.flow,book:confirmation.book};
-        row.gateCounts[confirmation.reason]=(row.gateCounts[confirmation.reason]??0)+1;
         const executionQuote={...q,depthLevels:sample.depthLevels,
           depthMode:book?.depthMode??book?.source??"UNKNOWN_DEPTH"};
         for(const [name,leg] of Object.entries(row.legs)){
           if(leg.status==="OPEN"){if(markLegExit(leg,executionQuote,row,now))changed=true;continue;}
           if(leg.status!=="WAITING")continue;
-          if(name==="confirmed"&&!confirmation.ok)continue;
+          if(name==="confirmed"&&!confirmation?.ok)continue;
           if(startLeg(leg,name,row,executionQuote,row.levels,now))changed=true;
           else if(leg.status==="INVALIDATED")changed=true;
-          else if(leg.lastReason)row.gateCounts[leg.lastReason]=(row.gateCounts[leg.lastReason]??0)+1;
+          else if(leg.lastReason&&entryWaiting){row.gateCounts[leg.lastReason]=(row.gateCounts[leg.lastReason]??0)+1;changed=true;}
         }
         const legStates=Object.values(row.legs).map(x=>x.status);
         row.status=legStates.includes("OPEN")?"OPEN":
@@ -471,16 +485,24 @@ export class SharedEntryExecutionResearch{
     const byEngine=Object.fromEntries(Object.entries(grouped).map(([k,g])=>[k,shape(g)]));
     const byEngineAndMarket=Object.fromEntries(Object.entries(groupedByMarket)
       .map(([k,g])=>[k,{engine:g.engine,venue:g.venue,coin:g.coin,...shape(g)}]));
-    const gateReasonCounts={};
-    for(const row of rows)for(const [reason,count] of Object.entries(row.gateCounts??{}))
-      gateReasonCounts[reason]=(gateReasonCounts[reason]??0)+count;
+    const gateReasonCounts={},legacyGateReasonCounts={};
+    for(const row of rows){
+      const current=row.gateCountVersion===2?row.gateCounts:{};
+      const legacy=row.gateCountVersion===2?row.legacyGateCounts:row.gateCounts;
+      for(const [reason,count] of Object.entries(current??{}))
+        gateReasonCounts[reason]=(gateReasonCounts[reason]??0)+count;
+      for(const [reason,count] of Object.entries(legacy??{}))
+        legacyGateReasonCounts[reason]=(legacyGateReasonCounts[reason]??0)+count;
+    }
     const recentCases=[...rows].sort((a,b)=>(b.lastUpdatedAt??b.registeredAt??0)-
       (a.lastUpdatedAt??a.registeredAt??0)).slice(0,30).map(row=>({
         id:row.id,engine:row.engine,coin:row.coin,venue:row.venue,timeframe:row.timeframe,
         side:sideName(row.side),policy:row.policy,signalAt:row.signalAt,eligibleAt:row.eligibleAt,
         expiresAt:row.expiresAt,registeredAt:row.registeredAt,
         registrationLagMs:row.registrationLagMs,status:row.status,
-        lastUpdatedAt:row.lastUpdatedAt,lastConfirmation:row.lastConfirmation??null,
+        lastUpdatedAt:row.lastUpdatedAt,
+        lastConfirmation:row.gateCountVersion===2?row.lastConfirmation??null:null,
+        legacyLastConfirmation:row.gateCountVersion===2?row.legacyLastConfirmation??null:row.lastConfirmation??null,
         lastDataStatus:row.lastDataStatus??null,
         censorReason:row.censorReason??null,
         sourceAdmissionReason:row.sourceAdmissionReason??null,
@@ -488,7 +510,10 @@ export class SharedEntryExecutionResearch{
         registeredAdmission:row.sourceAdmission??null,
         minimumNetReferenceR:row.minimumNetReferenceR??1.3,
         sourceCapacity:row.sourceCapacity??null,
-        gateCounts:row.gateCounts??{},bookSamples:row.bookSamples?.length??0,
+        gateCountVersion:row.gateCountVersion??1,
+        gateCounts:row.gateCountVersion===2?row.gateCounts??{}:{},
+        legacyGateCounts:row.gateCountVersion===2?row.legacyGateCounts??{}:row.gateCounts??{},
+        bookSamples:row.bookSamples?.length??0,
         lastBookSample:row.bookSamples?.length?{
           receivedAt:row.bookSamples.at(-1).receivedAt,
           ageMs:now-row.bookSamples.at(-1).receivedAt,
@@ -511,7 +536,8 @@ export class SharedEntryExecutionResearch{
       sourceCapacityInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_CAPACITY_BLOCKED").length,
       sourceAdmissionInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_ADMISSION_BLOCKED").length,
       counters:this.state?.counters??null,byEngine,byEngineAndMarket,
-      gateReasonCounts,recentCases,
+      gateReasonCounts,legacyGateReasonCounts,gateCountVersion:2,
+      gateCountDisclosure:"Entry-window polling observations only; legacy totals may include post-expiry observations. Neither is a unique opportunity count.",recentCases,
       realOrders:false,paperEntriesCreated:false,
       activeEntryRulesChanged:false,existingLedgersTouched:false,historyImported:false,
       depthDisclosure:"Confirmed entries require three fresh Binance Spot depth5 partial-book snapshots or three Bitget UTA books5 snapshots. Binance L1 bookTicker is retained only as the executable quote; it is not accepted as depth confirmation.",

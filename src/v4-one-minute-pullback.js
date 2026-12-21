@@ -61,6 +61,8 @@ export function aggregateOneMinuteBars(microBars,now=Date.now()){
 function higherTimeframeBias(bars,now){
  if(!validBars(bars,STEP_30,170,now))
   return {side:0,reason:"WAIT_FOR_170_CONTIGUOUS_CLOSED_30M_BARS"};
+ if(now>=bars.at(-1).time+2*STEP_30+2500)
+  return {side:0,reason:"WAIT_FOR_CURRENT_CLOSED_30M_CONTEXT"};
  const closes=bars.map(b=>b.close),fast=ema(closes,21),
   mid=ema(closes,55),slow=ema(closes,144),i=bars.length-1;
  if(![fast[i],mid[i],slow[i],mid[i-3],slow[i-3]].every(finite))

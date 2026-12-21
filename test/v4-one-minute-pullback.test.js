@@ -139,3 +139,66 @@ test("stale quote and incompatible saved ledger fail closed without making entri
    /INVALID_V4_1M_PULLBACK_PAPER_LEDGER_PRESERVED/);
  });
 });
+
+test("1m challenger refuses a stale regime and expired setup at the execution boundary",async()=>{
+ await withDir(async dir=>{
+  const fixture=marketBars(),{ctx,decision}=candidate(fixture);
+  const engine=await new V4OneMinutePullbackPaper(dir).init();
+  const later=fixture.now+STEP1M;
+  const expired=await engine.processDecision("BTC",decision,quote(later),ctx,later);
+  assert.equal(expired.reason,"STALE_OR_INVALID_1M_SETUP_WINDOW");
+  assert.equal(engine.snapshot(later).entries,0);
+  const staleContext=ctx.map(b=>({...b,time:b.time-STEP30}));
+  const staleDecision=v4OneMinutePullbackDecision({contextBars:staleContext,
+    microBars:fixture.bars,quote:quote(fixture.now),now:fixture.now});
+  assert.equal(staleDecision.reason,"WAIT_FOR_CURRENT_CLOSED_30M_CONTEXT");
+ });
+});
+
+test("1m challenger rejects an unrelated market quote and avoids chasing the closed trigger",async()=>{
+ const f=marketBars(),{ctx,decision}=candidate(f);
+ await withDir(async dir=>{
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const wrong={...quote(f.now),coin:"ETH",symbol:"ETHUSDT"};
+  assert.equal((await e.processDecision("BTC",decision,wrong,ctx,f.now)).reason,"QUOTE_MARKET_MISMATCH");
+  assert.equal(e.snapshot(f.now).entries,0);
+ });
+ await withDir(async dir=>{
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const px=decision.close10s+100;
+  const chase=await e.processDecision("BTC",decision,quote(f.now,{bid:px-.1,ask:px}),ctx,f.now);
+  assert.equal(chase.reason,"ENTRY_TOO_FAR_FROM_CONFIRMED_TRIGGER");
+  assert.equal(e.snapshot(f.now).entries,0);
+ });
+});
+
+test("1m wrong-market quote cannot close an existing paper position",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const entered=await e.processDecision("BTC",decision,quote(f.now),ctx,f.now);
+  assert.equal(entered.created,true);
+  assert.equal(entered.position.entryRevision,"V4_1M_ENTRY_INTEGRITY_20261221");
+  const later=f.now+1000,px=entered.position.target+10;
+  const wrong={...quote(later,{bid:px,ask:px+.1}),coin:"ETH",symbol:"ETHUSDT"};
+  const exit=await e.observeQuotes(new Map([["BTC",wrong]]),later);
+  assert.equal(exit.changed,false);
+  assert.equal(e.snapshot(later).openCount,1);
+ });
+});
+
+test("a fresh wide-spread quote can execute a risk-reducing 1m stop",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const entered=await e.processDecision("BTC",decision,quote(f.now),ctx,f.now);
+  assert.equal(entered.created,true);
+  const later=f.now+1000,bid=entered.position.stop-1;
+  const q=quote(later,{bid,ask:bid+100,spreadBps:100,qty:10});
+  const result=await e.observeQuotes(new Map([["BTC",q]]),later);
+  assert.equal(result.closed.length,1);
+  assert.equal(result.closed[0].reason,"STOP");
+  assert.equal(result.closed[0].exitSpreadBps,100);
+  assert.ok(result.closed[0].netPnlUSDT<0);
+ });
+});

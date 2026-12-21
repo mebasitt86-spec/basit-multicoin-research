@@ -13,10 +13,13 @@ const FEE_BPS=10,ENTRY_SLIP_BPS=2,EXIT_STRESS_SLIP_BPS=10;
 const RISK_PCT=.025,EXPOSURE_PCT=2;
 const TARGET_R=3.2,MAX_HOLD_MS=90*60*1000;
 const MIN_NOTIONAL_USDT=5,MAX_SPREAD_BPS=18,MAX_QUOTE_AGE_MS=1500;
+// Independent forward hypothesis: never chase a trigger by more than a quarter of its modeled risk.
+const ENTRY_REVISION="V4_1M_ENTRY_INTEGRITY_20261221",MAX_CHASE_R=.25;
 const finite=Number.isFinite,positive=x=>finite(x)&&x>0;
 const allowedPolicy=new Set(["V4_1M_PULLBACK_LONG","V4_1M_PULLBACK_SHORT"]);
 const quoteSourceOK=q=>typeof q?.source==="string"&&q.source.startsWith("BINANCE_SPOT_");
 const sideName=s=>s===1?"LONG":"SHORT";
+const quoteMatchesCoin=(q,coin)=>q?.coin===coin&&q?.symbol===coin+"USDT";
 const round=(x,d=8)=>finite(x)?Number(x.toFixed(d)):null;
 
 function seed(now=Date.now()){
@@ -38,11 +41,11 @@ function validSavedState(s){
    positive(p.entry)&&positive(p.stop)&&positive(p.target)&&
    Number.isSafeInteger(p.entryAt)&&p.paperOnly===true&&p.realOrders===false));
 }
-function currentQuote(q,now,maxAge=MAX_QUOTE_AGE_MS){
+function currentQuote(q,now,maxAge=MAX_QUOTE_AGE_MS,maxSpread=MAX_SPREAD_BPS){
  return !!(q&&quoteSourceOK(q)&&Number.isSafeInteger(q.receivedAt)&&
   q.receivedAt<=now&&now-q.receivedAt>=0&&now-q.receivedAt<=maxAge&&
   positive(q.bid)&&positive(q.ask)&&q.ask>=q.bid&&
-  finite(q.spreadBps)&&q.spreadBps>=0&&q.spreadBps<=MAX_SPREAD_BPS&&
+  finite(q.spreadBps)&&q.spreadBps>=0&&q.spreadBps<=maxSpread&&
   finite(q.bidQty)&&q.bidQty>0&&finite(q.askQty)&&q.askQty>0);
 }
 function pnlAtExit(side,qty,entry,rawExit,exitSlipBps=EXIT_STRESS_SLIP_BPS){
@@ -113,19 +116,22 @@ export class V4OneMinutePullbackPaper{
    if(!Number.isSafeInteger(decision.contextAt)||!Array.isArray(contextBars)||
       contextBars.length<170||contextBars.at(-1)?.time!==decision.contextAt||
       !Number.isSafeInteger(contextBars.at(-1)?.time)||
-      contextBars.at(-1).time+STEP_30>now)
+      contextBars.at(-1).time+STEP_30>now||
+      now>=contextBars.at(-1).time+2*STEP_30+2500)
     return this.#reject(state,coin,"MISSING_OR_STALE_30M_CONTEXT");
    const setupAt=decision.setupBarAt,setupCloseAt=decision.setupCloseAt;
    if(!Number.isSafeInteger(setupAt)||setupAt%STEP_1M!==0||
       setupCloseAt!==setupAt+STEP_1M||
       barAt<setupCloseAt||barAt>=setupCloseAt+STEP_1M||
-      now<barAt+STEP_10)
+      now<barAt+STEP_10||now>=setupCloseAt+STEP_1M)
     return this.#reject(state,coin,"STALE_OR_INVALID_1M_SETUP_WINDOW",{
      setupBarAt:setupAt,microBarAt:barAt});
    const atr30=atr(contextBars,14).at(-1),atr1=Number(decision.atr1m),
     atr10=Number(decision.atr10s);
    if(!positive(atr30)||!positive(atr1)||!positive(atr10))
     return this.#reject(state,coin,"INVALID_ATR_CONTEXT");
+   if(!quoteMatchesCoin(quote,coin))
+    return this.#reject(state,coin,"QUOTE_MARKET_MISMATCH");
    if(!currentQuote(quote,now))
     return this.#reject(state,coin,"STALE_OR_UNSAFE_BINANCE_SPOT_QUOTE",{
      quoteAgeMs:Number.isSafeInteger(quote?.receivedAt)?now-quote.receivedAt:null,
@@ -139,6 +145,12 @@ export class V4OneMinutePullbackPaper{
    const stopDistance=Math.max(1.25*atr1,.40*atr30,4*atr10,entry*.0035);
    if(!(entry>stopDistance&&stopDistance>0))
     return this.#reject(state,coin,"INVALID_STOP_DISTANCE");
+   const triggerClose=Number(decision.close10s);
+   if(!positive(triggerClose))return this.#reject(state,coin,"MISSING_VERIFIED_TRIGGER_PRICE");
+   const chaseR=side*(entry-triggerClose)/stopDistance;
+   if(chaseR>MAX_CHASE_R)
+    return this.#reject(state,coin,"ENTRY_TOO_FAR_FROM_CONFIRMED_TRIGGER",{
+     triggerClose,proposedEntry:entry,chaseR:round(chaseR,4),maxChaseR:MAX_CHASE_R});
    const targetDistance=TARGET_R*stopDistance;
    const size=sizeObservedPaperPosition({side,entry,stopDistance,
     equity:state.equity,riskPct:RISK_PCT,maxExposurePct:EXPOSURE_PCT,
@@ -165,6 +177,7 @@ export class V4OneMinutePullbackPaper{
    const p={coin,venue:"BINANCE_SPOT_OBSERVED_QUOTE",
     side,sideName:sideName(side),policy:decision.policy,
     entry,entryQuotePrice:rawEntry,entryAt:now,entryQuoteAt:quote.receivedAt,
+    entryRevision:ENTRY_REVISION,triggerClose,entryChaseR:chaseR,maxChaseR:MAX_CHASE_R,
     setupBarAt:setupAt,setupCloseAt,microBarAt:barAt,contextAt:decision.contextAt,
     qty:size.qty,notional:size.notional,stop,target,stopDistance,targetDistance,
     atr1m:atr1,atr10s:atr10,atr30m:atr30,
@@ -192,7 +205,9 @@ export class V4OneMinutePullbackPaper{
    let changed=false;const closed=[];
    for(const [coin,p] of Object.entries(state.positions)){
     const q=quotes?.get?.(coin);
-    if(!currentQuote(q,now)||q.receivedAt<=p.entryQuoteAt)continue;
+    // Risk-reducing exits must not wait for an entry-quality spread. A fresh
+    // same-market executable quote with sufficient depth still prices the stop.
+    if(!quoteMatchesCoin(q,coin)||!currentQuote(q,now,MAX_QUOTE_AGE_MS,Infinity)||q.receivedAt<=p.entryQuoteAt)continue;
     const rawExit=p.side===1?q.bid:q.ask;
     const stopHit=p.side===1?rawExit<=p.stop:rawExit>=p.stop;
     const targetHit=p.side===1?rawExit>=p.target:rawExit<=p.target;
@@ -224,7 +239,7 @@ export class V4OneMinutePullbackPaper{
   const s=this.state??seed(now);
   const positions=Object.entries(s.positions).map(([coin,p])=>{
    const q=quotes?.get?.(coin);let unrealized=null;
-   if(currentQuote(q,now)&&q.receivedAt>p.entryQuoteAt){
+   if(quoteMatchesCoin(q,coin)&&currentQuote(q,now)&&q.receivedAt>p.entryQuoteAt){
     const raw=q.bid;
     const exit=pnlAtExit(p.side,p.qty,p.entry,p.side===1?q.bid:q.ask).net;
     unrealized=exit;

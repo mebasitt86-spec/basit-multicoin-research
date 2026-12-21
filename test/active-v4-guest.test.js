@@ -27,7 +27,7 @@ test("V4 guest never attempts protected chart/history requests before signing in
  assert.match(app,/clearSignIn\(\)/);
 });
 test("public visual QA targets current V4 sign-in, guest privacy and chart shell, not retired Classic UI",()=>{
- assert.match(qa,/paper-dashboard-production-38bafbd3/);
+ assert.match(qa,/paper-dashboard-production-a8ba6f76/);
  assert.match(qa,/signInNoticeVisible/);
  assert.match(qa,/signInFormVisible/);
  assert.match(qa,/apiRejectsGuest/);

@@ -114,22 +114,56 @@ export function assessExactExitDepth(coin,side,qty,j,receivedAt){
   impactBps:r.complete?Math.max(0,side*(top-r.vwap)/top*10000):null,sourceTimeVerified:false,executionEligible:false};
 }
 export class ExactExitDepthObserver{
- constructor({fetcher=fetch,clock=Date.now}={}){this.fetcher=fetcher;this.clock=clock;this.nextAt=0;this.busy=false;this.rows=new Map();this.failures=0;this.index=0;}
+ constructor({fetcher=fetch,clock=Date.now}={}){this.fetcher=fetcher;this.clock=clock;this.nextAt=0;this.busy=false;this.rows=new Map();this.failures=0;this.index=0;this.positionStates=new Map();}
  async scan(groups,quotes){
-  const now=this.clock();if(this.busy||now<this.nextAt)return;
-  const positions=[];
+  const now=this.clock(),positions=[],states=new Map();
+  // Observe every open position, even when the existing depth fetch is on cooldown.
+  // Only the original fresh-quote / insufficient-top-depth condition queues a fetch.
   for(const [engine,g] of Object.entries(groups))for(const [coin,b] of Object.entries(g.books??{})){
-   const p=b?.position,q=quotes.get(coin);if(!p||!q||now<q.receivedAt||now-q.receivedAt>1500)continue;
-   if((p.side===1?q.bidQty:q.askQty)<p.qty)positions.push({engine,coin,p});
+   const p=b?.position,q=quotes.get(coin);if(!p)continue;
+   const key=engine+"/"+coin,quoteAgeMs=q&&Number.isSafeInteger(q.receivedAt)?now-q.receivedAt:null;
+   const topQuantity=p.side===1?q?.bidQty:q?.askQty;
+   const state={engine,coin,side:p.side===1?"LONG":"SHORT",quantity:p.qty,
+    checkedAt:now,quoteAgeMs,topQuantity:Number.isFinite(topQuantity)?topQuantity:null,
+    status:"STRICT_QUOTE_STALE_OR_UNAVAILABLE",executionEligible:false};
+   states.set(key,state);
+   if(!q||now<q.receivedAt||now-q.receivedAt>1500)continue;
+   if(topQuantity<p.qty){
+    positions.push({engine,coin,p});
+    state.status="INSUFFICIENT_TOP_BOOK_PENDING";
+   }else if(Number.isFinite(topQuantity)&&topQuantity>=p.qty){
+    state.status="NOT_REQUIRED_TOP_BOOK_SUFFICIENT";
+   }else state.status="TOP_BOOK_QUANTITY_UNAVAILABLE";
+  }
+  this.positionStates=states;
+  if(this.busy||now<this.nextAt){
+   for(const state of states.values())if(state.status==="INSUFFICIENT_TOP_BOOK_PENDING")state.status=this.busy?"DEPTH_FETCH_IN_PROGRESS":"DEPTH_FETCH_COOLDOWN";
+   return;
   }
   if(!positions.length)return;
   const {engine,coin,p}=positions[this.index++%positions.length];this.busy=true;this.nextAt=now+15000;
+  const key=engine+"/"+coin;
+  const updateState=(status)=>{const state=this.positionStates.get(key);
+   if(state&&state.status!=="NOT_REQUIRED_TOP_BOOK_SUFFICIENT"&&state.status!=="STRICT_QUOTE_STALE_OR_UNAVAILABLE"&&state.status!=="TOP_BOOK_QUANTITY_UNAVAILABLE")state.status=status;
+  };
+  updateState("DEPTH_FETCH_IN_PROGRESS");
   try{const u=new URL("https://data-api.binance.vision/api/v3/depth");u.searchParams.set("symbol",coin+"USDT");u.searchParams.set("limit","20");
    const response=await this.fetcher(u,{signal:AbortSignal.timeout(5000),redirect:"error"});if(!response.ok)throw Error("HTTP_"+response.status);
    const j=await response.json(),received=this.clock();const row=assessExactExitDepth(coin,p.side,p.qty,j,received);
-   this.rows.set(engine+"/"+coin,{engine,...row,latencyMs:received-now});this.failures=0;
-  }catch(e){this.failures++;this.nextAt=this.clock()+Math.min(900000,60000*2**Math.min(this.failures-1,4));this.rows.set(engine+"/"+coin,{engine,coin,error:String(e?.message??e).slice(0,100),receivedAt:this.clock()});}
+   this.rows.set(key,{engine,...row,latencyMs:received-now});this.failures=0;
+   updateState("REFRESHED");
+  }catch(e){this.failures++;this.nextAt=this.clock()+Math.min(900000,60000*2**Math.min(this.failures-1,4));this.rows.set(key,{engine,coin,error:String(e?.message??e).slice(0,100),receivedAt:this.clock()});updateState("DEPTH_FETCH_ERROR");}
   finally{this.busy=false;}
  }
- report(){const now=this.clock();return {mode:"EXACT_EXIT_DEPTH_RESEARCH_ONLY",asOf:new Date(now).toISOString(),rows:[...this.rows.values()].slice(-40).map(r=>({...r,ageMs:now-r.receivedAt})),realOrders:false,executionEligible:false,warning:"Public Binance Spot REST snapshots for exact saved quantity. No exchange timestamp, no real or simulated fills from this diagnostic; not current executable liquidity."};}
+ report(){
+  const now=this.clock();
+  const snapshot=(r)=>({...r,ageMs:now-r.receivedAt,
+   snapshotStatus:r.error?"FETCH_ERROR":now<r.receivedAt?"CLOCK_ERROR":now-r.receivedAt>1500?"HISTORICAL_SNAPSHOT":"RECENT_UNVERIFIED_SNAPSHOT",
+   executionEligible:false});
+  return {mode:"EXACT_EXIT_DEPTH_RESEARCH_ONLY",asOf:new Date(now).toISOString(),
+   rows:[...this.rows.values()].slice(-40).map(snapshot),
+   positionDiagnostics:[...this.positionStates.entries()].map(([key,state])=>({...state,
+    checkedAgeMs:now-state.checkedAt,lastDepthSnapshot:this.rows.has(key)?snapshot(this.rows.get(key)):null})),
+   realOrders:false,executionEligible:false,warning:"Public Binance Spot REST snapshots for exact saved quantity. Historical and recent snapshots are diagnostic only: no exchange timestamp, no real or simulated fills, never current executable liquidity."};
+ }
 }

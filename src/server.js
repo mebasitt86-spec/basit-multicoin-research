@@ -76,6 +76,7 @@ import {portfolioRiskRadar} from "./portfolio-risk-radar.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow,activeQuoteWatch} from "./rest-quote-shadow.js";
+import {v4DueClosedBoundary} from "./v4-close-boundary.js";
 import {fetchChartCandles,validateChartQuery,spotChartProvenance} from "./chart-market.js";
 import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartIndependentSelectiveV3} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
@@ -2125,6 +2126,10 @@ async function scanActiveV4Paper(update=()=>{}){
   summary.last24hUnfilledAnyObservedDenials=funnel.total.persistedUnfilledObservedAnyDenials;
   summary.last24hUnfilledWithoutWindowReasonCounts=funnel.total.persistedUnfilledFullWindowUnknown;
   summary.last24hUnfilledMissingDenialEvidence=funnel.total.persistedUnfilledDenialUnknown;
+  // Actual primary V4 ledger evidence, not the separate execution challenger.
+  summary.last24hUnfilledMarkets=Object.entries(funnel.coins)
+   .filter(([,c])=>c.last24h.unfilledWindows>0)
+   .map(([coin,c])=>({coin,count:c.last24h.unfilledWindows,latest:c.mostRecentUnfilled}));
   summary.currentPendingSignals=funnel.total.pending;
   summary.freshSpotQuoteMarkets=funnel.total.freshSpotQuotes;
   summary.signalPoliciesLast24h=funnel.total.last24hByPolicy;
@@ -3185,6 +3190,21 @@ server.listen(PORT,HOST,()=>{
        setInterval(()=>{void scanActiveV4Paper().catch(err=>
         console.warn("ACTIVE_V4_SCAN_TIMER_WARNING "+String(err?.message??err).slice(0,160)));
        },150000).unref();
+       // The periodic timer is a retry/health fallback. Avoid losing up to 150s
+       // at the start of each entry window due solely to its phase.
+       let lastV4CloseBoundary=v4DueClosedBoundary(Date.now(),null);
+       setInterval(()=>{
+        if(activeV4ScanBusy)return;
+        const now=Date.now(),boundary=v4DueClosedBoundary(now,lastV4CloseBoundary);
+        if(boundary===null)return;
+        lastV4CloseBoundary=boundary;
+        if(!ACTIVE_V4_COINS.some(coin=>activeV4Paper.needsScan(coin,now)))return;
+        console.log("ACTIVE_V4_CLOSE_BOUNDARY_SCAN "+JSON.stringify({
+         boundary:new Date(boundary).toISOString(),triggerDelayMs:now-boundary,
+         closedBarsOnly:true,paperOnly:true,realOrders:false}));
+        void scanActiveV4Paper().catch(err=>
+         console.warn("ACTIVE_V4_BOUNDARY_WARNING "+String(err?.message??err).slice(0,160)));
+       },2000).unref();
        setTimeout(()=>{void scanV4TenSecondResearch().catch(err=>
         console.warn("V4_10S_BOOTSTRAP_WARNING "+String(err?.message??err).slice(0,150)));
        },22000).unref();

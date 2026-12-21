@@ -123,3 +123,14 @@ test("older first-only records are not given invented full-window evidence",()=>
  assert.deepEqual(r.total.persistedUnfilledObservedAnyDenials,{});
  assert.equal(r.total.persistedUnfilledObservedFirstDenials.NO_FRESH_SPOT_QUOTE,1);
 });
+
+test("new expired V4 event retains matching original anchor without modifying the prior book",()=>{
+ const plan={revision:"V4_ANCHORED_RETEST_20261201",side:-1,signalAt:signal,observedAt:signal+ms+1000,
+  referenceClose:100,stop:102,target:95,retestLevel:101,atr:2,maxChase:.3,invalidatedAt:null};
+ const prev={...before,pendingEntryPlan:plan},after=finished();
+ v4AnnotateUnfilledFirstDenial(after,prev,null);
+ assert.deepEqual(after.events[0].expiredEntryPlan,plan);
+ assert.notEqual(after.events[0].expiredEntryPlan,plan);
+ const older=finished();v4AnnotateUnfilledFirstDenial(older,before,null);
+ assert.equal(older.events[0].expiredEntryPlan,undefined);
+});

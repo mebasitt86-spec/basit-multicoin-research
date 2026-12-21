@@ -3,6 +3,7 @@
 import {atr} from "./indicators.js";
 import {validateCandles} from "./market.js";
 import {sizeObservedPaperPosition} from "./forward-risk.js";
+import {delayedV4ShortStudy} from "./v4-delayed-reentry-shadow.js";
 const STEP=1800000, HORIZON=6, LOOKBACK=7*86400000;
 const KNOWN=new Set(["V4_TREND_RECLAIM_LONG","V4_SWEEP_RECLAIM_LONG"]);
 const round=x=>Math.round(x*1e6)/1e6;
@@ -112,7 +113,8 @@ export function auditUnfilledShortCoin(coin,book,bars,now){
   if(bars.length<i+1+HORIZON||bars[i+1]?.time!==at||bars[i+HORIZON]?.time+STEP!==at+HORIZON*STEP)
    return {...base,state:"UNAVAILABLE"};
   const normal=scenario(bars,i+1,vol[i],-1,false),stress=scenario(bars,i+1,vol[i],-1,true);
-  return normal&&stress?{...base,state:"COMPARED",normal,stress}:{...base,state:"UNAVAILABLE"};
+  const delayedRecovery=delayedV4ShortStudy(bars,i,e.expiredEntryPlan,now,BLOCKED_AUDIT_SPEC);
+  return normal&&stress?{...base,state:"COMPARED",normal,stress,delayedRecovery}:{...base,state:"UNAVAILABLE",delayedRecovery};
  });
  return {coin,rows};
 }
@@ -127,7 +129,18 @@ export function summarizeUnfilledShortAudit(results,now){
  return {mode:"V4_EXPIRED_SHORT_COUNTERFACTUAL",asOf:new Date(now).toISOString(),
   paperOnly:true,realOrders:false,tradeLedgerModified:false,qualifiedForTrading:false,
   horizonBars:HORIZON,counts:summarize(all),
+  delayedRecovery:summarizeDelayedRecovery(all),
   byFirstDenial:Object.fromEntries([...new Set(all.map(r=>r.firstDenial??"UNKNOWN"))].map(k=>[k,summarize(all.filter(r=>(r.firstDenial??"UNKNOWN")===k))])),
   coins:results.map(r=>({coin:r.coin,...summarize(r.rows),error:r.error??null})),
   rows:all.slice(-100),note:"Saved expired SHORT windows only. Hypothetical next-open six-bar Spot model, stop first, modeled fees/spread/slippage; not actual trades, not portfolio capacity simulation, no evidence that rejected quotes were executable. No automatic gate changes."};
+}
+
+function summarizeDelayedRecovery(rows){
+ const observed=rows.filter(r=>r.delayedRecovery),paired=observed.filter(r=>r.state==="COMPARED"&&r.delayedRecovery.state==="COMPARED");
+ const delta=(k)=>paired.length?round(paired.reduce((n,r)=>n+r.delayedRecovery[k].pnlUSDT-r[k].pnlUSDT,0)):null;
+ return {mode:"ANCHORED_DELAYED_SHORT_REENTRY_SHADOW",recorded:rows.length,
+  compared:paired.length,states:observed.reduce((a,r)=>(a[r.delayedRecovery.state]=(a[r.delayedRecovery.state]??0)+1,a),{}),
+  pairedNormalNetDeltaUSDT:delta("normal"),pairedStressNetDeltaUSDT:delta("stress"),
+  paperOnly:true,createsTrades:false,changesActiveRules:false,qualifiedForTrading:false,
+  note:"One additional closed-bar SHORT recovery hypothesis, fixed original anchors and modeled costs; no real quote evidence, no promotion. Only new saved expiry plans qualify."};
 }

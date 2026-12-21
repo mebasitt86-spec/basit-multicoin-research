@@ -27,7 +27,7 @@ test("expired sessions clear cached private data and invalidate asynchronous cha
  assert.match(app,/Sign in to load protected chart and trading data/);
 });
 test("real production visual QA targets the current V4 service and validates guest privacy plus mobile layout",()=>{
- assert.match(qa,/paper-dashboard-production-38bafbd3/);
+ assert.match(qa,/paper-dashboard-production-a8ba6f76/);
  assert.match(qa,/signInNoticeVisible/);
  assert.match(qa,/signedOutOpenMetric/);
  assert.match(qa,/signedOutPositionMetric/);

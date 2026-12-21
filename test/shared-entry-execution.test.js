@@ -432,3 +432,59 @@ test("shared execution health log exposes Binance depth5 and Bitget books5 strea
   assert.match(source,/feedHealthAt:new Date\(feedHealthAt\)\.toISOString\(\)/);
   assert.match(source,/SHARED_ENTRY_EXECUTION_HEALTH/);
 });
+
+test("shared entry confirmation diagnostics freeze after expiry but market exit remains live",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"shared-entry-expiry-diagnostic-"));
+  try{
+    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
+    const data=(at,price=100)=>({BTC:{BINANCE_SPOT:{quote:{...quote(at),bid:price-.01,ask:price+.01},
+      book:{...quote(at),depthLevels:5,bidNotional:10000,askNotional:2000},
+      oneMinuteBars:[],fiveMinuteBars:[],flowBySide:{LONG:flow}}}});
+    await observer.tick([c],data(now),now);
+    const id=Object.keys(observer.state.cases)[0],row=()=>observer.state.cases[id];
+    assert.equal(row().legs.market.status,"OPEN");
+    assert.equal(row().legs.confirmed.status,"WAITING");
+    assert.ok(Object.values(row().gateCounts).some(n=>n>0));
+    const counts=structuredClone(row().gateCounts),last=structuredClone(row().lastConfirmation);
+    await observer.tick([],data(c.expiresAt),c.expiresAt);
+    assert.equal(row().legs.confirmed.status,"EXPIRED");
+    assert.equal(row().legs.market.status,"OPEN");
+    for(let i=1;i<=3;i++)await observer.tick([],data(c.expiresAt+i*1000),c.expiresAt+i*1000);
+    assert.deepEqual(row().gateCounts,counts);
+    assert.deepEqual(row().lastConfirmation,last);
+    assert.deepEqual(observer.report(c.expiresAt+3000).gateReasonCounts,counts);
+    await observer.tick([],data(c.expiresAt+4000,104),c.expiresAt+4000);
+    assert.equal(row().legs.market.status,"CLOSED");
+    assert.equal(row().legs.market.exitReason,"TARGET");
+    assert.deepEqual(row().gateCounts,counts);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("legacy shared entry poll counts remain independently visible and persisted",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"shared-entry-legacy-diagnostic-"));
+  try{
+    const c=candidate(),observer=await new SharedEntryExecutionResearch(dir,{clock:()=>now-420000}).init();
+    const data=at=>({BTC:{BINANCE_SPOT:{quote:quote(at),
+      book:{...quote(at),depthLevels:5,bidNotional:10000,askNotional:2000},
+      oneMinuteBars:bars1m,fiveMinuteBars:bars5m,flowBySide:{LONG:flow}}}});
+    await observer.tick([c],data(now),now);
+    const next=structuredClone(observer.state),id=Object.keys(next.cases)[0],row=next.cases[id];
+    delete row.gateCountVersion;
+    row.gateCounts={ONE_MINUTE_PRICE_CONFLICT:123};
+    row.lastConfirmation={ok:false,reason:"ONE_MINUTE_PRICE_CONFLICT"};
+    const savedMarket=structuredClone(row.legs.market);
+    await observer.save(next);
+    const restarted=await new SharedEntryExecutionResearch(dir,{clock:()=>now}).init();
+    assert.deepEqual(restarted.report(now).gateReasonCounts,{});
+    assert.deepEqual(restarted.report(now).legacyGateReasonCounts,{ONE_MINUTE_PRICE_CONFLICT:123});
+    await restarted.tick([],data(c.expiresAt),c.expiresAt);
+    const report=restarted.report(c.expiresAt);
+    assert.deepEqual(report.gateReasonCounts,{});
+    assert.deepEqual(report.legacyGateReasonCounts,{ONE_MINUTE_PRICE_CONFLICT:123});
+    assert.deepEqual(restarted.state.cases[id].legs.market,savedMarket);
+    assert.equal(restarted.state.cases[id].legs.confirmed.status,"EXPIRED");
+    const again=await new SharedEntryExecutionResearch(dir,{clock:()=>now}).init();
+    assert.deepEqual(again.report(now).legacyGateReasonCounts,{ONE_MINUTE_PRICE_CONFLICT:123});
+    assert.deepEqual(again.report(now).gateReasonCounts,{});
+  }finally{await rm(dir,{recursive:true,force:true});}
+});

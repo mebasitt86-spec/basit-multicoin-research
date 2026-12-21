@@ -6,7 +6,8 @@ import {ema,atr} from "./indicators.js";
 import {metalResearchSignal} from "./metals-research-observer.js";
 import {sizeObservedPaperPosition} from "./forward-risk.js";
 import {evaluatePaperEntryQuality} from "./entry-quality.js";
-const STEP=1800000, FEE=10, SLIP=8, SYMBOL="XAUUSDT";
+const STEP=1800000, HOUR=3600000, FEE=10, SLIP=8, SYMBOL="XAUUSDT";
+export const BITGET_GOLD_H1_ENGINE="XAU_BITGET_H1_FORWARD_CHALLENGER";
 export const BITGET_GOLD_MAX_CANDLE_LATENESS_MS=12*60*1000;
 const seed=()=>({version:1,venue:"BITGET",symbol:SYMBOL,paperOnly:true,realOrders:false,initialCapital:1000,equity:1000,lastBar:null,position:null,trades:[],decisions:[],signals:0});
 const finite=Number.isFinite;
@@ -22,7 +23,7 @@ export function goldBitgetSignal(b){
  if(f[i]<s[i]&&s[i]<s[i-3]&&prev.high>=f[i-1]-.2*a&&x.close<prev.low-.03*a&&x.close<x.open)return {side:-1,atr:a,policy:"GOLD_TREND_PULLBACK"};
  return null;
 }
-const validBars=(b,now)=>Array.isArray(b)&&b.length>=80&&b.at(-1).time===Math.floor(now/STEP)*STEP-STEP&&b.every((v,i)=>Number.isSafeInteger(v.time)&&v.time%STEP===0&&[v.open,v.high,v.low,v.close].every(x=>finite(x)&&x>0)&&v.high>=Math.max(v.open,v.close,v.low)&&v.low<=Math.min(v.open,v.close,v.high)&&(!i||v.time-b[i-1].time===STEP));
+const validBars=(b,now,step=STEP)=>Array.isArray(b)&&b.length>=80&&b.at(-1).time===Math.floor(now/step)*step-step&&b.every((v,i)=>Number.isSafeInteger(v.time)&&v.time%step===0&&[v.open,v.high,v.low,v.close].every(x=>finite(x)&&x>0)&&v.high>=Math.max(v.open,v.close,v.low)&&v.low<=Math.min(v.open,v.close,v.high)&&(!i||v.time-b[i-1].time===step));
 export function validGoldQuote(q,now){
  const at=Date.parse(q?.quoteAt??"");
  return q?.symbol===SYMBOL&&q?.venue==="BITGET"&&q?.state==="SAMPLE_VERIFIED"&&[q.bid,q.ask,q.bidQty,q.askQty].every(v=>finite(v)&&v>0)&&q.ask>=q.bid&&finite(at)&&at<=now&&now-at<=10000;
@@ -77,7 +78,8 @@ export async function fetchGoldInstrument({fetcher=fetch,clock=Date.now}={}){
  return meta;
 }
 const decision=(g,now,reason,detail={})=>{g.decisions.push({at:new Date(now).toISOString(),reason,...detail});g.decisions=g.decisions.slice(-100);};
-export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal,instrument=null,requireInstrumentRules=false){
+export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal,instrument=null,requireInstrumentRules=false,step=STEP){
+ if(![STEP,HOUR].includes(step))throw Error("BITGET_GOLD_UNSUPPORTED_TIMEFRAME");
  if(!validGoldQuote(q,now))return false;
  let changed=false;const spread=10000*(q.ask-q.bid)/((q.ask+q.bid)/2);
  if(g.position){
@@ -88,13 +90,13 @@ export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal,instrument
    g.equity+=net;g.position=null;decision(g,now,"PAPER_EXIT",{net});changed=true;
   }
  }
- if(!validBars(b,now))return changed;
+ if(!validBars(b,now,step))return changed;
  const latest=b.at(-1).time;if(g.lastBar===latest)return changed;
  const prior=g.lastBar;g.lastBar=latest;changed=true;
- const lateByMs=now-(latest+STEP);
- if(prior===null||latest-prior!==STEP||lateByMs>BITGET_GOLD_MAX_CANDLE_LATENESS_MS){
+ const lateByMs=now-(latest+step);
+ if(prior===null||latest-prior!==step||lateByMs>BITGET_GOLD_MAX_CANDLE_LATENESS_MS){
   decision(g,now,"BASELINE_OR_MISSED_WINDOW",{priorBarAt:Number.isSafeInteger(prior)?new Date(prior).toISOString():null,
-   latestBarAt:new Date(latest).toISOString(),barClosedAt:new Date(latest+STEP).toISOString(),
+   latestBarAt:new Date(latest).toISOString(),barClosedAt:new Date(latest+step).toISOString(),
    lateByMs:Math.max(0,lateByMs),maxLateMs:BITGET_GOLD_MAX_CANDLE_LATENESS_MS});
   return changed;
  }
@@ -148,10 +150,14 @@ export function advanceBitgetGold(g,b,q,now,signalFn=goldBitgetSignal,instrument
  decision(g,now,"PAPER_ENTRY",{policy:sig.policy,side:sig.side,entry});return changed;
 }
 export class BitgetGoldPaper {
- constructor(dir){this.file=join(dir,"bitget-xau-paper-v1.json");this.dir=dir;this.state=null;this.quote=null;this.disabled=false;
+ constructor(dir,{timeframe="30m"}={}){
+  if(!["30m","1h"].includes(timeframe))throw Error("BITGET_GOLD_UNSUPPORTED_TIMEFRAME");
+  this.timeframe=timeframe;this.step=timeframe==="1h"?HOUR:STEP;
+  this.file=join(dir,timeframe==="1h"?"bitget-xau-h1-forward-v1.json":"bitget-xau-paper-v1.json");this.dir=dir;this.state=null;this.quote=null;this.disabled=false;
   this.instrument=null;this.instrumentError=null;this.instrumentBusy=false;}
- async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state=seed();}
- const g=this.state;if(g.version!==1||g.venue!=="BITGET"||g.symbol!==SYMBOL||g.realOrders!==false||g.paperOnly!==true||!finite(g.equity)||g.equity<0||!Array.isArray(g.trades)||!Array.isArray(g.decisions))throw Error("INVALID_BITGET_GOLD_LEDGER");return this;}
+ async init(){await mkdir(this.dir,{recursive:true});try{this.state=JSON.parse(await readFile(this.file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;this.state=seed();if(this.timeframe==="1h")Object.assign(this.state,{timeframe:"1h",engine:BITGET_GOLD_H1_ENGINE,researchOnly:true,qualified:false,autoPromotion:false});}
+ const g=this.state;
+ if(this.timeframe==="1h"&&(g.timeframe!=="1h"||g.engine!==BITGET_GOLD_H1_ENGINE||g.researchOnly!==true||g.autoPromotion!==false||g.qualified!==false)||this.timeframe==="30m"&&g.timeframe==="1h")throw Error("INVALID_BITGET_GOLD_TIMEFRAME_LEDGER");if(g.version!==1||g.venue!=="BITGET"||g.symbol!==SYMBOL||g.realOrders!==false||g.paperOnly!==true||!finite(g.equity)||g.equity<0||!Array.isArray(g.trades)||!Array.isArray(g.decisions))throw Error("INVALID_BITGET_GOLD_LEDGER");return this;}
  async refreshInstrument(){
   if(this.instrumentBusy)return;
   this.instrumentBusy=true;
@@ -160,7 +166,7 @@ export class BitgetGoldPaper {
   finally{this.instrumentBusy=false;}
  }
  async observe(b,q,now){if(this.disabled||!this.state)return;this.quote=freshestValidGoldQuote(this.quote,q,now);const next=structuredClone(this.state);
-  if(!advanceBitgetGold(next,b,this.quote,now,goldBitgetSignal,this.instrument,true))return;
+  if(!advanceBitgetGold(next,b,this.quote,now,goldBitgetSignal,this.instrument,true,this.step))return;
  try{const tmp=this.file+"."+randomUUID()+".tmp";await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,this.file);this.state=next;}catch(e){this.disabled=true;throw e;}}
  report(now=Date.now()){const g=this.state??seed(),p=g.position,q=this.quote,valid=validGoldQuote(q,now),exit=p&&valid?(p.side===1?q.bid:q.ask)*(1-p.side*SLIP/10000):null,unrealized=p?(exit===null?null:p.side*p.qty*(exit-p.entry)-p.entryFee-p.qty*exit*FEE/10000):0;
  return {...structuredClone(g),asOf:new Date(now).toISOString(),quoteAt:q?.quoteAt??null,quoteSource:q?.source??"BITGET_REST_SAMPLE",bid:valid?q.bid:null,ask:valid?q.ask:null,enabled:!this.disabled&&!!this.state,quoteFresh:valid,exitDepthSufficient:p&&valid?(p.side===1?q.bidQty:q.askQty)>=p.qty:null,unrealizedPnl:unrealized,realizedPnl:g.equity-g.initialCapital,markedEquity:unrealized===null?null:g.equity+unrealized,

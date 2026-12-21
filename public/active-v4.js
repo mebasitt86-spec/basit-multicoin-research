@@ -150,6 +150,7 @@ function showSignIn(){
  if($("goldPaperTotals"))$("goldPaperTotals").innerHTML='<p class="empty">Sign in to view gold balances.</p>';
  if($("goldPaperOpen"))$("goldPaperOpen").innerHTML='<p class="empty">Sign in to view.</p>';
  if($("goldPaperClosed"))$("goldPaperClosed").innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';
+ for(const k of ["Status","Decision","Totals","Open","Closed"]){const el=$("goldH1Paper"+k);if(el){if(k==="Closed")el.innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';else el.textContent="Sign in to view.";}}
  for(const k of ["Status","Decision","Totals","Open","Closed"]){const el=$("silverPaper"+k);if(el){if(k==="Closed")el.innerHTML='<tr><td colspan="6">Sign in to view.</td></tr>';else el.textContent="Sign in to view.";}}
  put("bitgetMetalsStatus","Sign in to view independent market samples.");
  const bitgetRows=$("bitgetMetalsRows");if(bitgetRows)bitgetRows.innerHTML='<tr><td colspan="5">Sign in to view Bitget samples.</td></tr>';
@@ -347,7 +348,7 @@ function renderGoldPaper(g,health,error,metal="gold"){
  const symbol=metal==="silver"?"XAGUSDT":"XAUUSDT";
  const status=$(metal+"PaperStatus"),totals=$(metal+"PaperTotals"),open=$(metal+"PaperOpen"),closed=$(metal+"PaperClosed"),decision=$(metal+"PaperDecision");
  if(!status||!totals||!open||!closed||!decision)return;
- if(authRequired||g?.venue!=="BITGET"||g.symbol!==symbol||g.paperOnly!==true||g.realOrders!==false||!Array.isArray(g.trades)){
+ if(authRequired||g?.venue!=="BITGET"||g.symbol!==symbol||g.paperOnly!==true||g.realOrders!==false||!Array.isArray(g.trades)||(metal==="goldH1"&&(g.timeframe!=="1h"||g.engine!=="XAU_BITGET_H1_FORWARD_CHALLENGER"||g.researchOnly!==true||g.qualified!==false||g.autoPromotion!==false))){
   status.textContent=authRequired?"Sign in to view":error?"Unavailable · "+String(error).slice(0,100):"Not enabled";
   totals.textContent="No verified metal account.";open.textContent="Unavailable";closed.innerHTML='<tr><td colspan="6">Unavailable</td></tr>';decision.textContent="No verified decision.";return;
  }
@@ -356,7 +357,7 @@ function renderGoldPaper(g,health,error,metal="gold"){
  const stream=health?.stream??null;
  const streamText=stream?.fresh?"WEBSOCKET FRESH":stream?.connected?"WEBSOCKET CONNECTED · WAITING FOR TICK":"REST / STREAM FALLBACK";
  const instrumentReady=metal==="silver"?!!g.instrument: g.instrumentReady===true;
- status.textContent=(g.enabled?"PAPER ACTIVE":"DISABLED")+" · "+(fresh?"QUOTE "+f(age/1000,1)+"s old":"QUOTE UNAVAILABLE")+
+ status.textContent=(g.enabled?(metal==="goldH1"?"RESEARCH PAPER ACTIVE":"PAPER ACTIVE"):"DISABLED")+" · "+(fresh?"QUOTE "+f(age/1000,1)+"s old":"QUOTE UNAVAILABLE")+
   " · "+(instrumentReady?"CONTRACT VERIFIED":"CONTRACT NOT VERIFIED");
  const unrealized=g.position&&!fresh?null:g.unrealizedPnl,eq=g.position&&!fresh?null:g.markedEquity;
  const metric=(label,value)=>'<div class="desk-kpi"><small>'+e(label)+'</small><strong class="'+signedClass(value)+'">'+e(pnl(value))+'</strong></div>';
@@ -395,7 +396,7 @@ function renderGoldPaper(g,health,error,metal="gold"){
  }).join(""):'<li>Waiting for first completed candle decision.</li>';
  const lastBarText=Number.isSafeInteger(g.lastBar)?riya(g.lastBar):"No completed bar recorded";
  const pendingText=g.pending?" · pending "+String(g.pending.policy??"signal").replaceAll("_"," ")+" until "+riya(g.pending.expiresAt):"";
- decision.innerHTML='<div class="metal-watch"><div class="metal-watch-head"><b>LIVE ENTRY / REJECTION MONITOR</b><span>'+e(metal==="silver"?"15m candle engine":"30m candle engine")+' · '+e(streamText)+'</span></div>'+
+ decision.innerHTML='<div class="metal-watch"><div class="metal-watch-head"><b>LIVE ENTRY / REJECTION MONITOR</b><span>'+e(metal==="silver"?"15m candle engine":metal==="goldH1"?"1h forward research engine":"30m candle engine")+' · '+e(streamText)+'</span></div>'+
   '<div class="metal-monitor-grid">'+
    '<div><small>Completed candle processed</small><strong>'+e(lastBarText)+'</strong></div>'+
    '<div><small>Latest decision</small><strong>'+e(last?String(last.reason).replaceAll("_"," "):"WAITING")+'</strong></div>'+
@@ -639,6 +640,7 @@ function renderSummary(){
  renderMetalsArchiveResearch(s.metalsArchiveResearch);
  renderBitgetMetalsResearch(s.bitgetMetalsResearch);
  renderGoldPaper(s.bitgetGoldPaper,s.bitgetGoldQuoteHealth,s.bitgetGoldInitError);
+ renderGoldPaper(s.bitgetGoldH1Paper,s.bitgetGoldQuoteHealth,s.bitgetGoldH1InitError,"goldH1");
  renderGoldPaper(s.bitgetSilverPaper,{stream:s.silverQuoteHealth,streamSamples:s.silverQuoteHealth?.events??0},s.bitgetSilverInitError,"silver");
  renderBlockedOutcomeResearch(s.blockedOutcomeResearch);
  renderUnfilledShortResearch(s.unfilledShortResearch);

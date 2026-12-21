@@ -1,3 +1,4 @@
+import {validateAnchoredPlan,V4_ANCHORED_ENTRY} from "./v4-anchored-entry.js";
 // Causal evidence for WHY an actually saved V4 signal ended unfilled.
 // Does not generate signals, move stops, admit positions, or replay old bars.
 // Quote-denial telemetry exists only since the current process started, so
@@ -25,6 +26,12 @@ export function v4AnnotateUnfilledFirstDenial(nextBook,previousBook,gateState){
      e.signalCandleAt!==eventSignalAt||e.denialEvidence!=null||
      e.side!==(side===1?"LONG":"SHORT"))continue;
   e.signalPolicy=policy;
+  // Future-only evidence: the actual saved anchored plan, including any
+  // invalidation. Do not reconstruct one for historical expired windows.
+  const plan=previousBook.pendingEntryPlan;
+  if(plan?.revision===V4_ANCHORED_ENTRY&&validateAnchoredPlan(plan,side,signalTime,TF_MS)&&
+     plan.observedAt<signalTime+2*TF_MS)
+   e.expiredEntryPlan=structuredClone(plan);
   if(candidate){
    e.denialEvidence="OBSERVED_FIRST_REJECTED_ENTRY_QUOTE";
    e.observedFirstDenialReason=candidate.firstReason;

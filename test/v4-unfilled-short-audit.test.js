@@ -23,3 +23,23 @@ test("unfilled audit fails closed for stale candles and unknown denial remains u
  const result=auditUnfilledShortCoin("BTC",{events:[x]},bars,T);
  assert.equal(result.rows[0].firstDenial,"UNKNOWN");
 });
+
+test("delayed recovery is a matched hypothetical study, never an actual fill",()=>{
+ const i=280,copy=structuredClone(bars),x=event(i,"NO_FRESH_SPOT_QUOTE");
+ x.expiredEntryPlan={revision:"V4_ANCHORED_RETEST_20261201",side:-1,signalAt:copy[i].time,
+  observedAt:copy[i].time+S+1000,referenceClose:100,stop:101.5,target:94,retestLevel:101,atr:2,maxChase:.4,invalidatedAt:null};
+ copy[i+1]={...copy[i+1],open:100.5,close:100,high:101,low:99};
+ const before=JSON.stringify(x);
+ const result=auditUnfilledShortCoin("BTC",{events:[x]},copy,T);
+ assert.equal(result.rows[0].delayedRecovery.state,"COMPARED",JSON.stringify(result.rows[0]));
+ assert.equal(result.rows[0].delayedRecovery.modeledOnly,true);
+ const summary=summarizeUnfilledShortAudit([result],T);
+ assert.equal(summary.delayedRecovery.compared,1);assert.equal(summary.delayedRecovery.createsTrades,false);
+ assert.equal(summary.delayedRecovery.changesActiveRules,false);
+ assert.equal(JSON.stringify(x),before);
+ copy[i+1].high=102;
+ const invalid=auditUnfilledShortCoin("BTC",{events:[x]},copy,T);
+ assert.equal(invalid.rows[0].delayedRecovery.reason,"STOP_OR_TARGET_TOUCHED_BEFORE_REENTRY");
+ const old=auditUnfilledShortCoin("BTC",{events:[event(i,"OLD")]},copy,T);
+ assert.equal(old.rows[0].delayedRecovery.state,"NO_SAVED_ANCHOR");
+});

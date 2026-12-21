@@ -99,11 +99,17 @@ export function v4RetestSignals(bars,revisionAt,model=activeRegimeV4Signals){
   const x=bars[i];
   if(x.time+step<=revisionAt)continue;
   // Keep the existing blocked-LONG evidence path; do not promote it.
-  if(raw.signals[i]===1)continue;
+  if(raw.signals[i]===1){
+   if(i===bars.length-1)latestDecision={...raw.latestDecision,
+    rawCandidateGate:{reason:raw.latestDecision?.reason??null,minimumVolumeRatio:raw.latestDecision?.minimumVolumeRatio??raw.minimumVolumeRatio??null,
+     volumeVsMedian:raw.latestDecision?.volumeVsMedian??null,flags:raw.latestDecision?.flags??null},
+    retestDiagnostics:{status:"NOT_APPLICABLE_RAW_LONG",minimumVolumeRatio:.5,checks:null,failedChecks:[]}};
+   continue;
+  }
   signals[i]=0;policies[i]="";
   const prior=raw.signals[i-1],policy=raw.policies[i-1],setup=bars[i-1],before=bars[i-2],a=raw.atr[i-1];
   const valid=prior===-1&&setup.time+step===x.time&&before.time+step===setup.time&&Number.isFinite(a)&&a>0;
-  let level=null,confirmed=false;
+  let level=null,confirmed=false,retestDiagnostics=null;
   if(valid){
    if(policy==="V4_TREND_RECLAIM_SHORT")level=before.low;
    if(policy==="V4_SWEEP_RECLAIM_SHORT")level=Math.max(...bars.slice(i-21,i-1).map(b=>b.high));
@@ -111,11 +117,30 @@ export function v4RetestSignals(bars,revisionAt,model=activeRegimeV4Signals){
     const vr=median(bars.slice(i-20,i).map(b=>b.volume));
     confirmed=x.high>=level-.25*a&&x.high<=level+.35*a&&x.close<level-.05*a&&
      x.close>=level-1.25*a&&x.close<x.open&&x.high-x.low<=2.65*a&&vr>0&&x.volume>=.5*vr;
+    // Diagnostic values are separate from the raw candidate filter (.75 by default).
+    // Keep the confirmation expression above unchanged, including strict boundaries.
+    if(i===bars.length-1){
+     const checks={highReachedLevel:x.high>=level-.25*a,highWithinUpperBand:x.high<=level+.35*a,
+      closeBelowLevel:x.close<level-.05*a,closeWithinLowerBand:x.close>=level-1.25*a,
+      bearishCandle:x.close<x.open,rangeWithinLimit:x.high-x.low<=2.65*a,
+      positiveVolumeMedian:vr>0,volumePass:x.volume>=.5*vr};
+     retestDiagnostics={status:confirmed?"CONFIRMED":"FAILED",level,setupAtr:a,
+      candleHigh:x.high,candleLow:x.low,candleClose:x.close,candleOpen:x.open,
+      highOffsetAtr:(x.high-level)/a,closeOffsetAtr:(x.close-level)/a,rangeAtr:(x.high-x.low)/a,
+      volumeVsMedian:vr>0?x.volume/vr:null,minimumVolumeRatio:.5,
+      thresholds:{highMinOffsetAtr:-.25,highMaxOffsetAtr:.35,closeMaxOffsetAtrExclusive:-.05,
+       closeMinOffsetAtr:-1.25,maxRangeAtr:2.65},checks,
+      failedChecks:Object.entries(checks).filter(([,pass])=>!pass).map(([name])=>name)};
+    }
    }
   }
   if(confirmed){signals[i]=-1;policies[i]=policy;}
   if(i===bars.length-1)latestDecision={...raw.latestDecision,revision:V4_RETEST_REVISION,
    rawSide:raw.signals[i],rawPolicy:raw.policies[i]||null,priorSetupPolicy:valid?policy:null,
+   rawCandidateGate:{reason:raw.latestDecision?.reason??null,minimumVolumeRatio:raw.latestDecision?.minimumVolumeRatio??raw.minimumVolumeRatio??null,
+    volumeVsMedian:raw.latestDecision?.volumeVsMedian??null,flags:raw.latestDecision?.flags??null},
+   retestDiagnostics:retestDiagnostics??{status:valid?"NO_SUPPORTED_RETEST_LEVEL":"NO_VALID_PRIOR_SHORT_SETUP",
+    minimumVolumeRatio:.5,checks:null,failedChecks:[]},
    retestLevel:level,retestConfirmed:confirmed,side:signals[i],policy:policies[i]||null,
    reason:confirmed?"CONFIRMED_LEVEL_RETEST":valid?"WAIT_LEVEL_RETEST":raw.signals[i]===-1?"WAIT_NEXT_CANDLE_RETEST":raw.latestDecision?.reason??"NO_SETUP"};
  }

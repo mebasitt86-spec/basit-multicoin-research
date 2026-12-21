@@ -4,7 +4,7 @@ import {chromium} from "playwright";
 import {mkdir,writeFile} from "node:fs/promises";
 
 const base=new URL((process.env.TRADING_PAPER_BASE_URL||
-  "https://paper-dashboard-production-38bafbd3.up.railway.app").replace(/\/+$/,"")+"/");
+  "https://paper-dashboard-production-a8ba6f76.up.railway.app").replace(/\/+$/,"")+"/");
 const target=new URL("/",base);
 const verifyProductionLeverage=process.env.GITHUB_EVENT_NAME==="push";
 await mkdir("reports/live-browser",{recursive:true});

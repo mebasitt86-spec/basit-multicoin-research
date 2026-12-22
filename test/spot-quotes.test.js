@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseBookTicker,quoteIsFresh,detectSpotQuoteTouch,SpotQuoteObserver} from "../src/spot-quotes.js";
+import {parseBookTicker,quoteIsFresh,detectSpotQuoteTouch,SpotQuoteObserver,selectV4SpotRestRefresh} from "../src/spot-quotes.js";
 
 const t=Date.UTC(2026,10,13,10),tick=(bid,ask,id=1)=>({data:{s:"BTCUSDT",u:id,b:String(bid),a:String(ask),B:"2",A:"4"}});
 test("Spot bookTicker parser validates executable quote and rejects stale/out-of-order",()=>{
@@ -115,4 +115,47 @@ test("REST fallback never keeps a stalled WebSocket transport marked healthy",()
   assert.equal(o.stalledReconnects,1);
   assert.equal(o.report(start+50000).restValidCount,1);
  }finally{o.stop();}
+});
+
+test("V4 refresh prioritizes pending/open quotes, including pre-anchor quotes, without changing idle threshold",()=>{
+ const coins=["BTC","ETH","SOL","XRP","DOGE"],now=t+1000,
+  quotes=new Map(coins.map(c=>[c,{bid:100,ask:100.1,receivedAt:t}]));
+ quotes.set("SOL",{bid:100,ask:100.1,receivedAt:now-100});
+ quotes.set("XRP",{bid:100,ask:100.1,receivedAt:now-100});
+ const books={BTC:{position:{}},ETH:{pendingSignal:-1,pendingEntryPlan:{observedAt:now-200,invalidatedAt:null}},
+  SOL:{pendingSignal:-1,pendingEntryPlan:{observedAt:now-50,invalidatedAt:null}},
+  XRP:{pendingSignal:-1,pendingEntryPlan:{observedAt:now-50,invalidatedAt:now-25}}};
+ assert.deepEqual(selectV4SpotRestRefresh(coins,books,quotes,now),{requested:["BTC","ETH","SOL"],priority:["BTC","ETH","SOL"]});
+ assert.deepEqual(selectV4SpotRestRefresh(coins,{},quotes,now+1),{requested:["BTC","ETH","DOGE"],priority:[]});
+});
+test("timely priority REST replaces older WS but cannot overwrite WS received in flight",()=>{
+ const o=new SpotQuoteObserver({coins:["BTC"],WebSocketClass:null});
+ const rest={symbol:"BTCUSDT",bidPrice:"100.01",bidQty:"2",askPrice:"100.11",askQty:"4"};
+ o.receive(tick(100,100.1,10),t);
+ assert.equal(o.receiveRestTicker(rest,t+1174,{priority:true,requestStartedAt:t+1000}),true);
+ assert.equal(o.quotes.get("BTC").source,"BINANCE_SPOT_REST_FALLBACK");
+ assert.equal(o.quotes.get("BTC").updateId,10);
+ assert.equal(o.receive(tick(100.02,100.12,11),t+2020),true);
+ assert.equal(o.receiveRestTicker(rest,t+2174,{priority:true,requestStartedAt:t+2000}),false);
+ assert.equal(o.quotes.get("BTC").updateId,11);
+ assert.equal(o.receiveRestTicker(rest,t+4000,{priority:true,requestStartedAt:t+2000}),false);
+ assert.equal(o.receiveRestTicker(rest,t+4000,{priority:true,requestStartedAt:t+4001}),false);
+ assert.equal(o.receiveRestTicker(rest,t+4000,{priority:true}),false);
+ assert.equal(o.receive(tick(100.03,100.13,12),t+4001),true);
+ assert.equal(o.quotes.get("BTC").updateId,12);
+ assert.equal(o.report(t+4001).canCreateTrades,false);
+});
+test("one-second quiet-market polling keeps priority quote usable across regular ticks",()=>{
+ const o=new SpotQuoteObserver({coins:["BTC"],WebSocketClass:null});
+ const rest={symbol:"BTCUSDT",bidPrice:"100.01",bidQty:"2",askPrice:"100.11",askQty:"4"};
+ o.receive(tick(100,100.1,10),t);
+ for(let i=1;i<=5;i++){
+  const request=t+i*1000,now=request+174;
+  const s=selectV4SpotRestRefresh(["BTC"],{BTC:{position:{}}},o.quotes,request);
+  assert.deepEqual(s.priority,["BTC"]);
+  assert.equal(o.receiveRestTicker(rest,now,{priority:true,requestStartedAt:request}),true);
+  assert.equal(quoteIsFresh(o.quotes.get("BTC"),now+999,1500),true);
+  assert.equal(quoteIsFresh(o.quotes.get("BTC"),now+1501,1500),false);
+ }
+ assert.equal(o.lastValidReceivedAt,t,"REST does not fake WS health");
 });

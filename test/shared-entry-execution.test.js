@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {
   SharedEntryExecutionResearch,evaluateOneMinutePriceTrigger,
-  evaluateFiveMinuteStructure,evaluateSharedEntryConfirmation
+  evaluateFiveMinuteStructure,evaluateSharedEntryConfirmation,GOLD_CONTEXT_CONFIRMATION_REVISION
 } from "../src/shared-entry-execution.js";
 import {parseBitgetExecutionMessage,summarizeBitgetOneMinuteFlow} from "../src/bitget-entry-market-stream.js";
 import {BinanceDepthObserver,parseBinanceDepth5Message} from "../src/binance-depth-observer.js";
@@ -487,4 +487,48 @@ test("legacy shared entry poll counts remain independently visible and persisted
     assert.deepEqual(again.report(now).legacyGateReasonCounts,{ONE_MINUTE_PRICE_CONFLICT:123});
     assert.deepEqual(again.report(now).gateReasonCounts,{});
   }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("gold five-minute context is feasible within unchanged five-minute window; legacy remains unchanged",()=>{
+ const setup=now,at=setup+120000;
+ const c={...candidate(setup),engine:"XAU_BITGET_GOLD",coin:"XAU",venue:"BITGET",
+  expiresAt:setup+300000,confirmationRevision:GOLD_CONTEXT_CONFIRMATION_REVISION};
+ const five=makeBars(300000,100,setup-300000),one=makeBars(60000,100,at-60000);
+ const depth=[at-2000,at-1000,at].map(receivedAt=>({receivedAt,bidQty:10,askQty:2,depthLevels:5}));
+ const f={status:"FLOW_CONFIRMED",windowStartAt:new Date(setup+30000).toISOString()};
+ assert.equal(evaluateFiveMinuteStructure(c,five,at).ok,true);
+ assert.equal(evaluateFiveMinuteStructure({...c,confirmationRevision:undefined},five,at).reason,"FIVE_MINUTE_BAR_PRE_SETUP");
+ assert.equal(evaluateFiveMinuteStructure({...c,engine:"V4_ACTIVE"},five,at).reason,"FIVE_MINUTE_BAR_PRE_SETUP");
+ assert.equal(evaluateFiveMinuteStructure(c,makeBars(300000,100,setup-600000),at).ok,false);
+ const gate=evaluateSharedEntryConfirmation(c,{oneMinuteBars:one,fiveMinuteBars:five,flow:f},depth,at);
+ assert.equal(gate.ok,true);
+ assert.equal(gate.structure.contextAtSetupClose,true);
+ assert.equal(evaluateSharedEntryConfirmation(c,{oneMinuteBars:makeBars(60000,100,setup-60000),fiveMinuteBars:five,flow:f},depth,at).ok,false);
+ assert.equal(evaluateSharedEntryConfirmation(c,{oneMinuteBars:one,fiveMinuteBars:five,flow:{...f,windowStartAt:new Date(setup-1000).toISOString()}},depth,at).ok,false);
+ assert.equal(evaluateSharedEntryConfirmation(c,{oneMinuteBars:one,fiveMinuteBars:five,flow:f},depth.slice(0,2),at).ok,false);
+});
+test("new gold comparison cohort is labeled while legacy retained cases are not migrated or re-opened",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"gold-context-revision-test-"));
+ try{
+  const setup=now,at=setup+120000;
+  const c={...candidate(setup),engine:"XAU_BITGET_GOLD",coin:"XAU",venue:"BITGET",expiresAt:setup+300000};
+  const o=await new SharedEntryExecutionResearch(dir,{clock:()=>setup-3600000}).init();
+  await o.tick([c],{},at);
+  const row=Object.values(o.state.cases)[0];
+  assert.equal(row.confirmationRevision,GOLD_CONTEXT_CONFIRMATION_REVISION);
+  assert.equal(row.expiresAt,setup+300000);
+  const legacy={...structuredClone(row),id:"legacy-gold",signalAt:row.signalAt-1800000,eligibleAt:setup-1800000,expiresAt:setup-1500000,
+    status:"EXPIRED",legs:{market:{status:"EXPIRED"},confirmed:{status:"EXPIRED"}}};
+  delete legacy.confirmationRevision;o.state.cases[legacy.id]=legacy;
+  const report=o.report(at);
+  assert.equal(report.goldLegacyInfeasibleWindows,1);
+  assert.equal(report.goldConfirmationCohorts.POST_SETUP_5M_V1.fiveMinuteContextFeasible,false);
+  assert.equal(report.goldConfirmationCohorts[GOLD_CONTEXT_CONFIRMATION_REVISION].fiveMinuteContextFeasible,true);
+  assert.equal(report.goldConfirmationCohorts.POST_SETUP_5M_V1.confirmed.expired,1);
+  assert.equal(legacy.confirmationRevision,undefined);
+  assert.equal(report.activeEntryRulesChanged,false);
+  await o.tick([],{},setup+300000);
+  assert.equal(Object.values(o.state.cases).find(x=>x.id!==legacy.id).legs.confirmed.status,"EXPIRED");
+  assert.equal(o.state.cases[legacy.id].status,"EXPIRED");
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

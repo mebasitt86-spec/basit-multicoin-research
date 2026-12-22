@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,rm,writeFile} from "node:fs/promises";
+import {mkdtemp,rm,writeFile,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {aggregateOneMinuteBars,v4OneMinutePullbackDecision} from "../src/v4-one-minute-pullback.js";
@@ -200,5 +200,71 @@ test("a fresh wide-spread quote can execute a risk-reducing 1m stop",async()=>{
   assert.equal(result.closed[0].reason,"STOP");
   assert.equal(result.closed[0].exitSpreadBps,100);
   assert.ok(result.closed[0].netPnlUSDT<0);
+ });
+});
+
+test("1m exit cannot use a quote received after entry quote but before actual paper entry",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const now=f.now+500;
+  const entered=await e.processDecision("BTC",decision,quote(f.now),ctx,now);
+  assert.equal(entered.created,true);
+  const px=entered.position.stop-10;
+  const pre=quote(f.now+200,{bid:px,ask:px+.1});
+  const mark=e.snapshot(now+100,new Map([["BTC",pre]])).openPositions[0];
+  assert.equal(mark.unrealizedNetUSDT,null);
+  assert.equal((await e.observeQuotes(new Map([["BTC",pre]]),now+100)).changed,false);
+  assert.equal(e.snapshot(now+100).openCount,1);
+  const after=quote(now+200,{bid:px,ask:px+.1});
+  const result=await e.observeQuotes(new Map([["BTC",after]]),now+200);
+  assert.equal(result.closed.length,1);
+  assert.equal(result.closed[0].reason,"STOP");
+ });
+});
+test("1m records only fresh unique sufficiently sized post-entry quote excursion and persists it on actual exit",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const p=(await e.processDecision("BTC",decision,quote(f.now),ctx,f.now)).position;
+  const file=join(dir,"v4-1m-pullback-10s-confirm-paper-v1.json");
+  const savedBefore=await readFile(file,"utf8");
+  const a=f.now+1000,b=f.now+2000;
+  const first=quote(a,{bid:p.entry+2,ask:p.entry+2.1});
+  assert.equal((await e.observeQuotes(new Map([["BTC",first]]),a)).changed,false);
+  assert.equal(await readFile(file,"utf8"),savedBefore,"no write solely for sampling");
+  await e.observeQuotes(new Map([["BTC",first]]),a+100);
+  await e.observeQuotes(new Map([["BTC",quote(b,{bid:p.entry+4,ask:p.entry+4.1,qty:0.0000001})]]),b);
+  let evidence=e.snapshot(b).openPositions[0].excursionEvidence;
+  assert.equal(evidence.sampleCount,1);assert.equal(evidence.startedAtEntry,true);
+  const px=p.target+1,c=f.now+3000;
+  const result=await e.observeQuotes(new Map([["BTC",quote(c,{bid:px,ask:px+.1})]]),c);
+  assert.equal(result.closed[0].reason,"TARGET");
+  evidence=result.closed[0].excursionEvidence;
+  assert.equal(evidence.sampleCount,2);
+  assert.equal(evidence.maxObservationGapMs,2000);
+  assert.ok(evidence.minNetUSDT<evidence.maxNetUSDT);
+  assert.equal(evidence.maxNetUSDT,result.closed[0].netPnlUSDT);
+  const restored=await new V4OneMinutePullbackPaper(dir).init();
+  const snap=restored.snapshot(c);
+  assert.equal(snap.stats.sampledExcursions.observedClosed,1);
+  assert.equal(snap.stats.byEntryRevision.V4_1M_ENTRY_INTEGRITY_20261221.closed,1);
+  assert.deepEqual(snap.closedTrades[0].excursionEvidence,evidence);
+ });
+});
+test("1m open position restored after restart gets partial excursion, never invented old samples",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const p=(await e.processDecision("BTC",decision,quote(f.now),ctx,f.now)).position;
+  const e2=await new V4OneMinutePullbackPaper(dir).init();
+  assert.equal(e2.snapshot(f.now+10000).openPositions[0].excursionEvidence,null);
+  const a=f.now+10000,px=p.target+1;
+  const result=await e2.observeQuotes(new Map([["BTC",quote(a,{bid:px,ask:px+.1})]]),a);
+  const evidence=result.closed[0].excursionEvidence;
+  assert.equal(evidence.startedAtEntry,false);
+  assert.equal(evidence.sampleCount,1);
+  assert.equal(evidence.firstQuoteAt,a);
+  assert.equal(evidence.maxObservationGapMs,null);
  });
 });

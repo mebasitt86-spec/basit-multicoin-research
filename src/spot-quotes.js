@@ -17,6 +17,25 @@ export function quoteIsFresh(q,now=Date.now(),maxAgeMs=3000){
   return !!(q&&Number.isSafeInteger(q.receivedAt)&&Number.isFinite(q.bid)&&Number.isFinite(q.ask)&&
     q.bid>0&&q.ask>=q.bid&&now>=q.receivedAt&&now-q.receivedAt<=maxAgeMs);
 }
+// Priority is market-data scheduling only, never entry eligibility. The normal
+// one-second poll plus a 1,000ms threshold can skip a quiet quote for two ticks.
+// Keep the same request cadence and strict 1,500ms execution age; refresh the
+// open/pending markets earlier, including a quote observed before its anchor.
+export function selectV4SpotRestRefresh(coins,books,quotes,now){
+ const requested=[],priority=[];
+ for(const coin of coins){
+  const book=books?.[coin],q=quotes?.get?.(coin);
+  const pending=!book?.position&&[-1,1].includes(Number(book?.pendingSignal));
+  const plan=pending?book?.pendingEntryPlan:null;
+  const anchorAt=plan&&plan.invalidatedAt===null&&Number.isSafeInteger(plan.observedAt)&&plan.observedAt<=now?plan.observedAt:null;
+  const urgent=!!book?.position||pending;
+  const beforeAnchor=anchorAt!==null&&(!q||q.receivedAt<anchorAt);
+  if(!quoteIsFresh(q,now,urgent?500:1000)||beforeAnchor){
+   requested.push(coin);if(urgent)priority.push(coin);
+  }
+ }
+ return {requested,priority};
+}
 export function detectSpotQuoteTouch(position,quote,now=Date.now()){
   if(!position||!quoteIsFresh(quote,now))return null;
   const side=Number(position.side),stop=Number(position.stop),target=Number(position.target);
@@ -67,14 +86,21 @@ export class SpotQuoteObserver{
   // Public read-only REST fallback for subscribed V4 Spot markets.
   // Prefer a fresh WebSocket quote if one arrived while the REST request was in flight.
   // Preserve the WebSocket update id so the next WS event still passes ordering checks.
-  receiveRestTicker(row,receivedAt=Date.now()){
+  receiveRestTicker(row,receivedAt=Date.now(),{priority=false,requestStartedAt=null}={}){
     const symbol=String(row?.symbol??"");
     if(!symbol.endsWith("USDT"))return false;
     const coin=symbol.slice(0,-4);
     if(!this.coins.includes(coin))return false;
     const previous=this.quotes.get(coin);
+    // A priority refresh may replace a still-fresh but older WS
+    // observation only if the HTTP request began after that observation.
+    // Preserve a WS event arriving during the request. REST has no exchange timestamp.
+    const timelyPriority=priority===true&&Number.isSafeInteger(requestStartedAt)&&
+       requestStartedAt>0&&requestStartedAt<=receivedAt&&receivedAt-requestStartedAt<=1500;
+    if(priority===true&&!timelyPriority)return false;
     if(previous?.source==="BINANCE_SPOT_BOOKTICKER_WS"&&
-       quoteIsFresh(previous,receivedAt,1500))return false;
+       quoteIsFresh(previous,receivedAt,1500)&&
+       (!timelyPriority||previous.receivedAt>=requestStartedAt))return false;
     if(previous&&previous.receivedAt>receivedAt)return false;
     const updateId=Number.isSafeInteger(previous?.updateId)?previous.updateId:0;
     const q=parseBookTicker({s:symbol,u:updateId,b:row.bidPrice,a:row.askPrice,

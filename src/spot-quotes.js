@@ -25,7 +25,9 @@ export function selectV4SpotRestRefresh(coins,books,quotes,now){
  const requested=[],priority=[];
  for(const coin of coins){
   const book=books?.[coin],q=quotes?.get?.(coin);
-  const pending=!book?.position&&[-1,1].includes(Number(book?.pendingSignal));
+  const terminal=book?.pendingEntryPlan;
+  const invalidated=terminal?.signalAt===book?.pendingSignalTime&&terminal?.side===Number(book?.pendingSignal)&&Number.isSafeInteger(terminal?.invalidatedAt);
+  const pending=!book?.position&&[-1,1].includes(Number(book?.pendingSignal))&&!invalidated;
   const plan=pending?book?.pendingEntryPlan:null;
   const anchorAt=plan&&plan.invalidatedAt===null&&Number.isSafeInteger(plan.observedAt)&&plan.observedAt<=now?plan.observedAt:null;
   const urgent=!!book?.position||pending;

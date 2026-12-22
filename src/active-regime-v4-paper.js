@@ -172,6 +172,16 @@ export class ActiveRegimeV4Paper{
   const snapshot=this.state,active=Object.values(snapshot.books)
    .map(b=>b?.position).filter(Boolean);
   const side=Number(book.pendingSignal);
+  // A persisted invalidation is terminal for this exact signal. Preserve the
+  // pending record until candle expiry for ledger evidence, but do not count
+  // every subsequent tick as a separate admission failure or retry the plan.
+  const terminal=book.pendingEntryPlan;
+  if(!book.position&&[-1,1].includes(side)&&terminal?.signalAt===book.pendingSignalTime&&
+     terminal?.side===side&&Number.isSafeInteger(terminal?.invalidatedAt)){
+   if(this.lastGate.get(coin)?.reason!=="ANCHOR_STRUCTURE_INVALIDATED")
+    this.lastGate.set(coin,{at:terminal.invalidatedAt,reason:"ANCHOR_STRUCTURE_INVALIDATED"});
+   return {changed:false,reason:"ANCHOR_PLAN_INVALID",terminal:true};
+  }
   // Audit only actual pending V4 quote admission attempts.
   // The entry decision and saved ledger are unchanged.
   const denyEntry=(reason,hasSignal=true,signalBook=book)=>{
@@ -203,7 +213,10 @@ export class ActiveRegimeV4Paper{
       check.reason!=="ALREADY_IN_POSITION"){
     this.lastGate.set(coin,{at:now,reason:check.reason});
     if([-1,1].includes(side)&&!book.position)
-     recordV4QuoteGate(this.gateStats,coin,check.reason,now,book);
+     recordV4QuoteGate(this.gateStats,coin,check.reason,now,book,check.entryQuality?{
+      netR:check.entryQuality.referenceRewardRisk,
+      minimumNetR:preflightAdmission?.minimumNetReferenceR,
+      quoteAt:quote.receivedAt,bid:quote.bid,ask:quote.ask}:null);
    }
    if(check.reason==="ANCHOR_STRUCTURE_INVALIDATED")return this.#edit(d=>{
     const current=d.books[coin],plan=current?.pendingEntryPlan;

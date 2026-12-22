@@ -51,7 +51,7 @@ import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {GoldH1Forward} from "./bitget-gold-h1-forward.js";
 import {DerivativeContext} from "./derivative-context.js";
 import {readDailyMacro} from "./daily-macro-context.js";
-import {SpotQuoteObserver} from "./spot-quotes.js";
+import {SpotQuoteObserver,selectV4SpotRestRefresh} from "./spot-quotes.js";
 import {v4TenSecondDecision,v4TenSecondResearchSnapshot} from "./v4-ten-second-research.js";
 import {V4TenSecondPaper} from "./v4-ten-second-paper.js";
 import {v4OneMinutePullbackDecision,v4OneMinutePullbackResearchSnapshot} from "./v4-one-minute-pullback.js";
@@ -607,11 +607,11 @@ async function refreshV4SpotQuoteFallback(){
  if(!activeV4Paper||!PAPER_SPOT_QUOTE_OBSERVER||v4SpotQuoteFallbackBusy)return;
  const now=Date.now();
  if(now<v4SpotQuoteFallbackPausedUntil)return;
- // Poll only individual markets whose last executable quote is approaching expiry.
- const stale=ACTIVE_V4_COINS.filter(coin=>{
-  const q=quoteObserver.quotes.get(coin);
-  return !q||!Number.isSafeInteger(q.receivedAt)||q.receivedAt>now||now-q.receivedAt>1000;
- });
+ // Priority refresh only for pending/open V4 markets; the request cadence,
+ // strict entry/exit quote age, ordering and existing risk controls stay unchanged.
+ const {requested:stale,priority}=selectV4SpotRestRefresh(
+  ACTIVE_V4_COINS,activeV4Paper.state.books,quoteObserver.quotes,now);
+ const prioritySet=new Set(priority);
  if(!stale.length||now-lastV4SpotQuoteFallbackAt<750)return;
  v4SpotQuoteFallbackBusy=true;lastV4SpotQuoteFallbackAt=now;
  const requestStartedAt=Date.now();v4SpotQuoteFallbackRequests++;
@@ -638,12 +638,14 @@ async function refreshV4SpotQuoteFallback(){
   // REST bookTicker has no exchange event timestamp. Reject slow HTTP responses;
   // local receipt time is used only after a timely response has been received.
   if(roundTripMs>1500)throw Error("BINANCE_SPOT_BOOKTICKER_RESPONSE_TOO_SLOW_"+roundTripMs+"MS");
-  let accepted=0;
+  let accepted=0,priorityAccepted=0;
   for(const row of rows){
     const coin=String(row?.symbol??"").endsWith("USDT")?
       String(row.symbol).slice(0,-4):"";
-    if(ACTIVE_V4_COINS.includes(coin)&&quoteObserver.receiveRestTicker(row,receivedAt))
-      accepted++;
+    if(stale.includes(coin)&&quoteObserver.receiveRestTicker(row,receivedAt,{
+      priority:prioritySet.has(coin),requestStartedAt})){
+      accepted++;if(prioritySet.has(coin))priorityAccepted++;
+    }
   }
   const missing=stale.filter(coin=>{
     const q=quoteObserver.quotes.get(coin);
@@ -655,6 +657,8 @@ async function refreshV4SpotQuoteFallback(){
   v4SpotQuoteFallbackUpdatedAt=new Date(receivedAt).toISOString();
   if(accepted)console.log("V4_SPOT_REST_QUOTES "+JSON.stringify({
     accepted,requested:stale.length,coins:stale,roundTripMs,
+    priorityRequested:priority.length,priorityAccepted,priorityCoins:priority,
+    refreshRevision:"V4_PRIORITY_QUOTE_REFRESH_20261222",
     source:"BINANCE_SPOT_REST_FALLBACK",websocketPreferred:true,
     paperOnly:true,realOrders:false
   }));

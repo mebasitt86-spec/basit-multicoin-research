@@ -52,7 +52,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
  const cutoff=now-86400000;
  const total={signals:0,signalsWhilePositionOpen:0,signalsWithoutPositionAtClose:0,
   signalsOccupancyUnknown:0,unfilled:0,paperEntries:0,paperExits:0,
-  freshSpotQuotes:0,pending:0,open:0,last24hByPolicy:{},
+  freshSpotQuotes:0,pending:0,invalidatedAwaitingExpiry:0,open:0,last24hByPolicy:{},
   policyBlockedSignals:0,blockedByPolicy:{},
   blockedSignalsWhilePositionOpen:0,blockedSignalsWithoutPosition:0,
   blockedSignalsOccupancyUnknown:0,
@@ -118,6 +118,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
     }}else{counts.persistedUnfilledFullWindowUnknown++;total.persistedUnfilledFullWindowUnknown++;}
     counts.recentUnfilled.push({at:e.time,side:e.side??null,
      observedWindowDenialCounts:reasons.length?observed:null,
+     observedCostReferenceR:e.observedCostReferenceR??null,
      lastObservedDenialReason:e.observedLastDenialReason??null,
      reason:e.reason??"NO_SAVED_FORWARD_SPOT_PAPER_ENTRY",
      firstObservedDenialReason:captured?e.observedFirstDenialReason:null,
@@ -130,7 +131,10 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
    }
   }
   const pending=Number(book?.pendingSignal);
-  const hasPending=(pending===1||pending===-1)&&!book?.position;
+  const storedPending=(pending===1||pending===-1)&&!book?.position;
+  const invalidated=storedPending&&book.pendingEntryPlan?.signalAt===book.pendingSignalTime&&book.pendingEntryPlan?.side===pending&&Number.isSafeInteger(book.pendingEntryPlan?.invalidatedAt);
+  const hasPending=storedPending&&!invalidated;
+  if(invalidated)total.invalidatedAwaitingExpiry++;
   if(hasPending){total.pending++;total.actionableSignals++;}
   if(book?.position)total.open++;
   const q=quotes?.get?.(coin);
@@ -150,9 +154,12 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   const pTime=Number(book?.pendingSignalTime);
   const phase=book?.position?"OPEN_PAPER_POSITION":
    hasPending?"AWAITING_QUOTE_ADMISSION":
+   invalidated?"INVALIDATED_AWAITING_EXPIRY":
    !book?"WAITING_FIRST_CLOSED_BAR":"NO_OPEN_SIGNAL";
   coins[coin]={coin,phase,pendingSide:hasPending?(pending===1?"LONG":"SHORT"):null,
    pendingPolicy:hasPending?book.pendingSignalPolicy??null:null,
+   invalidatedAwaitingExpiry:!!invalidated,
+   invalidatedAt:invalidated?book.pendingEntryPlan.invalidatedAt:null,
    pendingCandleAt:hasPending&&Number.isSafeInteger(pTime)?new Date(pTime).toISOString():null,
    quoteFresh:fresh,quoteAgeMs:age,quoteSpreadBps:Number.isFinite(q?.spreadBps)?r(q.spreadBps):null,
    latestSignal:counts.recentSignals.at(-1)??null,
@@ -178,7 +185,8 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
    quoteDenials:savedGate?.counts??{},
    distinctQuoteDeniedWindows24h:deniedWindows.length,
    firstDenialByReason24h,
-   lastMeaningfulQuoteGate:savedGate?.last??null,
+   lastMeaningfulQuoteGate:invalidated?{at:new Date(book.pendingEntryPlan.invalidatedAt).toISOString(),reason:"ANCHOR_STRUCTURE_INVALIDATED"}:savedGate?.last??null,
+   pendingObservedCostReferenceR:hasPending?deniedWindows.find(w=>w.key===[book.pendingSignalTime,pending,book.pendingSignalPolicy].join("|"))?.costReferenceR??null:null,
    warning:"Signal is NOT a fill. Unfilled windows cannot prove an executable quote was missed."};
  }
  return {mode:"V4_SAVED_FORWARD_SIGNAL_FUNNEL",paperOnly:true,
@@ -187,7 +195,7 @@ export function v4SignalFunnel(books={},gateStats=new Map(),quotes=null,now=Date
   speculativeMissedTradeClaims:false,
   warning:"Policy-blocked closed patterns are not executed or reversed. Distinct quote-denied windows count signals encountering at least one rejection, including those potentially filled later, NOT lost trades. Quote windows and attempts reset on service restart; persisted unfilled first-denial reasons survive restarts but cannot prove that rejection was the only blocker. Unknown includes earlier unannotated events. Event cap 800 and position history cap 300 limit the lookback."};
 }
-export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null){
+export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null,costSample=null){
  if(!(gateStats instanceof Map)||typeof coin!=="string"||
   typeof reason!=="string"||!reason||reason==="NO_VERIFIED_CLOSED_SIGNAL")return;
  const previous=gateStats.get(coin)??{counts:{},last:null,windows:[]};
@@ -216,6 +224,12 @@ export function recordV4QuoteGate(gateStats,coin,reason,now=Date.now(),book=null
    const newest=now>=(w.lastAt??w.firstAt);
    windows[ix]={...w,lastAt:newest?now:(w.lastAt??w.firstAt),lastReason:newest?reason:(w.lastReason??w.firstReason),
     reasonCounts:{...prior,[reason]:(prior[reason]??0)+1}};
+  }
+  // Distinct, time-ordered observed quotes only; no inference for unseen prices.
+  const w=windows.find(x=>x.key===key),sample=costSample;
+  if(w&&sample&&[sample.netR,sample.minimumNetR,sample.bid,sample.ask].every(Number.isFinite)&&sample.bid>0&&sample.ask>=sample.bid&&Number.isSafeInteger(sample.quoteAt)&&sample.quoteAt>=signalTime+1800000&&sample.quoteAt<=now&&sample.quoteAt<signalTime+3600000&&sample.quoteAt>(w.costReferenceR?.lastQuoteAt??0)){
+   const prior=w.costReferenceR,point={netR:sample.netR,minimumNetR:sample.minimumNetR,quoteAt:sample.quoteAt,bid:sample.bid,ask:sample.ask};
+   w.costReferenceR={sampleCount:(prior?.sampleCount??0)+1,firstQuoteAt:prior?.firstQuoteAt??sample.quoteAt,lastQuoteAt:sample.quoteAt,best:!prior||point.netR>prior.best.netR?point:prior.best,worst:!prior||point.netR<prior.worst.netR?point:prior.worst,disclosure:"Sampled rejected executable-side quote reference R, not predicted return or continuous quote coverage."};
   }
  }
  // 30m candles imply at most ~48 unique keys per coin per day.

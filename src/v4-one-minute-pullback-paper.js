@@ -4,6 +4,7 @@ import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {atr} from "./indicators.js";
+import {contiguousCompletedPriceBars,V4_1M_DATA_INTEGRITY_REVISION} from "./v4-one-minute-pullback.js";
 import {sizeObservedPaperPosition} from "./forward-risk.js";
 
 const VERSION=1;
@@ -124,6 +125,7 @@ export class V4OneMinutePullbackPaper{
    if(state.positions[coin])
     return this.#reject(state,coin,"POSITION_ALREADY_OPEN",{
      side:sideName(decision.side),policy:decision.policy});
+   contextBars=contiguousCompletedPriceBars(contextBars,STEP_30,now);
    if(!Number.isSafeInteger(decision.contextAt)||!Array.isArray(contextBars)||
       contextBars.length<170||contextBars.at(-1)?.time!==decision.contextAt||
       !Number.isSafeInteger(contextBars.at(-1)?.time)||
@@ -137,6 +139,9 @@ export class V4OneMinutePullbackPaper{
       now<barAt+STEP_10||now>=setupCloseAt+STEP_1M)
     return this.#reject(state,coin,"STALE_OR_INVALID_1M_SETUP_WINDOW",{
      setupBarAt:setupAt,microBarAt:barAt});
+   if(now-(barAt+STEP_10)>=STEP_10)
+    return this.#reject(state,coin,"STALE_10S_TRIGGER",{
+     microBarAt:barAt,triggerAgeMs:now-(barAt+STEP_10)});
    const atr30=atr(contextBars,14).at(-1),atr1=Number(decision.atr1m),
     atr10=Number(decision.atr10s);
    if(!positive(atr30)||!positive(atr1)||!positive(atr10))
@@ -188,7 +193,9 @@ export class V4OneMinutePullbackPaper{
    const p={coin,venue:"BINANCE_SPOT_OBSERVED_QUOTE",
     side,sideName:sideName(side),policy:decision.policy,
     entry,entryQuotePrice:rawEntry,entryAt:now,entryQuoteAt:quote.receivedAt,
-    entryRevision:ENTRY_REVISION,triggerClose,entryChaseR:chaseR,maxChaseR:MAX_CHASE_R,
+    entryRevision:ENTRY_REVISION,dataIntegrityRevision:V4_1M_DATA_INTEGRITY_REVISION,
+    triggerAgeMs:now-(barAt+STEP_10),contextContiguousBars:contextBars.length,
+    triggerClose,entryChaseR:chaseR,maxChaseR:MAX_CHASE_R,
     setupBarAt:setupAt,setupCloseAt,microBarAt:barAt,contextAt:decision.contextAt,
     qty:size.qty,notional:size.notional,stop,target,stopDistance,targetDistance,
     atr1m:atr1,atr10s:atr10,atr30m:atr30,

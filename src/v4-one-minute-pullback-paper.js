@@ -15,6 +15,14 @@ const TARGET_R=3.2,MAX_HOLD_MS=90*60*1000;
 const MIN_NOTIONAL_USDT=5,MAX_SPREAD_BPS=18,MAX_QUOTE_AGE_MS=1500;
 // Independent forward hypothesis: never chase a trigger by more than a quarter of its modeled risk.
 const ENTRY_REVISION="V4_1M_ENTRY_INTEGRITY_20261221",MAX_CHASE_R=.25;
+const EXCURSION_REVISION="V4_1M_OBSERVED_QUOTE_EXCURSIONS_20261222";
+const excursionKey=p=>[p.coin,p.entryAt,p.entryQuoteAt].join("|");
+const newExcursion=(p,startedAtEntry)=>({revision:EXCURSION_REVISION,
+ key:excursionKey(p),startedAtEntry,entryAt:p.entryAt,sampleCount:0,
+ firstQuoteAt:null,lastQuoteAt:null,maxObservationGapMs:null,
+ maxNetR:null,minNetR:null,maxNetUSDT:null,minNetUSDT:null,
+ evidence:"SAMPLED_EXECUTABLE_SIDE_QUOTES_AFTER_MODELED_COSTS_NOT_BROKER_FILLS",
+ paperOnly:true,realOrders:false});
 const finite=Number.isFinite,positive=x=>finite(x)&&x>0;
 const allowedPolicy=new Set(["V4_1M_PULLBACK_LONG","V4_1M_PULLBACK_SHORT"]);
 const quoteSourceOK=q=>typeof q?.source==="string"&&q.source.startsWith("BINANCE_SPOT_");
@@ -61,7 +69,7 @@ export class V4OneMinutePullbackPaper{
   if(!positive(initialCapital))throw Error("INVALID_V4_1M_INITIAL_CAPITAL");
   this.dir=dir;this.file=join(dir,"v4-1m-pullback-10s-confirm-paper-v1.json");
   this.clock=clock;this.initialCapital=initialCapital;
-  this.state=null;this.queue=Promise.resolve();this.disabled=false;
+  this.state=null;this.queue=Promise.resolve();this.disabled=false;this.excursions=new Map();
  }
  async init(){
   await mkdir(this.dir,{recursive:true});
@@ -84,7 +92,10 @@ export class V4OneMinutePullbackPaper{
    const draft=structuredClone(this.state),result=change(draft);
    if(result?.changed!==true)return result??{changed:false};
    draft.lastUpdatedAt=this.clock();
-   try{await this.#save(draft);this.state=draft;return result;}
+   try{await this.#save(draft);this.state=draft;
+    if(result.created&&result.position)this.excursions.set(result.position.coin,newExcursion(result.position,true));
+    for(const p of result.closed??[])this.excursions.delete(p.coin);
+    return result;}
    catch(err){this.disabled=true;throw err;}
   });
   this.queue=job.catch(()=>{});return job;
@@ -198,6 +209,28 @@ export class V4OneMinutePullbackPaper{
     reason:"PAPER_ENTRY",paperOnly:true,realOrders:false};
   });
  }
+ // In-memory only while open: no extra ledger writes or quote requests.
+ // After a restart, the first new sample starts a partial observation period.
+ #sampleExcursion(p,q,net){
+  if(!positive(p.plannedStressedStopLossUSDT)||!finite(net)||q.receivedAt<=p.entryAt)return;
+  let e=this.excursions.get(p.coin);
+  if(!e||e.key!==excursionKey(p)){e=newExcursion(p,false);this.excursions.set(p.coin,e);}
+  if(e.lastQuoteAt!==null&&q.receivedAt<=e.lastQuoteAt)return;
+  const netR=net/p.plannedStressedStopLossUSDT;
+  if(!finite(netR))return;
+  const previous=e.lastQuoteAt??(e.startedAtEntry?p.entryAt:null);
+  if(previous!==null)e.maxObservationGapMs=Math.max(e.maxObservationGapMs??0,q.receivedAt-previous);
+  if(e.firstQuoteAt===null)e.firstQuoteAt=q.receivedAt;
+  e.lastQuoteAt=q.receivedAt;e.sampleCount++;
+  e.maxNetR=e.maxNetR===null?netR:Math.max(e.maxNetR,netR);
+  e.minNetR=e.minNetR===null?netR:Math.min(e.minNetR,netR);
+  e.maxNetUSDT=e.maxNetUSDT===null?net:Math.max(e.maxNetUSDT,net);
+  e.minNetUSDT=e.minNetUSDT===null?net:Math.min(e.minNetUSDT,net);
+ }
+ #excursionEvidence(p){
+  const e=this.excursions.get(p.coin);
+  return e?.key===excursionKey(p)&&e.sampleCount>0?structuredClone(e):null;
+ }
  async observeQuotes(quotes,now=this.clock()){
   if(this.disabled||!this.state||!Number.isSafeInteger(now))
    return {changed:false,reason:"PAPER_LEDGER_DISABLED"};
@@ -207,21 +240,23 @@ export class V4OneMinutePullbackPaper{
     const q=quotes?.get?.(coin);
     // Risk-reducing exits must not wait for an entry-quality spread. A fresh
     // same-market executable quote with sufficient depth still prices the stop.
-    if(!quoteMatchesCoin(q,coin)||!currentQuote(q,now,MAX_QUOTE_AGE_MS,Infinity)||q.receivedAt<=p.entryQuoteAt)continue;
+    if(!quoteMatchesCoin(q,coin)||!currentQuote(q,now,MAX_QUOTE_AGE_MS,Infinity)||q.receivedAt<=p.entryQuoteAt||q.receivedAt<=p.entryAt)continue;
     const rawExit=p.side===1?q.bid:q.ask;
     const stopHit=p.side===1?rawExit<=p.stop:rawExit>=p.stop;
     const targetHit=p.side===1?rawExit>=p.target:rawExit<=p.target;
     const timeHit=now-p.entryAt>=p.maxHoldingMs;
-    if(!stopHit&&!targetHit&&!timeHit)continue;
     const depth=p.side===1?q.bidQty:q.askQty;
     if(depth<p.qty)continue;
     const result=pnlAtExit(p.side,p.qty,p.entry,rawExit);
+    this.#sampleExcursion(p,q,result.net);
+    if(!stopHit&&!targetHit&&!timeHit)continue;
     const trade={...p,exitAt:now,exitQuoteAt:q.receivedAt,
      exitQuotePrice:rawExit,exitPrice:result.exit,exitQuoteSource:q.source,
      exitSpreadBps:q.spreadBps,exitDisplayedQty:depth,
      exitFeeUSDT:p.qty*result.exit*FEE_BPS/10000,
      totalEstimatedFeesUSDT:p.entryFeeUSDT+p.qty*result.exit*FEE_BPS/10000,
      netPnlUSDT:result.net,reason:stopHit?"STOP":targetHit?"TARGET":"TIME",
+     excursionEvidence:this.#excursionEvidence(p),
      quoteObservedExit:true,paperOnly:true,realOrders:false,
      fillDisclosure:"Estimated paper exit from a later fresh Binance Spot quote; not an executed broker fill."};
     state.trades.push(trade);
@@ -239,12 +274,12 @@ export class V4OneMinutePullbackPaper{
   const s=this.state??seed(now);
   const positions=Object.entries(s.positions).map(([coin,p])=>{
    const q=quotes?.get?.(coin);let unrealized=null;
-   if(quoteMatchesCoin(q,coin)&&currentQuote(q,now)&&q.receivedAt>p.entryQuoteAt){
+   if(quoteMatchesCoin(q,coin)&&currentQuote(q,now)&&q.receivedAt>p.entryQuoteAt&&q.receivedAt>p.entryAt){
     const raw=q.bid;
     const exit=pnlAtExit(p.side,p.qty,p.entry,p.side===1?q.bid:q.ask).net;
     unrealized=exit;
    }
-   return {...structuredClone(p),unrealizedNetUSDT:unrealized};
+   return {...structuredClone(p),unrealizedNetUSDT:unrealized,excursionEvidence:this.#excursionEvidence(p)};
   });
   const wins=s.trades.filter(t=>t.netPnlUSDT>0),losses=s.trades.filter(t=>t.netPnlUSDT<0);
   const grossWin=wins.reduce((n,t)=>n+t.netPnlUSDT,0);
@@ -280,6 +315,12 @@ export class V4OneMinutePullbackPaper{
     winRatePct:s.trades.length?100*wins.length/s.trades.length:null,
     netUSDT:round(net,6),profitFactor:grossLoss>0?round(grossWin/grossLoss,4):null,
     bySide:breakdown(t=>t.sideName),byCoin:breakdown(t=>t.coin),
+    byEntryRevision:breakdown(t=>t.entryRevision??"LEGACY_UNTAGGED"),
+    sampledExcursions:{revision:EXCURSION_REVISION,
+     observedClosed:s.trades.filter(t=>t.excursionEvidence?.sampleCount>0).length,
+     observedFromEntry:s.trades.filter(t=>t.excursionEvidence?.sampleCount>0&&t.excursionEvidence.startedAtEntry).length,
+     missingOrLegacy:s.trades.filter(t=>!(t.excursionEvidence?.sampleCount>0)).length,
+     disclosure:"Sampled net-R extrema after modeled costs, not continuous MFE/MAE or guaranteed fills; entries before restart are marked partial and missing history is not fabricated."},
     byExitReason:breakdown(t=>t.reason),sampleQualifiedForProfitClaims:false},
    risk:{riskPct:RISK_PCT,maxExposurePct:EXPOSURE_PCT,
     feeBpsPerSide:FEE_BPS,entrySlippageBps:ENTRY_SLIP_BPS,

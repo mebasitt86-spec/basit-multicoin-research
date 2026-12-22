@@ -39,6 +39,7 @@ import {V7AdaptiveResearch} from "./v7-adaptive-research.js";
 import {FastResearch,compactFastResearchReport,STRUCTURAL_PROFILES} from "./fast-market-research.js";
 import {ObservedStructuralExecution} from "./observed-structural-execution.js";
 import {SharedEntryExecutionResearch,EXECUTION_STEP_MS} from "./shared-entry-execution.js";
+import {sharedEntryHealthLogLines} from "./shared-entry-health-log.js";
 import {BitgetEntryMarketStream,fetchBitgetExecutionCandles} from "./bitget-entry-market-stream.js";
 import {SpotVenueObserver,ExactExitDepthObserver} from "./spot-venue-depth-research.js";
 import {SpotVenueEvidence} from "./spot-venue-evidence.js";
@@ -1786,14 +1787,13 @@ async function refreshSharedEntryResearch(){
   if(now-lastSharedEntryLogAt>=60000){
    lastSharedEntryLogAt=now;
    const feedHealthAt=Date.now();
-   console.log("SHARED_ENTRY_EXECUTION_HEALTH "+JSON.stringify({
-     ...sharedEntryExecution.report(now),
+   for(const line of sharedEntryHealthLogLines(sharedEntryExecution.report(now),{
      collector:sharedEntryCollectorDiagnostics,
      feedHealthAt:new Date(feedHealthAt).toISOString(),
      binanceDepth:binanceDepthObserver.health(feedHealthAt),
      bitget:bitgetEntryStream.health(feedHealthAt),
      lastError:sharedEntryLastError
-   }));
+   }))console.log(line);
   }
  }catch(err){
   sharedEntryLastError=String(err?.message??err).slice(0,150);

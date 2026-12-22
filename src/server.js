@@ -2259,7 +2259,7 @@ async function scanV4TenSecondResearch(){
    console.log("V4_1M_PULLBACK_SIGNAL "+JSON.stringify(oneMinuteRow));
    if(v4OneMinutePullbackPaper){
     const paperResult=await v4OneMinutePullbackPaper.processDecision(coin,oneMinuteDecision,quote,contextBars,evaluatedAt);
-    if(paperResult?.created)console.log("V4_1M_PULLBACK_PAPER_ENTRY "+JSON.stringify({coin,side:paperResult.position.sideName,policy:paperResult.position.policy,entry:paperResult.position.entry,qty:paperResult.position.qty,stop:paperResult.position.stop,target:paperResult.position.target,stressedNetR:paperResult.position.stressedNetR,riskBudgetUSDT:paperResult.position.riskBudgetUSDT,separateFromActiveV4:true,separateFromPaused10sLedger:true,paperOnly:true,realOrders:false}));
+    if(paperResult?.created)console.log("V4_1M_PULLBACK_PAPER_ENTRY "+JSON.stringify({coin,side:paperResult.position.sideName,policy:paperResult.position.policy,entry:paperResult.position.entry,qty:paperResult.position.qty,stop:paperResult.position.stop,target:paperResult.position.target,stressedNetR:paperResult.position.stressedNetR,riskBudgetUSDT:paperResult.position.riskBudgetUSDT,entryRevision:paperResult.position.entryRevision,entryChaseR:paperResult.position.entryChaseR,contextAt:paperResult.position.contextAt,setupBarAt:paperResult.position.setupBarAt,separateFromActiveV4:true,separateFromPaused10sLedger:true,paperOnly:true,realOrders:false}));
     else if(paperResult?.reason&&paperResult.reason!=="DUPLICATE_OR_INVALID_SIGNAL_BAR")console.log("V4_1M_PULLBACK_PAPER_REJECT "+JSON.stringify({coin,side:oneMinuteDecision.side,policy:oneMinuteDecision.policy,reason:paperResult.reason,details:paperResult,paperOnly:true,realOrders:false}));
    }
   }
@@ -3294,14 +3294,14 @@ server.listen(PORT,HOST,()=>{
         const manageV4OneMinutePullbackPaper=async()=>{
          try{
           const result=await v4OneMinutePullbackPaper.observeQuotes(quoteObserver.quotes,Date.now());
-          for(const t of result?.closed??[])console.log("V4_1M_PULLBACK_PAPER_EXIT "+JSON.stringify({coin:t.coin,side:t.sideName,reason:t.reason,entry:t.entry,exit:t.exitPrice,netPnlUSDT:t.netPnlUSDT,feesUSDT:t.totalEstimatedFeesUSDT,entryAt:t.entryAt,exitAt:t.exitAt,durationMs:t.exitAt-t.entryAt,exitSpreadBps:t.exitSpreadBps,quoteObservedExit:t.quoteObservedExit,paperOnly:true,realOrders:false}));
+          for(const t of result?.closed??[])console.log("V4_1M_PULLBACK_PAPER_EXIT "+JSON.stringify({coin:t.coin,side:t.sideName,reason:t.reason,entry:t.entry,exit:t.exitPrice,netPnlUSDT:t.netPnlUSDT,feesUSDT:t.totalEstimatedFeesUSDT,entryAt:t.entryAt,exitAt:t.exitAt,durationMs:t.exitAt-t.entryAt,exitSpreadBps:t.exitSpreadBps,quoteObservedExit:t.quoteObservedExit,entryRevision:t.entryRevision,excursionEvidence:t.excursionEvidence??null,paperOnly:true,realOrders:false}));
          }catch(err){console.warn("V4_1M_PULLBACK_PAPER_EXIT_WARNING "+String(err?.message??err).slice(0,150));}
         };
         setTimeout(manageV4OneMinutePullbackPaper,5000).unref();
         setInterval(manageV4OneMinutePullbackPaper,1000).unref();
         const reportV4OneMinutePullbackPaper=()=>{
          const p=v4OneMinutePullbackPaper.snapshot(Date.now(),quoteObserver.quotes);
-         console.log("V4_1M_PULLBACK_PAPER_HEALTH "+JSON.stringify({entries:p.entries,open:p.openCount,closed:p.exits,realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,stats:p.stats,rejectionCounts:p.rejectionCounts,disabled:!p.enabled,recentClosed:p.closedTrades.slice(-8).map(t=>({coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,entryAt:t.entryAt,exitAt:t.exitAt})),openPositions:p.openPositions.map(t=>({coin:t.coin,side:t.sideName,unrealizedNetUSDT:t.unrealizedNetUSDT,stop:t.stop,target:t.target,entryAt:t.entryAt})),paperOnly:true,realOrders:false}));
+         console.log("V4_1M_PULLBACK_PAPER_HEALTH "+JSON.stringify({entries:p.entries,open:p.openCount,closed:p.exits,realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,stats:p.stats,rejectionCounts:p.rejectionCounts,disabled:!p.enabled,recentClosed:p.closedTrades.slice(-8).map(t=>({coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,entryAt:t.entryAt,exitAt:t.exitAt,entryRevision:t.entryRevision??null,excursionEvidence:t.excursionEvidence??null})),openPositions:p.openPositions.map(t=>({coin:t.coin,side:t.sideName,unrealizedNetUSDT:t.unrealizedNetUSDT,stop:t.stop,target:t.target,entryAt:t.entryAt,excursionEvidence:t.excursionEvidence??null})),paperOnly:true,realOrders:false}));
         };
         setTimeout(reportV4OneMinutePullbackPaper,45000).unref();
         setInterval(reportV4OneMinutePullbackPaper,60000).unref();

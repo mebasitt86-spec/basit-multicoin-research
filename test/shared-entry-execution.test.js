@@ -430,7 +430,22 @@ test("shared execution health log exposes Binance depth5 and Bitget books5 strea
   assert.match(source,/binanceDepth:binanceDepthObserver\.health\(feedHealthAt\)/);
   assert.match(source,/bitget:bitgetEntryStream\.health\(feedHealthAt\)/);
   assert.match(source,/feedHealthAt:new Date\(feedHealthAt\)\.toISOString\(\)/);
-  assert.match(source,/SHARED_ENTRY_EXECUTION_HEALTH/);
+  assert.match(source,/sharedEntryHealthLogLines\(sharedEntryExecution\.report\(now\),\{/);
+  const {sharedEntryHealthLogLines}=await import("../src/shared-entry-health-log.js");
+  const asOf="2026-12-22T12:00:00.000Z";
+  const binanceDepth={depthMode:"BINANCE_PARTIAL_BOOK_DEPTH5",healthy:true};
+  const bitget={depthMode:"BITGET_UTA_BOOKS5",healthy:true};
+  const lines=sharedEntryHealthLogLines({asOf,realOrders:false},{feedHealthAt:asOf,binanceDepth,bitget});
+  assert.ok(lines[0].startsWith("SHARED_ENTRY_EXECUTION_HEALTH "));
+  const summary=JSON.parse(lines[0].slice(lines[0].indexOf("{")));
+  assert.equal(summary.feedHealthAt,asOf);
+  assert.equal(summary.realOrders,false);
+  for(const [section,expected] of Object.entries({binanceDepth,bitget})){
+    const records=lines.slice(1).map(line=>JSON.parse(line.slice(line.indexOf("{")))).filter(x=>x.section===section);
+    assert.ok(records.length>0);
+    assert.ok(records.every(x=>x.asOf===asOf));
+    assert.deepEqual(Object.fromEntries(records.flatMap(x=>x.entries)),expected);
+  }
 });
 
 test("shared entry confirmation diagnostics freeze after expiry but market exit remains live",async()=>{

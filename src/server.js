@@ -1868,7 +1868,7 @@ async function scanV8(){
      const missed=Math.max(0,...ready.map(([,e])=>e.state.books[coin]?.lastProcessedTime==null?0:Math.ceil((now-e.state.books[coin].lastProcessedTime)/1800000)));
      const bars=coin==="BTC"&&btc.length&&missed<40?btc:await fetchCandles(coin,"30m",Math.max(300,Math.min(6000,missed+250)),{noCache:true,now});
      assertLatestClosedBars(bars,"30m",now);
-     for(const [label,e] of ready){try{const r=await e.scan(coin,bars,btc,Date.now());if(r.changed)console.log(label+"_CANDLE "+JSON.stringify(r));}catch(err){e.errors[coin]=String(err?.message??err).slice(0,120);}}
+     for(const [label,e] of ready){try{const r=await e.scan(coin,bars,btc,Date.now());if(r.changed)console.log(label+"_CANDLE "+JSON.stringify(r));else if(r.contextDeferred)console.warn("V11_CONTEXT_RETRY "+JSON.stringify(r));}catch(err){e.errors[coin]=String(err?.message??err).slice(0,120);}}
     }catch(err){for(const [,e] of ready)e.errors[coin]=String(err?.message??err).slice(0,120);}
    }
   }

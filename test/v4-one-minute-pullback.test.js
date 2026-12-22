@@ -268,3 +268,57 @@ test("1m open position restored after restart gets partial excursion, never inve
   assert.equal(evidence.maxObservationGapMs,null);
  });
 });
+
+test("1m indicators and entry sizing use only contiguous completed history after a gap",async()=>{
+ const f=marketBars(),ctx=context(f.now);
+ // Break an older 30m bucket while preserving the required 170-bar suffix.
+ const cleanContext=ctx.slice(6);
+ const gappedContext=[...ctx.slice(0,5).map(b=>({...b,open:5000,high:5010,low:4990,close:5005})),...cleanContext];
+ // Drop one 10s candle from the early history. Enough genuine minutes remain.
+ const cleanMicro=f.bars.slice(31);
+ const gappedMicro=[...f.bars.slice(0,30).map(b=>({...b,open:5000,high:5010,low:4990,close:5005})),...cleanMicro];
+ const q=quote(f.now);
+ const actual=v4OneMinutePullbackDecision({contextBars:gappedContext,microBars:gappedMicro,quote:q,now:f.now});
+ const expected=v4OneMinutePullbackDecision({contextBars:cleanContext,microBars:cleanMicro,quote:q,now:f.now});
+ assert.equal(actual.side,1,JSON.stringify(actual));
+ assert.deepEqual(actual,expected);
+ await withDir(async dir=>{
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const result=await e.processDecision("BTC",actual,q,gappedContext,f.now);
+  assert.equal(result.created,true,result.reason);
+  const p=result.position;
+  await withDir(async other=>{
+   const reference=await new V4OneMinutePullbackPaper(other).init();
+   const v=await reference.processDecision("BTC",expected,q,cleanContext,f.now);
+   assert.equal(v.created,true,v.reason);
+   assert.equal(p.dataIntegrityRevision,"V4_1M_CONTIGUOUS_TRIGGER_20261222");
+   assert.equal(p.triggerAgeMs,0);
+   assert.equal(p.contextContiguousBars,cleanContext.length);
+   assert.equal(p.atr30m,v.position.atr30m);
+   assert.equal(p.stopDistance,v.position.stopDistance);
+   assert.equal(p.stressedNetR,v.position.stressedNetR);
+  });
+ });
+});
+
+test("already-completed 10s trigger expires at the next completed bucket even with a fresh quote",async()=>{
+ const f=marketBars(),{ctx,decision}=candidate(f);
+ const now=f.now+STEP10;
+ const late=v4OneMinutePullbackDecision({contextBars:ctx,microBars:f.bars,quote:quote(now),now});
+ assert.equal(late.side,0);
+ assert.equal(late.reason,"WAIT_FOR_CURRENT_COMPLETED_10S_BAR");
+ await withDir(async dir=>{
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const result=await e.processDecision("BTC",decision,quote(now),ctx,now);
+  assert.equal(result.reason,"STALE_10S_TRIGGER");
+  assert.equal(e.snapshot(now).entries,0);
+ });
+});
+
+test("malformed newest micro bucket cannot act as a completed trigger",()=>{
+ const f=marketBars();
+ const damaged=f.bars.map((b,i)=>i===f.bars.length-1?{...b,complete:false}:b);
+ const d=v4OneMinutePullbackDecision({contextBars:context(f.now),microBars:damaged,quote:quote(f.now),now:f.now});
+ assert.equal(d.side,0);
+ assert.equal(d.reason,"WAIT_FOR_40_CONTIGUOUS_COMPLETED_10S_BARS");
+});

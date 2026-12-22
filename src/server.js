@@ -77,7 +77,7 @@ import {portfolioRiskRadar} from "./portfolio-risk-radar.js";
 import {auditPaperStopGates} from "./stop-gate-audit.js";
 import {paperMarkToMarket} from "./paper-mark-to-market.js";
 import {RestQuoteShadow,activeQuoteWatch} from "./rest-quote-shadow.js";
-import {v4DueClosedBoundary} from "./v4-close-boundary.js";
+import {v4DueClosedBoundary,bitgetGoldBoundaryAttempt} from "./v4-close-boundary.js";
 import {fetchChartCandles,validateChartQuery,spotChartProvenance} from "./chart-market.js";
 import {chartTradingData,chartIndependentSuiCanary,chartIndependentNightPaper,chartIndependentSelectiveV3} from "./trade-chart.js";
 import {savedTradeHistory,archivedSuiTradeHistory} from "./paper-trade-history.js";
@@ -1482,7 +1482,7 @@ async function refreshBitgetMetals(){
    }
    const q=bitgetMetals.rows.find(x=>x.symbol==="XAUUSDT");await bitgetGoldPaper.observe(goldBars,q,Date.now());const g=bitgetGoldPaper.report();console.log("BITGET_GOLD_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrumentReady:g.instrumentReady,instrumentError:g.instrumentError,
    contractMinQty:g.instrument?.minQty??null,contractStep:g.instrument?.step??null,minNotional:g.instrument?.minNotional??null,
-   signals:g.signals,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
+   signals:g.signals,lastBar:g.lastBar,latestCandleClosedAt:latestGold?new Date(latestGold.time+1800000).toISOString():null,candleAgeMs:Number.isFinite(goldLateByMs)?goldLateByMs:null,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_GOLD_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
   if(bitgetSilverPaper){try{await bitgetSilverPaper.observe(samples.XAGUSDT?.bars,samples.XAUUSDT?.bars,silverStream.fresh(),Date.now());const g=bitgetSilverPaper.report();console.log("BITGET_SILVER_PAPER "+JSON.stringify({enabled:g.enabled,quoteFresh:g.quoteFresh,instrument:g.instrument,instrumentError:g.instrumentError,signals:g.signals,pending:!!g.pending,open:!!g.position,closed:g.trades.length,realizedPnl:g.realizedPnl,unrealizedPnl:g.unrealizedPnl,lastDecision:g.decisions.at(-1)??null,paperOnly:true,realOrders:false}));}catch(err){console.warn("BITGET_SILVER_PAPER_WARNING "+String(err?.message??err).slice(0,120));}}
 
   console.log("METALS_BITGET_READONLY "+JSON.stringify(bitgetMetals));
@@ -3144,6 +3144,19 @@ server.listen(PORT,HOST,()=>{
    const bitgetRun=()=>void refreshBitgetMetals().catch(err=>
     console.warn("BITGET_METALS_WARNING "+String(err?.message??err).slice(0,150)));
    setTimeout(bitgetRun,35000).unref();setInterval(bitgetRun,120000).unref();
+   // The 120s probe remains the fallback; the active gold ledger gets the next
+   // closed 30m bar promptly when its preceding bar exists. No overlapping probe.
+   let lastGoldBoundaryAttempt=null;
+   setInterval(()=>{
+    if(!bitgetGoldPaper||bitgetGoldPaper.disabled||bitgetProbeBusy||goldQuoteBusy)return;
+    const now=Date.now(),attempt=bitgetGoldBoundaryAttempt(now,bitgetGoldPaper.state?.lastBar,lastGoldBoundaryAttempt);
+    if(!attempt)return;
+    lastGoldBoundaryAttempt=attempt;
+    console.log("BITGET_GOLD_30M_BOUNDARY_SCAN "+JSON.stringify({
+     boundary:new Date(attempt.boundary).toISOString(),triggerDelayMs:now-attempt.boundary,
+     attempt:attempt.attempts,closedBarsOnly:true,paperOnly:true,realOrders:false}));
+    bitgetRun();
+   },2000).unref();
    if(bitgetGoldPaper){
     void bitgetGoldPaper.refreshInstrument();
     setInterval(()=>void bitgetGoldPaper.refreshInstrument(),300000).unref();

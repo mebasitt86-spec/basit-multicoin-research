@@ -9,6 +9,14 @@ export const EXECUTION_STEP_MS=Object.freeze({
 const ONE_MINUTE=60000,FIVE_MINUTES=300000;
 const NOTIONAL_USDT=20,FEE_BPS=10,ENTRY_SLIP_BPS=5,EXIT_SLIP_BPS=5,STRESS_EXIT_SLIP_BPS=16;
 const MAX_QUOTE_AGE_MS=1500,MAX_CASES=1500;
+export const GOLD_CONTEXT_CONFIRMATION_REVISION="GOLD_5M_CONTEXT_AT_SETUP_CLOSE_V2";
+const LEGACY_CONFIRMATION_REVISION="POST_SETUP_5M_V1";
+const goldWindow=c=>c?.engine==="XAU_BITGET_GOLD"&&c?.venue==="BITGET"&&c?.coin==="XAU"&&
+ c?.timeframe==="30m"&&Number.isSafeInteger(c.eligibleAt)&&c.eligibleAt%FIVE_MINUTES===0&&
+ Number.isSafeInteger(c.expiresAt)&&c.expiresAt-c.eligibleAt===FIVE_MINUTES;
+const goldContextAtClose=c=>goldWindow(c)&&c.confirmationRevision===GOLD_CONTEXT_CONFIRMATION_REVISION;
+const confirmationRevisionForNewCase=c=>goldWindow(c)?GOLD_CONTEXT_CONFIRMATION_REVISION:LEGACY_CONFIRMATION_REVISION;
+const goldLegacyWindowImpossible=c=>goldWindow(c)&&!goldContextAtClose(c);
 const finite=Number.isFinite,positive=x=>finite(x)&&x>0;
 const sideName=side=>side===1?"LONG":"SHORT";
 const round=(x,n=6)=>finite(x)?Number(x.toFixed(n)):null;
@@ -65,14 +73,20 @@ export function evaluateOneMinutePriceTrigger(candidate,bars,now){
 export function evaluateFiveMinuteStructure(candidate,bars,now){
   if(!validBars(bars,FIVE_MINUTES,now,24))return {ok:false,reason:"FIVE_MINUTE_BARS_UNAVAILABLE"};
   const last=bars.at(-1);
-  if(last.time<candidate.eligibleAt)return {ok:false,reason:"FIVE_MINUTE_BAR_PRE_SETUP"};
+  // The 5m gold entry window expires exactly when the first entirely post-setup
+  // 5m candle closes. Use the just-completed setup-close 5m bar as CONTEXT in the
+  // explicit forward-only gold revision; retain post-setup 1m, flow and depth.
+  const contextAtSetupClose=goldContextAtClose(candidate);
+  if((contextAtSetupClose?last.time+FIVE_MINUTES:last.time)<candidate.eligibleAt)
+    return {ok:false,reason:"FIVE_MINUTE_BAR_PRE_SETUP"};
   const closes=bars.map(x=>x.close),fast=ema(closes,9),slow=ema(closes,21),i=bars.length-1;
   if(![fast[i],slow[i],fast[i-3]].every(finite))return {ok:false,reason:"FIVE_MINUTE_INDICATOR_WARMING"};
   const ok=candidate.side===1?
     fast[i]>slow[i]&&fast[i]>fast[i-3]&&last.close>fast[i]:
     fast[i]<slow[i]&&fast[i]<fast[i-3]&&last.close<fast[i];
   return {ok,reason:ok?"FIVE_MINUTE_STRUCTURE_CONFIRMED":"FIVE_MINUTE_STRUCTURE_CONFLICT",
-    barAt:last.time,close:last.close,ema9:fast[i],ema21:slow[i],ema9Slope3:fast[i]-fast[i-3]};
+    barAt:last.time,close:last.close,ema9:fast[i],ema21:slow[i],ema9Slope3:fast[i]-fast[i-3],
+    contextAtSetupClose,confirmationRevision:contextAtSetupClose?GOLD_CONTEXT_CONFIRMATION_REVISION:LEGACY_CONFIRMATION_REVISION};
 }
 function quoteValid(q,coin,venue,now){
   const eventAt=venue==="BITGET"?Date.parse(q?.quoteAt??""):q?.receivedAt;
@@ -323,7 +337,8 @@ export class SharedEntryExecutionResearch{
         const row={id,engine:c.engine,coin:c.coin,venue:c.venue,timeframe:c.timeframe,
           side:c.side,policy:c.policy??null,signalAt:c.signalAt,eligibleAt:c.eligibleAt,
           registeredAt:now,registrationLagMs:Math.max(0,now-c.eligibleAt),
-          expiresAt:c.expiresAt,horizonMs:c.horizonMs,atr:c.atr,stopAtr:c.stopAtr,
+          expiresAt:c.expiresAt,confirmationRevision:confirmationRevisionForNewCase(c),
+          horizonMs:c.horizonMs,atr:c.atr,stopAtr:c.stopAtr,
           targetAtr:c.targetAtr,maxSpreadBps:c.maxSpreadBps??null,
           feeBps:c.feeBps??null,entrySlippageBps:c.entrySlippageBps??null,
           exitSlippageBps:c.exitSlippageBps??null,stressExitSlippageBps:c.stressExitSlippageBps??null,
@@ -460,7 +475,7 @@ export class SharedEntryExecutionResearch{
         stressProfitFactor:stressLoss>0?round(stressGain/stressLoss,4):null,
         averageEntryDelayMs:closed.length?round(closed.reduce((a,x)=>a+(x.entryDelayMs??0),0)/closed.length,1):null};
     };
-    const grouped={},groupedByMarket={};
+    const grouped={},groupedByMarket={},goldByConfirmationRevision={};
     for(const row of rows){
       const add=(bucket,key,attrs)=>{
         const g=bucket[key]??={...attrs,opportunities:0,market:[],confirmed:[],
@@ -477,6 +492,8 @@ export class SharedEntryExecutionResearch{
       add(grouped,row.engine,{engine:row.engine});
       add(groupedByMarket,row.engine+"|"+row.venue+"|"+row.coin,
         {engine:row.engine,venue:row.venue,coin:row.coin});
+      if(goldWindow(row))add(goldByConfirmationRevision,
+        row.confirmationRevision??LEGACY_CONFIRMATION_REVISION,{engine:row.engine});
     }
     const shape=g=>({opportunities:g.opportunities,market:metric(g.market),
       confirmed:metric(g.confirmed),pairedClosed:g.paired,
@@ -485,6 +502,10 @@ export class SharedEntryExecutionResearch{
     const byEngine=Object.fromEntries(Object.entries(grouped).map(([k,g])=>[k,shape(g)]));
     const byEngineAndMarket=Object.fromEntries(Object.entries(groupedByMarket)
       .map(([k,g])=>[k,{engine:g.engine,venue:g.venue,coin:g.coin,...shape(g)}]));
+    const goldConfirmationCohorts=Object.fromEntries(Object.entries(goldByConfirmationRevision)
+      .map(([revision,g])=>[revision,{...shape(g),confirmationRevision:revision,
+        fiveMinuteContextFeasible:revision===GOLD_CONTEXT_CONFIRMATION_REVISION}]));
+    const goldLegacyInfeasibleWindows=rows.filter(goldLegacyWindowImpossible).length;
     const gateReasonCounts={},legacyGateReasonCounts={};
     for(const row of rows){
       const current=row.gateCountVersion===2?row.gateCounts:{};
@@ -499,6 +520,8 @@ export class SharedEntryExecutionResearch{
         id:row.id,engine:row.engine,coin:row.coin,venue:row.venue,timeframe:row.timeframe,
         side:sideName(row.side),policy:row.policy,signalAt:row.signalAt,eligibleAt:row.eligibleAt,
         expiresAt:row.expiresAt,registeredAt:row.registeredAt,
+        confirmationRevision:row.confirmationRevision??LEGACY_CONFIRMATION_REVISION,
+        fiveMinuteWindowFeasible:!goldLegacyWindowImpossible(row),
         registrationLagMs:row.registrationLagMs,status:row.status,
         lastUpdatedAt:row.lastUpdatedAt,
         lastConfirmation:row.gateCountVersion===2?row.lastConfirmation??null:null,
@@ -535,7 +558,8 @@ export class SharedEntryExecutionResearch{
       completed:rows.filter(x=>["CLOSED","EXPIRED","INVALIDATED"].includes(x.status)).length,
       sourceCapacityInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_CAPACITY_BLOCKED").length,
       sourceAdmissionInvalidated:rows.filter(x=>x.censorReason==="SOURCE_ENGINE_ADMISSION_BLOCKED").length,
-      counters:this.state?.counters??null,byEngine,byEngineAndMarket,
+      counters:this.state?.counters??null,byEngine,byEngineAndMarket,goldConfirmationCohorts,goldLegacyInfeasibleWindows,
+      goldConfirmationDisclosure:"Legacy gold confirmed windows were structurally infeasible (first post-setup five-minute candle closes at expiry). Future Gold V2 uses the completed setup-close five-minute context; 1m trigger, flow, depth, costs and expiry remain post-setup/unchanged. Do not pool these cohorts for performance claims.",
       gateReasonCounts,legacyGateReasonCounts,gateCountVersion:2,
       gateCountDisclosure:"Entry-window polling observations only; legacy totals may include post-expiry observations. Neither is a unique opportunity count.",recentCases,
       realOrders:false,paperEntriesCreated:false,

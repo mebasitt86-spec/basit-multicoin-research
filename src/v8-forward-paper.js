@@ -116,6 +116,17 @@ export class V8ForwardShadow {
    if(!Number.isSafeInteger(last)||last+HOUR>now)throw Error("V8_UNCLOSED_BAR");
    if(old&&last<=old.lastProcessedTime)return {changed:false,reason:"ALREADY_SCANNED"};
    const model=this.signalFn(bars,btcBars,last+HOUR,coin,now);
+   // Missing BTC/own context is a temporary data failure, not a strategy rejection.
+   // A flat, idle V11 book must not advance the candle cursor on that failure.
+   // The regular 30s scan retries; only the newest still-live closed bar can
+   // produce an entry. Existing positions/pending windows still receive their
+   // normal candle reconciliation so exits and expiry are never delayed here.
+   if(this.variant==="V11"&&!old?.position&&!old?.pendingSignal&&
+      ["MISSING_CONTEXT","MISSING_HOUR_CONTEXT"].includes(model.decision?.reason)){
+    this.errors[coin]="V11_CONTEXT_RETRY_"+model.decision.reason;
+    return {changed:false,coin,reason:this.errors[coin],contextDeferred:true,
+      retryOnNextScan:true,researchOnly:true,realOrders:false};
+   }
    // Historical warmup and outage catch-up never generate new old entries.
    // Only the newest completed candle strictly after the pilot start qualifies.
    const signals=model.side.map((s,i)=>i===bars.length-1&&

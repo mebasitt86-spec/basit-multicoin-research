@@ -4,8 +4,27 @@
 import {ema,atr,rsi} from "./indicators.js";
 
 export const V4_ONE_MINUTE_PULLBACK_ID="V4_30M_REGIME_1M_PULLBACK_10S_CONFIRM_20261219";
+export const V4_1M_DATA_INTEGRITY_REVISION="V4_1M_CONTIGUOUS_TRIGGER_20261222";
 const STEP_30=1800000,STEP_1M=60000,STEP_10=10000;
 const finite=Number.isFinite,round=(x,d=4)=>finite(x)?Number(x.toFixed(d)):null;
+
+// Indicator warmups must never bridge missing/invalid buckets. Keep only the
+// newest contiguous, completed suffix; do not fill gaps or change full feeds.
+export function contiguousCompletedPriceBars(rows,step,now){
+ if(!Array.isArray(rows)||!Number.isSafeInteger(now)||!Number.isSafeInteger(step)||step<=0)return [];
+ let start=rows.length;
+ for(let i=rows.length-1;i>=0;i--){
+  const b=rows[i];
+  if(!Number.isSafeInteger(b?.time)||b.time%step!==0||b.time+step>now||
+     ![b.open,b.high,b.low,b.close].every(finite)||
+     !(b.open>0&&b.low>0&&b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close))||
+     (step===STEP_10&&(b.closeAt!==b.time+step||b.complete===false||
+       !finite(b.volume)||b.volume<0))||
+     (i<rows.length-1&&rows[i+1].time-b.time!==step))break;
+  start=i;
+ }
+ return rows.slice(start);
+}
 
 function validBars(rows,step,min,now){
  if(!Array.isArray(rows)||rows.length<min)return false;
@@ -87,6 +106,8 @@ export function v4OneMinutePullbackDecision({
  const wait=(reason,bias=null,extra={})=>({...base,reason,
   bias:bias?.reason??null,contextAt:bias?.candleAt??null,...extra});
  if(!Number.isSafeInteger(now))return wait("INVALID_CLOCK");
+ contextBars=contiguousCompletedPriceBars(contextBars,STEP_30,now);
+ microBars=contiguousCompletedPriceBars(microBars,STEP_10,now);
  const bias=higherTimeframeBias(contextBars,now);
  if(!bias.side)return wait(bias.reason,bias);
  if(!Array.isArray(microBars)||microBars.length<40)
@@ -138,6 +159,10 @@ export function v4OneMinutePullbackDecision({
   return wait("WAIT_FOR_FRESH_10S_CONFIRMATION_WINDOW",bias,{
    setupSide,setupBarAt:mb.time,setupCloseAt,setupAgeMs,
    microBarAt:microLast.time});
+ if(now-(microLast.time+STEP_10)>=STEP_10)
+  return wait("WAIT_FOR_CURRENT_COMPLETED_10S_BAR",bias,{
+   setupSide,setupBarAt:mb.time,setupCloseAt,setupAgeMs,
+   microBarAt:microLast.time,triggerAgeMs:now-(microLast.time+STEP_10)});
  const closes10=microBars.map(x=>x.close),fast10=ema(closes10,9),
   slow10=ema(closes10,21),vol10=atr(microBars,14),ii=microBars.length-1;
  if(![fast10[ii],slow10[ii],slow10[ii-3],vol10[ii]].every(finite)||
@@ -181,6 +206,9 @@ export function v4OneMinutePullbackDecision({
  else if(side===1)reason="V4_1M_PULLBACK_10S_LONG_SIGNAL";
  else if(side===-1)reason="V4_1M_PULLBACK_10S_SHORT_SIGNAL";
  return {...base,side,
+  dataIntegrityRevision:V4_1M_DATA_INTEGRITY_REVISION,
+  contextContiguousBars:contextBars.length,microContiguousBars:microBars.length,
+  triggerAgeMs:now-(b10.time+STEP_10),
   policy:side===1?"V4_1M_PULLBACK_LONG":side===-1?"V4_1M_PULLBACK_SHORT":null,
   reason,bias:bias.reason,contextAt:bias.candleAt,
   setupBarAt:mb.time,setupCloseAt,setupAgeMs,

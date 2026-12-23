@@ -281,12 +281,15 @@ export class V4OneMinutePullbackPaper{
   const s=this.state??seed(now);
   const positions=Object.entries(s.positions).map(([coin,p])=>{
    const q=quotes?.get?.(coin);let unrealized=null;
+   let markReason="NO_VERIFIED_QUOTE";
    if(quoteMatchesCoin(q,coin)&&currentQuote(q,now)&&q.receivedAt>p.entryQuoteAt&&q.receivedAt>p.entryAt){
-    const raw=q.bid;
-    const exit=pnlAtExit(p.side,p.qty,p.entry,p.side===1?q.bid:q.ask).net;
-    unrealized=exit;
+    const depth=p.side===1?q.bidQty:q.askQty;
+    if(depth>=p.qty){
+     unrealized=pnlAtExit(p.side,p.qty,p.entry,p.side===1?q.bid:q.ask).net;
+     markReason="OBSERVED_EXIT_SIDE_QUOTE";
+    }else markReason="INSUFFICIENT_EXIT_SIDE_DEPTH";
    }
-   return {...structuredClone(p),unrealizedNetUSDT:unrealized,excursionEvidence:this.#excursionEvidence(p)};
+   return {...structuredClone(p),unrealizedNetUSDT:unrealized,markReason,excursionEvidence:this.#excursionEvidence(p)};
   });
   const wins=s.trades.filter(t=>t.netPnlUSDT>0),losses=s.trades.filter(t=>t.netPnlUSDT<0);
   const grossWin=wins.reduce((n,t)=>n+t.netPnlUSDT,0);
@@ -312,7 +315,11 @@ export class V4OneMinutePullbackPaper{
    separateFromPaused10sLedger:true,activeV4LedgerModified:false,autoPromotion:false,
    initialCapital:s.initialCapital,equity:s.equity,
    realizedNetUSDT:s.equity-s.initialCapital,unrealizedNetUSDT:unrealized,
-   markedEquity:s.equity+unrealized,signals:s.signals,entries:s.entries,
+   markedEquity:s.equity+unrealized,
+   markedOpen:positions.filter(p=>p.unrealizedNetUSDT!==null).length,
+   unpricedOpen:positions.filter(p=>p.unrealizedNetUSDT===null).length,
+   unrealizedIncludesAllOpen:positions.every(p=>p.unrealizedNetUSDT!==null),
+   signals:s.signals,entries:s.entries,
    exits:s.exits,openCount:positions.length,openPositions:positions,
    closedTrades:s.trades.slice(-30).map(t=>structuredClone(t)),
    lastDecisionByCoin:structuredClone(s.lastDecisionByCoin),
@@ -323,6 +330,7 @@ export class V4OneMinutePullbackPaper{
     netUSDT:round(net,6),profitFactor:grossLoss>0?round(grossWin/grossLoss,4):null,
     bySide:breakdown(t=>t.sideName),byCoin:breakdown(t=>t.coin),
     byEntryRevision:breakdown(t=>t.entryRevision??"LEGACY_UNTAGGED"),
+    byDataIntegrityRevision:breakdown(t=>t.dataIntegrityRevision??"LEGACY_UNTAGGED"),
     sampledExcursions:{revision:EXCURSION_REVISION,
      observedClosed:s.trades.filter(t=>t.excursionEvidence?.sampleCount>0).length,
      observedFromEntry:s.trades.filter(t=>t.excursionEvidence?.sampleCount>0&&t.excursionEvidence.startedAtEntry).length,

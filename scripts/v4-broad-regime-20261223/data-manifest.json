@@ -1,0 +1,126 @@
+{
+  "AAVE": {
+    "sha256": "f57e8a3e8b3208484ed2e5d0ab233c9e1b7b07e2a340ecc75afdfa57fb15d8f5",
+    "rows": 1974
+  },
+  "ADA": {
+    "sha256": "51432947579ac44b526aa87a0ff1053a37b4310456d55db25d6728e77ef9afb0",
+    "rows": 1974
+  },
+  "APT": {
+    "sha256": "956e1065d14ec7c174d34a291389a6489d47f526faa396b4500f2ded1a8327b4",
+    "rows": 1974
+  },
+  "ARB": {
+    "sha256": "99e2b8436acd99aa837f23bdccabeae246f2841b65f18f14782ec354ed45113f",
+    "rows": 1974
+  },
+  "ATOM": {
+    "sha256": "1625ef5ad419952ca5dd5336d1a752c1e43605cb4e031f9ffec2fbd21d5d8405",
+    "rows": 1974
+  },
+  "AVAX": {
+    "sha256": "57642b13253abc2d857d9251cd66b73f62e82323f65ffa351366487c9f325ad7",
+    "rows": 1974
+  },
+  "BCH": {
+    "sha256": "32c50c7d6941b6cd882e9322b201d63e6ca98d34a93427fd5a8410bf40ef982a",
+    "rows": 1974
+  },
+  "BNB": {
+    "sha256": "71ab629fd46de64539d472512a65994b9f73c18be9c85d35be075ac192bebefc",
+    "rows": 1974
+  },
+  "BTC": {
+    "sha256": "1efd59672ad8e4dd4740883340b2ffa732ece1b61118768e44913a889ff55ed0",
+    "rows": 1974
+  },
+  "DOGE": {
+    "sha256": "654d4f91894e925b637977ea538a94e157d412558f37a03c0994159cb1281f60",
+    "rows": 1974
+  },
+  "DOT": {
+    "sha256": "6a4a783a9277263eb89cbc0ebc838a9971e15f4c7370e6ab63d628fa8205b07c",
+    "rows": 1974
+  },
+  "ETC": {
+    "sha256": "bd7b7f206c344d5a02582a56a20fdca05581ac6ac0c24284c2e8a08fb15a1aa9",
+    "rows": 1974
+  },
+  "ETH": {
+    "sha256": "65f342c9e551b2ba9835070a21d9a24277f52fed6635542e6c91d45f29373c77",
+    "rows": 1974
+  },
+  "FET": {
+    "sha256": "e644ee0995c3fddc2ddc9b6a0172592624976f0ec551687b7903a61a701f590a",
+    "rows": 1974
+  },
+  "FIL": {
+    "sha256": "dcc37446fb196acfec76fb911cf835f8c96d69e76f6e7adc2f840a97d685c1d8",
+    "rows": 1974
+  },
+  "HBAR": {
+    "sha256": "4d2e982c93624826179bdcc80178b56f547683c9b75bb90715f83b30b31d480f",
+    "rows": 1974
+  },
+  "ICP": {
+    "sha256": "ebdce34b406dae77c8d0bdaa645457f33590c2e2f68f6431d8f5c0bc82b3a10c",
+    "rows": 1974
+  },
+  "LINK": {
+    "sha256": "5270fe5df6d466f6c18ed093de51da54a32d49fffda1ba516b336e78f35aba98",
+    "rows": 1974
+  },
+  "LTC": {
+    "sha256": "17d664258d051d5f3e9d105765f7be7e910e7b2b8212eeb0dc821f827dd1a302",
+    "rows": 1974
+  },
+  "NEAR": {
+    "sha256": "d131111b006fd4f98f3c2ccf316b6bbf525945e754f47af140df266b7f52d3c0",
+    "rows": 1974
+  },
+  "NIGHT": {
+    "sha256": "c85366b180c8e7016aaaf5927b9c7acd80f35de44dc7814b6b1ac2664ea5ec4c",
+    "rows": 1974
+  },
+  "OP": {
+    "sha256": "6493817920da0c2bdf5ce01cd20786b36a74bd4d5b5eead7220cbc0466ff814a",
+    "rows": 1974
+  },
+  "PEPE": {
+    "sha256": "4af096907b41cd2ffa78ddd447f57922b071da2dc56c075c05d2bf2772176a06",
+    "rows": 1974
+  },
+  "RENDER": {
+    "sha256": "4ea9ac57c51659639257391734218c0d126b163191e8ae65b33bd23a2269622e",
+    "rows": 1974
+  },
+  "SHIB": {
+    "sha256": "879dd4c4cc83eb5e68dd504f9e1437b593f9518b42e1efb1d450860206c0cb4f",
+    "rows": 1974
+  },
+  "SOL": {
+    "sha256": "e65382193cffa8e362c0c5467a64c0d32d577fbb499f53553a60c51d4fe37460",
+    "rows": 1974
+  },
+  "SUI": {
+    "sha256": "f4dc57af37f8db4941d4942653f1fd667ca82ad62de9ebefd9b63e6f31503fc4",
+    "rows": 1974
+  },
+  "TRX": {
+    "sha256": "961f71bdca083dff9f1316cd82e58f15ea56d4d07a9c815ab900a09ba0e9ea3a",
+    "rows": 1974
+  },
+  "UNI": {
+    "sha256": "5d74745f793ff68088c59f6d5b90e4975a2327e95df31ce78e3bf6d48d81397f",
+    "rows": 1974
+  },
+  "XLM": {
+    "sha256": "0b7b8c7ae638ab20a3000bcee65f4f49f9d955cc3e54fa264b05cb06d9788526",
+    "rows": 1974
+  },
+  "XRP": {
+    "sha256": "c389ddd522b7690e87ada0de80f34f00e1daf20a8829fe689ca1b0332fcb805e",
+    "rows": 1974
+  }
+}

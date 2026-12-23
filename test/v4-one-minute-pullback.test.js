@@ -322,3 +322,50 @@ test("malformed newest micro bucket cannot act as a completed trigger",()=>{
  assert.equal(d.side,0);
  assert.equal(d.reason,"WAIT_FOR_40_CONTIGUOUS_COMPLETED_10S_BARS");
 });
+
+test("1m marks require enough post-entry executable-side depth and disclose partial coverage",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const p=(await e.processDecision("BTC",decision,quote(f.now),ctx,f.now)).position;
+  const at=f.now+1000,bid=p.entry+1;
+  const shallow={...quote(at,{bid,ask:bid+.1}),bidQty:p.qty/2,askQty:p.qty*2};
+  const marked=e.snapshot(at,new Map([["BTC",shallow]]));
+  assert.equal(marked.openPositions[0].unrealizedNetUSDT,null);
+  assert.equal(marked.openPositions[0].markReason,"INSUFFICIENT_EXIT_SIDE_DEPTH");
+  assert.equal(marked.markedOpen,0);
+  assert.equal(marked.unpricedOpen,1);
+  assert.equal(marked.unrealizedIncludesAllOpen,false);
+  const sufficient={...shallow,bidQty:p.qty};
+  const priced=e.snapshot(at,new Map([["BTC",sufficient]]));
+  assert.ok(Number.isFinite(priced.openPositions[0].unrealizedNetUSDT));
+  assert.equal(priced.openPositions[0].markReason,"OBSERVED_EXIT_SIDE_QUOTE");
+  assert.equal(priced.markedOpen,1);
+  assert.equal(priced.unpricedOpen,0);
+  assert.equal(priced.unrealizedIncludesAllOpen,true);
+  assert.equal(e.snapshot(at).openPositions[0].markReason,"NO_VERIFIED_QUOTE");
+  assert.equal(e.snapshot(at).openCount,1);
+ });
+});
+test("integrity revision cohort is separate from entry revision, without relabeling legacy trades",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir).init();
+  const p=(await e.processDecision("BTC",decision,quote(f.now),ctx,f.now)).position;
+  const at=f.now+1000,bid=p.target+1;
+  await e.observeQuotes(new Map([["BTC",quote(at,{bid,ask:bid+.1})]]),at);
+  const snap=e.snapshot(at);
+  const revision="V4_1M_CONTIGUOUS_TRIGGER_20261222";
+  assert.equal(snap.stats.byDataIntegrityRevision[revision].closed,1);
+  assert.equal(snap.stats.byEntryRevision.V4_1M_ENTRY_INTEGRITY_20261221.closed,1);
+  const file=join(dir,"v4-1m-pullback-10s-confirm-paper-v1.json");
+  const saved=JSON.parse(await readFile(file,"utf8"));
+  delete saved.trades[0].dataIntegrityRevision;
+  await writeFile(file,JSON.stringify(saved));
+  const legacy=await new V4OneMinutePullbackPaper(dir).init();
+  const original=legacy.snapshot(at);
+  assert.equal(original.stats.byDataIntegrityRevision.LEGACY_UNTAGGED.closed,1);
+  assert.equal(original.stats.byDataIntegrityRevision[revision],undefined);
+  assert.equal(original.realizedNetUSDT,snap.realizedNetUSDT);
+ });
+});

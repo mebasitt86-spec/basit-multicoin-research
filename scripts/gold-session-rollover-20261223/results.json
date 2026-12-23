@@ -1,0 +1,1052 @@
+[
+  {
+    "session": "UTC",
+    "variant": "two-line",
+    "executionBps": 3,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 86,
+    "closed": 12,
+    "wins": 2,
+    "netR": -6.456021,
+    "training": {
+      "trades": 10,
+      "wins": 2,
+      "losses": 8,
+      "netR": -4.456021,
+      "profitFactor": 0.442997,
+      "expectancyR": -0.445602,
+      "maxDrawdownR": 5.690461
+    },
+    "innerLater": {
+      "trades": 2,
+      "wins": 0,
+      "losses": 2,
+      "netR": -2,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 2
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 48,
+      "INVALID_OR_OVERSIZE_STOP": 2
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292300000,
+        "exitAt": 1796292660000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292780000,
+        "exitAt": 1796293080000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796412480000,
+        "exitAt": 1796414940000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796598960000,
+        "exitAt": 1796599020000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796600580000,
+        "exitAt": 1796600760000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796603700000,
+        "exitAt": 1796605080000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.309539,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796606100000,
+        "exitAt": 1796607660000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796843220000,
+        "exitAt": 1796843220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796843880000,
+        "exitAt": 1796845140000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 2.23444,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796849580000,
+        "exitAt": 1796849700000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796946660000,
+        "exitAt": 1796947020000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796957400000,
+        "exitAt": 1796958000000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "session": "UTC",
+    "variant": "two-line",
+    "executionBps": 7,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 81,
+    "closed": 13,
+    "wins": 2,
+    "netR": -7.529735,
+    "training": {
+      "trades": 11,
+      "wins": 2,
+      "losses": 9,
+      "netR": -5.529735,
+      "profitFactor": 0.385585,
+      "expectancyR": -0.502703,
+      "maxDrawdownR": 6.6468
+    },
+    "innerLater": {
+      "trades": 2,
+      "wins": 0,
+      "losses": 2,
+      "netR": -2,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 2
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 44,
+      "INVALID_OR_OVERSIZE_STOP": 1
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292300000,
+        "exitAt": 1796292660000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292780000,
+        "exitAt": 1796293080000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796411520000,
+        "exitAt": 1796412000000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796412480000,
+        "exitAt": 1796414940000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796598960000,
+        "exitAt": 1796599020000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796600580000,
+        "exitAt": 1796600760000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796603700000,
+        "exitAt": 1796605200000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.3532,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796606100000,
+        "exitAt": 1796607660000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796843220000,
+        "exitAt": 1796843220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796843880000,
+        "exitAt": 1796845140000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 2.117065,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796849580000,
+        "exitAt": 1796849700000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796946660000,
+        "exitAt": 1796947020000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796957400000,
+        "exitAt": 1796958000000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "session": "UTC",
+    "variant": "reclaim",
+    "executionBps": 3,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 29,
+    "closed": 9,
+    "wins": 3,
+    "netR": -1.5602759999999996,
+    "training": {
+      "trades": 7,
+      "wins": 2,
+      "losses": 5,
+      "netR": -2.215379,
+      "profitFactor": 0.556924,
+      "expectancyR": -0.316483,
+      "maxDrawdownR": 4
+    },
+    "innerLater": {
+      "trades": 2,
+      "wins": 1,
+      "losses": 1,
+      "netR": 0.655103,
+      "profitFactor": 1.655103,
+      "expectancyR": 0.327552,
+      "maxDrawdownR": 1
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 10,
+      "INVALID_OR_OVERSIZE_STOP": 2
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796172840000,
+        "exitAt": 1796173260000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796219160000,
+        "exitAt": 1796220840000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.65899,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796367900000,
+        "exitAt": 1796370300000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796655480000,
+        "exitAt": 1796655480000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796685120000,
+        "exitAt": 1796686500000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796778540000,
+        "exitAt": 1796780940000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796829600000,
+        "exitAt": 1796836800000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 1.125631,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796950320000,
+        "exitAt": 1796951520000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796971500000,
+        "exitAt": 1796975280000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 1.655103,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "session": "UTC",
+    "variant": "reclaim",
+    "executionBps": 7,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 28,
+    "closed": 10,
+    "wins": 4,
+    "netR": -0.7016969999999998,
+    "training": {
+      "trades": 8,
+      "wins": 3,
+      "losses": 5,
+      "netR": -1.324639,
+      "profitFactor": 0.735072,
+      "expectancyR": -0.16558,
+      "maxDrawdownR": 4
+    },
+    "innerLater": {
+      "trades": 2,
+      "wins": 1,
+      "losses": 1,
+      "netR": 0.622942,
+      "profitFactor": 1.622942,
+      "expectancyR": 0.311471,
+      "maxDrawdownR": 1
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 9,
+      "INVALID_OR_OVERSIZE_STOP": 1
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796172840000,
+        "exitAt": 1796173260000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796219160000,
+        "exitAt": 1796225160000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.62835,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796367900000,
+        "exitAt": 1796370300000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796655480000,
+        "exitAt": 1796655480000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796685120000,
+        "exitAt": 1796686500000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796778540000,
+        "exitAt": 1796780940000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796784960000,
+        "exitAt": 1796788920000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 1.321999,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796829600000,
+        "exitAt": 1796836800000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 0.725012,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796950320000,
+        "exitAt": 1796951520000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796971500000,
+        "exitAt": 1796975940000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 1.622942,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "session": "NY_17_WINTER",
+    "variant": "two-line",
+    "executionBps": 3,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 61,
+    "closed": 9,
+    "wins": 0,
+    "netR": -9,
+    "training": {
+      "trades": 7,
+      "wins": 0,
+      "losses": 7,
+      "netR": -7,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 7
+    },
+    "innerLater": {
+      "trades": 2,
+      "wins": 0,
+      "losses": 2,
+      "netR": -2,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 2
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 37
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292300000,
+        "exitAt": 1796292660000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292780000,
+        "exitAt": 1796293080000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796412480000,
+        "exitAt": 1796414940000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796600580000,
+        "exitAt": 1796600760000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796601360000,
+        "exitAt": 1796601900000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796778540000,
+        "exitAt": 1796780940000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796843220000,
+        "exitAt": 1796843220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796946660000,
+        "exitAt": 1796947020000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796957400000,
+        "exitAt": 1796958000000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "session": "NY_17_WINTER",
+    "variant": "two-line",
+    "executionBps": 7,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 57,
+    "closed": 10,
+    "wins": 0,
+    "netR": -10,
+    "training": {
+      "trades": 8,
+      "wins": 0,
+      "losses": 8,
+      "netR": -8,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 8
+    },
+    "innerLater": {
+      "trades": 2,
+      "wins": 0,
+      "losses": 2,
+      "netR": -2,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 2
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 33
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292300000,
+        "exitAt": 1796292660000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292780000,
+        "exitAt": 1796293080000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796411520000,
+        "exitAt": 1796412000000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796412480000,
+        "exitAt": 1796414940000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796600580000,
+        "exitAt": 1796600760000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796601360000,
+        "exitAt": 1796601900000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796778540000,
+        "exitAt": 1796780940000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796843220000,
+        "exitAt": 1796843220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796946660000,
+        "exitAt": 1796947020000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796957400000,
+        "exitAt": 1796958000000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "session": "NY_17_WINTER",
+    "variant": "reclaim",
+    "executionBps": 3,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 25,
+    "closed": 10,
+    "wins": 4,
+    "netR": 0.05921500000000002,
+    "training": {
+      "trades": 9,
+      "wins": 4,
+      "losses": 5,
+      "netR": 1.059215,
+      "profitFactor": 1.211843,
+      "expectancyR": 0.117691,
+      "maxDrawdownR": 2.075386
+    },
+    "innerLater": {
+      "trades": 1,
+      "wins": 0,
+      "losses": 1,
+      "netR": -1,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 1
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 10,
+      "INVALID_OR_OVERSIZE_STOP": 1
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796172840000,
+        "exitAt": 1796173260000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796219160000,
+        "exitAt": 1796220840000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.65899,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796367900000,
+        "exitAt": 1796370300000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796598960000,
+        "exitAt": 1796599020000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796604960000,
+        "exitAt": 1796605980000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.924614,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796655480000,
+        "exitAt": 1796655480000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796779020000,
+        "exitAt": 1796779080000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796785320000,
+        "exitAt": 1796788920000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 1.34998,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796829600000,
+        "exitAt": 1796836800000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 1.125631,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796950620000,
+        "exitAt": 1796950740000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "session": "NY_17_WINTER",
+    "variant": "reclaim",
+    "executionBps": 7,
+    "bars": 18720,
+    "completeSessions": 13,
+    "eligibleSessions": 12,
+    "rawCandidates": 25,
+    "closed": 11,
+    "wins": 4,
+    "netR": -2.1009770000000003,
+    "training": {
+      "trades": 9,
+      "wins": 4,
+      "losses": 5,
+      "netR": -0.100977,
+      "profitFactor": 0.979805,
+      "expectancyR": -0.01122,
+      "maxDrawdownR": 2.15128
+    },
+    "innerLater": {
+      "trades": 2,
+      "wins": 0,
+      "losses": 2,
+      "netR": -2,
+      "profitFactor": 0,
+      "expectancyR": -1,
+      "maxDrawdownR": 2
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 9,
+      "INVALID_OR_OVERSIZE_STOP": 1
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796172840000,
+        "exitAt": 1796173260000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796219160000,
+        "exitAt": 1796225160000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.62835,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796367900000,
+        "exitAt": 1796370300000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796598960000,
+        "exitAt": 1796599020000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796604960000,
+        "exitAt": 1796605980000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.84872,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796655480000,
+        "exitAt": 1796655480000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796779020000,
+        "exitAt": 1796779080000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796785320000,
+        "exitAt": 1796792520000,
+        "side": "LONG",
+        "reason": "TIME",
+        "netR": 0.696941,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796829600000,
+        "exitAt": 1796836800000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 0.725012,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796950620000,
+        "exitAt": 1796950740000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796973960000,
+        "exitAt": 1796974200000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  }
+]

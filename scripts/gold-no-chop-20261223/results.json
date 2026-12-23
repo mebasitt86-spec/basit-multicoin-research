@@ -1,0 +1,871 @@
+[
+  {
+    "executionBps": 3,
+    "gate": false,
+    "candidates": 420,
+    "closed": 25,
+    "wins": 8,
+    "netR": -9.551455,
+    "training": {
+      "trades": 18,
+      "wins": 7,
+      "losses": 11,
+      "netR": -5.51182,
+      "profitFactor": 0.442461,
+      "expectancyR": -0.306212,
+      "maxDrawdownR": 5.51182
+    },
+    "innerLater": {
+      "trades": 7,
+      "wins": 1,
+      "losses": 6,
+      "netR": -4.039635,
+      "profitFactor": 0.326728,
+      "expectancyR": -0.577091,
+      "maxDrawdownR": 4.039635
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 195
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796090520000,
+        "exitAt": 1796090700000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796096280000,
+        "exitAt": 1796103480000,
+        "side": "LONG",
+        "reason": "TIME",
+        "netR": 0.27955,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796123280000,
+        "exitAt": 1796130480000,
+        "side": "LONG",
+        "reason": "TIME",
+        "netR": 0.282226,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796174280000,
+        "exitAt": 1796174400000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796176260000,
+        "exitAt": 1796177040000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796262900000,
+        "exitAt": 1796270100000,
+        "side": "LONG",
+        "reason": "TIME",
+        "netR": 0.375536,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796279940000,
+        "exitAt": 1796281920000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796292960000,
+        "exitAt": 1796293620000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796346060000,
+        "exitAt": 1796346720000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796349960000,
+        "exitAt": 1796352720000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.41095,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796354220000,
+        "exitAt": 1796361420000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 1.637919,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796590740000,
+        "exitAt": 1796595660000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796600220000,
+        "exitAt": 1796601540000,
+        "side": "LONG",
+        "reason": "SESSION_END",
+        "netR": -0.3718,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796605680000,
+        "exitAt": 1796612880000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 0.261801,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796614500000,
+        "exitAt": 1796621700000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 0.126171,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796644020000,
+        "exitAt": 1796651220000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": -0.514173,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-08",
+        "entryAt": 1796698860000,
+        "exitAt": 1796699220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-08",
+        "entryAt": 1796709000000,
+        "exitAt": 1796715840000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796779920000,
+        "exitAt": 1796785260000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796807640000,
+        "exitAt": 1796808360000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796860860000,
+        "exitAt": 1796860920000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796861040000,
+        "exitAt": 1796865300000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.960365,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796865780000,
+        "exitAt": 1796866140000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796948760000,
+        "exitAt": 1796949780000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796952540000,
+        "exitAt": 1796952600000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "executionBps": 3,
+    "gate": true,
+    "candidates": 629,
+    "closed": 17,
+    "wins": 6,
+    "netR": -4.017682000000001,
+    "training": {
+      "trades": 9,
+      "wins": 3,
+      "losses": 6,
+      "netR": -2.118356,
+      "profitFactor": 0.646941,
+      "expectancyR": -0.235373,
+      "maxDrawdownR": 6
+    },
+    "innerLater": {
+      "trades": 8,
+      "wins": 3,
+      "losses": 5,
+      "netR": -1.899326,
+      "profitFactor": 0.620135,
+      "expectancyR": -0.237416,
+      "maxDrawdownR": 3.698937
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 69,
+      "M15_NO_DIRECTIONAL_EFFICIENCY": 481
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796135460000,
+        "exitAt": 1796136420000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796140800000,
+        "exitAt": 1796143260000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796174280000,
+        "exitAt": 1796174400000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796189220000,
+        "exitAt": 1796189520000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796263380000,
+        "exitAt": 1796264220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796266200000,
+        "exitAt": 1796266980000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796352660000,
+        "exitAt": 1796354460000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.324432,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796355600000,
+        "exitAt": 1796361420000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.530676,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796362320000,
+        "exitAt": 1796369520000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 1.026536,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796783520000,
+        "exitAt": 1796784720000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796850060000,
+        "exitAt": 1796850120000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796865780000,
+        "exitAt": 1796866140000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796866620000,
+        "exitAt": 1796867040000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.301063,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796869020000,
+        "exitAt": 1796869080000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796948760000,
+        "exitAt": 1796949780000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796975160000,
+        "exitAt": 1796976060000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 1.309304,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796979840000,
+        "exitAt": 1796987040000,
+        "side": "LONG",
+        "reason": "TIME",
+        "netR": 0.490307,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "executionBps": 7,
+    "gate": false,
+    "candidates": 365,
+    "closed": 23,
+    "wins": 4,
+    "netR": -13.090048,
+    "training": {
+      "trades": 16,
+      "wins": 3,
+      "losses": 13,
+      "netR": -8.969211,
+      "profitFactor": 0.228109,
+      "expectancyR": -0.560576,
+      "maxDrawdownR": 8.969211
+    },
+    "innerLater": {
+      "trades": 7,
+      "wins": 1,
+      "losses": 6,
+      "netR": -4.120837,
+      "profitFactor": 0.313194,
+      "expectancyR": -0.588691,
+      "maxDrawdownR": 4.120837
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 153,
+      "INVALID_OR_OVERSIZE_STOP": 1
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796085420000,
+        "exitAt": 1796085780000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796090520000,
+        "exitAt": 1796090700000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796174280000,
+        "exitAt": 1796174400000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796176260000,
+        "exitAt": 1796177040000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796263380000,
+        "exitAt": 1796264220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796266200000,
+        "exitAt": 1796266980000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796346060000,
+        "exitAt": 1796346720000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796349960000,
+        "exitAt": 1796353140000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.431394,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796354220000,
+        "exitAt": 1796361420000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 1.152317,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796590740000,
+        "exitAt": 1796595660000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-06",
+        "entryAt": 1796600220000,
+        "exitAt": 1796601540000,
+        "side": "LONG",
+        "reason": "SESSION_END",
+        "netR": -0.497595,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796605680000,
+        "exitAt": 1796612880000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 0.066869,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796614500000,
+        "exitAt": 1796621700000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": -0.122196,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-07",
+        "entryAt": 1796622000000,
+        "exitAt": 1796623680000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-08",
+        "entryAt": 1796698860000,
+        "exitAt": 1796699220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-08",
+        "entryAt": 1796709000000,
+        "exitAt": 1796715840000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796779920000,
+        "exitAt": 1796785260000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796807640000,
+        "exitAt": 1796808360000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796860860000,
+        "exitAt": 1796860920000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796861040000,
+        "exitAt": 1796865540000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.879163,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796865780000,
+        "exitAt": 1796866140000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796948760000,
+        "exitAt": 1796949780000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796952540000,
+        "exitAt": 1796952600000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      }
+    ]
+  },
+  {
+    "executionBps": 7,
+    "gate": true,
+    "candidates": 653,
+    "closed": 17,
+    "wins": 5,
+    "netR": -7.110807,
+    "training": {
+      "trades": 9,
+      "wins": 2,
+      "losses": 7,
+      "netR": -4.990248,
+      "profitFactor": 0.287107,
+      "expectancyR": -0.554472,
+      "maxDrawdownR": 6
+    },
+    "innerLater": {
+      "trades": 8,
+      "wins": 3,
+      "losses": 5,
+      "netR": -2.120559,
+      "profitFactor": 0.575888,
+      "expectancyR": -0.26507,
+      "maxDrawdownR": 3.653277
+    },
+    "rejected": {
+      "INSUFFICIENT_AFTER_COST_REWARD": 78,
+      "M15_NO_DIRECTIONAL_EFFICIENCY": 495
+    },
+    "censored": 0,
+    "trades": [
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796085420000,
+        "exitAt": 1796085780000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-01",
+        "entryAt": 1796135460000,
+        "exitAt": 1796136420000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796174280000,
+        "exitAt": 1796174400000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-02",
+        "entryAt": 1796189220000,
+        "exitAt": 1796189520000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796263380000,
+        "exitAt": 1796264220000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-03",
+        "entryAt": 1796266200000,
+        "exitAt": 1796266980000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796352660000,
+        "exitAt": 1796359800000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.364601,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796362320000,
+        "exitAt": 1796369520000,
+        "side": "SHORT",
+        "reason": "TIME",
+        "netR": 0.645151,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-04",
+        "entryAt": 1796392380000,
+        "exitAt": 1796392740000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "TRAIN"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796783520000,
+        "exitAt": 1796784720000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-09",
+        "entryAt": 1796850060000,
+        "exitAt": 1796850120000,
+        "side": "LONG",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796865780000,
+        "exitAt": 1796866140000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796866620000,
+        "exitAt": 1796867040000,
+        "side": "SHORT",
+        "reason": "TARGET",
+        "netR": 1.346723,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-10",
+        "entryAt": 1796869020000,
+        "exitAt": 1796869080000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796948760000,
+        "exitAt": 1796949780000,
+        "side": "SHORT",
+        "reason": "FULL_STOP",
+        "netR": -1,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796975160000,
+        "exitAt": 1796978760000,
+        "side": "LONG",
+        "reason": "TARGET",
+        "netR": 1.35064,
+        "split": "HOLDOUT"
+      },
+      {
+        "day": "2026-12-11",
+        "entryAt": 1796979840000,
+        "exitAt": 1796987040000,
+        "side": "LONG",
+        "reason": "TIME",
+        "netR": 0.182078,
+        "split": "HOLDOUT"
+      }
+    ]
+  }
+]

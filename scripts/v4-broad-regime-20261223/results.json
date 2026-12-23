@@ -1,0 +1,1315 @@
+{
+  "coverage": [
+    {
+      "coin": "BTC",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 21,
+      "shorts": 15,
+      "unavailable": 0
+    },
+    {
+      "coin": "ETH",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 28,
+      "shorts": 7,
+      "unavailable": 0
+    },
+    {
+      "coin": "SOL",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 28,
+      "shorts": 7,
+      "unavailable": 0
+    },
+    {
+      "coin": "BNB",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 19,
+      "shorts": 16,
+      "unavailable": 0
+    },
+    {
+      "coin": "XRP",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 31,
+      "shorts": 15,
+      "unavailable": 0
+    },
+    {
+      "coin": "DOGE",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 32,
+      "shorts": 8,
+      "unavailable": 0
+    },
+    {
+      "coin": "ADA",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 23,
+      "shorts": 6,
+      "unavailable": 0
+    },
+    {
+      "coin": "LINK",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 23,
+      "shorts": 15,
+      "unavailable": 0
+    },
+    {
+      "coin": "AVAX",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 18,
+      "shorts": 9,
+      "unavailable": 0
+    },
+    {
+      "coin": "SUI",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 22,
+      "shorts": 12,
+      "unavailable": 0
+    },
+    {
+      "coin": "NIGHT",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 32,
+      "shorts": 9,
+      "unavailable": 0
+    },
+    {
+      "coin": "NEAR",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 27,
+      "shorts": 12,
+      "unavailable": 0
+    },
+    {
+      "coin": "UNI",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 28,
+      "shorts": 11,
+      "unavailable": 0
+    },
+    {
+      "coin": "AAVE",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 32,
+      "shorts": 1,
+      "unavailable": 0
+    },
+    {
+      "coin": "PEPE",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 28,
+      "shorts": 3,
+      "unavailable": 0
+    },
+    {
+      "coin": "TRX",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 24,
+      "shorts": 3,
+      "unavailable": 0
+    },
+    {
+      "coin": "LTC",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 44,
+      "shorts": 5,
+      "unavailable": 0
+    },
+    {
+      "coin": "BCH",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 32,
+      "shorts": 3,
+      "unavailable": 0
+    },
+    {
+      "coin": "XLM",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 28,
+      "shorts": 5,
+      "unavailable": 0
+    },
+    {
+      "coin": "HBAR",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 24,
+      "shorts": 7,
+      "unavailable": 0
+    },
+    {
+      "coin": "ETC",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 20,
+      "shorts": 4,
+      "unavailable": 0
+    },
+    {
+      "coin": "DOT",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 38,
+      "shorts": 2,
+      "unavailable": 0
+    },
+    {
+      "coin": "ATOM",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 8,
+      "shorts": 11,
+      "unavailable": 0
+    },
+    {
+      "coin": "FIL",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 22,
+      "shorts": 10,
+      "unavailable": 0
+    },
+    {
+      "coin": "ICP",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 20,
+      "shorts": 5,
+      "unavailable": 0
+    },
+    {
+      "coin": "SHIB",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 16,
+      "shorts": 3,
+      "unavailable": 0
+    },
+    {
+      "coin": "OP",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 20,
+      "shorts": 5,
+      "unavailable": 0
+    },
+    {
+      "coin": "ARB",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 28,
+      "shorts": 12,
+      "unavailable": 0
+    },
+    {
+      "coin": "FET",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 14,
+      "shorts": 22,
+      "unavailable": 0
+    },
+    {
+      "coin": "RENDER",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 20,
+      "shorts": 20,
+      "unavailable": 0
+    },
+    {
+      "coin": "APT",
+      "bars": 1974,
+      "first": "2026-11-10T00:00:00.000Z",
+      "expected": 1440,
+      "scanned": 1440,
+      "missingWarm": 0,
+      "missingMature": 0,
+      "rawLong": 18,
+      "shorts": 5,
+      "unavailable": 0
+    }
+  ],
+  "parity": {
+    "n": 217,
+    "matches": 217,
+    "mismatches": [],
+    "maxAtrDelta": 0,
+    "maxVolDelta": 0
+  },
+  "results": {
+    "earlier": {
+      "short": {
+        "normal": {
+          "n": 139,
+          "wins": 54,
+          "net": -15.56032,
+          "avg": -0.111945,
+          "pf": 0.7297,
+          "targets": 14,
+          "stops": 40,
+          "avgR": -0.14766
+        },
+        "stress": {
+          "n": 139,
+          "wins": 49,
+          "net": -27.74996,
+          "avg": -0.19964,
+          "pf": 0.5682,
+          "targets": 13,
+          "stops": 44,
+          "avgR": -0.23289
+        }
+      },
+      "strong": {
+        "normal": {
+          "n": 85,
+          "wins": 33,
+          "net": -12.27,
+          "avg": -0.144353,
+          "pf": 0.6478,
+          "targets": 5,
+          "stops": 22,
+          "avgR": -0.16977
+        },
+        "stress": {
+          "n": 85,
+          "wins": 28,
+          "net": -20.046983,
+          "avg": -0.235847,
+          "pf": 0.4901,
+          "targets": 5,
+          "stops": 26,
+          "avgR": -0.25797
+        }
+      },
+      "weak": {
+        "normal": {
+          "n": 54,
+          "wins": 21,
+          "net": -3.29032,
+          "avg": -0.060932,
+          "pf": 0.8552,
+          "targets": 9,
+          "stops": 18,
+          "avgR": -0.11285
+        },
+        "stress": {
+          "n": 54,
+          "wins": 21,
+          "net": -7.702977,
+          "avg": -0.142648,
+          "pf": 0.6913,
+          "targets": 8,
+          "stops": 18,
+          "avgR": -0.19341
+        }
+      },
+      "btcUp": {
+        "normal": {
+          "n": 41,
+          "wins": 16,
+          "net": 0.774775,
+          "avg": 0.018897,
+          "pf": 1.0504,
+          "targets": 6,
+          "stops": 15,
+          "avgR": -0.07875
+        },
+        "stress": {
+          "n": 41,
+          "wins": 15,
+          "net": -2.713964,
+          "avg": -0.066194,
+          "pf": 0.8429,
+          "targets": 6,
+          "stops": 16,
+          "avgR": -0.16327
+        }
+      },
+      "btcDownFlat": {
+        "normal": {
+          "n": 98,
+          "wins": 38,
+          "net": -16.335095,
+          "avg": -0.166685,
+          "pf": 0.6129,
+          "targets": 8,
+          "stops": 25,
+          "avgR": -0.17648
+        },
+        "stress": {
+          "n": 98,
+          "wins": 34,
+          "net": -25.035996,
+          "avg": -0.255469,
+          "pf": 0.4673,
+          "targets": 7,
+          "stops": 28,
+          "avgR": -0.26201
+        }
+      },
+      "bothGates": {
+        "normal": {
+          "n": 65,
+          "wins": 24,
+          "net": -16.453212,
+          "avg": -0.253126,
+          "pf": 0.4404,
+          "targets": 2,
+          "stops": 16,
+          "avgR": -0.23488
+        },
+        "stress": {
+          "n": 65,
+          "wins": 20,
+          "net": -22.150198,
+          "avg": -0.340772,
+          "pf": 0.3244,
+          "targets": 2,
+          "stops": 19,
+          "avgR": -0.3209
+        }
+      },
+      "flowBuy": {
+        "normal": {
+          "n": 51,
+          "wins": 22,
+          "net": -5.57918,
+          "avg": -0.109396,
+          "pf": 0.7154,
+          "targets": 1,
+          "stops": 15,
+          "avgR": -0.15681
+        },
+        "stress": {
+          "n": 51,
+          "wins": 21,
+          "net": -9.85431,
+          "avg": -0.193222,
+          "pf": 0.5433,
+          "targets": 1,
+          "stops": 15,
+          "avgR": -0.24127
+        }
+      },
+      "flowSell": {
+        "normal": {
+          "n": 88,
+          "wins": 32,
+          "net": -9.98114,
+          "avg": -0.113422,
+          "pf": 0.737,
+          "targets": 13,
+          "stops": 25,
+          "avgR": -0.14235
+        },
+        "stress": {
+          "n": 88,
+          "wins": 28,
+          "net": -17.89565,
+          "avg": -0.20336,
+          "pf": 0.5808,
+          "targets": 12,
+          "stops": 29,
+          "avgR": -0.22803
+        }
+      },
+      "trend": {
+        "normal": {
+          "n": 135,
+          "wins": 53,
+          "net": -13.703263,
+          "avg": -0.101506,
+          "pf": 0.7538,
+          "targets": 14,
+          "stops": 38,
+          "avgR": -0.13505
+        },
+        "stress": {
+          "n": 135,
+          "wins": 49,
+          "net": -25.559625,
+          "avg": -0.189331,
+          "pf": 0.5883,
+          "targets": 13,
+          "stops": 42,
+          "avgR": -0.22102
+        }
+      },
+      "sweep": {
+        "normal": {
+          "n": 4,
+          "wins": 1,
+          "net": -1.857057,
+          "avg": -0.464264,
+          "pf": 0.018,
+          "targets": 0,
+          "stops": 2,
+          "avgR": -0.57301
+        },
+        "stress": {
+          "n": 4,
+          "wins": 0,
+          "net": -2.190335,
+          "avg": -0.547584,
+          "pf": 0,
+          "targets": 0,
+          "stops": 2,
+          "avgR": -0.63348
+        }
+      },
+      "longFollow": {
+        "normal": {
+          "n": 349,
+          "wins": 95,
+          "net": -87.361985,
+          "avg": -0.250321,
+          "pf": 0.3907,
+          "targets": 33,
+          "stops": 116,
+          "avgR": -0.30049
+        },
+        "stress": {
+          "n": 349,
+          "wins": 87,
+          "net": -122.921187,
+          "avg": -0.35221,
+          "pf": 0.2717,
+          "targets": 30,
+          "stops": 131,
+          "avgR": -0.39798
+        }
+      },
+      "longReverse": {
+        "normal": {
+          "n": 349,
+          "wins": 150,
+          "net": -30.155779,
+          "avg": -0.086406,
+          "pf": 0.711,
+          "targets": 34,
+          "stops": 92,
+          "avgR": -0.09556
+        },
+        "stress": {
+          "n": 349,
+          "wins": 120,
+          "net": -70.507529,
+          "avg": -0.202027,
+          "pf": 0.4564,
+          "targets": 29,
+          "stops": 106,
+          "avgR": -0.22541
+        }
+      },
+      "longBtcUp": {
+        "normal": {
+          "n": 263,
+          "wins": 67,
+          "net": -64.356273,
+          "avg": -0.244701,
+          "pf": 0.3845,
+          "targets": 23,
+          "stops": 76,
+          "avgR": -0.29586
+        },
+        "stress": {
+          "n": 263,
+          "wins": 62,
+          "net": -91.379145,
+          "avg": -0.347449,
+          "pf": 0.2656,
+          "targets": 21,
+          "stops": 88,
+          "avgR": -0.39558
+        }
+      },
+      "longBtcDownFlat": {
+        "normal": {
+          "n": 86,
+          "wins": 28,
+          "net": -23.005712,
+          "avg": -0.267508,
+          "pf": 0.4071,
+          "targets": 10,
+          "stops": 40,
+          "avgR": -0.31467
+        },
+        "stress": {
+          "n": 86,
+          "wins": 25,
+          "net": -31.542042,
+          "avg": -0.366768,
+          "pf": 0.2886,
+          "targets": 9,
+          "stops": 43,
+          "avgR": -0.40534
+        }
+      }
+    },
+    "later": {
+      "short": {
+        "normal": {
+          "n": 129,
+          "wins": 56,
+          "net": -13.156724,
+          "avg": -0.10199,
+          "pf": 0.6623,
+          "targets": 12,
+          "stops": 31,
+          "avgR": -0.09372
+        },
+        "stress": {
+          "n": 129,
+          "wins": 48,
+          "net": -27.671656,
+          "avg": -0.214509,
+          "pf": 0.4198,
+          "targets": 10,
+          "stops": 34,
+          "avgR": -0.2184
+        }
+      },
+      "strong": {
+        "normal": {
+          "n": 91,
+          "wins": 38,
+          "net": -10.366941,
+          "avg": -0.113922,
+          "pf": 0.6145,
+          "targets": 6,
+          "stops": 22,
+          "avgR": -0.12064
+        },
+        "stress": {
+          "n": 91,
+          "wins": 32,
+          "net": -19.561501,
+          "avg": -0.214962,
+          "pf": 0.4012,
+          "targets": 6,
+          "stops": 23,
+          "avgR": -0.22681
+        }
+      },
+      "weak": {
+        "normal": {
+          "n": 38,
+          "wins": 18,
+          "net": -2.789783,
+          "avg": -0.073415,
+          "pf": 0.7689,
+          "targets": 6,
+          "stops": 9,
+          "avgR": -0.02924
+        },
+        "stress": {
+          "n": 38,
+          "wins": 16,
+          "net": -8.110155,
+          "avg": -0.213425,
+          "pf": 0.4601,
+          "targets": 4,
+          "stops": 11,
+          "avgR": -0.19826
+        }
+      },
+      "btcUp": {
+        "normal": {
+          "n": 38,
+          "wins": 14,
+          "net": -7.760449,
+          "avg": -0.204222,
+          "pf": 0.4247,
+          "targets": 2,
+          "stops": 10,
+          "avgR": -0.18069
+        },
+        "stress": {
+          "n": 38,
+          "wins": 11,
+          "net": -13.268434,
+          "avg": -0.349169,
+          "pf": 0.2518,
+          "targets": 2,
+          "stops": 13,
+          "avgR": -0.33519
+        }
+      },
+      "btcDownFlat": {
+        "normal": {
+          "n": 91,
+          "wins": 42,
+          "net": -5.396275,
+          "avg": -0.0593,
+          "pf": 0.7881,
+          "targets": 10,
+          "stops": 21,
+          "avgR": -0.0574
+        },
+        "stress": {
+          "n": 91,
+          "wins": 37,
+          "net": -14.403222,
+          "avg": -0.158277,
+          "pf": 0.5192,
+          "targets": 8,
+          "stops": 21,
+          "avgR": -0.16963
+        }
+      },
+      "bothGates": {
+        "normal": {
+          "n": 66,
+          "wins": 28,
+          "net": -6.569923,
+          "avg": -0.099544,
+          "pf": 0.6449,
+          "targets": 4,
+          "stops": 16,
+          "avgR": -0.11752
+        },
+        "stress": {
+          "n": 66,
+          "wins": 24,
+          "net": -12.718884,
+          "avg": -0.19271,
+          "pf": 0.4239,
+          "targets": 4,
+          "stops": 16,
+          "avgR": -0.21477
+        }
+      },
+      "flowBuy": {
+        "normal": {
+          "n": 55,
+          "wins": 24,
+          "net": -7.421443,
+          "avg": -0.134935,
+          "pf": 0.581,
+          "targets": 6,
+          "stops": 16,
+          "avgR": -0.13882
+        },
+        "stress": {
+          "n": 55,
+          "wins": 21,
+          "net": -13.423834,
+          "avg": -0.24407,
+          "pf": 0.3591,
+          "targets": 5,
+          "stops": 17,
+          "avgR": -0.257
+        }
+      },
+      "flowSell": {
+        "normal": {
+          "n": 74,
+          "wins": 32,
+          "net": -5.735281,
+          "avg": -0.077504,
+          "pf": 0.7301,
+          "targets": 6,
+          "stops": 15,
+          "avgR": -0.06019
+        },
+        "stress": {
+          "n": 74,
+          "wins": 27,
+          "net": -14.247822,
+          "avg": -0.192538,
+          "pf": 0.4673,
+          "targets": 5,
+          "stops": 17,
+          "avgR": -0.18971
+        }
+      },
+      "trend": {
+        "normal": {
+          "n": 119,
+          "wins": 51,
+          "net": -12.36132,
+          "avg": -0.103877,
+          "pf": 0.6615,
+          "targets": 11,
+          "stops": 29,
+          "avgR": -0.09428
+        },
+        "stress": {
+          "n": 119,
+          "wins": 45,
+          "net": -25.096748,
+          "avg": -0.210897,
+          "pf": 0.4296,
+          "targets": 10,
+          "stops": 31,
+          "avgR": -0.21331
+        }
+      },
+      "sweep": {
+        "normal": {
+          "n": 10,
+          "wins": 5,
+          "net": -0.795404,
+          "avg": -0.07954,
+          "pf": 0.6742,
+          "targets": 1,
+          "stops": 2,
+          "avgR": -0.08703
+        },
+        "stress": {
+          "n": 10,
+          "wins": 3,
+          "net": -2.574908,
+          "avg": -0.257491,
+          "pf": 0.3033,
+          "targets": 0,
+          "stops": 3,
+          "avgR": -0.27892
+        }
+      },
+      "longFollow": {
+        "normal": {
+          "n": 419,
+          "wins": 130,
+          "net": -93.430712,
+          "avg": -0.222985,
+          "pf": 0.3845,
+          "targets": 20,
+          "stops": 133,
+          "avgR": -0.29731
+        },
+        "stress": {
+          "n": 419,
+          "wins": 101,
+          "net": -137.115568,
+          "avg": -0.327245,
+          "pf": 0.2524,
+          "targets": 19,
+          "stops": 151,
+          "avgR": -0.40406
+        }
+      },
+      "longReverse": {
+        "normal": {
+          "n": 419,
+          "wins": 157,
+          "net": -66.432816,
+          "avg": -0.158551,
+          "pf": 0.512,
+          "targets": 21,
+          "stops": 112,
+          "avgR": -0.20146
+        },
+        "stress": {
+          "n": 419,
+          "wins": 129,
+          "net": -113.119671,
+          "avg": -0.269975,
+          "pf": 0.3212,
+          "targets": 16,
+          "stops": 133,
+          "avgR": -0.32199
+        }
+      },
+      "longBtcUp": {
+        "normal": {
+          "n": 319,
+          "wins": 104,
+          "net": -61.006081,
+          "avg": -0.191242,
+          "pf": 0.4166,
+          "targets": 14,
+          "stops": 87,
+          "avgR": -0.25984
+        },
+        "stress": {
+          "n": 319,
+          "wins": 80,
+          "net": -95.285654,
+          "avg": -0.298701,
+          "pf": 0.2625,
+          "targets": 13,
+          "stops": 99,
+          "avgR": -0.36884
+        }
+      },
+      "longBtcDownFlat": {
+        "normal": {
+          "n": 100,
+          "wins": 26,
+          "net": -32.424631,
+          "avg": -0.324246,
+          "pf": 0.3134,
+          "targets": 6,
+          "stops": 46,
+          "avgR": -0.41685
+        },
+        "stress": {
+          "n": 100,
+          "wins": 21,
+          "net": -41.829914,
+          "avg": -0.418299,
+          "pf": 0.2283,
+          "targets": 6,
+          "stops": 52,
+          "avgR": -0.51643
+        }
+      }
+    },
+    "all": {
+      "short": {
+        "normal": {
+          "n": 268,
+          "wins": 110,
+          "net": -28.717044,
+          "avg": -0.107153,
+          "pf": 0.7025,
+          "targets": 26,
+          "stops": 71,
+          "avgR": -0.12169
+        },
+        "stress": {
+          "n": 268,
+          "wins": 97,
+          "net": -55.421616,
+          "avg": -0.206797,
+          "pf": 0.505,
+          "targets": 23,
+          "stops": 78,
+          "avgR": -0.22591
+        }
+      },
+      "strong": {
+        "normal": {
+          "n": 176,
+          "wins": 71,
+          "net": -22.636941,
+          "avg": -0.128619,
+          "pf": 0.6333,
+          "targets": 11,
+          "stops": 44,
+          "avgR": -0.14437
+        },
+        "stress": {
+          "n": 176,
+          "wins": 60,
+          "net": -39.608484,
+          "avg": -0.225048,
+          "pf": 0.4498,
+          "targets": 11,
+          "stops": 49,
+          "avgR": -0.24186
+        }
+      },
+      "weak": {
+        "normal": {
+          "n": 92,
+          "wins": 39,
+          "net": -6.080103,
+          "avg": -0.066088,
+          "pf": 0.8252,
+          "targets": 15,
+          "stops": 27,
+          "avgR": -0.07832
+        },
+        "stress": {
+          "n": 92,
+          "wins": 37,
+          "net": -15.813132,
+          "avg": -0.171882,
+          "pf": 0.6044,
+          "targets": 12,
+          "stops": 29,
+          "avgR": -0.19541
+        }
+      },
+      "btcUp": {
+        "normal": {
+          "n": 79,
+          "wins": 30,
+          "net": -6.985674,
+          "avg": -0.088426,
+          "pf": 0.7579,
+          "targets": 8,
+          "stops": 25,
+          "avgR": -0.12778
+        },
+        "stress": {
+          "n": 79,
+          "wins": 26,
+          "net": -15.982398,
+          "avg": -0.202309,
+          "pf": 0.5434,
+          "targets": 8,
+          "stops": 29,
+          "avgR": -0.24596
+        }
+      },
+      "btcDownFlat": {
+        "normal": {
+          "n": 189,
+          "wins": 80,
+          "net": -21.73137,
+          "avg": -0.114981,
+          "pf": 0.6788,
+          "targets": 18,
+          "stops": 46,
+          "avgR": -0.11915
+        },
+        "stress": {
+          "n": 189,
+          "wins": 71,
+          "net": -39.439218,
+          "avg": -0.208673,
+          "pf": 0.4875,
+          "targets": 15,
+          "stops": 49,
+          "avgR": -0.21753
+        }
+      },
+      "bothGates": {
+        "normal": {
+          "n": 131,
+          "wins": 52,
+          "net": -23.023135,
+          "avg": -0.175749,
+          "pf": 0.5194,
+          "targets": 6,
+          "stops": 32,
+          "avgR": -0.17575
+        },
+        "stress": {
+          "n": 131,
+          "wins": 44,
+          "net": -34.869082,
+          "avg": -0.266176,
+          "pf": 0.3644,
+          "targets": 6,
+          "stops": 35,
+          "avgR": -0.26743
+        }
+      },
+      "flowBuy": {
+        "normal": {
+          "n": 106,
+          "wins": 46,
+          "net": -13.000623,
+          "avg": -0.122647,
+          "pf": 0.6516,
+          "targets": 7,
+          "stops": 31,
+          "avgR": -0.14747
+        },
+        "stress": {
+          "n": 106,
+          "wins": 42,
+          "net": -23.278144,
+          "avg": -0.219605,
+          "pf": 0.4526,
+          "targets": 6,
+          "stops": 32,
+          "avgR": -0.24943
+        }
+      },
+      "flowSell": {
+        "normal": {
+          "n": 162,
+          "wins": 64,
+          "net": -15.716421,
+          "avg": -0.097015,
+          "pf": 0.7345,
+          "targets": 19,
+          "stops": 40,
+          "avgR": -0.10482
+        },
+        "stress": {
+          "n": 162,
+          "wins": 55,
+          "net": -32.143472,
+          "avg": -0.198416,
+          "pf": 0.5371,
+          "targets": 17,
+          "stops": 46,
+          "avgR": -0.21053
+        }
+      },
+      "trend": {
+        "normal": {
+          "n": 254,
+          "wins": 104,
+          "net": -26.064583,
+          "avg": -0.102616,
+          "pf": 0.7173,
+          "targets": 25,
+          "stops": 67,
+          "avgR": -0.11595
+        },
+        "stress": {
+          "n": 254,
+          "wins": 94,
+          "net": -50.656373,
+          "avg": -0.199435,
+          "pf": 0.5225,
+          "targets": 23,
+          "stops": 73,
+          "avgR": -0.21741
+        }
+      },
+      "sweep": {
+        "normal": {
+          "n": 14,
+          "wins": 6,
+          "net": -2.652461,
+          "avg": -0.189461,
+          "pf": 0.3877,
+          "targets": 1,
+          "stops": 4,
+          "avgR": -0.22588
+        },
+        "stress": {
+          "n": 14,
+          "wins": 3,
+          "net": -4.765243,
+          "avg": -0.340374,
+          "pf": 0.1904,
+          "targets": 0,
+          "stops": 5,
+          "avgR": -0.38022
+        }
+      },
+      "longFollow": {
+        "normal": {
+          "n": 768,
+          "wins": 225,
+          "net": -180.792697,
+          "avg": -0.235407,
+          "pf": 0.3875,
+          "targets": 53,
+          "stops": 249,
+          "avgR": -0.29876
+        },
+        "stress": {
+          "n": 768,
+          "wins": 188,
+          "net": -260.036755,
+          "avg": -0.33859,
+          "pf": 0.2616,
+          "targets": 49,
+          "stops": 282,
+          "avgR": -0.4013
+        }
+      },
+      "longReverse": {
+        "normal": {
+          "n": 768,
+          "wins": 307,
+          "net": -96.588595,
+          "avg": -0.125766,
+          "pf": 0.5983,
+          "targets": 55,
+          "stops": 204,
+          "avgR": -0.15334
+        },
+        "stress": {
+          "n": 768,
+          "wins": 249,
+          "net": -183.6272,
+          "avg": -0.239098,
+          "pf": 0.3804,
+          "targets": 45,
+          "stops": 239,
+          "avgR": -0.2781
+        }
+      },
+      "longBtcUp": {
+        "normal": {
+          "n": 582,
+          "wins": 171,
+          "net": -125.362354,
+          "avg": -0.215399,
+          "pf": 0.4006,
+          "targets": 37,
+          "stops": 163,
+          "avgR": -0.27612
+        },
+        "stress": {
+          "n": 582,
+          "wins": 142,
+          "net": -186.664799,
+          "avg": -0.32073,
+          "pf": 0.264,
+          "targets": 34,
+          "stops": 187,
+          "avgR": -0.38092
+        }
+      },
+      "longBtcDownFlat": {
+        "normal": {
+          "n": 186,
+          "wins": 54,
+          "net": -55.430343,
+          "avg": -0.298013,
+          "pf": 0.3557,
+          "targets": 16,
+          "stops": 86,
+          "avgR": -0.36961
+        },
+        "stress": {
+          "n": 186,
+          "wins": 46,
+          "net": -73.371956,
+          "avg": -0.394473,
+          "pf": 0.2554,
+          "targets": 15,
+          "stops": 95,
+          "avgR": -0.46506
+        }
+      }
+    }
+  }
+}

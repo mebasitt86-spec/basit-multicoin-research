@@ -1,0 +1,722 @@
+{
+  "earlier": {
+    "allShort": {
+      "normal6": {
+        "n": 125,
+        "net": -12.972716,
+        "wins": 50,
+        "targets": 11,
+        "stops": 33,
+        "avgR": -0.14886
+      },
+      "stress6": {
+        "n": 125,
+        "net": -24.589488,
+        "wins": 45,
+        "targets": 10,
+        "stops": 37,
+        "avgR": -0.24024
+      },
+      "normal32": {
+        "n": 125,
+        "net": 19.396956,
+        "wins": 60,
+        "targets": 52,
+        "stops": 62,
+        "avgR": 0.11304
+      },
+      "stress32": {
+        "n": 125,
+        "net": 10.14495,
+        "wins": 59,
+        "targets": 50,
+        "stops": 63,
+        "avgR": 0.03019
+      }
+    },
+    "strongShort": {
+      "normal6": {
+        "n": 79,
+        "net": -6.638204,
+        "wins": 33,
+        "targets": 5,
+        "stops": 18,
+        "avgR": -0.12986
+      },
+      "stress6": {
+        "n": 79,
+        "net": -14.272849,
+        "wins": 28,
+        "targets": 5,
+        "stops": 22,
+        "avgR": -0.22342
+      },
+      "normal32": {
+        "n": 79,
+        "net": 13.178638,
+        "wins": 38,
+        "targets": 33,
+        "stops": 39,
+        "avgR": 0.12131
+      },
+      "stress32": {
+        "n": 79,
+        "net": 7.133101,
+        "wins": 37,
+        "targets": 33,
+        "stops": 40,
+        "avgR": 0.03963
+      }
+    },
+    "weakShort": {
+      "normal6": {
+        "n": 46,
+        "net": -6.334512,
+        "wins": 17,
+        "targets": 6,
+        "stops": 15,
+        "avgR": -0.1815
+      },
+      "stress6": {
+        "n": 46,
+        "net": -10.316639,
+        "wins": 17,
+        "targets": 5,
+        "stops": 15,
+        "avgR": -0.26914
+      },
+      "normal32": {
+        "n": 46,
+        "net": 6.218318,
+        "wins": 22,
+        "targets": 19,
+        "stops": 23,
+        "avgR": 0.09884
+      },
+      "stress32": {
+        "n": 46,
+        "net": 3.011849,
+        "wins": 22,
+        "targets": 17,
+        "stops": 23,
+        "avgR": 0.01397
+      }
+    },
+    "btcDownFlat": {
+      "normal6": {
+        "n": 87,
+        "net": -17.797491,
+        "wins": 34,
+        "targets": 5,
+        "stops": 21,
+        "avgR": -0.21125
+      },
+      "stress6": {
+        "n": 87,
+        "net": -25.925524,
+        "wins": 30,
+        "targets": 4,
+        "stops": 24,
+        "avgR": -0.30271
+      },
+      "normal32": {
+        "n": 87,
+        "net": 1.335418,
+        "wins": 37,
+        "targets": 31,
+        "stops": 47,
+        "avgR": -0.00402
+      },
+      "stress32": {
+        "n": 87,
+        "net": -5.026384,
+        "wins": 36,
+        "targets": 31,
+        "stops": 48,
+        "avgR": -0.08098
+      }
+    },
+    "btcUp": {
+      "normal6": {
+        "n": 38,
+        "net": 4.824775,
+        "wins": 16,
+        "targets": 6,
+        "stops": 12,
+        "avgR": -0.00602
+      },
+      "stress6": {
+        "n": 38,
+        "net": 1.336036,
+        "wins": 15,
+        "targets": 6,
+        "stops": 13,
+        "avgR": -0.09721
+      },
+      "normal32": {
+        "n": 38,
+        "net": 18.061538,
+        "wins": 23,
+        "targets": 21,
+        "stops": 15,
+        "avgR": 0.38105
+      },
+      "stress32": {
+        "n": 38,
+        "net": 15.171334,
+        "wins": 23,
+        "targets": 19,
+        "stops": 15,
+        "avgR": 0.28471
+      }
+    },
+    "long": {
+      "normal6": {
+        "n": 349,
+        "net": -87.361985,
+        "wins": 95,
+        "targets": 33,
+        "stops": 116,
+        "avgR": -0.30049
+      },
+      "stress6": {
+        "n": 349,
+        "net": -122.921187,
+        "wins": 87,
+        "targets": 30,
+        "stops": 131,
+        "avgR": -0.39798
+      },
+      "normal32": {
+        "n": 349,
+        "net": -141.94266,
+        "wins": 83,
+        "targets": 79,
+        "stops": 264,
+        "avgR": -0.45458
+      },
+      "stress32": {
+        "n": 349,
+        "net": -177.842165,
+        "wins": 73,
+        "targets": 70,
+        "stops": 272,
+        "avgR": -0.54566
+      },
+      "reverse": {
+        "normal6": {
+          "n": 349,
+          "net": -30.155779,
+          "wins": 150,
+          "targets": 34,
+          "stops": 92,
+          "avgR": -0.09556
+        },
+        "stress6": {
+          "n": 349,
+          "net": -70.507529,
+          "wins": 120,
+          "targets": 29,
+          "stops": 106,
+          "avgR": -0.22541
+        },
+        "normal32": {
+          "n": 349,
+          "net": 54.042613,
+          "wins": 178,
+          "targets": 151,
+          "stops": 165,
+          "avgR": 0.15855
+        },
+        "stress32": {
+          "n": 349,
+          "net": 6.846063,
+          "wins": 162,
+          "targets": 137,
+          "stops": 182,
+          "avgR": -0.00668
+        }
+      }
+    }
+  },
+  "later": {
+    "allShort": {
+      "normal6": {
+        "n": 128,
+        "net": -13.568024,
+        "wins": 55,
+        "targets": 12,
+        "stops": 31,
+        "avgR": -0.09695
+      },
+      "stress6": {
+        "n": 128,
+        "net": -27.97396,
+        "wins": 47,
+        "targets": 10,
+        "stops": 34,
+        "avgR": -0.22186
+      },
+      "normal32": {
+        "n": 128,
+        "net": -4.298847,
+        "wins": 56,
+        "targets": 50,
+        "stops": 66,
+        "avgR": 0.00825
+      },
+      "stress32": {
+        "n": 128,
+        "net": -20.165805,
+        "wins": 51,
+        "targets": 45,
+        "stops": 73,
+        "avgR": -0.14979
+      }
+    },
+    "strongShort": {
+      "normal6": {
+        "n": 90,
+        "net": -10.778241,
+        "wins": 37,
+        "targets": 6,
+        "stops": 22,
+        "avgR": -0.12553
+      },
+      "stress6": {
+        "n": 90,
+        "net": -19.863805,
+        "wins": 31,
+        "targets": 6,
+        "stops": 23,
+        "avgR": -0.23183
+      },
+      "normal32": {
+        "n": 90,
+        "net": -2.425396,
+        "wins": 40,
+        "targets": 34,
+        "stops": 47,
+        "avgR": 0.00191
+      },
+      "stress32": {
+        "n": 90,
+        "net": -12.244807,
+        "wins": 37,
+        "targets": 31,
+        "stops": 50,
+        "avgR": -0.13541
+      }
+    },
+    "weakShort": {
+      "normal6": {
+        "n": 38,
+        "net": -2.789783,
+        "wins": 18,
+        "targets": 6,
+        "stops": 9,
+        "avgR": -0.02924
+      },
+      "stress6": {
+        "n": 38,
+        "net": -8.110155,
+        "wins": 16,
+        "targets": 4,
+        "stops": 11,
+        "avgR": -0.19826
+      },
+      "normal32": {
+        "n": 38,
+        "net": -1.873451,
+        "wins": 16,
+        "targets": 16,
+        "stops": 19,
+        "avgR": 0.02325
+      },
+      "stress32": {
+        "n": 38,
+        "net": -7.920998,
+        "wins": 14,
+        "targets": 14,
+        "stops": 23,
+        "avgR": -0.18383
+      }
+    },
+    "btcDownFlat": {
+      "normal6": {
+        "n": 90,
+        "net": -5.807575,
+        "wins": 41,
+        "targets": 10,
+        "stops": 21,
+        "avgR": -0.06159
+      },
+      "stress6": {
+        "n": 90,
+        "net": -14.705526,
+        "wins": 36,
+        "targets": 8,
+        "stops": 21,
+        "avgR": -0.17402
+      },
+      "normal32": {
+        "n": 90,
+        "net": -6.910015,
+        "wins": 37,
+        "targets": 33,
+        "stops": 49,
+        "avgR": -0.05199
+      },
+      "stress32": {
+        "n": 90,
+        "net": -17.942738,
+        "wins": 33,
+        "targets": 29,
+        "stops": 54,
+        "avgR": -0.21283
+      }
+    },
+    "btcUp": {
+      "normal6": {
+        "n": 38,
+        "net": -7.760449,
+        "wins": 14,
+        "targets": 2,
+        "stops": 10,
+        "avgR": -0.18069
+      },
+      "stress6": {
+        "n": 38,
+        "net": -13.268434,
+        "wins": 11,
+        "targets": 2,
+        "stops": 13,
+        "avgR": -0.33519
+      },
+      "normal32": {
+        "n": 38,
+        "net": 2.611168,
+        "wins": 19,
+        "targets": 17,
+        "stops": 17,
+        "avgR": 0.15091
+      },
+      "stress32": {
+        "n": 38,
+        "net": -2.223067,
+        "wins": 18,
+        "targets": 16,
+        "stops": 19,
+        "avgR": -0.00047
+      }
+    },
+    "long": {
+      "normal6": {
+        "n": 401,
+        "net": -86.266737,
+        "wins": 128,
+        "targets": 20,
+        "stops": 124,
+        "avgR": -0.28462
+      },
+      "stress6": {
+        "n": 401,
+        "net": -128.481647,
+        "wins": 100,
+        "targets": 19,
+        "stops": 142,
+        "avgR": -0.3933
+      },
+      "normal32": {
+        "n": 401,
+        "net": -104.262705,
+        "wins": 112,
+        "targets": 100,
+        "stops": 264,
+        "avgR": -0.33896
+      },
+      "stress32": {
+        "n": 401,
+        "net": -146.607093,
+        "wins": 101,
+        "targets": 90,
+        "stops": 280,
+        "avgR": -0.4432
+      },
+      "reverse": {
+        "normal6": {
+          "n": 401,
+          "net": -67.395832,
+          "wins": 149,
+          "targets": 18,
+          "stops": 110,
+          "avgR": -0.21278
+        },
+        "stress6": {
+          "n": 401,
+          "net": -112.059899,
+          "wins": 122,
+          "targets": 13,
+          "stops": 130,
+          "avgR": -0.33175
+        },
+        "normal32": {
+          "n": 401,
+          "net": -29.768009,
+          "wins": 165,
+          "targets": 136,
+          "stops": 220,
+          "avgR": -0.08061
+        },
+        "stress32": {
+          "n": 401,
+          "net": -87.259696,
+          "wins": 142,
+          "targets": 114,
+          "stops": 242,
+          "avgR": -0.25266
+        }
+      }
+    }
+  },
+  "all": {
+    "allShort": {
+      "normal6": {
+        "n": 253,
+        "net": -26.54074,
+        "wins": 105,
+        "targets": 23,
+        "stops": 64,
+        "avgR": -0.1226
+      },
+      "stress6": {
+        "n": 253,
+        "net": -52.563448,
+        "wins": 92,
+        "targets": 20,
+        "stops": 71,
+        "avgR": -0.23094
+      },
+      "normal32": {
+        "n": 253,
+        "net": 15.098109,
+        "wins": 116,
+        "targets": 102,
+        "stops": 128,
+        "avgR": 0.06002
+      },
+      "stress32": {
+        "n": 253,
+        "net": -10.020855,
+        "wins": 110,
+        "targets": 95,
+        "stops": 136,
+        "avgR": -0.06087
+      }
+    },
+    "strongShort": {
+      "normal6": {
+        "n": 169,
+        "net": -17.416445,
+        "wins": 70,
+        "targets": 11,
+        "stops": 40,
+        "avgR": -0.12755
+      },
+      "stress6": {
+        "n": 169,
+        "net": -34.136654,
+        "wins": 59,
+        "targets": 11,
+        "stops": 45,
+        "avgR": -0.2279
+      },
+      "normal32": {
+        "n": 169,
+        "net": 10.753242,
+        "wins": 78,
+        "targets": 67,
+        "stops": 86,
+        "avgR": 0.05772
+      },
+      "stress32": {
+        "n": 169,
+        "net": -5.111706,
+        "wins": 74,
+        "targets": 64,
+        "stops": 90,
+        "avgR": -0.05359
+      }
+    },
+    "weakShort": {
+      "normal6": {
+        "n": 84,
+        "net": -9.124295,
+        "wins": 35,
+        "targets": 12,
+        "stops": 24,
+        "avgR": -0.11262
+      },
+      "stress6": {
+        "n": 84,
+        "net": -18.426794,
+        "wins": 33,
+        "targets": 9,
+        "stops": 26,
+        "avgR": -0.23707
+      },
+      "normal32": {
+        "n": 84,
+        "net": 4.344867,
+        "wins": 38,
+        "targets": 35,
+        "stops": 42,
+        "avgR": 0.06465
+      },
+      "stress32": {
+        "n": 84,
+        "net": -4.909149,
+        "wins": 36,
+        "targets": 31,
+        "stops": 46,
+        "avgR": -0.07551
+      }
+    },
+    "btcDownFlat": {
+      "normal6": {
+        "n": 177,
+        "net": -23.605066,
+        "wins": 75,
+        "targets": 15,
+        "stops": 42,
+        "avgR": -0.13515
+      },
+      "stress6": {
+        "n": 177,
+        "net": -40.63105,
+        "wins": 66,
+        "targets": 12,
+        "stops": 45,
+        "avgR": -0.23728
+      },
+      "normal32": {
+        "n": 177,
+        "net": -5.574597,
+        "wins": 74,
+        "targets": 64,
+        "stops": 96,
+        "avgR": -0.02841
+      },
+      "stress32": {
+        "n": 177,
+        "net": -22.969122,
+        "wins": 69,
+        "targets": 60,
+        "stops": 102,
+        "avgR": -0.14802
+      }
+    },
+    "btcUp": {
+      "normal6": {
+        "n": 76,
+        "net": -2.935674,
+        "wins": 30,
+        "targets": 8,
+        "stops": 22,
+        "avgR": -0.09335
+      },
+      "stress6": {
+        "n": 76,
+        "net": -11.932398,
+        "wins": 26,
+        "targets": 8,
+        "stops": 26,
+        "avgR": -0.2162
+      },
+      "normal32": {
+        "n": 76,
+        "net": 20.672706,
+        "wins": 42,
+        "targets": 38,
+        "stops": 32,
+        "avgR": 0.26598
+      },
+      "stress32": {
+        "n": 76,
+        "net": 12.948267,
+        "wins": 41,
+        "targets": 35,
+        "stops": 34,
+        "avgR": 0.14212
+      }
+    },
+    "long": {
+      "normal6": {
+        "n": 750,
+        "net": -173.628722,
+        "wins": 223,
+        "targets": 53,
+        "stops": 240,
+        "avgR": -0.29201
+      },
+      "stress6": {
+        "n": 750,
+        "net": -251.402834,
+        "wins": 187,
+        "targets": 49,
+        "stops": 273,
+        "avgR": -0.39548
+      },
+      "normal32": {
+        "n": 750,
+        "net": -246.205365,
+        "wins": 195,
+        "targets": 179,
+        "stops": 528,
+        "avgR": -0.39276
+      },
+      "stress32": {
+        "n": 750,
+        "net": -324.449258,
+        "wins": 174,
+        "targets": 160,
+        "stops": 552,
+        "avgR": -0.49088
+      },
+      "reverse": {
+        "normal6": {
+          "n": 750,
+          "net": -97.551611,
+          "wins": 299,
+          "targets": 52,
+          "stops": 202,
+          "avgR": -0.15824
+        },
+        "stress6": {
+          "n": 750,
+          "net": -182.567428,
+          "wins": 242,
+          "targets": 42,
+          "stops": 236,
+          "avgR": -0.28226
+        },
+        "normal32": {
+          "n": 750,
+          "net": 24.274604,
+          "wins": 343,
+          "targets": 287,
+          "stops": 385,
+          "avgR": 0.03068
+        },
+        "stress32": {
+          "n": 750,
+          "net": -80.413633,
+          "wins": 304,
+          "targets": 251,
+          "stops": 424,
+          "avgR": -0.1382
+        }
+      }
+    }
+  }
+}

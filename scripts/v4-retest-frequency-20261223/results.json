@@ -1,0 +1,1371 @@
+{
+  "errors": {},
+  "summary": {
+    "CONFIRMED": {
+      "total": 15,
+      "states": {
+        "COMPARED": 15
+      },
+      "normal": {
+        "net": -1.862205,
+        "wins": 5,
+        "outcomes": {
+          "STOP": 4,
+          "TIME_6_BARS": 9,
+          "TARGET": 2
+        },
+        "sumR": -2.906067
+      },
+      "stress": {
+        "net": -3.183569,
+        "wins": 3,
+        "outcomes": {
+          "STOP": 4,
+          "TIME_6_BARS": 9,
+          "TARGET": 2
+        },
+        "sumR": -4.510001
+      }
+    },
+    "bearishCandle": {
+      "total": 16,
+      "states": {
+        "COMPARED": 15,
+        "AWAITING_6_COMPLETE_BARS": 1
+      },
+      "normal": {
+        "net": -6.069818,
+        "wins": 3,
+        "outcomes": {
+          "STOP": 8,
+          "TIME_6_BARS": 7
+        },
+        "sumR": -8.63284
+      },
+      "stress": {
+        "net": -7.52401,
+        "wins": 3,
+        "outcomes": {
+          "STOP": 9,
+          "TIME_6_BARS": 6
+        },
+        "sumR": -10.003548
+      }
+    },
+    "closeWithinLowerBand": {
+      "total": 3,
+      "states": {
+        "COMPARED": 3
+      },
+      "normal": {
+        "net": -0.668809,
+        "wins": 1,
+        "outcomes": {
+          "TIME_6_BARS": 3
+        },
+        "sumR": -0.850817
+      },
+      "stress": {
+        "net": -0.999986,
+        "wins": 0,
+        "outcomes": {
+          "TIME_6_BARS": 3
+        },
+        "sumR": -1.18405
+      }
+    },
+    "highReachedLevel": {
+      "total": 7,
+      "states": {
+        "COMPARED": 7
+      },
+      "normal": {
+        "net": -0.283847,
+        "wins": 4,
+        "outcomes": {
+          "TIME_6_BARS": 6,
+          "STOP": 1
+        },
+        "sumR": -0.228897
+      },
+      "stress": {
+        "net": -1.389621,
+        "wins": 3,
+        "outcomes": {
+          "TIME_6_BARS": 5,
+          "STOP": 2
+        },
+        "sumR": -1.786805
+      }
+    },
+    "volumePass": {
+      "total": 1,
+      "states": {
+        "COMPARED": 1
+      },
+      "normal": {
+        "net": 0.221831,
+        "wins": 1,
+        "outcomes": {
+          "TIME_6_BARS": 1
+        },
+        "sumR": 0.164319
+      },
+      "stress": {
+        "net": 0.12682,
+        "wins": 1,
+        "outcomes": {
+          "TIME_6_BARS": 1
+        },
+        "sumR": 0.093941
+      }
+    },
+    "single_failure_all": {
+      "total": 27,
+      "states": {
+        "COMPARED": 26,
+        "AWAITING_6_COMPLETE_BARS": 1
+      },
+      "normal": {
+        "net": -6.800644,
+        "wins": 9,
+        "outcomes": {
+          "STOP": 9,
+          "TIME_6_BARS": 17
+        },
+        "sumR": -9.548234
+      },
+      "stress": {
+        "net": -9.786797,
+        "wins": 7,
+        "outcomes": {
+          "STOP": 11,
+          "TIME_6_BARS": 15
+        },
+        "sumR": -12.880463
+      }
+    }
+  },
+  "rows": [
+    {
+      "coin": "RENDER",
+      "time": 1797903000000,
+      "processed": "2026-12-22T01:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.7314986909088053,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        1,
+        1.005,
+        0.997,
+        1.003
+      ],
+      "setupAtr": 0.007285926629031886,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.7626696218999929,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.819041225697416,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "DOGE",
+      "time": 1797903000000,
+      "processed": "2026-12-22T01:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.5959658418737523,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        0.04735,
+        0.04755,
+        0.04718,
+        0.04746
+      ],
+      "setupAtr": 0.00027614118767276604,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.6473891578155685,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.7035068649197148,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "XRP",
+      "time": 1797903000000,
+      "processed": "2026-12-22T01:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.5129070604552541,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        0.7509,
+        0.7539,
+        0.7494,
+        0.7522
+      ],
+      "setupAtr": 0.003808708978647834,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.5765692133789541,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.6325309447950008,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "SOL",
+      "time": 1797903000000,
+      "processed": "2026-12-22T01:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6941720921457817,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        57.53,
+        57.85,
+        57.4,
+        57.62
+      ],
+      "setupAtr": 0.39613441791704523,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.7307886589213473,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.7870900472564738,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "HBAR",
+      "time": 1797901200000,
+      "processed": "2026-12-22T01:00:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.5484489631943092,
+      "fail": [],
+      "ohlc": [
+        0.04487,
+        0.04487,
+        0.04466,
+        0.04472
+      ],
+      "setupAtr": 0.00024720994375130207,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.6069326412213059,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.6629612458407755,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "HBAR",
+      "time": 1797899400000,
+      "processed": "2026-12-22T00:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.5508242953460385,
+      "fail": [],
+      "ohlc": [
+        0.04506,
+        0.04511,
+        0.04488,
+        0.04488
+      ],
+      "setupAtr": 0.00024853378557832575,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.4366705191327398,
+        "netR": -0.7170817711863745,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.5475335318808598,
+        "netR": -0.8233734984852535,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "SUI",
+      "time": 1797897600000,
+      "processed": "2026-12-22T00:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6637290386469771,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        0.5598,
+        0.5602,
+        0.5569,
+        0.56
+      ],
+      "setupAtr": 0.0037489505099940713,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.30516431126918897,
+        "netR": -0.43287364859186467,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.41573769132379673,
+        "netR": -0.5461482130864096,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "SUI",
+      "time": 1797895800000,
+      "processed": "2026-12-21T23:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6696946248649646,
+      "fail": [
+        "highReachedLevel"
+      ],
+      "ohlc": [
+        0.5606,
+        0.5614,
+        0.5581,
+        0.5598
+      ],
+      "setupAtr": 0.0037834851646090023,
+      "group": "highReachedLevel",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.17996415114108866,
+        "netR": -0.2534520566830374,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.2902617871057985,
+        "netR": -0.37877965139190173,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "AVAX",
+      "time": 1797895800000,
+      "processed": "2026-12-21T23:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.49890472669579233,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        5.73,
+        5.742,
+        5.723,
+        5.734
+      ],
+      "setupAtr": 0.029346212184793396,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.2760200717276055,
+        "netR": -0.48889962790053665,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.6205094219123181,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "TRX",
+      "time": 1797886800000,
+      "processed": "2026-12-21T21:00:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.22300830085265058,
+      "fail": [],
+      "ohlc": [
+        0.2789,
+        0.2792,
+        0.2785,
+        0.2786
+      ],
+      "setupAtr": 0.0006152473666505235,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.07169446218173924,
+        "netR": 0.2174136105731174,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.03804891430575827,
+        "netR": -0.09878246153347814,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "TRX",
+      "time": 1797885000000,
+      "processed": "2026-12-21T20:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.22067696077852347,
+      "fail": [
+        "highReachedLevel"
+      ],
+      "ohlc": [
+        0.2792,
+        0.2792,
+        0.2786,
+        0.2788
+      ],
+      "setupAtr": 0.0006164202410082569,
+      "group": "highReachedLevel",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.017554925432461628,
+        "netR": 0.05356871934023337,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.09230768937927936,
+        "netR": -0.2409354033309136,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "XLM",
+      "time": 1797919200000,
+      "processed": "2026-12-22T06:00:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6151230043539292,
+      "fail": [],
+      "ohlc": [
+        0.1106,
+        0.1108,
+        0.1101,
+        0.1105
+      ],
+      "setupAtr": 0.0006781502213350223,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.6635918906765165,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.7197452831010506,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "BTC",
+      "time": 1797919200000,
+      "processed": "2026-12-22T06:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6499732734623684,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        44809.65,
+        45014.86,
+        44701.22,
+        44936.12
+      ],
+      "setupAtr": 290.4137524487456,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.6932621768762852,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.749480915911063,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "OP",
+      "time": 1797917400000,
+      "processed": "2026-12-22T05:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.79853992549926,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        0.0586,
+        0.059,
+        0.0583,
+        0.0588
+      ],
+      "setupAtr": 0.00045181389743922376,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.6065405059216765,
+        "netR": -0.738868904408067,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.7177776447480855,
+        "netR": -0.8180697655321068,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "APT",
+      "time": 1797915600000,
+      "processed": "2026-12-22T05:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6826318631516001,
+      "fail": [
+        "closeWithinLowerBand"
+      ],
+      "ohlc": [
+        0.3439,
+        0.3439,
+        0.3388,
+        0.3393
+      ],
+      "setupAtr": 0.0020866445202636368,
+      "group": "closeWithinLowerBand",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.43088106504356877,
+        "netR": -0.5975609473527623,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.5417313269473796,
+        "netR": -0.696898331724752,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "RENDER",
+      "time": 1797915600000,
+      "processed": "2026-12-22T05:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.745559496551627,
+      "fail": [
+        "closeWithinLowerBand"
+      ],
+      "ohlc": [
+        1.008,
+        1.008,
+        0.993,
+        0.996
+      ],
+      "setupAtr": 0.006843139707627606,
+      "group": "closeWithinLowerBand",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.0714417928912434,
+        "netR": 0.09222574599584955,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.038302140081667414,
+        "netR": -0.04608949413926569,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "PEPE",
+      "time": 1797915600000,
+      "processed": "2026-12-22T05:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.8874901049576321,
+      "fail": [
+        "closeWithinLowerBand"
+      ],
+      "ohlc": [
+        3.92e-06,
+        3.93e-06,
+        3.86e-06,
+        3.87e-06
+      ],
+      "setupAtr": 3.1603241451234286e-08,
+      "group": "closeWithinLowerBand",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.3093700014026857,
+        "netR": -0.3454815880716718,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.41995264417867373,
+        "netR": -0.4410624491537602,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "DOGE",
+      "time": 1797913800000,
+      "processed": "2026-12-22T04:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_SWEEP_RECLAIM_SHORT",
+      "atrPct": 0.5779967054018119,
+      "fail": [],
+      "ohlc": [
+        0.04807,
+        0.04815,
+        0.04793,
+        0.04795
+      ],
+      "setupAtr": 0.0002815455294894127,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.7574293729657096,
+        "netR": 1.1984945310679167,
+        "reason": "TARGET"
+      },
+      "stress": {
+        "pnl": 0.7044056747419385,
+        "netR": 1.0237445966557102,
+        "reason": "TARGET"
+      }
+    },
+    {
+      "coin": "NEAR",
+      "time": 1797912000000,
+      "processed": "2026-12-22T04:00:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.8189839109331076,
+      "fail": [],
+      "ohlc": [
+        2.154,
+        2.16,
+        2.142,
+        2.143
+      ],
+      "setupAtr": 0.017516273304473126,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 1.1315576683103417,
+        "netR": 1.351676683271597,
+        "reason": "TARGET"
+      },
+      "stress": {
+        "pnl": 1.0793579599776806,
+        "netR": 1.2077586763864503,
+        "reason": "TARGET"
+      }
+    },
+    {
+      "coin": "LTC",
+      "time": 1797908400000,
+      "processed": "2026-12-22T03:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_SWEEP_RECLAIM_SHORT",
+      "atrPct": 0.6661401896872597,
+      "fail": [
+        "highReachedLevel"
+      ],
+      "ohlc": [
+        41.99,
+        42.12,
+        41.86,
+        41.97
+      ],
+      "setupAtr": 0.28108511742803094,
+      "group": "highReachedLevel",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.34505915556717265,
+        "netR": 0.4880431359652424,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.23591784459233447,
+        "netR": 0.3090863027549478,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "DOGE",
+      "time": 1797946200000,
+      "processed": "2026-12-22T13:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6784362248301544,
+      "fail": [],
+      "ohlc": [
+        0.04728,
+        0.04739,
+        0.0471,
+        0.04719
+      ],
+      "setupAtr": 0.0003224735971509923,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.7173719313478929,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.7736437703331611,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "HBAR",
+      "time": 1797944400000,
+      "processed": "2026-12-22T13:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6187573327442611,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        0.04452,
+        0.04459,
+        0.04444,
+        0.04453
+      ],
+      "setupAtr": 0.0002851889972149442,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.2361513597270787,
+        "netR": 0.35421675856313733,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.1267701873892927,
+        "netR": 0.17537642623698385,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "SUI",
+      "time": 1797944400000,
+      "processed": "2026-12-22T13:00:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6873816498696601,
+      "fail": [],
+      "ohlc": [
+        0.5541,
+        0.5543,
+        0.5525,
+        0.5539
+      ],
+      "setupAtr": 0.00396182287852251,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.018981570983729806,
+        "netR": 0.02617368787440899,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.09087790174673024,
+        "netR": -0.11628577702030278,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "ADA",
+      "time": 1797944400000,
+      "processed": "2026-12-22T13:00:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.7228155071694,
+      "fail": [],
+      "ohlc": [
+        0.1239,
+        0.1239,
+        0.1233,
+        0.1237
+      ],
+      "setupAtr": 0.0009090553040892059,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.18440171503608652,
+        "netR": 0.24415107479778198,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.07490656793451166,
+        "netR": 0.09229124680074417,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "DOGE",
+      "time": 1797944400000,
+      "processed": "2026-12-22T13:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6820507553954999,
+      "fail": [
+        "highReachedLevel"
+      ],
+      "ohlc": [
+        0.04739,
+        0.04741,
+        0.04715,
+        0.04728
+      ],
+      "setupAtr": 0.0003272792584702992,
+      "group": "highReachedLevel",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.27529422230461637,
+        "netR": -0.3820497954132004,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.7768504596397445,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "APT",
+      "time": 1797942600000,
+      "processed": "2026-12-22T12:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.7488618961417786,
+      "fail": [],
+      "ohlc": [
+        0.3388,
+        0.3395,
+        0.3359,
+        0.3376
+      ],
+      "setupAtr": 0.0024457083584034597,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.2542008307308361,
+        "netR": -0.32672829529177483,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.36466196749003155,
+        "netR": -0.4370221568199974,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "ICP",
+      "time": 1797942600000,
+      "processed": "2026-12-22T12:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.7690439922384535,
+      "fail": [],
+      "ohlc": [
+        1.426,
+        1.428,
+        1.415,
+        1.421
+      ],
+      "setupAtr": 0.010768739370455234,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.3563024048426477,
+        "netR": -0.44812540076644947,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.4669884127649759,
+        "netR": -0.5484056282398944,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "NEAR",
+      "time": 1797942600000,
+      "processed": "2026-12-22T12:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.9767018053367417,
+      "fail": [],
+      "ohlc": [
+        2.117,
+        2.123,
+        2.1,
+        2.107
+      ],
+      "setupAtr": 0.02039288450294092,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.10869271273799815,
+        "netR": -0.11193530498033481,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.21883337863253194,
+        "netR": -0.21290150499581253,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "SHIB",
+      "time": 1797940800000,
+      "processed": "2026-12-22T12:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.7992619739916131,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        3.11e-06,
+        3.13e-06,
+        3.11e-06,
+        3.12e-06
+      ],
+      "setupAtr": 2.5316740787656643e-08,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.019451125335819996,
+        "netR": -0.023710456455084197,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.12939524323653648,
+        "netR": -0.1475667099617452,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "AAVE",
+      "time": 1797940800000,
+      "processed": "2026-12-22T12:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6826026368692639,
+      "fail": [
+        "highReachedLevel"
+      ],
+      "ohlc": [
+        91.5,
+        91.72,
+        91.4,
+        91.47
+      ],
+      "setupAtr": 0.6477902190169559,
+      "group": "highReachedLevel",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.45520832097174285,
+        "netR": 0.6312649937666253,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.34630960538446265,
+        "netR": 0.44548015991482565,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "SUI",
+      "time": 1797940800000,
+      "processed": "2026-12-22T12:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6968112935710452,
+      "fail": [
+        "highReachedLevel"
+      ],
+      "ohlc": [
+        0.5565,
+        0.5574,
+        0.555,
+        0.556
+      ],
+      "setupAtr": 0.003987676237813093,
+      "group": "highReachedLevel",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.17138006508455095,
+        "netR": 0.23372829395221367,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.06185623876234966,
+        "netR": 0.07834350020204903,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "LINK",
+      "time": 1797940800000,
+      "processed": "2026-12-22T12:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.6565841068986347,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        7.587,
+        7.626,
+        7.577,
+        7.618
+      ],
+      "setupAtr": 0.0500969293607332,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.29986846150369006,
+        "netR": 0.42910877636845746,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.19062762136854244,
+        "netR": 0.2524709097156734,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "XRP",
+      "time": 1797940800000,
+      "processed": "2026-12-22T12:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.5489845565595498,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        0.7439,
+        0.7462,
+        0.7437,
+        0.745
+      ],
+      "setupAtr": 0.0042122376345508535,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.16286581753183124,
+        "netR": 0.268187152377435,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.05332323920930305,
+        "netR": 0.08038918805750843,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "ARB",
+      "time": 1797939000000,
+      "processed": "2026-12-22T11:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.843038444033716,
+      "fail": [],
+      "ohlc": [
+        0.1015,
+        0.1016,
+        0.1007,
+        0.1007
+      ],
+      "setupAtr": 0.0008450119987682563,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.08059894469021524,
+        "netR": -0.09405675510365678,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.19067773613911337,
+        "netR": -0.20873375421840284,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "XRP",
+      "time": 1797939000000,
+      "processed": "2026-12-22T11:30:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.5663132071189638,
+      "fail": [],
+      "ohlc": [
+        0.7473,
+        0.748,
+        0.7437,
+        0.7438
+      ],
+      "setupAtr": 0.00420548668336246,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.15303576611555644,
+        "netR": -0.2460491601647888,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": -0.2632740943045052,
+        "netR": -0.3882903761190014,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "BNB",
+      "time": 1797960600000,
+      "processed": "2026-12-22T17:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.549159204160237,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        439.6,
+        441.3,
+        439.5,
+        440.6
+      ],
+      "setupAtr": 2.467256642263081,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.6074328779175417,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.6634625842713261,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "SOL",
+      "time": 1797960600000,
+      "processed": "2026-12-22T17:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.742230915951229,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        56.93,
+        57.26,
+        56.89,
+        57.02
+      ],
+      "setupAtr": 0.4273139196811903,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.7718066206981271,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.8281983480594076,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "ETH",
+      "time": 1797960600000,
+      "processed": "2026-12-22T17:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.7420042346364932,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        1459.08,
+        1467.06,
+        1457.07,
+        1462.35
+      ],
+      "setupAtr": 10.916906534838047,
+      "group": "bearishCandle",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.7716093132248885,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.8280006060310606,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "ETC",
+      "time": 1797958800000,
+      "processed": "2026-12-22T17:00:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.7962442759428038,
+      "fail": [
+        "highReachedLevel"
+      ],
+      "ohlc": [
+        4.78,
+        4.78,
+        4.74,
+        4.75
+      ],
+      "setupAtr": 0.03765403411553573,
+      "group": "highReachedLevel",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.8177914936741364,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.8742844993160213,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "XRP",
+      "time": 1797958800000,
+      "processed": "2026-12-22T17:00:00.000Z",
+      "reason": "CONFIRMED_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.5979145062726193,
+      "fail": [],
+      "ohlc": [
+        0.7394,
+        0.7394,
+        0.7359,
+        0.7363
+      ],
+      "setupAtr": 0.004464171010430315,
+      "group": "CONFIRMED",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": -0.6488721193813928,
+        "netR": -1.0,
+        "reason": "STOP"
+      },
+      "stress": {
+        "pnl": -0.704993092598668,
+        "netR": -1.0,
+        "reason": "STOP"
+      }
+    },
+    {
+      "coin": "NIGHT",
+      "time": 1797989400000,
+      "processed": "2026-12-23T01:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 1.7509566172355095,
+      "fail": [
+        "volumePass"
+      ],
+      "ohlc": [
+        0.03817,
+        0.03825,
+        0.03776,
+        0.03802
+      ],
+      "setupAtr": 0.000679230144786244,
+      "group": "volumePass",
+      "status": "COMPARED",
+      "normal": {
+        "pnl": 0.22183092134622154,
+        "netR": 0.16431920099720113,
+        "reason": "TIME_6_BARS"
+      },
+      "stress": {
+        "pnl": 0.12682016167062,
+        "netR": 0.09394086049675554,
+        "reason": "TIME_6_BARS"
+      }
+    },
+    {
+      "coin": "APT",
+      "time": 1798003800000,
+      "processed": "2026-12-23T05:30:00.000Z",
+      "reason": "WAIT_LEVEL_RETEST",
+      "policy": "V4_TREND_RECLAIM_SHORT",
+      "atrPct": 0.995859278483056,
+      "fail": [
+        "bearishCandle"
+      ],
+      "ohlc": [
+        0.3402,
+        0.3415,
+        0.3396,
+        0.341
+      ],
+      "setupAtr": 0.0035109478426754684,
+      "group": "bearishCandle",
+      "status": "AWAITING_6_COMPLETE_BARS"
+    }
+  ]
+}

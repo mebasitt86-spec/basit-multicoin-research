@@ -1,0 +1,352 @@
+{
+  "anchor": [
+    {
+      "m": 30,
+      "stats": {
+        "earlier:baseline": {
+          "signals": 77,
+          "admitted": 0,
+          "immediate": 0,
+          "recovered": 0,
+          "completed": 0,
+          "win": 0,
+          "stressWin": 0,
+          "stop": 0,
+          "target": 0,
+          "time": 0,
+          "net": 0,
+          "stress": 0,
+          "netR": 0,
+          "stressR": 0,
+          "funding5bpStressR": 0,
+          "reasons": {
+            "BASELINE_DENIED": 77
+          }
+        },
+        "earlier:priceOnly": {
+          "signals": 77,
+          "admitted": 20,
+          "immediate": 0,
+          "recovered": 20,
+          "completed": 20,
+          "win": 5,
+          "stressWin": 5,
+          "stop": 13,
+          "target": 1,
+          "time": 6,
+          "net": -1.959978428982774,
+          "stress": -2.7788841624059497,
+          "netR": -9.218601259086082,
+          "stressR": -10.180707347165017,
+          "funding5bpStressR": -10.998480857245287,
+          "reasons": {
+            "WINDOW_EXPIRED": 53,
+            "RECOVERED": 20,
+            "ANCHOR_TOUCHED_BEFORE_ENTRY": 4
+          }
+        },
+        "earlier:confirmedPullback": {
+          "signals": 77,
+          "admitted": 13,
+          "immediate": 0,
+          "recovered": 13,
+          "completed": 13,
+          "win": 4,
+          "stressWin": 3,
+          "stop": 9,
+          "target": 1,
+          "time": 3,
+          "net": -1.1458164721369914,
+          "stress": -1.6781433058017168,
+          "netR": -5.860376886619194,
+          "stressR": -6.493628573443788,
+          "funding5bpStressR": -6.878274005112233,
+          "reasons": {
+            "WINDOW_EXPIRED": 60,
+            "RECOVERED": 13,
+            "ANCHOR_TOUCHED_BEFORE_ENTRY": 4
+          }
+        },
+        "later:baseline": {
+          "signals": 59,
+          "admitted": 0,
+          "immediate": 0,
+          "recovered": 0,
+          "completed": 0,
+          "win": 0,
+          "stressWin": 0,
+          "stop": 0,
+          "target": 0,
+          "time": 0,
+          "net": 0,
+          "stress": 0,
+          "netR": 0,
+          "stressR": 0,
+          "funding5bpStressR": 0,
+          "reasons": {
+            "BASELINE_DENIED": 59
+          }
+        },
+        "later:priceOnly": {
+          "signals": 59,
+          "admitted": 8,
+          "immediate": 0,
+          "recovered": 8,
+          "completed": 8,
+          "win": 1,
+          "stressWin": 1,
+          "stop": 7,
+          "target": 1,
+          "time": 0,
+          "net": -1.2700131651843105,
+          "stress": -1.5927652672366222,
+          "netR": -5.579724205619328,
+          "stressR": -5.966280446536166,
+          "funding5bpStressR": -6.238932218113691,
+          "reasons": {
+            "WINDOW_EXPIRED": 51,
+            "RECOVERED": 8
+          }
+        },
+        "later:confirmedPullback": {
+          "signals": 59,
+          "admitted": 6,
+          "immediate": 0,
+          "recovered": 6,
+          "completed": 6,
+          "win": 1,
+          "stressWin": 1,
+          "stop": 5,
+          "target": 1,
+          "time": 0,
+          "net": -0.7279747900984165,
+          "stress": -0.970300813428939,
+          "netR": -3.4573608298597778,
+          "stressR": -3.8806725334312757,
+          "funding5bpStressR": -4.031870026512638,
+          "reasons": {
+            "WINDOW_EXPIRED": 53,
+            "RECOVERED": 6
+          }
+        }
+      }
+    },
+    {
+      "m": 60,
+      "stats": {
+        "earlier:baseline": {
+          "signals": 36,
+          "admitted": 6,
+          "immediate": 6,
+          "recovered": 0,
+          "completed": 6,
+          "win": 5,
+          "stressWin": 5,
+          "stop": 1,
+          "target": 0,
+          "time": 5,
+          "net": 2.0514097661011776,
+          "stress": 1.8075928182029928,
+          "netR": 3.5961567188894232,
+          "stressR": 2.9529762473654473,
+          "funding5bpStressR": 2.617676148240226,
+          "reasons": {
+            "BASELINE_DENIED": 30,
+            "IMMEDIATE": 6
+          }
+        },
+        "earlier:priceOnly": {
+          "signals": 36,
+          "admitted": 26,
+          "immediate": 6,
+          "recovered": 20,
+          "completed": 26,
+          "win": 12,
+          "stressWin": 12,
+          "stop": 9,
+          "target": 2,
+          "time": 15,
+          "net": 1.084704020027039,
+          "stress": 0.01649082053637857,
+          "netR": -0.4674957277539806,
+          "stressR": -2.365372591704033,
+          "funding5bpStressR": -3.7717889920890304,
+          "reasons": {
+            "RECOVERED": 20,
+            "WINDOW_EXPIRED": 10,
+            "IMMEDIATE": 6
+          }
+        },
+        "earlier:confirmedPullback": {
+          "signals": 36,
+          "admitted": 21,
+          "immediate": 6,
+          "recovered": 15,
+          "completed": 21,
+          "win": 12,
+          "stressWin": 12,
+          "stop": 7,
+          "target": 2,
+          "time": 12,
+          "net": 2.110998928964892,
+          "stress": 1.2510389822624515,
+          "netR": 2.5727839216726154,
+          "stressR": 0.8222002908806956,
+          "funding5bpStressR": -0.30048257514095233,
+          "reasons": {
+            "RECOVERED": 15,
+            "WINDOW_EXPIRED": 15,
+            "IMMEDIATE": 6
+          }
+        },
+        "later:baseline": {
+          "signals": 31,
+          "admitted": 0,
+          "immediate": 0,
+          "recovered": 0,
+          "completed": 0,
+          "win": 0,
+          "stressWin": 0,
+          "stop": 0,
+          "target": 0,
+          "time": 0,
+          "net": 0,
+          "stress": 0,
+          "netR": 0,
+          "stressR": 0,
+          "funding5bpStressR": 0,
+          "reasons": {
+            "BASELINE_DENIED": 31
+          }
+        },
+        "later:priceOnly": {
+          "signals": 31,
+          "admitted": 8,
+          "immediate": 0,
+          "recovered": 8,
+          "completed": 8,
+          "win": 2,
+          "stressWin": 1,
+          "stop": 5,
+          "target": 1,
+          "time": 2,
+          "net": -1.179051292491466,
+          "stress": -1.50342217040507,
+          "netR": -4.206859340214365,
+          "stressR": -4.704903629631764,
+          "funding5bpStressR": -4.9971085901154915,
+          "reasons": {
+            "WINDOW_EXPIRED": 23,
+            "RECOVERED": 8
+          }
+        },
+        "later:confirmedPullback": {
+          "signals": 31,
+          "admitted": 5,
+          "immediate": 0,
+          "recovered": 5,
+          "completed": 5,
+          "win": 0,
+          "stressWin": 0,
+          "stop": 4,
+          "target": 0,
+          "time": 1,
+          "net": -1.3845422732528319,
+          "stress": -1.586888989531368,
+          "netR": -4.739472753629062,
+          "stressR": -4.774118261193216,
+          "funding5bpStressR": -4.895229069391117,
+          "reasons": {
+            "WINDOW_EXPIRED": 25,
+            "ANCHOR_TOUCHED_BEFORE_ENTRY": 1,
+            "RECOVERED": 5
+          }
+        }
+      }
+    }
+  ],
+  "structure": {
+    "bars": 2980,
+    "first": "2026-10-19T22:00:00.000Z",
+    "last": "2026-12-20T23:30:00.000Z",
+    "matchedOverlap": 48,
+    "stats": {
+      "priorNovember:fixed": {
+        "signals": 274,
+        "admitted": 0,
+        "completed": 0,
+        "wins": 0,
+        "stressWins": 0,
+        "stops": 0,
+        "targets": 0,
+        "time": 0,
+        "net": 0,
+        "stress": 0,
+        "netR": 0,
+        "stressR": 0,
+        "funding5bpStressR": 0,
+        "states": {
+          "COST_REJECTED": 274
+        }
+      },
+      "priorNovember:structure": {
+        "signals": 274,
+        "admitted": 13,
+        "completed": 13,
+        "wins": 4,
+        "stressWins": 1,
+        "stops": 7,
+        "targets": 0,
+        "time": 6,
+        "net": -2.3551333926601377,
+        "stress": -2.9005941679302865,
+        "netR": -7.646322343035874,
+        "stressR": -8.204228792347507,
+        "funding5bpStressR": -9.119490664684779,
+        "states": {
+          "COST_REJECTED": 220,
+          "ADMITTED": 13,
+          "NO_OPPOSING_LEVEL": 41
+        }
+      },
+      "Nov30Dec20:fixed": {
+        "signals": 163,
+        "admitted": 0,
+        "completed": 0,
+        "wins": 0,
+        "stressWins": 0,
+        "stops": 0,
+        "targets": 0,
+        "time": 0,
+        "net": 0,
+        "stress": 0,
+        "netR": 0,
+        "stressR": 0,
+        "funding5bpStressR": 0,
+        "states": {
+          "COST_REJECTED": 163
+        }
+      },
+      "Nov30Dec20:structure": {
+        "signals": 163,
+        "admitted": 9,
+        "completed": 9,
+        "wins": 7,
+        "stressWins": 7,
+        "stops": 2,
+        "targets": 0,
+        "time": 7,
+        "net": 2.585859190956071,
+        "stress": 2.2220906843061075,
+        "netR": 6.288696905875597,
+        "stressR": 4.787646779347877,
+        "funding5bpStressR": 4.0535706979778166,
+        "states": {
+          "COST_REJECTED": 145,
+          "NO_OPPOSING_LEVEL": 9,
+          "ADMITTED": 9
+        }
+      }
+    }
+  }
+}

@@ -591,9 +591,9 @@ if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER){
 let v4OneMinutePullbackPaper=null,v4OneMinutePullbackPaperInitError=null;
 if(activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER){
  try{
-  v4OneMinutePullbackPaper=await new V4OneMinutePullbackPaper(process.env.DATA_DIR).init();
+  v4OneMinutePullbackPaper=await new V4OneMinutePullbackPaper(process.env.DATA_DIR,{entriesEnabled:false}).init();
   const paper=v4OneMinutePullbackPaper.snapshot(Date.now(),quoteObserver.quotes);
-  console.log("V4_1M_PULLBACK_PAPER_READY "+JSON.stringify({id:paper.id,entries:paper.entries,open:paper.openCount,closed:paper.exits,realizedNetUSDT:paper.realizedNetUSDT,risk:paper.risk,separateFromActiveV4:true,separateFromPaused10sLedger:true,paperOnly:true,realOrders:false}));
+  console.log("V4_1M_PULLBACK_PAPER_READY "+JSON.stringify({id:paper.id,entries:paper.entries,open:paper.openCount,closed:paper.exits,realizedNetUSDT:paper.realizedNetUSDT,risk:paper.risk,entriesEnabled:paper.entriesEnabled,entryPaused:paper.entryPaused,entryPauseReason:paper.entryPauseReason,separateFromActiveV4:true,separateFromPaused10sLedger:true,paperOnly:true,realOrders:false}));
  }catch(err){
   v4OneMinutePullbackPaperInitError=String(err?.message??err).slice(0,150);
   console.warn("V4_1M_PULLBACK_PAPER_INIT_WARNING "+v4OneMinutePullbackPaperInitError);
@@ -2281,7 +2281,7 @@ async function scanV4TenSecondResearch(){
    entriesCreated:false,ledgerModified:false,realOrders:false
   }));
   const fastPaper=v4OneMinutePullbackPaper?.snapshot(Date.now(),quoteObserver.quotes)??null;
-  console.log("V4_1M_PULLBACK_SCAN "+JSON.stringify({asOf:v4OneMinutePullbackResearchState.asOf,evaluated,marketsWithContext:v4OneMinutePullbackResearchState.marketsWithContext,barsScanned:v4OneMinutePullbackResearchState.barsScanned,longSignals:v4OneMinutePullbackResearchState.longSignals,shortSignals:v4OneMinutePullbackResearchState.shortSignals,paperEntries:fastPaper?.entries??0,paperOpen:fastPaper?.openCount??0,paperClosed:fastPaper?.exits??0,paperRealizedNetUSDT:fastPaper?.realizedNetUSDT??0,entriesCreated:true,activeV4LedgerModified:false,realOrders:false}));
+  console.log("V4_1M_PULLBACK_SCAN "+JSON.stringify({asOf:v4OneMinutePullbackResearchState.asOf,evaluated,marketsWithContext:v4OneMinutePullbackResearchState.marketsWithContext,barsScanned:v4OneMinutePullbackResearchState.barsScanned,longSignals:v4OneMinutePullbackResearchState.longSignals,shortSignals:v4OneMinutePullbackResearchState.shortSignals,paperEntries:fastPaper?.entries??0,paperOpen:fastPaper?.openCount??0,paperClosed:fastPaper?.exits??0,paperRealizedNetUSDT:fastPaper?.realizedNetUSDT??0,entriesCreated:fastPaper?.entriesEnabled===true,entriesEnabled:fastPaper?.entriesEnabled===true,entryPaused:fastPaper?.entryPaused??null,entryPauseReason:fastPaper?.entryPauseReason??null,activeV4LedgerModified:false,realOrders:false}));
  }
  return v4TenSecondResearchSnapshot(v4TenSecondResearchState);
 }
@@ -3301,7 +3301,7 @@ server.listen(PORT,HOST,()=>{
         setInterval(manageV4OneMinutePullbackPaper,1000).unref();
         const reportV4OneMinutePullbackPaper=()=>{
          const p=v4OneMinutePullbackPaper.snapshot(Date.now(),quoteObserver.quotes);
-         console.log("V4_1M_PULLBACK_PAPER_HEALTH "+JSON.stringify({entries:p.entries,open:p.openCount,closed:p.exits,realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,markedOpen:p.markedOpen,unpricedOpen:p.unpricedOpen,unrealizedIncludesAllOpen:p.unrealizedIncludesAllOpen,stats:p.stats,rejectionCounts:p.rejectionCounts,disabled:!p.enabled,recentClosed:p.closedTrades.slice(-8).map(t=>({coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,entryAt:t.entryAt,exitAt:t.exitAt,entryRevision:t.entryRevision??null,dataIntegrityRevision:t.dataIntegrityRevision??null,triggerAgeMs:t.triggerAgeMs??null,excursionEvidence:t.excursionEvidence??null})),openPositions:p.openPositions.map(t=>({coin:t.coin,side:t.sideName,unrealizedNetUSDT:t.unrealizedNetUSDT,markReason:t.markReason,stop:t.stop,target:t.target,entryAt:t.entryAt,dataIntegrityRevision:t.dataIntegrityRevision??null,triggerAgeMs:t.triggerAgeMs??null,excursionEvidence:t.excursionEvidence??null})),paperOnly:true,realOrders:false}));
+         console.log("V4_1M_PULLBACK_PAPER_HEALTH "+JSON.stringify({entries:p.entries,open:p.openCount,closed:p.exits,realizedNetUSDT:p.realizedNetUSDT,unrealizedNetUSDT:p.unrealizedNetUSDT,markedOpen:p.markedOpen,unpricedOpen:p.unpricedOpen,unrealizedIncludesAllOpen:p.unrealizedIncludesAllOpen,stats:p.stats,rejectionCounts:p.rejectionCounts,disabled:!p.enabled,entriesEnabled:p.entriesEnabled,entryPaused:p.entryPaused,entryPauseReason:p.entryPauseReason,recentClosed:p.closedTrades.slice(-8).map(t=>({coin:t.coin,side:t.sideName,reason:t.reason,netPnlUSDT:t.netPnlUSDT,entryAt:t.entryAt,exitAt:t.exitAt,entryRevision:t.entryRevision??null,dataIntegrityRevision:t.dataIntegrityRevision??null,triggerAgeMs:t.triggerAgeMs??null,excursionEvidence:t.excursionEvidence??null})),openPositions:p.openPositions.map(t=>({coin:t.coin,side:t.sideName,unrealizedNetUSDT:t.unrealizedNetUSDT,markReason:t.markReason,stop:t.stop,target:t.target,entryAt:t.entryAt,dataIntegrityRevision:t.dataIntegrityRevision??null,triggerAgeMs:t.triggerAgeMs??null,excursionEvidence:t.excursionEvidence??null})),paperOnly:true,realOrders:false}));
         };
         setTimeout(reportV4OneMinutePullbackPaper,45000).unref();
         setInterval(reportV4OneMinutePullbackPaper,60000).unref();

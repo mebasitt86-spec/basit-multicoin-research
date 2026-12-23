@@ -1,0 +1,8 @@
+import test from "node:test";import assert from "node:assert/strict";import {recoverySetup,failedRecoverySignals} from "./failed-recovery.js";
+const history=Array.from({length:8},(_,i)=>({o:100+i,h:102+i,l:99+i,c:101+i}));
+const correction={o:108,h:109,l:104,c:105};
+const recovery={o:105,h:107,l:101,c:106};
+test("failed recovery below known high differs from sweep",()=>{const s=recoverySetup(history,correction,recovery);assert.deepEqual(s,{side:-1,level:101,stop:107,anchor:109});assert.equal(recoverySetup(history,correction,{...recovery,h:110}),null);});
+test("long mirror uses same structure",()=>{const flip=b=>({o:300-b.o,h:300-b.l,l:300-b.h,c:300-b.c});const s=recoverySetup(history.map(flip),flip(correction),flip(recovery));assert.deepEqual(s,{side:1,level:199,stop:193,anchor:191});});
+test("only closed M15 history; later M1 break and no future leakage",()=>{const M=60000,rows=[...history,correction,recovery].flatMap((b,i)=>Array.from({length:15},(_,j)=>({t:(15*i+j)*M,...b,o:j===0?b.o:b.c})));rows.push({t:150*M,o:102,h:103,l:100,c:100.5});const sig=failedRecoverySignals(rows);assert.equal(sig.size,1);assert.equal(sig.get(150*M).side,-1);assert.equal(failedRecoverySignals(rows.slice(0,-1)).size,0);assert.equal(failedRecoverySignals(rows.filter(x=>x.t!==120*M)).size,0);});
+test("stop touched on confirmation minute invalidates candidate",()=>{const M=60000,rows=[...history,correction,recovery].flatMap((b,i)=>Array.from({length:15},(_,j)=>({t:(15*i+j)*M,...b,o:j===0?b.o:b.c})));rows.push({t:150*M,o:102,h:107,l:100,c:100.5});assert.equal(failedRecoverySignals(rows).size,0);});

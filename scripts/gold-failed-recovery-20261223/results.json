@@ -1,0 +1,60 @@
+[
+  {
+    "executionBps": 3,
+    "bars": 20160,
+    "candidates": 1,
+    "closed": 0,
+    "wins": 0,
+    "netR": 0,
+    "training": {
+      "trades": 0,
+      "wins": 0,
+      "losses": 0,
+      "netR": 0,
+      "profitFactor": null,
+      "expectancyR": null,
+      "maxDrawdownR": 0
+    },
+    "innerLater": {
+      "trades": 0,
+      "wins": 0,
+      "losses": 0,
+      "netR": 0,
+      "profitFactor": null,
+      "expectancyR": null,
+      "maxDrawdownR": 0
+    },
+    "rejected": {},
+    "censored": 0,
+    "trades": []
+  },
+  {
+    "executionBps": 7,
+    "bars": 20160,
+    "candidates": 1,
+    "closed": 0,
+    "wins": 0,
+    "netR": 0,
+    "training": {
+      "trades": 0,
+      "wins": 0,
+      "losses": 0,
+      "netR": 0,
+      "profitFactor": null,
+      "expectancyR": null,
+      "maxDrawdownR": 0
+    },
+    "innerLater": {
+      "trades": 0,
+      "wins": 0,
+      "losses": 0,
+      "netR": 0,
+      "profitFactor": null,
+      "expectancyR": null,
+      "maxDrawdownR": 0
+    },
+    "rejected": {},
+    "censored": 0,
+    "trades": []
+  }
+]

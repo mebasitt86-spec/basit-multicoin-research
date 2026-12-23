@@ -665,3 +665,24 @@ test("Spot leverage first baseline tolerates old saved rows without current exit
  assert.deepEqual(afterBaseline.events,[]);
 });
 
+
+test("verified explicit recipient resets only an unpaired predecessor poll offset once",async()=>{
+ const env=await setup({chatId:"",pairCode:"old-pair"});try{
+  env.notifier.state.offset=999999999;
+  env.notifier.state.seen={preserved:true};
+  await env.notifier.save();
+  const make=()=>new V4TelegramPaperAlerts({dir:env.dir,getSnapshot:()=>env.snapshot,
+   getBooks:()=>env.books,token:"87654321:AAExampleNewFakeBotTokenWithEnoughBytes",
+   chatId:"123456789",pairCode:"new-pair",fetchImpl:env.tg.fetch,clock:t});
+  const newBot=await make().init();
+  assert.equal(newBot.state.offset,0);
+  assert.equal(newBot.state.chatId,"123456789");
+  assert.deepEqual(newBot.state.seen,{preserved:true});
+  env.tg.updates.push({update_id:12,message:{chat:{id:123456789,type:"private"},text:"/test"}});
+  await newBot.tick();
+  assert.equal(env.tg.calls.find(c=>c.method==="getUpdates").data.offset,0);
+  assert.ok(env.tg.calls.some(c=>c.method==="sendMessage"&&c.data.text.includes("TEST DELIVERED")));
+  assert.equal(newBot.state.offset,13);
+  assert.equal((await make().init()).state.offset,13);
+ }finally{await env.cleanup();}
+});

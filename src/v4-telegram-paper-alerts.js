@@ -684,6 +684,8 @@ export class V4TelegramPaperAlerts {
   if(!this.state.firstConnectedSent){
    await this.send("✅ BASIT V4 PAPER notifications active for "+(snap?.coinsConfigured??snap?.coins?.length??ACTIVE_V4_COINS.length)+" crypto markets.\nFuture saved paper ENTRY, STOP/TP and EXIT events will be sent here. Existing trades were not replayed.\nNo real orders.");
    this.state.firstConnectedSent=true;await this.save();
+   console.log("V4_TELEGRAM_CONNECTION_ACK "+JSON.stringify({at:this.state.lastDeliveryAt,
+    markets:snap?.coinsConfigured??snap?.coins?.length??ACTIVE_V4_COINS.length,paperOnly:true,ordersEnabled:false}));
    return {baseline:true,events:0};
   }
   const sent=await this.deliverEvents(events,"V4");

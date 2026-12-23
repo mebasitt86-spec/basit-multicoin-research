@@ -1,0 +1,13 @@
+# V4 correlated opportunity and selection stability audit — 23 Dec 2026
+Research only, using the preceding broad regime audit's exact 31-market 500-bar signal replay, Nov 21–Dec 20 UTC. Reproduce `audit.mjs` then `compare-horizon.mjs` then `python concentration.py`. No additional price fetch required after the first two runs. 253 matched mature confirmed short opportunities; standardized next-open 1.7/3.1 ATR geometry and 10bps fee/19bps stressed execution per side. This is not the actual anchored production execution, portfolio simulation, independent validation, or an estimate of realizable profit.
+
+## Results
+* 132/253 signals (52.2%) shared a close boundary with other markets; 171 distinct boundaries, maximum 10 simultaneous short opportunities. Four-or-more clusters: 19 earlier, 21 later; net stress 32-bar -18.921039 and -5.309560 USDT respectively. A descriptive concentration finding, not an approved cap; excluding those clusters still gives -14.856245 USDT in the later half. Moderate clusters and singles changed from positive to negative.
+* Earlier-positive coins (minimum three earlier signals, positive mean stressed 32-bar R): BNB, NIGHT, XRP, BTC, ATOM, APT, UNI, SOL, RENDER, LTC, FIL. 59 earlier +28.105673; 58 later -9.832409. No coin whitelist justified.
+* Earlier-positive six-hour UTC windows (minimum ten earlier): 00:00–06:00 and 12:00–18:00. 62 earlier +21.599955, 70 later -15.596886. No hour/session gate justified.
+* Trend-reclaim short: 121 earlier +13.571921; 118 later -19.956019. Sweep-reclaim: 4 earlier -3.426971; 10 later -0.209786. Small sweep sample; no policy changes.
+* 7 positive, 18 negative, 5 zero signal-attribution days. Net stress 32-bar -10.020855; the Dec 4 entry-day alone contributed +32.726995, so excluding that day descriptively yields -42.747850. Outcomes assigned by signal day, not settlement day.
+* 20,000 circular two-day block bootstrap draws preserve same-day clusters and some adjacent-day dependence; mean R 2.5th/97.5th percentile [-0.35215, 0.23081], 31.94% positive. Illustrative resampling only; 30 days and reused exploratory sample are insufficient for reliable inference or a profit claim.
+
+## Decision
+Keep primary strategy and risk settings unchanged. Record simultaneous signal concentration in the frozen Dec 24–30 UTC validation cohort, preserving all existing gates and comparing 1, 2–3, and >=4 simultaneous confirmations without selecting markets or optimizing thresholds. Later results must remain descriptive, with no promotion on a small sample. Keep separate 1-minute challenger and metals research ledgers isolated from primary V4; actual retained paper ledger remains the authoritative observed outcome record.

@@ -509,6 +509,11 @@ export class V4TelegramPaperAlerts {
     throw Error("V4_TELEGRAM_CHAT_ID_INVALID");
    if(this.state.chatId&&String(this.state.chatId)!==this.explicitChatId)
     throw Error("V4_TELEGRAM_CHAT_ID_MISMATCH_REFUSE_AUTO_REPAIR");
+   // An explicitly verified private recipient can be adopted after an unpaired
+   // predecessor bot. Its persisted update offset must not acknowledge another
+   // bot's lower-numbered updates on the first poll. Reset once, before pairing.
+   // Trade event deduplication, baselines and all paper ledgers are untouched.
+   if(!this.state.chatId)this.state.offset=0;
    this.state.chatId=this.explicitChatId;
   }
   await this.save();

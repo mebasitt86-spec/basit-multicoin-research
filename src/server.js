@@ -2257,7 +2257,10 @@ async function scanV4TenSecondResearch(){
   if(oneMinuteDecision.side===-1)v4OneMinutePullbackResearchState.shortSignals++;
   if(oneMinuteDecision.side!==0){
    console.log("V4_1M_PULLBACK_SIGNAL "+JSON.stringify(oneMinuteRow));
-   if(v4OneMinutePullbackPaper){
+   if(v4OneMinutePullbackPaper&&process.env.V4_1M_ALLOW_NEW_ENTRIES!=="true"){
+    console.log("V4_1M_PULLBACK_ENTRY_PAUSED "+JSON.stringify({coin,side:oneMinuteDecision.side,reason:"NEGATIVE_FORWARD_EXPECTANCY_REVIEW",paperOnly:true,realOrders:false}));
+   }
+   if(v4OneMinutePullbackPaper&&process.env.V4_1M_ALLOW_NEW_ENTRIES==="true"){
     const paperResult=await v4OneMinutePullbackPaper.processDecision(coin,oneMinuteDecision,quote,contextBars,evaluatedAt);
     if(paperResult?.created)console.log("V4_1M_PULLBACK_PAPER_ENTRY "+JSON.stringify({coin,side:paperResult.position.sideName,policy:paperResult.position.policy,entry:paperResult.position.entry,qty:paperResult.position.qty,stop:paperResult.position.stop,target:paperResult.position.target,stressedNetR:paperResult.position.stressedNetR,riskBudgetUSDT:paperResult.position.riskBudgetUSDT,entryRevision:paperResult.position.entryRevision,dataIntegrityRevision:paperResult.position.dataIntegrityRevision??null,triggerAgeMs:paperResult.position.triggerAgeMs??null,contextContiguousBars:paperResult.position.contextContiguousBars??null,entryChaseR:paperResult.position.entryChaseR,contextAt:paperResult.position.contextAt,setupBarAt:paperResult.position.setupBarAt,separateFromActiveV4:true,separateFromPaused10sLedger:true,paperOnly:true,realOrders:false}));
     else if(paperResult?.reason&&paperResult.reason!=="DUPLICATE_OR_INVALID_SIGNAL_BAR")console.log("V4_1M_PULLBACK_PAPER_REJECT "+JSON.stringify({coin,side:oneMinuteDecision.side,policy:oneMinuteDecision.policy,reason:paperResult.reason,details:paperResult,paperOnly:true,realOrders:false}));

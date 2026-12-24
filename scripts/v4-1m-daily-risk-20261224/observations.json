@@ -1,0 +1,650 @@
+[
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1797793952910,
+    "exitAt": 1797798884809,
+    "net": -0.13208343984913665,
+    "risk": 0.22492782643562104,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "LONG",
+    "entryAt": 1797793452840,
+    "exitAt": 1797798853806,
+    "net": -0.09353682900417896,
+    "risk": 0.22492782643562104,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SOL",
+    "side": "LONG",
+    "entryAt": 1797786881833,
+    "exitAt": 1797789434557,
+    "net": -0.12999455712190883,
+    "risk": 0.22495707521097347,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SOL",
+    "side": "LONG",
+    "entryAt": 1797774639838,
+    "exitAt": 1797775205089,
+    "net": -0.13548362252517798,
+    "risk": 0.22498755902604162,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SOL",
+    "side": "LONG",
+    "entryAt": 1797773419729,
+    "exitAt": 1797774039920,
+    "net": -0.13549629647446318,
+    "risk": 0.22504740452017907,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "LONG",
+    "entryAt": 1797773009710,
+    "exitAt": 1797774313946,
+    "net": -0.13048367746983966,
+    "risk": 0.22504740452017907,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "LONG",
+    "entryAt": 1797769399253,
+    "exitAt": 1797772184312,
+    "net": 0.2106867563513799,
+    "risk": 0.225,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797895818670,
+    "exitAt": 1797896728824,
+    "net": -0.13081371824230653,
+    "risk": 0.22460967650861072,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797895818615,
+    "exitAt": 1797896752827,
+    "net": -0.13028588855523085,
+    "risk": 0.22460967650861072,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797888978229,
+    "exitAt": 1797890522063,
+    "net": -0.13305712730362038,
+    "risk": 0.22463961436225402,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797885618146,
+    "exitAt": 1797886501586,
+    "net": -0.13922220635270222,
+    "risk": 0.22470098737003688,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797883392699,
+    "exitAt": 1797887208650,
+    "net": -0.1335467171268624,
+    "risk": 0.22470098737003688,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797879829834,
+    "exitAt": 1797880332120,
+    "net": -0.13071150283510496,
+    "risk": 0.22474760208554967,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797877229651,
+    "exitAt": 1797882629808,
+    "net": -0.07646501055501967,
+    "risk": 0.22473882625290506,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797873149558,
+    "exitAt": 1797878549915,
+    "net": 0.05744834545789077,
+    "risk": 0.22473882625290506,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BNB",
+    "side": "SHORT",
+    "entryAt": 1797872969561,
+    "exitAt": 1797878369896,
+    "net": -0.018444644815245218,
+    "risk": 0.22473882625290506,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797870329495,
+    "exitAt": 1797871501931,
+    "net": -0.12995597767860756,
+    "risk": 0.2247680663478827,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797863356444,
+    "exitAt": 1797865222155,
+    "net": -0.13031653496019896,
+    "risk": 0.2247973875682488,
+    "rev": "legacy"
+  },
+  {
+    "coin": "XRP",
+    "side": "SHORT",
+    "entryAt": 1797856714378,
+    "exitAt": 1797862114865,
+    "net": 0.05767619183162504,
+    "risk": 0.22479235842416087,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797854954035,
+    "exitAt": 1797860354630,
+    "net": -0.03532444032971654,
+    "risk": 0.2248097045974813,
+    "rev": "legacy"
+  },
+  {
+    "coin": "XRP",
+    "side": "SHORT",
+    "entryAt": 1797850453313,
+    "exitAt": 1797855853644,
+    "net": -0.07709410364631705,
+    "risk": 0.2248097045974813,
+    "rev": "legacy"
+  },
+  {
+    "coin": "TRX",
+    "side": "SHORT",
+    "entryAt": 1797842201816,
+    "exitAt": 1797847601965,
+    "net": -0.07828977083139704,
+    "risk": 0.22482731979591836,
+    "rev": "legacy"
+  },
+  {
+    "coin": "TRX",
+    "side": "SHORT",
+    "entryAt": 1797821738637,
+    "exitAt": 1797827139276,
+    "net": -0.08541460488441772,
+    "risk": 0.22484653808201735,
+    "rev": "legacy"
+  },
+  {
+    "coin": "TRX",
+    "side": "SHORT",
+    "entryAt": 1797815035934,
+    "exitAt": 1797819285679,
+    "net": -0.13566130271876065,
+    "risk": 0.22487706187512904,
+    "rev": "legacy"
+  },
+  {
+    "coin": "DOGE",
+    "side": "LONG",
+    "entryAt": 1797983788342,
+    "exitAt": 1797984334339,
+    "net": -0.15660179428729207,
+    "risk": 0.22412675976416538,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BNB",
+    "side": "LONG",
+    "entryAt": 1797979997504,
+    "exitAt": 1797980970825,
+    "net": -0.13171512304796715,
+    "risk": 0.22415639566685114,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SUI",
+    "side": "SHORT",
+    "entryAt": 1797966567365,
+    "exitAt": 1797969201242,
+    "net": -0.1364836465967192,
+    "risk": 0.2241871044873354,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SUI",
+    "side": "SHORT",
+    "entryAt": 1797962806522,
+    "exitAt": 1797963976214,
+    "net": -0.13326741702196288,
+    "risk": 0.22427784035121628,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797962356378,
+    "exitAt": 1797964189235,
+    "net": -0.13081384061379375,
+    "risk": 0.22427784035121628,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797960015856,
+    "exitAt": 1797964761322,
+    "net": -0.13918924850148662,
+    "risk": 0.22427784035121628,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797950891046,
+    "exitAt": 1797951069141,
+    "net": -0.13089402528715727,
+    "risk": 0.2243072915069059,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SOL",
+    "side": "SHORT",
+    "entryAt": 1797947789004,
+    "exitAt": 1797948080449,
+    "net": -0.133717306074021,
+    "risk": 0.22439654627186148,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SOL",
+    "side": "SHORT",
+    "entryAt": 1797944617632,
+    "exitAt": 1797946123581,
+    "net": -0.13028467327740242,
+    "risk": 0.22442586032334888,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797944427550,
+    "exitAt": 1797948249629,
+    "net": -0.1321553325613577,
+    "risk": 0.22442586032334888,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797943217153,
+    "exitAt": 1797948080449,
+    "net": -0.13081520561165408,
+    "risk": 0.22442586032334888,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797940646181,
+    "exitAt": 1797941423127,
+    "net": -0.1333034266367682,
+    "risk": 0.22445585359434214,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BNB",
+    "side": "SHORT",
+    "entryAt": 1797921503228,
+    "exitAt": 1797924888663,
+    "net": -0.1322702774077863,
+    "risk": 0.22446218105920487,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797921503223,
+    "exitAt": 1797924904665,
+    "net": -0.13170985646588002,
+    "risk": 0.22446218105920487,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797919272582,
+    "exitAt": 1797920131148,
+    "net": -0.13067151480849637,
+    "risk": 0.22449158215003678,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797918432293,
+    "exitAt": 1797923070080,
+    "net": 0.17390020878303525,
+    "risk": 0.22449158215003678,
+    "rev": "legacy"
+  },
+  {
+    "coin": "XRP",
+    "side": "SHORT",
+    "entryAt": 1797918382263,
+    "exitAt": 1797923782385,
+    "net": 0.06257646830415553,
+    "risk": 0.22449158215003678,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SOL",
+    "side": "SHORT",
+    "entryAt": 1797918342258,
+    "exitAt": 1797923742381,
+    "net": -0.0006186092700958615,
+    "risk": 0.22449158215003678,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "SHORT",
+    "entryAt": 1797903739385,
+    "exitAt": 1797904136980,
+    "net": -0.13341720876512583,
+    "risk": 0.22455092909708127,
+    "rev": "legacy"
+  },
+  {
+    "coin": "ETH",
+    "side": "SHORT",
+    "entryAt": 1797903079316,
+    "exitAt": 1797904066930,
+    "net": -0.1303470003215429,
+    "risk": 0.22455092909708127,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798067722448,
+    "exitAt": 1798073122637,
+    "net": -0.10148306760855212,
+    "risk": 0.22390511952794212,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BNB",
+    "side": "LONG",
+    "entryAt": 1798067662451,
+    "exitAt": 1798073062617,
+    "net": -0.0723398519172404,
+    "risk": 0.22390511952794212,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798057758356,
+    "exitAt": 1798060003272,
+    "net": -0.1350663267185709,
+    "risk": 0.22394510192962885,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "TRX",
+    "side": "LONG",
+    "entryAt": 1798054426523,
+    "exitAt": 1798059827244,
+    "net": -0.042633236333559484,
+    "risk": 0.22394957937967583,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798051585434,
+    "exitAt": 1798056986156,
+    "net": -0.013311006427040015,
+    "risk": 0.22394957937967583,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BNB",
+    "side": "LONG",
+    "entryAt": 1798050635073,
+    "exitAt": 1798056035678,
+    "net": -0.00658877155964787,
+    "risk": 0.22394957937967583,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BNB",
+    "side": "LONG",
+    "entryAt": 1798029953892,
+    "exitAt": 1798031824767,
+    "net": -0.13376127201663346,
+    "risk": 0.22400927799245698,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798027873362,
+    "exitAt": 1798032010806,
+    "net": -0.13156589589954348,
+    "risk": 0.22400927799245698,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798020732518,
+    "exitAt": 1798024518032,
+    "net": -0.13108298644538524,
+    "risk": 0.2240387716644072,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798016301283,
+    "exitAt": 1798018098108,
+    "net": -0.13171050611742113,
+    "risk": 0.22406840652828364,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798005935669,
+    "exitAt": 1798011335742,
+    "net": -0.023432157712059688,
+    "risk": 0.22407367876376882,
+    "rev": "legacy"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1797999973202,
+    "exitAt": 1798005373877,
+    "net": -0.0793137630306368,
+    "risk": 0.22409152436045074,
+    "rev": "legacy"
+  },
+  {
+    "coin": "SOL",
+    "side": "LONG",
+    "entryAt": 1798097472815,
+    "exitAt": null,
+    "net": null,
+    "risk": 0.2236944927599458,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "XRP",
+    "side": "LONG",
+    "entryAt": 1798097292866,
+    "exitAt": null,
+    "net": null,
+    "risk": 0.2236944927599458,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BNB",
+    "side": "LONG",
+    "entryAt": 1798096872813,
+    "exitAt": null,
+    "net": null,
+    "risk": 0.2236944927599458,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "ETH",
+    "side": "LONG",
+    "entryAt": 1798096872807,
+    "exitAt": null,
+    "net": null,
+    "risk": 0.2236944927599458,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798096042087,
+    "exitAt": null,
+    "net": null,
+    "risk": 0.22371333392133727,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "SOL",
+    "side": "LONG",
+    "entryAt": 1798093821576,
+    "exitAt": 1798094250509,
+    "net": -0.12983472644298522,
+    "risk": 0.22376765151738806,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "ETH",
+    "side": "LONG",
+    "entryAt": 1798091499243,
+    "exitAt": 1798094866868,
+    "net": -0.13086883666158672,
+    "risk": 0.22379821662721128,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798091499236,
+    "exitAt": 1798092121049,
+    "net": -0.13584493254755595,
+    "risk": 0.22379821662721128,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "XRP",
+    "side": "LONG",
+    "entryAt": 1798090968777,
+    "exitAt": 1798096368880,
+    "net": -0.08373849507310693,
+    "risk": 0.22379821662721128,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BNB",
+    "side": "LONG",
+    "entryAt": 1798089768219,
+    "exitAt": 1798095169141,
+    "net": 0.019292025100836052,
+    "risk": 0.223779487173732,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "ETH",
+    "side": "LONG",
+    "entryAt": 1798084697672,
+    "exitAt": 1798090098627,
+    "net": 0.0515704932879561,
+    "risk": 0.22379222897410886,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798084397543,
+    "exitAt": 1798089798542,
+    "net": 0.03167152217558398,
+    "risk": 0.22379222897410886,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BNB",
+    "side": "LONG",
+    "entryAt": 1798080506358,
+    "exitAt": 1798082477118,
+    "net": -0.13338284414040266,
+    "risk": 0.2238660093710488,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "TRX",
+    "side": "LONG",
+    "entryAt": 1798079716135,
+    "exitAt": 1798085116254,
+    "net": -0.056630223897211236,
+    "risk": 0.2238660093710488,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "SOL",
+    "side": "LONG",
+    "entryAt": 1798078155554,
+    "exitAt": 1798081429662,
+    "net": -0.1305408728935898,
+    "risk": 0.2238660093710488,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  },
+  {
+    "coin": "BTC",
+    "side": "LONG",
+    "entryAt": 1798076654498,
+    "exitAt": 1798082054842,
+    "net": -0.06398915825464734,
+    "risk": 0.2238660093710488,
+    "rev": "V4_1M_CONTIGUOUS_TRIGGER_20261222"
+  }
+]

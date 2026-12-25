@@ -201,7 +201,7 @@ export class ActiveRegimeV4Paper{
    if(!slot.allowed)
     return denyEntry(slot.reason,[-1,1].includes(side));
    preflightAdmission=v4EntryAdmissionForSlot(profile,slot);
-   if([-1,1].includes(side))preflightAdmission=applyV4LossDefense(preflightAdmission,this.lossDefense(now));
+   if([-1,1].includes(side))preflightAdmission=applyV4LossDefense(preflightAdmission,this.lossDefense(now),book.pendingSignalPolicy);
   }
   const check=book.position?
    applySpotPaperExit(book,quote,costs,now,limits):
@@ -246,7 +246,7 @@ export class ActiveRegimeV4Paper{
      return denyEntry(committedSlot.reason,
       [-1,1].includes(Number(current.pendingSignal)),current);
     committedAdmission=v4EntryAdmissionForSlot(d.profiles[coin],committedSlot);
-    if([-1,1].includes(Number(current.pendingSignal))){committedDefense=v4LossDefense(d.books,now);committedAdmission=applyV4LossDefense(committedAdmission,committedDefense);}
+    if([-1,1].includes(Number(current.pendingSignal))){committedDefense=v4LossDefense(d.books,now);committedAdmission=applyV4LossDefense(committedAdmission,committedDefense,current.pendingSignalPolicy);}
    }
    const r=current.position?
     applySpotPaperExit(current,quote,costs,now,limits):
@@ -275,6 +275,11 @@ export class ActiveRegimeV4Paper{
     const evidence={version:committedDefense.version,mode:committedDefense.mode,riskPct:committedAdmission.profile.riskPct,maxExposurePct:committedAdmission.profile.maxExposurePct,lossStreak:committedDefense.lossStreak};
     r.position.lossDefense=evidence;r.book.position.lossDefense=evidence;
     const event=r.book.events?.at(-1);if(event?.type==="PAPER_ENTRY")event.lossDefense=evidence;
+    if(committedAdmission.policyRiskContainment){
+     const containment=structuredClone(committedAdmission.policyRiskContainment);
+     r.position.policyRiskContainment=containment;r.book.position.policyRiskContainment=containment;
+     if(event?.type==="PAPER_ENTRY")event.policyRiskContainment=containment;
+    }
    }
    if(committedSlot?.pilot&&r.position){
     // Only a fresh, cost-qualified observed quote can save a pilot entry.
@@ -298,6 +303,7 @@ export class ActiveRegimeV4Paper{
     policy:r.trade?.signalPolicy??r.position?.signalPolicy??null,
     experimentalPilot:r.position?.experimentalPilot??r.trade?.experimentalPilot??null,
     sweepShortQualityShadow:r.position?.sweepShortQualityShadow??r.trade?.sweepShortQualityShadow??null,
+    policyRiskContainment:r.position?.policyRiskContainment??r.trade?.policyRiskContainment??null,
     independentV4:true,liveOrders:false};
   });
  }

@@ -57,6 +57,7 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     frequencyChallenger:p.frequencyChallenger??null,
     ...(p.universeExpansion?{universeExpansion:structuredClone(p.universeExpansion)}:{}),
     ...(p.sweepShortQualityShadow?{sweepShortQualityShadow:structuredClone(p.sweepShortQualityShadow)}:{}),
+    ...(p.policyRiskContainment?{policyRiskContainment:structuredClone(p.policyRiskContainment)}:{}),
     // Observed exit does not prove the saved entry was quote-driven.
     entryExecutionSource:p.entryQuoteSource==="OBSERVED_SPOT_BOOK"?
       "OBSERVED_SPOT_BOOK":"LEGACY_OR_UNVERIFIED_ENTRY",

@@ -67,6 +67,7 @@ export function advancePaper(current, bars, profile, assumptions={}, options={})
       ...(p.entryPlan?{entryPlan:structuredClone(p.entryPlan),entryDelayMs:p.entryDelayMs??null}:{}),
       ...(p.experimentalPilot?{experimentalPilot:structuredClone(p.experimentalPilot)}:{}),
       ...(p.frequencyChallenger?{frequencyChallenger:structuredClone(p.frequencyChallenger)}:{}),
+      ...(p.policyRiskContainment?{policyRiskContainment:structuredClone(p.policyRiskContainment)}:{}),
       ...(quoteDriven?{executionSource:"CLOSED_SPOT_OHLC_FALLBACK",simulated:true}:{} ),
       feeAwareRiskSizing:p.feeAwareRiskSizing===true,
       riskBudgetUSDT:p.feeAwareRiskSizing===true?Number(p.riskBudgetUSDT):null,

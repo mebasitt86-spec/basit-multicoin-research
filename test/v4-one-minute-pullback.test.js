@@ -369,3 +369,53 @@ test("integrity revision cohort is separate from entry revision, without relabel
   assert.equal(original.realizedNetUSDT,snap.realizedNetUSDT);
  });
 });
+
+test("entry-only pause preserves ledger and rejects fresh candidates without replay",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const e=await new V4OneMinutePullbackPaper(dir,{entriesEnabled:false}).init();
+  const before=e.snapshot(f.now);
+  assert.equal(before.enabled,true);
+  assert.equal(before.entriesEnabled,false);
+  assert.equal(before.entryPaused,true);
+  assert.equal(before.entryPauseReason,"V4_1M_NEGATIVE_FORWARD_EVIDENCE_20261223");
+  const r=await e.processDecision("BTC",decision,quote(f.now),ctx,f.now);
+  assert.equal(r.created,false);assert.equal(r.reason,before.entryPauseReason);
+  const after=e.snapshot(f.now);
+  assert.equal(after.entries,0);assert.equal(after.openCount,0);
+  assert.equal(after.exits,0);assert.equal(after.equity,before.equity);
+  assert.equal(after.signals,1);assert.equal(after.rejectionCounts[before.entryPauseReason],1);
+  const restored=await new V4OneMinutePullbackPaper(dir,{entriesEnabled:true}).init();
+  const replay=await restored.processDecision("BTC",decision,quote(f.now),ctx,f.now);
+  assert.equal(replay.reason,"DUPLICATE_OR_INVALID_SIGNAL_BAR");
+  assert.equal(restored.snapshot(f.now).entries,0);
+ });
+});
+
+test("paused entry admission leaves already saved paper position and natural STOP exit intact",async()=>{
+ await withDir(async dir=>{
+  const f=marketBars(),{ctx,decision}=candidate(f);
+  const initial=await new V4OneMinutePullbackPaper(dir).init();
+  const entered=await initial.processDecision("BTC",decision,quote(f.now),ctx,f.now);
+  assert.equal(entered.created,true);
+  const pre=initial.snapshot(f.now);
+  const paused=await new V4OneMinutePullbackPaper(dir,{entriesEnabled:false}).init();
+  const after=paused.snapshot(f.now);
+  assert.equal(after.entries,pre.entries);assert.equal(after.openCount,1);
+  assert.equal(after.equity,pre.equity);assert.equal(after.openPositions[0].entry,entered.position.entry);
+  const alt={...quote(f.now),coin:"ETH",symbol:"ETHUSDT"};
+  const denied=await paused.processDecision("ETH",decision,alt,ctx,f.now);
+  assert.equal(denied.reason,"V4_1M_NEGATIVE_FORWARD_EVIDENCE_20261223");
+  assert.equal(paused.snapshot(f.now).openCount,1);
+  const at=f.now+1000, bid=entered.position.stop-1;
+  const out=await paused.observeQuotes(new Map([["BTC",quote(at,{bid,ask:bid+.1})]]),at);
+  assert.equal(out.closed.length,1);assert.equal(out.closed[0].reason,"STOP");
+  assert.ok(out.closed[0].netPnlUSDT<0);
+  const reloaded=await new V4OneMinutePullbackPaper(dir,{entriesEnabled:false}).init();
+  const final=reloaded.snapshot(at);
+  assert.equal(final.entries,1);assert.equal(final.exits,1);assert.equal(final.openCount,0);
+  assert.equal(final.entryPaused,true);assert.equal(final.stats.losses,1);
+  assert.equal(final.realOrders,false);assert.equal(final.activeV4LedgerModified,false);
+  assert.ok(Math.abs(final.realizedNetUSDT-out.closed[0].netPnlUSDT)<1e-8);
+ });
+});

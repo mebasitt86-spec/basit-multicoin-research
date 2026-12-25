@@ -509,6 +509,11 @@ export class V4TelegramPaperAlerts {
     throw Error("V4_TELEGRAM_CHAT_ID_INVALID");
    if(this.state.chatId&&String(this.state.chatId)!==this.explicitChatId)
     throw Error("V4_TELEGRAM_CHAT_ID_MISMATCH_REFUSE_AUTO_REPAIR");
+   // An explicitly verified private recipient can be adopted after an unpaired
+   // predecessor bot. Its persisted update offset must not acknowledge another
+   // bot's lower-numbered updates on the first poll. Reset once, before pairing.
+   // Trade event deduplication, baselines and all paper ledgers are untouched.
+   if(!this.state.chatId)this.state.offset=0;
    this.state.chatId=this.explicitChatId;
   }
   await this.save();
@@ -679,6 +684,8 @@ export class V4TelegramPaperAlerts {
   if(!this.state.firstConnectedSent){
    await this.send("✅ BASIT V4 PAPER notifications active for "+(snap?.coinsConfigured??snap?.coins?.length??ACTIVE_V4_COINS.length)+" crypto markets.\nFuture saved paper ENTRY, STOP/TP and EXIT events will be sent here. Existing trades were not replayed.\nNo real orders.");
    this.state.firstConnectedSent=true;await this.save();
+   console.log("V4_TELEGRAM_CONNECTION_ACK "+JSON.stringify({at:this.state.lastDeliveryAt,
+    markets:snap?.coinsConfigured??snap?.coins?.length??ACTIVE_V4_COINS.length,paperOnly:true,ordersEnabled:false}));
    return {baseline:true,events:0};
   }
   const sent=await this.deliverEvents(events,"V4");

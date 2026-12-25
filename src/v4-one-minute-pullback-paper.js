@@ -16,6 +16,7 @@ const TARGET_R=3.2,MAX_HOLD_MS=90*60*1000;
 const MIN_NOTIONAL_USDT=5,MAX_SPREAD_BPS=18,MAX_QUOTE_AGE_MS=1500;
 // Independent forward hypothesis: never chase a trigger by more than a quarter of its modeled risk.
 const ENTRY_REVISION="V4_1M_ENTRY_INTEGRITY_20261221",MAX_CHASE_R=.25;
+const ENTRY_PAUSE_REASON="V4_1M_NEGATIVE_FORWARD_EVIDENCE_20261223";
 const EXCURSION_REVISION="V4_1M_OBSERVED_QUOTE_EXCURSIONS_20261222";
 const excursionKey=p=>[p.coin,p.entryAt,p.entryQuoteAt].join("|");
 const newExcursion=(p,startedAtEntry)=>({revision:EXCURSION_REVISION,
@@ -66,10 +67,10 @@ function pnlAtExit(side,qty,entry,rawExit,exitSlipBps=EXIT_STRESS_SLIP_BPS){
 function increment(map,key){map[key]=(map[key]??0)+1;}
 
 export class V4OneMinutePullbackPaper{
- constructor(dir,{clock=Date.now,initialCapital=1000}={}){
+ constructor(dir,{clock=Date.now,initialCapital=1000,entriesEnabled=true}={}){
   if(!positive(initialCapital))throw Error("INVALID_V4_1M_INITIAL_CAPITAL");
   this.dir=dir;this.file=join(dir,"v4-1m-pullback-10s-confirm-paper-v1.json");
-  this.clock=clock;this.initialCapital=initialCapital;
+  this.clock=clock;this.initialCapital=initialCapital;this.entriesEnabled=entriesEnabled===true;
   this.state=null;this.queue=Promise.resolve();this.disabled=false;this.excursions=new Map();
  }
  async init(){
@@ -125,6 +126,10 @@ export class V4OneMinutePullbackPaper{
    if(state.positions[coin])
     return this.#reject(state,coin,"POSITION_ALREADY_OPEN",{
      side:sideName(decision.side),policy:decision.policy});
+   // Admission-only pause: keep recording fresh candidate signals and managing
+   // persisted positions. Never change the primary V4 ledger or exit rules.
+   if(!this.entriesEnabled)
+    return this.#reject(state,coin,ENTRY_PAUSE_REASON,{side:sideName(decision.side),policy:decision.policy});
    contextBars=contiguousCompletedPriceBars(contextBars,STEP_30,now);
    if(!Number.isSafeInteger(decision.contextAt)||!Array.isArray(contextBars)||
       contextBars.length<170||contextBars.at(-1)?.time!==decision.contextAt||
@@ -311,6 +316,8 @@ export class V4OneMinutePullbackPaper{
   return {mode:"V4_1M_PULLBACK_10S_CONFIRM_SEPARATE_PAPER",
    id:LEDGER_ID,asOf:new Date(now).toISOString(),
    startedAt:new Date(s.startedAt).toISOString(),enabled:!this.disabled&&!!this.state,
+   entriesEnabled:!this.disabled&&!!this.state&&this.entriesEnabled,
+   entryPaused:!this.entriesEnabled,entryPauseReason:this.entriesEnabled?null:ENTRY_PAUSE_REASON,
    paperOnly:true,realOrders:false,separateFromActiveV4:true,
    separateFromPaused10sLedger:true,activeV4LedgerModified:false,autoPromotion:false,
    initialCapital:s.initialCapital,equity:s.equity,
@@ -343,6 +350,6 @@ export class V4OneMinutePullbackPaper{
     stopDistance:"max(1.25 x ATR1m, 0.40 x ATR30m, 4 x ATR10s, 0.35% of entry)",
     targetR:TARGET_R,maxHoldingMinutes:MAX_HOLD_MS/60000,
     perCoinSinglePosition:true,globalPositionCap:null},
-   note:"Independent low-risk forward paper challenger. Simulated Spot top-of-book observations are not broker fills. Main V4 long protections and the paused 10s ledger are unchanged; no live orders or automatic promotion."};
+   note:"Independent low-risk forward paper challenger. New paper entries paused when negative forward evidence warrants it; scanner and existing exits remain active. Simulated Spot top-of-book observations are not broker fills. Main V4 long protections and the paused 10s ledger are unchanged; no live orders or automatic promotion."};
  }
 }

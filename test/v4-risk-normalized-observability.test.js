@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {v4SavedForwardAttribution} from '../src/v4-forward-attribution.js';
+const trend='V4_TREND_RECLAIM_SHORT',sweep='V4_SWEEP_RECLAIM_SHORT';
+function trade(i,pnl,risk,policy=trend,source='BINANCE_SPOT_BEST_BID_ASK'){
+ return {side:'SHORT',signalPolicy:policy,qty:1,entryPrice:100,exitPrice:99,entryTime:new Date(1700000000000+i*60000).toISOString(),exitTime:new Date(1700000000000+i*60000+30000).toISOString(),netPnl:pnl,plannedStopLossAtEntryUSDT:risk,entryFee:.1,exitFee:.1,reason:pnl>0?'TARGET':'STOP',executionSource:source};
+}
+test('positive PnL can conceal negative equal-risk expectancy and policy differences',()=>{
+ const trades=[trade(0,4,4),trade(1,-1,1),trade(2,-1,1,sweep)];const before=JSON.stringify(trades);const r=v4SavedForwardAttribution({A:{trades}});
+ assert.equal(r.exitEvidenceBreakdown.totalValidAttributedNetUSDT,2);assert.equal(r.riskNormalized.sumNetR,-1);assert.equal(r.riskNormalized.expectancyR,-.333333);assert.equal(r.riskNormalized.profitFactorR,.5);assert.equal(r.policies[trend].riskNormalized.sumNetR,0);assert.equal(r.policies[sweep].riskNormalized.expectancyR,-1);assert(r.riskNormalized.complete);assert.equal(JSON.stringify(trades),before);
+});
+test('invalid, missing, blank, bool, zero and negative risk are unknown; duplicate exits excluded',()=>{
+ const known=trade(0,1,'2');const trades=[known,known,...[null,undefined,'',false,0,-1,'NaN',Infinity].map((x,i)=>trade(i+1,-1,x))];const r=v4SavedForwardAttribution({A:{trades}});assert.equal(r.retainedClosedCount,9);assert.equal(r.riskNormalized.riskKnownRows,1);assert.equal(r.riskNormalized.riskUnknownRows,8);assert.equal(r.riskNormalized.sumNetR,.5);assert.equal(r.riskNormalized.complete,false);assert.equal(r.policies[trend].duplicateCandidateExits,1);assert.equal(r.riskNormalized.profitFactorR,null);
+});
+test('quote-observed normalized metrics stay distinct from OHLC fallback',()=>{const r=v4SavedForwardAttribution({A:{trades:[trade(0,-1,1),trade(1,3,1,trend,'CLOSED_SPOT_OHLC_FALLBACK'),trade(2,-1,0)]}});assert.equal(r.riskNormalized.sumNetR,2);assert.equal(r.riskNormalized.observedQuoteSumNetR,-1);assert.equal(r.riskNormalized.observedQuoteRiskKnownRows,1);assert.equal(r.riskNormalized.observedQuoteRiskUnknownRows,1);assert.equal(r.riskNormalized.riskUnknownRows,1)});
+test('no qualified risk rows returns null metrics, not zero performance',()=>{const r=v4SavedForwardAttribution({A:{trades:[trade(0,1,undefined)]}});assert.equal(r.riskNormalized.sumNetR,null);assert.equal(r.riskNormalized.expectancyR,null);assert.equal(r.riskNormalized.observedQuoteExpectancyR,null);assert.equal(r.riskNormalized.complete,false)});
+async function runScan(enabled,result){
+ const source=readFileSync(new URL('../src/server.js',import.meta.url),'utf8');const start=source.indexOf('async function scanV4TenSecondResearch(){'),end=source.indexOf('async function scanAllEnabled(update)',start);assert(start>=0&&end>start);
+ let called=0;const logs=[];const context={activeV4Paper:{},PAPER_SPOT_QUOTE_OBSERVER:true,Date,Map,process:{env:{V4_1M_ALLOW_NEW_ENTRIES:enabled?'true':'false'}},ACTIVE_V4_COINS:['A','B'],v4TenSecondContextBars:new Map([['A',[]],['B',[]]]),quoteObserver:{footprint:{tenSecondBars:()=>({bars:[{time:1,closeAt:1}]})},quotes:new Map()},v4TenSecondLastScanned:new Map(),v4TenSecondDecision:()=>({side:0}),v4TenSecondResearchState:{barsScanned:0,longSignals:0,shortSignals:0,latestByCoin:{}},v4OneMinutePullbackDecision:()=>({side:1}),v4OneMinutePullbackResearchState:{barsScanned:0,longSignals:0,shortSignals:0,latestByCoin:{}},v4TenSecondPaper:null,v4OneMinutePullbackPaper:{processDecision:async()=>{called++;return result},snapshot:()=>({entries:73,openCount:0,exits:73,realizedNetUSDT:-1})},console:{log:x=>logs.push(x)},v4TenSecondResearchSnapshot:x=>x};
+ await vm.runInNewContext(source.slice(start,end)+'\nscanV4TenSecondResearch()',context);const row=JSON.parse(logs.find(x=>x.startsWith('V4_1M_PULLBACK_SCAN ')).split(' ').slice(1).join(' '));return {row,called};
+}
+test('paused scanner still evaluates candidates, reports no created entries',async()=>{const {row,called}=await runScan(false,{created:true});assert.equal(called,0);assert.equal(row.entriesCreated,false);assert.equal(row.entriesCreatedCount,0);assert.equal(row.entryAdmissionEnabled,false);assert.equal(row.entryPausedCandidateCount,2);assert.equal(row.paperEntries,73);assert.equal(row.evaluated,2)});
+test('enabled scanner counts actual created entries only',async()=>{const {row,called}=await runScan(true,{created:true,position:{}});assert.equal(called,2);assert.equal(row.entriesCreated,true);assert.equal(row.entriesCreatedCount,2);assert.equal(row.entryPausedCandidateCount,0);assert.equal(row.entryAdmissionEnabled,true)});
+test('enabled but no admitted entries reports false, with no pause count',async()=>{const {row,called}=await runScan(true,{created:false,reason:'ENTRY_REJECTED'});assert.equal(called,2);assert.equal(row.entriesCreated,false);assert.equal(row.entriesCreatedCount,0);assert.equal(row.entryPausedCandidateCount,0);assert.equal(row.entryAdmissionEnabled,true)});

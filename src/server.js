@@ -2158,6 +2158,7 @@ async function scanActiveV4Paper(update=()=>{}){
    .map(([policy,row])=>[policy,{
     closed:row.closed,wins:row.wins,losses:row.losses,
     netUSDT:row.netUSDT,expectancyUSDT:row.expectancyUSDT,
+    riskNormalized:row.riskNormalized,
     profitFactor:row.profitFactor,
     stopExits:row.stopExits,targetExits:row.targetExits,
     timeExits:row.timeExits,candleFallbackExits:row.candleFallbackExits,
@@ -2189,6 +2190,7 @@ async function scanActiveV4Paper(update=()=>{}){
    invalidExitCount:attribution.invalidCount,
    unknownPolicyCount:attribution.unknownPolicyCount,
    byPolicy,recentExits,
+   riskNormalized:attribution.riskNormalized,
    sweepShortQualityShadow:auditSnapshot.sweepShortQualityShadow,
    exitEvidenceBreakdown:attribution.exitEvidenceBreakdown
   };
@@ -2210,7 +2212,7 @@ async function scanActiveV4Paper(update=()=>{}){
 async function scanV4TenSecondResearch(){
  if(!activeV4Paper||!PAPER_SPOT_QUOTE_OBSERVER)return null;
  const now=Date.now();
- let evaluated=0,newLong=0,newShort=0;
+ let evaluated=0,newLong=0,newShort=0,oneMinuteCreated=0,oneMinutePausedCandidates=0;
  for(const coin of ACTIVE_V4_COINS){
   const contextBars=v4TenSecondContextBars.get(coin);
   if(!contextBars)continue;
@@ -2258,10 +2260,12 @@ async function scanV4TenSecondResearch(){
   if(oneMinuteDecision.side!==0){
    console.log("V4_1M_PULLBACK_SIGNAL "+JSON.stringify(oneMinuteRow));
    if(v4OneMinutePullbackPaper&&process.env.V4_1M_ALLOW_NEW_ENTRIES!=="true"){
+    oneMinutePausedCandidates++;
     console.log("V4_1M_PULLBACK_ENTRY_PAUSED "+JSON.stringify({coin,side:oneMinuteDecision.side,reason:"NEGATIVE_FORWARD_EXPECTANCY_REVIEW",paperOnly:true,realOrders:false}));
    }
    if(v4OneMinutePullbackPaper&&process.env.V4_1M_ALLOW_NEW_ENTRIES==="true"){
     const paperResult=await v4OneMinutePullbackPaper.processDecision(coin,oneMinuteDecision,quote,contextBars,evaluatedAt);
+    if(paperResult?.created)oneMinuteCreated++;
     if(paperResult?.created)console.log("V4_1M_PULLBACK_PAPER_ENTRY "+JSON.stringify({coin,side:paperResult.position.sideName,policy:paperResult.position.policy,entry:paperResult.position.entry,qty:paperResult.position.qty,stop:paperResult.position.stop,target:paperResult.position.target,stressedNetR:paperResult.position.stressedNetR,riskBudgetUSDT:paperResult.position.riskBudgetUSDT,entryRevision:paperResult.position.entryRevision,dataIntegrityRevision:paperResult.position.dataIntegrityRevision??null,triggerAgeMs:paperResult.position.triggerAgeMs??null,contextContiguousBars:paperResult.position.contextContiguousBars??null,entryChaseR:paperResult.position.entryChaseR,contextAt:paperResult.position.contextAt,setupBarAt:paperResult.position.setupBarAt,separateFromActiveV4:true,separateFromPaused10sLedger:true,paperOnly:true,realOrders:false}));
     else if(paperResult?.reason&&paperResult.reason!=="DUPLICATE_OR_INVALID_SIGNAL_BAR")console.log("V4_1M_PULLBACK_PAPER_REJECT "+JSON.stringify({coin,side:oneMinuteDecision.side,policy:oneMinuteDecision.policy,reason:paperResult.reason,details:paperResult,paperOnly:true,realOrders:false}));
    }
@@ -2284,7 +2288,7 @@ async function scanV4TenSecondResearch(){
    entriesCreated:false,ledgerModified:false,realOrders:false
   }));
   const fastPaper=v4OneMinutePullbackPaper?.snapshot(Date.now(),quoteObserver.quotes)??null;
-  console.log("V4_1M_PULLBACK_SCAN "+JSON.stringify({asOf:v4OneMinutePullbackResearchState.asOf,evaluated,marketsWithContext:v4OneMinutePullbackResearchState.marketsWithContext,barsScanned:v4OneMinutePullbackResearchState.barsScanned,longSignals:v4OneMinutePullbackResearchState.longSignals,shortSignals:v4OneMinutePullbackResearchState.shortSignals,paperEntries:fastPaper?.entries??0,paperOpen:fastPaper?.openCount??0,paperClosed:fastPaper?.exits??0,paperRealizedNetUSDT:fastPaper?.realizedNetUSDT??0,entriesCreated:true,activeV4LedgerModified:false,realOrders:false}));
+  console.log("V4_1M_PULLBACK_SCAN "+JSON.stringify({asOf:v4OneMinutePullbackResearchState.asOf,evaluated,marketsWithContext:v4OneMinutePullbackResearchState.marketsWithContext,barsScanned:v4OneMinutePullbackResearchState.barsScanned,longSignals:v4OneMinutePullbackResearchState.longSignals,shortSignals:v4OneMinutePullbackResearchState.shortSignals,paperEntries:fastPaper?.entries??0,paperOpen:fastPaper?.openCount??0,paperClosed:fastPaper?.exits??0,paperRealizedNetUSDT:fastPaper?.realizedNetUSDT??0,entriesCreated:oneMinuteCreated>0,entriesCreatedCount:oneMinuteCreated,entryAdmissionEnabled:!!v4OneMinutePullbackPaper&&process.env.V4_1M_ALLOW_NEW_ENTRIES==="true",entryPausedCandidateCount:oneMinutePausedCandidates,activeV4LedgerModified:false,realOrders:false}));
  }
  return v4TenSecondResearchSnapshot(v4TenSecondResearchState);
 }

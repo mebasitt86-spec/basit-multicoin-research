@@ -39,16 +39,17 @@ const closed={side:"SHORT",entryTime:new Date(when+1000).toISOString(),
  entryFee:.02,exitFee:.02,savedStopAtExit:10.2,savedTargetAtExit:9.7,
  executionSource:"BINANCE_SPOT_BEST_BID_ASK"};
 function telegramFake(){
- const calls=[],updates=[],results=[];
+ const calls=[],updates=[],results=[],pollResults=[];
  return {
- calls,updates,results,
+ calls,updates,results,pollResults,
  async fetch(url,options){
   assert.match(url,/^https:\/\/api\.telegram\.org\/bot/);
   assert.equal(options.method,"POST");
   const method=url.split("/").at(-1),data=JSON.parse(options.body);
   calls.push({method,data});
-  if(results.length){
-   const response=results.shift();
+  const responses=method==="getUpdates"&&pollResults.length?pollResults:results;
+  if(responses.length){
+   const response=responses.shift();
    if(response instanceof Error)throw response;
    if(response===false)return {ok:false,status:502,json:async()=>({ok:false,description:"temporary gateway"})};
   }
@@ -302,7 +303,7 @@ test("failed Telegram polling does not prevent saved trade delivery and recovers
   await env.notifier.tick();
   env.snapshot.coins[0].open=opened;
   // Three consecutive transient failures exhaust the bounded getUpdates retry.
-  env.tg.results.push(false,false,false);
+  env.tg.pollResults.push(false,false,false);
   const result=await env.notifier.tick();
   assert.equal(result.ok,false);
   assert.match(env.notifier.health().lastPollError,/getUpdates_HTTP_502/);
@@ -458,7 +459,7 @@ test("permanent Telegram poll transport failure exposes safe cause code and stil
   env.snapshot.coins[0].open=opened;
   const failures=Array.from({length:3},()=>new TypeError("fetch failed",{cause:
    Object.assign(new Error("socket reset"),{code:"UND_ERR_SOCKET",syscall:"connect"})}));
-  env.tg.results.push(...failures);
+  env.tg.pollResults.push(...failures);
   const result=await env.notifier.tick();
   assert.equal(result.ok,false);
   const health=env.notifier.health();
@@ -665,3 +666,57 @@ test("Spot leverage first baseline tolerates old saved rows without current exit
  assert.deepEqual(afterBaseline.events,[]);
 });
 
+
+test("already paired V4 alert is delivered before a stalled command poll",async()=>{
+ const env=await setup({pairCode:"paired-code"});try{
+  await env.notifier.tick();
+  env.snapshot.coins[0].open=opened;
+  const before=env.tg.calls.length;
+  const originalFetch=env.notifier.fetch;
+  let release,pollStarted;
+  const wait=new Promise(resolve=>{release=resolve});
+  const started=new Promise(resolve=>{pollStarted=resolve});
+  env.notifier.fetch=async(url,opts)=>{
+   if(url.endsWith("/getUpdates")){pollStarted();await wait;}
+   return originalFetch(url,opts);
+  };
+  const tick=env.notifier.tick();
+  await started;
+  try{
+   assert.equal(env.notifier.health().tradeAlertsSent,1,"primary entry must already be durably acknowledged before command poll");
+   assert.equal(env.tg.calls.slice(before).filter(c=>c.method==="sendMessage").length,1);
+  }finally{release();await tick;}
+  await env.notifier.tick();
+  assert.equal(env.notifier.health().tradeAlertsSent,1,"no duplicate entry after polling resumes");
+ }finally{await env.cleanup();}
+});
+
+test("already paired V4 close is acknowledged before a stalled command poll, persists after restart",async()=>{
+ const env=await setup({pairCode:"paired-code"});try{
+  await env.notifier.tick();
+  env.snapshot.coins[0].open=opened;await env.notifier.tick();
+  env.snapshot.coins[0].open=null;env.books[ACTIVE_V4_COINS[0]].trades.push(closed);
+  const originalFetch=env.notifier.fetch;
+  let release,pollStarted;const wait=new Promise(r=>{release=r}),started=new Promise(r=>{pollStarted=r});
+  env.notifier.fetch=async(url,opts)=>{if(url.endsWith("/getUpdates")){pollStarted();await wait;}return originalFetch(url,opts);};
+  const tick=env.notifier.tick();await started;
+  try{
+   assert.equal(env.notifier.health().tradeAlertsSent,2);
+   assert.match(env.tg.calls.filter(c=>c.method==="sendMessage").at(-1).data.text,/PAPER TRADE CLOSED/);
+  }finally{release();await tick;}
+  const restarted=await env.create().init();await restarted.tick();
+  assert.equal(restarted.health().tradeAlertsSent,2);
+ }finally{await env.cleanup();}
+});
+test("priority V4 delivery failure leaves event retryable and command polling still runs",async()=>{
+ const env=await setup({pairCode:"paired-code"});try{
+  await env.notifier.tick();env.snapshot.coins[0].open=opened;
+  const before=env.tg.calls.length;env.tg.results.push(false);
+  const result=await env.notifier.tick();
+  assert.equal(result.ok,false);assert.equal(env.notifier.health().tradeAlertsSent,0);
+  assert.deepEqual(env.tg.calls.slice(before).map(c=>c.method),["sendMessage","getUpdates"]);
+  assert.match(env.notifier.health().lastTradeError,/V4: TELEGRAM_sendMessage_HTTP_502/);
+  await env.notifier.tick();assert.equal(env.notifier.health().tradeAlertsSent,1);
+  assert.equal(env.notifier.health().lastTradeError,null);
+ }finally{await env.cleanup();}
+});

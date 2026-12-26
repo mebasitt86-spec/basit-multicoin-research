@@ -763,18 +763,25 @@ export class V4TelegramPaperAlerts {
   if(!this.token)return {disabled:true,reason:"TELEGRAM_BOT_TOKEN_MISSING"};
   this.inflight=(async()=>{
    await Promise.resolve();
-   const errors=[];let result={paired:!!this.state.chatId};
+   const errors=[],deliveryErrors=[];let result={paired:!!this.state.chatId};
+   let primaryScanned=false;
    try{
-    // Polling and delivering are independent: a getUpdates failure must not
-    // prevent scanning and retrying the actual saved trade notifications.
+    // Once paired and initialized, deliver already-saved primary V4 events
+    // before polling chat commands. A slow getUpdates retry should not delay
+    // an entry/exit that is already present at the beginning of this tick.
+    // Keep the single serialized state writer and ordinary pairing baseline.
+    if(this.state.chatId&&this.state.baseline&&this.state.firstConnectedSent){
+     primaryScanned=true;
+     try{result=await this.scan();}catch(err){deliveryErrors.push("V4: "+redact(err?.message));}
+    }
+    // Polling failures remain independent of saved trade delivery.
     if(this.pairCode)try{await this.poll();this.state.lastPollError=null;}
     catch(err){
      this.state.lastPollError=redact(err?.message);this.state.pollFailures++;
      errors.push("POLL: "+this.state.lastPollError);
     }
     if(this.state.chatId){
-     const deliveryErrors=[];
-     try{result=await this.scan();}catch(err){deliveryErrors.push("V4: "+redact(err?.message));}
+     if(!primaryScanned)try{result=await this.scan();}catch(err){deliveryErrors.push("V4: "+redact(err?.message));}
      try{await this.scanV5();}catch(err){deliveryErrors.push("V5: "+redact(err?.message));}
      try{await this.scanFailedLong();}catch(err){deliveryErrors.push("FAILED LONG: "+redact(err?.message));}
      try{await this.scanGold();}catch(err){deliveryErrors.push("BITGET GOLD: "+redact(err?.message));}

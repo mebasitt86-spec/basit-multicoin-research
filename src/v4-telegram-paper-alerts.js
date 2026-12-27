@@ -143,6 +143,7 @@ export function v4TelegramPolicyRankUpdateText(coin,p,ranking){
   "📌 V4 TREND RECLAIM RANK UPDATE — "+coin+"USDT",
   "Existing saved V4 position: "+p.side+" | Policy: "+policy,
   ...v4PolicyRankLines(policy,ranking),
+  "REAL-MONEY COPY STATUS: NOT VALIDATED",
   "This is a historical policy label only, not a new entry signal. Check the current chart and saved SL/TP before making any decision.",
   "V4 PAPER LEDGER · NOT A REAL EXCHANGE ORDER"
  ].join("\n");
@@ -169,8 +170,43 @@ function retryablePollError(error){
 const pollDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 
-export function v4TelegramEntryText(coin,p,engine="V4",policyRanking=null){
+// Classify exact saved entry-time overlap; never change admission, alerts or keys.
+export function v4SavedShortOverlap(coin,p,rows,books){
+ if(p?.side!=="SHORT"||epoch(p.enteredAt)===null||!Array.isArray(rows))return null;
+ const at=epoch(p.enteredAt);let count=0;
+ for(const row of rows){
+  if(row?.coin===coin)continue;
+  const ts=books?.[row?.coin]?.trades;
+  if(!Array.isArray(ts)||ts.length>=300)return null;
+  const intervals=[];
+  for(const t of ts){
+   if(!validSide(t?.side)||epoch(t.entryTime)===null||epoch(t.exitTime)===null||epoch(t.exitTime)<epoch(t.entryTime))return null;
+   if(t.side==="SHORT")intervals.push([epoch(t.entryTime),epoch(t.exitTime)]);
+  }
+  if(row.open){
+   if(!validSide(row.open.side)||epoch(row.open.enteredAt)===null)return null;
+   if(row.open.side==="SHORT")intervals.push([epoch(row.open.enteredAt),Infinity]);
+  }
+  // Same exact saved millisecond: there is no trustworthy order.
+  if(intervals.some(([start])=>start===at))return null;
+  const matching=intervals.filter(([start,end])=>start<at&&end>at);
+  if(matching.length>1)return null;
+  if(matching.length===1)count++;
+ }
+ return count;
+}
+export function v4TelegramFollowLines(p,engine="V4",overlap=null){
+ const flag="REAL-MONEY COPY STATUS: NOT VALIDATED";
+ if(engine!=="V4")return ["Paper follow: RESEARCH ONLY — independent experimental wallet.",flag];
+ if(p?.side==="SHORT"&&Number.isSafeInteger(overlap)&&overlap>0)
+  return ["Paper follow: RESEARCH ONLY — "+overlap+" other SHORT(s) already open at entry.",flag];
+ if(p?.side==="SHORT"&&overlap===0&&(p.policy??p.signalPolicy)==="V4_SWEEP_RECLAIM_SHORT")
+  return ["Paper follow: DEMO WATCH ONLY — non-overlapping sweep short; limited evidence.",flag];
+ return ["Paper follow: RESEARCH ONLY — "+(overlap===null?"entry exposure not verified.":"policy is not validated for copying."),flag];
+}
+export function v4TelegramEntryText(coin,p,engine="V4",policyRanking=null,overlap=null){
  return ["🟢 "+engine+" PAPER TRADE OPENED — "+coin+"USDT",
+  ...v4TelegramFollowLines(p,engine,overlap),
   "Side: "+p.side+" | "+(engine==="V5"?"1h research signal":"30m confirmed signal"),
   "Policy: "+String(p.policy??"NOT_RECORDED"),
   "Entry: "+num(p.entry)+" | Qty: "+num(p.qty,8),
@@ -216,6 +252,7 @@ export function spotLeverageOpenText(p,recovered=false){
   "Source "+p.engine+" entry: "+iso(p.sourceEntryAt),
   "Overlay opened: "+iso(p.entryAt),
   recovered?"Already closed; a separate saved close alert follows.":"Independent leverage overlay · saved separately from the source trade.",
+  "REAL-MONEY COPY STATUS: NOT VALIDATED",
   "PAPER ONLY · Binance Spot quote simulation · NOT an exchange order or fill."
  ].join("\n");
 }
@@ -349,6 +386,8 @@ export function v4TelegramRecoveredEntryText(coin,t,engine="V4",policyRanking=nu
   "Saved entry: "+num(t.entryPrice)+" | Qty: "+num(t.qty,8),
   "Originally opened: "+iso(t.entryTime),
   "Already closed. A separate saved exit alert follows.",
+  "Paper follow: ALREADY CLOSED — do not copy a recovered entry.",
+  "REAL-MONEY COPY STATUS: NOT VALIDATED",
   "NOT a newly opened trade · PAPER ONLY"].join("\n");
 }
 
@@ -410,7 +449,7 @@ function savedEvents(rows,books,seen,recoverySince,engine,expectedCount=engine==
    const key=engine+"_OPEN|"+identifier([coin,p.side,new Date(epoch(p.enteredAt)).toISOString(),p.entry,p.qty]);
    baselines.push(key);
    if(!seen[key])out.push({key,at:epoch(p.enteredAt),
-    message:v4TelegramEntryText(coin,p,engine,engine==="V4"?policyRanking:null),kind:"ENTRY",coin});
+    message:v4TelegramEntryText(coin,p,engine,engine==="V4"?policyRanking:null,engine==="V4"?v4SavedShortOverlap(coin,p,rows,books):null),kind:"ENTRY",coin});
    else if(engine==="V4"&&previous!==null&&policyRanking?.topPolicy&&
     (p.policy??p.signalPolicy)===policyRanking.topPolicy.policy){
     const updateKey="V4_POLICY_BEST_LABEL_V1|"+identifier([
@@ -466,7 +505,7 @@ export function goldTelegramEvents(g,seen={},baselineAt=null,metal="GOLD"){
   if(ids.has(id))throw Error("GOLD_TELEGRAM_DUPLICATE_ROW");ids.add(id);
   const closed=Number.isSafeInteger(p.exitAt),side=p.side===1?"LONG":"SHORT";
   if(closed&&(!Number.isFinite(p.net)||!Number.isFinite(p.exit)||p.exit<=0||p.exitAt<p.entryAt))throw Error("GOLD_TELEGRAM_INVALID_EXIT");
-  if(p.entryAt>=cutoff&&!seen[id+"|ENTRY"])out.push({key:id+"|ENTRY",coin,kind:closed?"RECOVERED_ENTRY":"ENTRY",at:p.entryAt,message:[(closed?"🟠":"🟢")+" BITGET "+metal+(closed?" PAPER ENTRY RECOVERED — ":" PAPER TRADE OPENED — ")+symbol,"Side: "+side+" | "+p.policy,"Entry: "+num(p.entry)+" | Qty: "+num(p.qty,8),"SL: "+num(p.stop)+" | TP: "+num(p.target),"Opened: "+iso(p.entryAt),closed?"Already closed; not a new signal.":"Independent paper wallet; not a live order."].join("\n")});
+  if(p.entryAt>=cutoff&&!seen[id+"|ENTRY"])out.push({key:id+"|ENTRY",coin,kind:closed?"RECOVERED_ENTRY":"ENTRY",at:p.entryAt,message:[(closed?"🟠":"🟢")+" BITGET "+metal+(closed?" PAPER ENTRY RECOVERED — ":" PAPER TRADE OPENED — ")+symbol,"Side: "+side+" | "+p.policy,"Entry: "+num(p.entry)+" | Qty: "+num(p.qty,8),"SL: "+num(p.stop)+" | TP: "+num(p.target),"Opened: "+iso(p.entryAt),closed?"Already closed; not a new signal.":"Independent paper wallet; not a live order.","REAL-MONEY COPY STATUS: NOT VALIDATED"].join("\n")});
   if(closed&&p.exitAt>=cutoff&&!seen[id+"|EXIT"])out.push({key:id+"|EXIT",coin,kind:"EXIT",at:p.exitAt,message:[(p.reason==="STOP"?"🔴":p.reason==="TARGET"?"🎯":"⚪")+" BITGET "+metal+" PAPER TRADE CLOSED — "+symbol,"Side: "+side+" | "+p.reason,"Entry: "+num(p.entry)+" | Exit: "+num(p.exit),"SL: "+num(p.stop)+" | TP: "+num(p.target),"SAVED NET PnL: "+num(p.net,5)+" USDT","Closed: "+iso(p.exitAt),"Independent BITGET paper wallet · not a live order."].join("\n")});
  }
  return out.sort((a,b)=>a.at-b.at);
@@ -571,6 +610,9 @@ export class V4TelegramPaperAlerts {
    "V4 markets initialized: "+count(snap?.coinsInitialized)+" / "+count(snap?.coinsConfigured??snap?.coins?.length??28),
    "V4 open / closed: "+count(snap?.openPositions)+" / "+count(snap?.closedTradesRetained),
    "V4 realized net: "+num(snap?.allCoinIndependentRealizedNetUSDT,4)+" USDT",
+   "REAL-MONEY COPY STATUS: NOT VALIDATED — all current engines are experimental paper wallets.",
+   "DEMO WATCH ONLY: non-overlapping V4 sweep shorts; limited evidence, not a live recommendation.",
+   "RESEARCH ONLY: trend shorts, overlapping shorts, or unverified exposure.",
    ...(exitEvidence?["V4 quote-observed exits: "+count(exitEvidence.observedQuoteExitCount)+" | "+num(exitEvidence.observedQuoteExitNetUSDT,4)+" USDT (not broker fills)",
     "V4 OHLC fallback exits: "+count(exitEvidence.closedOHLCFallbackExitCount)+" | "+num(exitEvidence.closedOHLCFallbackExitNetUSDT,4)+" USDT (candle estimates)"]:[]),
    "Last 24h V4 allowed signals: "+count(f.signals)+" | blocked: "+count(f.policyBlockedSignals),
@@ -630,10 +672,10 @@ export class V4TelegramPaperAlerts {
      this.state.baselineAt=null;this.state.goldBaselineAt=null;this.state.researchBaselines={};
      this.state.spotLeverageBaselineAt=null;this.state.v8LeverageChallengerBaselineAt=null;
      await this.save();
-     await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh 28-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
+     await this.send("✅ BASIT V4 PAPER BOT paired. Checking the fresh "+ACTIVE_V4_COINS.length+"-coin ledger. Automatic open/SL/TP/close alerts will begin after the initial baseline. No live orders.");
     }else if(String(chat.id)===String(this.state.chatId)){
      if(cmd==="/test"||cmd==="/start"||cmd==="/start "+this.pairCode){
-      await this.send("✅ V4 PAPER TELEGRAM TEST DELIVERED\nMarkets: 28\nPaper-only: YES\nPaired: YES\nNo synthetic trade was opened.\n"+new Date(this.clock()).toISOString());
+      await this.send("✅ V4 PAPER TELEGRAM TEST DELIVERED\nMarkets: "+ACTIVE_V4_COINS.length+"\nPaper-only: YES\nPaired: YES\nNo synthetic trade was opened.\n"+new Date(this.clock()).toISOString());
      }else if(cmd==="/status")await this.send(this.statusMessage());
     }
    }

@@ -11,7 +11,7 @@ import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {activeRegimeV4Signals,v4RetestSignals,v4TrendShortVolumeFrequencyCanary,V4_RETEST_REVISION} from "./active-regime-v4-signals.js";
 import {v4SweepShortQualityShadowEvidence,V4_SWEEP_SHORT_QUALITY_SHADOW} from "./v4-sweep-short-quality-shadow.js";
-import {v4AnchoredEntryPlan,anchoredEntryCohorts} from "./v4-anchored-entry.js";
+import {v4AnchoredEntryPlan,anchoredEntryCohorts,v4ObservedAnchorEvidence} from "./v4-anchored-entry.js";
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
@@ -223,8 +223,9 @@ export class ActiveRegimeV4Paper{
     if(current?.position||!plan||plan.invalidatedAt!==null||plan.signalAt!==book.pendingSignalTime)return check;
     const again=applySpotPaperEntry(current,quote,d.profiles[coin],costs,now,{...limits,...anchorLimits(current,d)});
     if(again.reason!=="ANCHOR_STRUCTURE_INVALIDATED")return check;
-    plan.invalidatedAt=now;current.events=[...(current.events??[]),{time:new Date(now).toISOString(),type:"ANCHOR_ENTRY_INVALIDATED",signalTime:plan.signalAt,reason:check.reason}].slice(-800);
-    return {changed:true,kind:"ENTRY_PLAN_INVALIDATED",coin,reason:check.reason};
+    const anchorEvidence=v4ObservedAnchorEvidence(plan,quote,now);
+    plan.invalidatedAt=now;current.events=[...(current.events??[]),{time:new Date(now).toISOString(),type:"ANCHOR_ENTRY_INVALIDATED",signalTime:plan.signalAt,reason:check.reason,anchorEvidence}].slice(-800);
+    return {changed:true,kind:"ENTRY_PLAN_INVALIDATED",coin,reason:check.reason,anchorEvidence};
    });
    return check;
   }
@@ -294,11 +295,14 @@ export class ActiveRegimeV4Paper{
     const lastEvent=r.book.events?.at(-1);
     if(lastEvent?.type==="PAPER_ENTRY")lastEvent.experimentalPilot=pilot;
    }
+   const anchorEvidence=!current.position&&r.position?v4ObservedAnchorEvidence(r.position.entryPlan,quote,now,r.position):null;
+   if(anchorEvidence){const event=r.book.events?.at(-1);if(event?.type==="PAPER_ENTRY")event.anchorEvidence=anchorEvidence;}
    d.books[coin]=r.book;
    this.lastGate.set(coin,{at:now,reason:r.reason});
    return {changed:true,coin,kind:r.trade?"EXIT":"ENTRY",
     side:r.trade?.side??(r.position?.side===1?"LONG":"SHORT"),
     price:r.trade?.exitPrice??r.position?.entry??null,
+    ...(anchorEvidence?{anchorEvidence}:{}),
     netPnl:r.trade?.netPnl??null,
     policy:r.trade?.signalPolicy??r.position?.signalPolicy??null,
     experimentalPilot:r.position?.experimentalPilot??r.trade?.experimentalPilot??null,

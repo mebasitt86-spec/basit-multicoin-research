@@ -156,6 +156,7 @@ function showSignIn(){
  const bitgetRows=$("bitgetMetalsRows");if(bitgetRows)bitgetRows.innerHTML='<tr><td colspan="5">Sign in to view Bitget samples.</td></tr>';
  put("blockedOutcomeStatus","Sign in to view blocked-signal research.");
  put("unfilledShortResearch","Sign in to view expired SHORT research.");
+ for(const id of ["v4OverlapStatus","v4OverlapCurrent","v4OverlapHistory","v4OverlapShadow"])put(id,"Sign in to view.");
  put("oiReversalStatus","Sign in to view");put("oiReversalCounts","Sign in to view.");put("oiReversalLatest","Sign in to view.");
  const blockedRows=$("blockedOutcomeRows");if(blockedRows)blockedRows.innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
  put("metalsArchiveStatus","Sign in to view historical research.");
@@ -322,6 +323,19 @@ function renderDerivativeContext(r,error){
  const fresh=x.state==="CURRENT";
  return '<tr><td><b>'+e(x.symbol)+'</b><br><small>'+e(x.state)+(fresh?' · '+e(riya(x.at)):x.error?' · '+e(x.error):'')+'</small></td><td>'+ (fresh?pct(x.fundingRatePct,4):"—")+'</td><td>'+(fresh?f(x.openInterestProviderUnits,3):"—")+'</td><td>'+(fresh?f(x.basisBps,2)+" bps":"—")+'</td><td>'+(fresh?pct(x.oiChange15mPct):"—")+'</td><td>'+(fresh?pct(x.priceChange15mPct):"—")+'</td><td>'+e(fresh?x.interpretation:"UNAVAILABLE")+'</td></tr>';
  }).join("");
+}
+function renderV4Overlap(r){
+ const status=$("v4OverlapStatus"),current=$("v4OverlapCurrent"),history=$("v4OverlapHistory"),shadow=$("v4OverlapShadow");
+ if(!status||!current||!history||!shadow)return;
+ if(authRequired){for(const el of [status,current,history,shadow])el.textContent="Sign in to view.";return;}
+ if(r?.mode!=="V4_SHORT_OVERLAP_RESEARCH_ONLY"||r.paperOnly!==true||r.realOrders!==false||r.createsTrades!==false||r.changesProductionRules!==false||r.status!=="CURRENT"){
+  status.textContent="Unavailable / incomplete";current.textContent="No complete verified retained ledger.";history.textContent="No verified overlap cohort.";shadow.textContent="No verified shadow comparison.";return;
+ }
+ const fmt=x=>x.closed+" closed / "+x.wins+" wins · "+f(x.netUSDT,4)+" USDT · "+f(x.netR,3)+"R"+(x.pending?" · "+x.pending+" pending":"");
+ status.textContent="Research only";
+ current.textContent=r.currentShorts+" active paper SHORT(s) · "+(r.nextShortWouldOverlap?"Next short would overlap existing exposure.":"No existing short exposure.")+" Active rules unchanged.";
+ history.textContent="Actual overlapping: "+fmt(r.overlapping)+" | Non-overlapping: "+fmt(r.nonOverlapping);
+ shadow.textContent="One-at-a-time shadow retained: "+fmt(r.oneAtATimeShadow.kept)+" | Skipped: "+fmt(r.oneAtATimeShadow.skipped)+" | Actual: "+fmt(r.actual);
 }
 function renderOIReversal(r){
  const status=$("oiReversalStatus"),counts=$("oiReversalCounts"),latest=$("oiReversalLatest");if(!status||!counts||!latest)return;
@@ -614,6 +628,7 @@ function renderSummary(){
  renderMacroAndContext(s.dailyMacro,s.expansionResearch);
  renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
  renderOIReversal(s.oiReversalResearch);
+ renderV4Overlap(s.portfolioOverlapResearch);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);
  renderFast(s.fastResearch,s.fastResearchInitError);
  renderFast(s.extendedResearch,s.extendedResearchInitError,true);

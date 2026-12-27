@@ -15,6 +15,7 @@ import {v4AnchoredEntryPlan,anchoredEntryCohorts,v4ObservedAnchorEvidence} from 
 import {selectiveV3Mark} from "./selective-v3-mark.js";
 import {v4PolicyEntryGate,v4PolicyEntryGuardStatus} from "./v4-entry-policy.js";
 import {v4SavedForwardAttribution} from "./v4-forward-attribution.js";
+import {v4PortfolioOverlapResearch} from "./v4-portfolio-overlap-research.js";
 import {v4LossDefense,applyV4LossDefense} from "./v4-loss-defense.js";
 import {v4SignalFunnel,recordV4QuoteGate,v4BlockedPolicyEvents} from "./v4-signal-funnel.js";
 import {v4AnnotateUnfilledFirstDenial} from "./v4-unfilled-denial-evidence.js";
@@ -416,6 +417,7 @@ export class ActiveRegimeV4Paper{
    entryRevision:this.retestEntries?{id:V4_RETEST_REVISION,activatedAt:new Date(this.state.entryRevisionAt).toISOString(),existingPositionsUnchanged:true,legacyOrUnclassifiedHistoryInBefore:true,provenProfitable:false,cohorts:["BEFORE","AFTER"].map(cohort=>{const rows=Object.values(this.state.books).flatMap(b=>b?.trades??[]).filter(t=>{const at=Number.isSafeInteger(t.signalCandleStart)?t.signalCandleStart+1800000:null;return cohort==="AFTER"?at!==null&&at>this.state.entryRevisionAt:at===null||at<=this.state.entryRevisionAt;});return {cohort,closed:rows.length,netUSDT:rows.reduce((s,t)=>s+t.netPnl,0),wins:rows.filter(t=>t.netPnl>0).length};})}:null,
    lossDefense:this.lossDefense(now),
    savedForwardPolicyAttribution:v4SavedForwardAttribution(this.state?.books),
+   portfolioOverlapResearch:v4PortfolioOverlapResearch(this.state?.books,now),
    forwardSignalFunnel:v4SignalFunnel(this.state?.books,this.gateStats,quotes,now),
    positionIntegrity:auditV4PortfolioPositions(this.state?.books,marksByCoin,now),
    asOf:new Date(now).toISOString(),startedAt:this.state?.startedAt??null,

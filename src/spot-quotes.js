@@ -53,9 +53,9 @@ export function detectSpotQuoteTouch(position,quote,now=Date.now()){
     note:"Read-only Spot book quote touch; NOT an executed fill and NOT a futures mark."};
 }
 export class SpotQuoteObserver{
-  constructor({coins=[],getPosition=()=>null,WebSocketClass=globalThis.WebSocket}={}){
+  constructor({coins=[],getPosition=()=>null,observeAggTrade=null,WebSocketClass=globalThis.WebSocket}={}){
     this.coins=coins.filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
-    this.getPosition=getPosition;this.WS=WebSocketClass;
+    this.getPosition=getPosition;this.observeAggTrade=observeAggTrade;this.WS=WebSocketClass;
     this.quotes=new Map();this.touches=new Map();this.latestUpdates=new Map();
     this.footprint=new SpotFootprintObserver({coins:this.coins});
     this.startedAt=null;this.connected=false;this.enabled=false;this.error=null;
@@ -68,7 +68,9 @@ export class SpotQuoteObserver{
     const data=decoded?.data??decoded;
     if(data?.e==="aggTrade"){
       const accepted=this.footprint.receive(data,receivedAt);
-      if(accepted){this.aggTradeCount++;this.lastValidReceivedAt=receivedAt;}
+      if(accepted){this.aggTradeCount++;this.lastValidReceivedAt=receivedAt;
+       // Research observer failures must not interrupt the primary market feed.
+       try{this.observeAggTrade?.(data,receivedAt);}catch{}}
       return accepted;
     }
     const q=parseBookTicker(decoded,receivedAt);

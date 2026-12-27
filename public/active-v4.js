@@ -156,6 +156,7 @@ function showSignIn(){
  const bitgetRows=$("bitgetMetalsRows");if(bitgetRows)bitgetRows.innerHTML='<tr><td colspan="5">Sign in to view Bitget samples.</td></tr>';
  put("blockedOutcomeStatus","Sign in to view blocked-signal research.");
  put("unfilledShortResearch","Sign in to view expired SHORT research.");
+ put("oiReversalStatus","Sign in to view");put("oiReversalCounts","Sign in to view.");put("oiReversalLatest","Sign in to view.");
  const blockedRows=$("blockedOutcomeRows");if(blockedRows)blockedRows.innerHTML='<tr><td colspan="6">Sign in to view research.</td></tr>';
  put("metalsArchiveStatus","Sign in to view historical research.");
  const archiveRows=$("metalsArchiveRows");if(archiveRows)archiveRows.innerHTML='<tr><td colspan="6">Sign in to view historical archive.</td></tr>';
@@ -321,6 +322,13 @@ function renderDerivativeContext(r,error){
  const fresh=x.state==="CURRENT";
  return '<tr><td><b>'+e(x.symbol)+'</b><br><small>'+e(x.state)+(fresh?' · '+e(riya(x.at)):x.error?' · '+e(x.error):'')+'</small></td><td>'+ (fresh?pct(x.fundingRatePct,4):"—")+'</td><td>'+(fresh?f(x.openInterestProviderUnits,3):"—")+'</td><td>'+(fresh?f(x.basisBps,2)+" bps":"—")+'</td><td>'+(fresh?pct(x.oiChange15mPct):"—")+'</td><td>'+(fresh?pct(x.priceChange15mPct):"—")+'</td><td>'+e(fresh?x.interpretation:"UNAVAILABLE")+'</td></tr>';
  }).join("");
+}
+function renderOIReversal(r){
+ const status=$("oiReversalStatus"),counts=$("oiReversalCounts"),latest=$("oiReversalLatest");if(!status||!counts||!latest)return;
+ if(authRequired){status.textContent="Sign in to view";counts.textContent="Sign in to view.";latest.textContent="Sign in to view.";return;}
+ if(r?.mode!=="READ_ONLY_RESEARCH"||r.createsTrades!==false||r.realOrders!==false||r.changesProductionRules!==false){status.textContent="Unavailable";counts.textContent="No verified live observer.";latest.textContent="No evidence yet.";return;}
+ const c=r.counts??{};status.textContent="Observing · research only";counts.textContent="Candidates "+(c.candidates??0)+" · pending "+(r.pending??0)+" · reference qualified "+(c.admitted??0)+" · penetrations "+(c.penetrated??0)+" · cost rejected "+(c.costRejected??0)+" · skipped "+(c.skipped??0)+" · invalidated "+(c.invalidated??0)+" · unknown "+(c.unknown??0);
+ latest.textContent=r.latest?String(r.latest.coin??"")+" · "+String(r.latest.kind??"UNKNOWN")+" · "+riya(r.latest.at):"Waiting for independent signal evidence.";
 }
 function renderNewResearch(c,m,error){
  const cs=$("correlationStatus"),cr=$("correlationRows"),cp=$("correlationPairs"),sum=$("correlationSummary");
@@ -605,6 +613,7 @@ function renderSummary(){
  const defense=s.lossDefense;if($("lossDefenseStatus"))$("lossDefenseStatus").textContent=(defense?.defensive?"V4 HALF RISK · "+defense.lossStreak+" losses · recovery "+defense.recoveryWins+"/2":defense?.mode==="STANDARD"?"V4 STANDARD RISK":"V4 risk mode unavailable");
  renderMacroAndContext(s.dailyMacro,s.expansionResearch);
  renderDerivativeContext(s.derivativeContext,s.derivativeContextInitError);
+ renderOIReversal(s.oiReversalResearch);
  renderNewResearch(s.activeCorrelationRisk,s.metalsForwardResearch,s.metalsResearchInitError);
  renderFast(s.fastResearch,s.fastResearchInitError);
  renderFast(s.extendedResearch,s.extendedResearchInitError,true);

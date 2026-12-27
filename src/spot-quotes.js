@@ -53,9 +53,9 @@ export function detectSpotQuoteTouch(position,quote,now=Date.now()){
     note:"Read-only Spot book quote touch; NOT an executed fill and NOT a futures mark."};
 }
 export class SpotQuoteObserver{
-  constructor({coins=[],getPosition=()=>null,observeAggTrade=null,WebSocketClass=globalThis.WebSocket}={}){
+  constructor({coins=[],getPosition=()=>null,observeAggTrade=null,observeBookTicker=null,observeTransportGap=null,WebSocketClass=globalThis.WebSocket}={}){
     this.coins=coins.filter(c=>/^[A-Z0-9]{2,16}$/.test(c));
-    this.getPosition=getPosition;this.observeAggTrade=observeAggTrade;this.WS=WebSocketClass;
+    this.getPosition=getPosition;this.observeAggTrade=observeAggTrade;this.observeBookTicker=observeBookTicker;this.observeTransportGap=observeTransportGap;this.WS=WebSocketClass;
     this.quotes=new Map();this.touches=new Map();this.latestUpdates=new Map();
     this.footprint=new SpotFootprintObserver({coins:this.coins});
     this.startedAt=null;this.connected=false;this.enabled=false;this.error=null;
@@ -78,6 +78,7 @@ export class SpotQuoteObserver{
     const previous=this.quotes.get(q.coin);
     if(previous&&q.updateId<=previous.updateId)return false;
     this.quotes.set(q.coin,{...q,source:"BINANCE_SPOT_BOOKTICKER_WS"});this.validCount++;this.lastValidReceivedAt=receivedAt;
+    try{this.observeBookTicker?.(q)}catch{}
     const p=this.getPosition(q.coin),touch=detectSpotQuoteTouch(p,q,receivedAt);
     if(touch){
       const key=[q.coin,p.entryTime??p.entryBarTime??"",p.side].join("|");
@@ -156,6 +157,7 @@ export class SpotQuoteObserver{
       ws.onclose=()=>{
        if(this.ws!==ws)return;
        this.ws=null;this.connected=false;
+       try{this.observeTransportGap?.(Date.now())}catch{}
        if(this.enabled){
         const delay=Math.min(30000,1500*2**Math.min(this.reconnectCount++,4));
         this.timer=setTimeout(()=>this.connect(),delay);this.timer.unref?.();

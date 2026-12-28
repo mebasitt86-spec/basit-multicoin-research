@@ -514,9 +514,9 @@ export class V4TelegramPaperAlerts {
  constructor({dir,getSnapshot,getBooks,getV5Snapshot=null,getV5Books=null,
    getFailedLongSnapshot=null,getFailedLongBooks=null,getGoldSnapshot=null,getResearchSnapshots=null,getResearchBooks=null,getSilverSnapshot=null,
    getSpotLeverageSnapshot=null,getV8LeverageChallengerSnapshot=null,token="",pairCode="",chatId="",statusIntervalMinutes=0,
-   fetchImpl=fetch,clock=Date.now}){
+   fetchImpl=fetch,clock=Date.now,onTradeAck=null}){
   this.dir=resolve(dir);this.file=join(this.dir,NOTIFIER_FILE);
-  this.getSnapshot=getSnapshot;this.getBooks=getBooks;
+  this.getSnapshot=getSnapshot;this.getBooks=getBooks;this.onTradeAck=onTradeAck;
   this.getV5Snapshot=getV5Snapshot;this.getV5Books=getV5Books;
   this.getFailedLongSnapshot=getFailedLongSnapshot;this.getFailedLongBooks=getFailedLongBooks;this.getGoldSnapshot=getGoldSnapshot;this.getResearchSnapshots=getResearchSnapshots;this.getResearchBooks=getResearchBooks;this.getSilverSnapshot=getSilverSnapshot;
    this.getSpotLeverageSnapshot=getSpotLeverageSnapshot;
@@ -703,6 +703,7 @@ export class V4TelegramPaperAlerts {
    console.log(engine.replaceAll(" ","_")+"_TELEGRAM_TRADE_ACK "+JSON.stringify({
     coin:event.coin,kind:event.kind,at:new Date(event.at).toISOString(),
     deliveredAt:this.state.lastDeliveryAt,paperOnly:true}));
+   if(engine==="V4"&&event.kind==="ENTRY"){try{this.onTradeAck?.({engine,kind:event.kind,coin:event.coin,entryAt:event.at,deliveredAt:Date.parse(this.state.lastDeliveryAt)});}catch{}}
    sent++;
   }
   return sent;

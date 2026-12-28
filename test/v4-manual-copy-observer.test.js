@@ -1,0 +1,18 @@
+import test from "node:test";import assert from "node:assert/strict";import {sampleManualCopy,V4ManualCopyObserver} from "../src/v4-manual-copy-observer.js";
+const entryAt=10000,deliveredAt=10240,due=25240,now=due,coin="AAVE",position={entryTime:entryAt,side:-1,entry:92.25,entryFee:.025,qty:.27,stop:93.03,target:90.69,exitMode:"fixed",defensiveMinimumNetReferenceR:1.3},quote={coin,symbol:"AAVEUSDT",bid:92.3,ask:92.31,bidQty:1,askQty:1,receivedAt:now-50,source:"BINANCE_SPOT_BOOKTICKER_WS"};
+const args={coin,entryAt,deliveredAt,due,now,position,quote};
+test("real quote evidence is diagnostic, not validated",()=>{const r=sampleManualCopy(args);assert.equal(r.state,"OBSERVED_PAPER_QUOTE");assert(r.ordinaryR>r.stressR);assert.equal(r.copyValidated,false);assert.equal(r.realOrders,false);assert.equal(r.quoteAgeMs,50)});
+test("closed or new position, delayed timer and stale quote",()=>{assert.equal(sampleManualCopy({...args,position:null}).state,"ORIGINAL_POSITION_NOT_OPEN");assert.equal(sampleManualCopy({...args,position:{...position,entryTime:1}}).state,"ORIGINAL_POSITION_NOT_OPEN");assert.equal(sampleManualCopy({...args,now:due+1001}).state,"TIMING_UNAVAILABLE");assert.equal(sampleManualCopy({...args,quote:{...quote,receivedAt:now-1501}}).state,"QUOTE_UNAVAILABLE");assert.equal(sampleManualCopy({...args,quote:{...quote,receivedAt:now+1}}).state,"QUOTE_UNAVAILABLE")});
+test("bracket, spread, quantity and symbol",()=>{assert.equal(sampleManualCopy({...args,quote:{...quote,ask:93.05}}).state,"BRACKET_TOUCHED");assert.equal(sampleManualCopy({...args,quote:{...quote,ask:92.7}}).state,"SPREAD_TOO_WIDE");assert.equal(sampleManualCopy({...args,quote:{...quote,bidQty:.1}}).state,"INSUFFICIENT_TOP_BOOK");assert.equal(sampleManualCopy({...args,quote:{...quote,coin:"BTC"}}).state,"QUOTE_UNAVAILABLE")});
+test("schedule fixed ACK delays once; nonprimary and recovered events ignored",()=>{let time=deliveredAt;const jobs=[],events=[];const o=new V4ManualCopyObserver({getPosition:()=>position,getQuote:()=>({...quote,receivedAt:time-10}),emit:x=>events.push(x),clock:()=>time,schedule:(f,n)=>{jobs.push([f,n]);return{unref(){}}}});const event={engine:"V4",kind:"ENTRY",coin,entryAt,deliveredAt};o.acknowledge({...event,engine:"V8"});o.acknowledge({...event,kind:"RECOVERED_ENTRY"});o.acknowledge(event);o.acknowledge(event);assert.deepEqual(jobs.map(x=>x[1]),[15000,30000,60000]);for(const [f,n] of jobs){time=deliveredAt+n;f()}assert.equal(events.length,3);assert.equal(o.active.size,0)});
+import {V4TelegramPaperAlerts} from "../src/v4-telegram-paper-alerts.js";
+test("notifier calls diagnostic only after successful durable V4 entry ACK, exception isolated",async()=>{
+ const sequence=[];const notifier=new V4TelegramPaperAlerts({dir:"/tmp",getSnapshot:()=>null,getBooks:()=>null,onTradeAck:event=>{sequence.push(event);throw Error("observer failure");}});
+ notifier.send=async()=>{sequence.push("send");notifier.state.lastDeliveryAt=new Date(deliveredAt).toISOString();};
+ notifier.save=async()=>{sequence.push("save");};
+ const event={key:"x",coin,at:entryAt,kind:"ENTRY",message:"paper"};
+ await notifier.deliverEvents([event],"V4");assert.deepEqual(sequence,["send","save",{engine:"V4",kind:"ENTRY",coin,entryAt,deliveredAt}]);assert.equal(notifier.state.seen.x,true);assert.equal(notifier.state.tradeAlertsSent,1);
+ await notifier.deliverEvents([event],"V4");assert.equal(sequence.length,3);
+ await notifier.deliverEvents([{...event,key:"y",kind:"RECOVERED_ENTRY"}],"V4");assert.equal(sequence.length,5);
+ notifier.send=async()=>{throw Error("send failed")};await assert.rejects(notifier.deliverEvents([{...event,key:"z"}],"V4"));assert.equal(notifier.state.seen.z,undefined);assert.equal(sequence.length,5);
+});

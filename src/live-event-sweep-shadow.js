@@ -2,6 +2,7 @@
  * Reference levels are OHLC proxies; aggressive prints are not capital flows.
  * Inputs are receipt-timestamped, chronological spot aggregate trades and L1 quotes.
  */
+import {monitorEventLoopDelay} from 'node:perf_hooks';
 const finite=Number.isFinite, good=x=>finite(x)&&x>0;
 export const REV='LIVE_EVENT_SWEEP_FLOW_20261227';
 export const cfg=Object.freeze({breachATR:.10,reclaimATR:.08,maxChaseATR:.15,maxRangeATR:2.65,
@@ -20,14 +21,21 @@ export function makeContext(rows,receivedAt){
  return good(atr)&&high>low?{high,low,atr,closedAt:raw.at(-1).time+step,receivedAt}:null;
 }
 export class Shadow {
- constructor(coin,onEvent=()=>{}){this.coin=coin;this.onEvent=onEvent;this.ctx=null;this.last=null;this.quote=null;this.episode=null;this.pending=null;this.position=null;this.counts={trades:0,quotes:0,gaps:0,stale:0,breaches:0,confirmed:0,admitted:0,exits:0};this.lastReceipt=0;this.lastGapLog=-Infinity}
+ constructor(coin,onEvent=()=>{}){this.coin=coin;this.onEvent=onEvent;this.ctx=null;this.last=null;this.quote=null;this.episode=null;this.pending=null;this.position=null;this.counts={trades:0,quotes:0,gaps:0,stale:0,breaches:0,confirmed:0,admitted:0,exits:0};this.lastReceipt=0;this.lastGapLog=-Infinity;this.timing={late:0,future:0,maxLateMs:0,maxFutureMs:0,lastRejectedTrade:null,quoteSilences:0,maxQuoteSilenceMs:0,lastQuoteSilence:null};this.lastQuoteTradeCount=0}
  emit(kind,at,details={}){this.onEvent({revision:REV,coin:this.coin,kind,at:utc(at),paperOnly:true,createsRealOrders:false,changesPrimary:false,...details})}
  setContext(c){if(!c||c.receivedAt<c.closedAt||this.ctx&&c.closedAt<=this.ctx.closedAt)return false;this.ctx=c;this.episode=null;this.pending=null;return true}
- reset(at,why){this.episode=null;this.pending=null;this.counts.gaps++;if(at-this.lastGapLog>=60000){this.emit('DATA_GAP',at,{why});this.lastGapLog=at}if(this.position){this.emit('OUTCOME_UNKNOWN',at,{why,position:this.position});this.position=null}}
+ reset(at,why,diagnostic=null){this.episode=null;this.pending=null;this.counts.gaps++;if(at-this.lastGapLog>=60000){this.emit('DATA_GAP',at,{why,...(diagnostic?{timingDiagnostic:diagnostic}:{})});this.lastGapLog=at}if(this.position){this.emit('OUTCOME_UNKNOWN',at,{why,position:this.position,...(diagnostic?{timingDiagnostic:diagnostic}:{})});this.position=null}}
  trade(t){
   if(!t||!Number.isSafeInteger(t.id)||!Number.isSafeInteger(t.at)||!Number.isSafeInteger(t.receivedAt)||!good(t.price)||!good(t.qty)||typeof t.buy!=='boolean')return;
   if(t.receivedAt<this.lastReceipt)return;this.lastReceipt=t.receivedAt;
-  if(t.at>t.receivedAt||t.receivedAt-t.at>cfg.maxTradeAgeMs){this.counts.stale++;this.reset(t.receivedAt,'STALE_OR_FUTURE_TRADE');this.last=null;return}
+  if(t.at>t.receivedAt||t.receivedAt-t.at>cfg.maxTradeAgeMs){
+   const age=t.receivedAt-t.at,eventAt=Number.isSafeInteger(t.eventAt)?t.eventAt:null;
+   const detail={kind:age<0?'FUTURE_TIMESTAMP':'LATE_TRADE',tradeId:t.id,transactionAt:t.at,eventAt,receivedAt:t.receivedAt,signedAgeMs:age,
+    sourceEventDelayMs:eventAt===null?null:eventAt-t.at,callbackAgeMs:eventAt===null?null:t.receivedAt-eventAt};
+   if(age<0){this.timing.future++;this.timing.maxFutureMs=Math.max(this.timing.maxFutureMs,-age)}
+   else{this.timing.late++;this.timing.maxLateMs=Math.max(this.timing.maxLateMs,age)}
+   this.timing.lastRejectedTrade=detail;this.counts.stale++;this.reset(t.receivedAt,'STALE_OR_FUTURE_TRADE',detail);this.last=null;return
+  }
   if(this.last&&t.id<=this.last.id)return;
   if(this.last&&(t.id!==this.last.id+1||t.at<this.last.at)){this.reset(t.receivedAt,'NONCONTIGUOUS_AGG_TRADE');this.last=null}
   const prev=this.last;this.last=t;this.counts.trades++;
@@ -57,8 +65,14 @@ export class Shadow {
  book(q){
   if(!q||!Number.isSafeInteger(q.receivedAt)||!Number.isSafeInteger(q.id)||![q.bid,q.ask,q.bidQty,q.askQty].every(good)||q.ask<q.bid||q.receivedAt<this.lastReceipt)return;
   if(this.quote&&q.id<=this.quote.id)return;
-  if(this.position&&this.quote&&q.receivedAt-this.quote.receivedAt>3000){this.emit('OUTCOME_UNKNOWN',q.receivedAt,{why:'QUOTE_GAP',position:this.position});this.position=null}
-  this.lastReceipt=q.receivedAt;this.quote=q;this.counts.quotes++;
+  if(this.quote&&q.receivedAt-this.quote.receivedAt>3000){
+   const detail={silenceMs:q.receivedAt-this.quote.receivedAt,previousQuoteId:this.quote.id,newQuoteId:q.id,
+    previousQuoteAt:this.quote.receivedAt,nextQuoteAt:q.receivedAt,acceptedTradesBetweenQuotes:this.counts.trades-this.lastQuoteTradeCount,
+    lastAcceptedTradeAt:this.last?.receivedAt??null,interpretation:'CHANGE_TRIGGERED_QUOTE_SILENCE_NOT_PROVEN_PACKET_LOSS'};
+   this.timing.quoteSilences++;this.timing.maxQuoteSilenceMs=Math.max(this.timing.maxQuoteSilenceMs,detail.silenceMs);this.timing.lastQuoteSilence=detail;
+   if(this.position){this.emit('OUTCOME_UNKNOWN',q.receivedAt,{why:'QUOTE_GAP',position:this.position,timingDiagnostic:detail});this.position=null}
+  }
+  this.lastReceipt=q.receivedAt;this.quote=q;this.counts.quotes++;this.lastQuoteTradeCount=this.counts.trades;
   const p=this.position;
   if(p){
    const ref=p.side===1?q.bid:q.ask,stop=p.side===1?ref<=p.stop:ref>=p.stop,target=p.side===1?ref>=p.target:ref<=p.target;
@@ -90,6 +104,7 @@ export class Shadow {
 export class EventSweepResearch {
  constructor({coins,emit=()=>{},clock=Date.now}={}) {
   this.clock=clock;this.emit=emit;this.session=clock();this.seq=0;this.dropped=0;this.errors=0;this.windowStart=this.session;this.windowCount=0;
+  this.loopDelay=monitorEventLoopDelay({resolution:20});this.loopDelay.enable();
   this.markets=new Map(coins.map(coin=>[coin,new Shadow(coin,event=>this.record(event))]));
  }
  record(event){
@@ -103,15 +118,21 @@ export class EventSweepResearch {
  trade(d,at){try{
   const coin=String(d?.s??'').slice(0,-4),s=this.markets.get(coin);
   if(!s||d.e!=='aggTrade'||typeof d.m!=='boolean')return;
-  s.trade({id:Number(d.a),at:Number(d.T),receivedAt:at,price:Number(d.p),qty:Number(d.q),buy:!d.m})
+  s.trade({id:Number(d.a),at:Number(d.T),eventAt:Number.isSafeInteger(d.E)?d.E:null,receivedAt:at,price:Number(d.p),qty:Number(d.q),buy:!d.m})
  }catch{this.errors++}}
  quote(q){try{this.markets.get(q.coin)?.book({id:q.updateId,receivedAt:q.receivedAt,bid:q.bid,ask:q.ask,bidQty:q.bidQty,askQty:q.askQty})}catch{this.errors++}}
  reset(at){for(const s of this.markets.values()){try{s.reset(at,'WS_DISCONNECTED');s.last=null;s.quote=null}catch{this.errors++}}}
  health(at=this.clock()){
   const rows=[...this.markets].map(([coin,s])=>({coin,contextAt:s.ctx?.closedAt??null,contextFresh:!!s.ctx&&at-s.ctx.closedAt<=1860000,
    tradeAge:s.last?Math.max(0,at-s.last.receivedAt):null,quoteAge:s.quote?Math.max(0,at-s.quote.receivedAt):null,
-   ...s.counts,open:!!s.position,watching:!!(s.episode||s.pending)}));
-  return {revision:REV,session:this.session,at:utc(at),sequence:this.seq,logDropped:this.dropped,errors:this.errors,marketCount:rows.length,
+   ...s.counts,timingDiagnostic:[s.timing.late,s.timing.future,s.timing.maxLateMs,s.timing.maxFutureMs,s.timing.quoteSilences,s.timing.maxQuoteSilenceMs],open:!!s.position,watching:!!(s.episode||s.pending)}));
+  const loop=this.loopDelay,loopCount=Number(loop.count);
+  const eventLoopDelay=loopCount>0?{samples:loopCount,p95Ms:loop.percentile(95)/1e6,maxMs:loop.max/1e6}:null;
+  loop.reset();
+  const latest=(field,time)=>[...this.markets.values()].reduce((best,s)=>{const d=s.timing[field];return d&&(!best||d[time]>best[time])?{coin:s.coin,...d}:best},null);
+  return {revision:REV,timingDiagnosticRevision:'EVENT_TIMING_EVIDENCE_20261228',
+   timingColumns:['late','future','maxLateMs','maxFutureMs','quoteSilences','maxQuoteSilenceMs'],
+   latestRejectedTrade:latest('lastRejectedTrade','receivedAt'),latestQuoteSilence:latest('lastQuoteSilence','nextQuoteAt'),eventLoopDelay,session:this.session,at:utc(at),sequence:this.seq,logDropped:this.dropped,errors:this.errors,marketCount:rows.length,
    contexts:rows.filter(r=>r.contextFresh).length,rows,paperOnly:true,realOrders:false,createsTrades:false,changesPrimary:false};
  }
 }

@@ -3,6 +3,7 @@
  * Inputs are receipt-timestamped, chronological spot aggregate trades and L1 quotes.
  */
 import {monitorEventLoopDelay} from 'node:perf_hooks';
+import {EventTransportProbe} from './event-transport-probe.js';
 const finite=Number.isFinite, good=x=>finite(x)&&x>0;
 export const REV='LIVE_EVENT_SWEEP_FLOW_20261227';
 export const cfg=Object.freeze({breachATR:.10,reclaimATR:.08,maxChaseATR:.15,maxRangeATR:2.65,
@@ -102,9 +103,10 @@ export class Shadow {
 // Adapter for the existing public market-data observer. Bounded in-memory research;
 // no disk writes or access to the active paper book. Restart ends any unresolved session.
 export class EventSweepResearch {
- constructor({coins,emit=()=>{},clock=Date.now}={}) {
+ constructor({coins,emit=()=>{},clock=Date.now,enableTransportProbe=false}={}) {
   this.clock=clock;this.emit=emit;this.session=clock();this.seq=0;this.dropped=0;this.errors=0;this.windowStart=this.session;this.windowCount=0;
   this.loopDelay=monitorEventLoopDelay({resolution:20});this.loopDelay.enable();
+  this.transportProbe=enableTransportProbe?new EventTransportProbe({clock}):null;
   this.markets=new Map(coins.map(coin=>[coin,new Shadow(coin,event=>this.record(event))]));
  }
  record(event){
@@ -118,6 +120,8 @@ export class EventSweepResearch {
  trade(d,at){try{
   const coin=String(d?.s??'').slice(0,-4),s=this.markets.get(coin);
   if(!s||d.e!=='aggTrade'||typeof d.m!=='boolean')return;
+  // Isolate diagnostic errors from the original research logic.
+  try{this.transportProbe?.observe(d,at)}catch{}
   s.trade({id:Number(d.a),at:Number(d.T),eventAt:Number.isSafeInteger(d.E)?d.E:null,receivedAt:at,price:Number(d.p),qty:Number(d.q),buy:!d.m})
  }catch{this.errors++}}
  quote(q){try{this.markets.get(q.coin)?.book({id:q.updateId,receivedAt:q.receivedAt,bid:q.bid,ask:q.ask,bidQty:q.bidQty,askQty:q.askQty})}catch{this.errors++}}
@@ -132,7 +136,7 @@ export class EventSweepResearch {
   const latest=(field,time)=>[...this.markets.values()].reduce((best,s)=>{const d=s.timing[field];return d&&(!best||d[time]>best[time])?{coin:s.coin,...d}:best},null);
   return {revision:REV,timingDiagnosticRevision:'EVENT_TIMING_EVIDENCE_20261228',
    timingColumns:['late','future','maxLateMs','maxFutureMs','quoteSilences','maxQuoteSilenceMs'],
-   latestRejectedTrade:latest('lastRejectedTrade','receivedAt'),latestQuoteSilence:latest('lastQuoteSilence','nextQuoteAt'),eventLoopDelay,session:this.session,at:utc(at),sequence:this.seq,logDropped:this.dropped,errors:this.errors,marketCount:rows.length,
+   latestRejectedTrade:latest('lastRejectedTrade','receivedAt'),latestQuoteSilence:latest('lastQuoteSilence','nextQuoteAt'),eventLoopDelay,transportProbe:this.transportProbe?.report(at)??null,session:this.session,at:utc(at),sequence:this.seq,logDropped:this.dropped,errors:this.errors,marketCount:rows.length,
    contexts:rows.filter(r=>r.contextFresh).length,rows,paperOnly:true,realOrders:false,createsTrades:false,changesPrimary:false};
  }
 }

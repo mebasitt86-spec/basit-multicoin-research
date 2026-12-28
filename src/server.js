@@ -52,7 +52,7 @@ import {BitgetGoldStream} from "./bitget-gold-stream.js";
 import {GoldH1Forward} from "./bitget-gold-h1-forward.js";
 import {DerivativeContext} from "./derivative-context.js";
 import {OIReversalObserver} from "./oi-reversal-observer.js";
-import {EventSweepResearch} from "./live-event-sweep-shadow.js";
+import {IsolatedEventSweepResearch} from "./event-sweep-isolated-worker.js";
 import {readDailyMacro} from "./daily-macro-context.js";
 import {SpotQuoteObserver,selectV4SpotRestRefresh} from "./spot-quotes.js";
 import {v4TenSecondDecision,v4TenSecondResearchSnapshot} from "./v4-ten-second-research.js";
@@ -554,11 +554,9 @@ console.log("ORIGINAL_DEFENSIVE_RISK_ACTIVE_AT_BOOT "+JSON.stringify(
 console.log("ORIGINAL_DIRECTIONAL_DEFENSE_BOOT "+JSON.stringify(
   originalDirectionalLossDefense(store.state)));
 const oiReversalObserver=activeV4Paper&&derivativeContext&&PAPER_SPOT_QUOTE_OBSERVER?new OIReversalObserver({emit:event=>console.log("OI_REVERSAL_RESEARCH_EVENT "+JSON.stringify(event))}):null;
-const eventSweepResearch=activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER?new EventSweepResearch({coins:ACTIVE_V4_COINS.filter(c=>!NON_BINANCE.has(c)),enableTransportProbe:true,emit:event=>console.log("EVENT_SWEEP_RESEARCH_EVENT "+JSON.stringify(event))}):null;
+const eventSweepResearch=activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER?new IsolatedEventSweepResearch({coins:ACTIVE_V4_COINS.filter(c=>!NON_BINANCE.has(c)),emit:event=>console.log("EVENT_SWEEP_RESEARCH_EVENT "+JSON.stringify(event)),report:health=>console.log("EVENT_SWEEP_RESEARCH_HEALTH "+JSON.stringify(health)),warning:warning=>console.warn("EVENT_SWEEP_RESEARCH_TRANSPORT_WARNING "+JSON.stringify(warning))}):null;
 const quoteObserver=new SpotQuoteObserver({
-  observeAggTrade:(data,at)=>{try{oiReversalObserver?.observeTrade(data,at)}finally{eventSweepResearch?.trade(data,at)}},
-  observeBookTicker:q=>eventSweepResearch?.quote(q),
-  observeTransportGap:at=>eventSweepResearch?.reset(at),
+  observeAggTrade:(data,at)=>oiReversalObserver?.observeTrade(data,at),
   // V4 requires an observed quote for EVERY verified active Spot market,
   // including SUI/NIGHT even if their former standalone engines are archived.
    coins:activeV4Paper?
@@ -3124,7 +3122,6 @@ server.listen(PORT,HOST,()=>{
    const macroRun=()=>void refreshDailyMacro().catch(err=>console.warn("DAILY_MACRO_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(macroRun,110000).unref();setInterval(macroRun,3600000).unref();
    if(derivativeContext){const run=()=>void derivativeContext.scan().then(()=>{const report=derivativeContext.report();console.log("DERIVATIVE_CONTEXT_HEALTH "+JSON.stringify(report));oiReversalObserver?.scan(report,Date.now());if(oiReversalObserver)console.log("OI_REVERSAL_RESEARCH_HEALTH "+JSON.stringify(oiReversalObserver.health()));}).catch(err=>console.warn("DERIVATIVE_CONTEXT_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,95000).unref();setInterval(run,300000).unref();}
    if(oiReversalObserver)setInterval(()=>oiReversalObserver.tick(),1000).unref();
-   if(eventSweepResearch){const report=()=>console.log("EVENT_SWEEP_RESEARCH_HEALTH "+JSON.stringify(eventSweepResearch.health()));setTimeout(report,30000).unref();setInterval(report,60000).unref();}
    if(spotVenueObserver){const run=()=>void spotVenueObserver.scan().then(changed=>{if(changed)console.log("SPOT_VENUE_RESEARCH "+JSON.stringify(spotVenueObserver.report()));}).catch(err=>console.warn("SPOT_VENUE_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(()=>{run();setInterval(run,15000).unref();},125000).unref();}
    if(fastResearch){const run=()=>void fastResearch.scan().then(()=>console.log("FAST_RESEARCH_HEALTH "+JSON.stringify(compactFastResearchReport(fastResearch.report())))).catch(err=>console.warn("FAST_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,115000).unref();setInterval(run,30000).unref();}
    if(extendedResearch){const run=()=>void extendedResearch.scan().then(()=>console.log("EXTENDED_RESEARCH_HEALTH "+JSON.stringify(compactFastResearchReport(extendedResearch.report())))).catch(err=>console.warn("EXTENDED_RESEARCH_WARNING "+String(err?.message??err).slice(0,120)));setTimeout(run,145000).unref();setInterval(run,60000).unref();}

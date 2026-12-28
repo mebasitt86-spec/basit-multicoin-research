@@ -554,7 +554,7 @@ console.log("ORIGINAL_DEFENSIVE_RISK_ACTIVE_AT_BOOT "+JSON.stringify(
 console.log("ORIGINAL_DIRECTIONAL_DEFENSE_BOOT "+JSON.stringify(
   originalDirectionalLossDefense(store.state)));
 const oiReversalObserver=activeV4Paper&&derivativeContext&&PAPER_SPOT_QUOTE_OBSERVER?new OIReversalObserver({emit:event=>console.log("OI_REVERSAL_RESEARCH_EVENT "+JSON.stringify(event))}):null;
-const eventSweepResearch=activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER?new EventSweepResearch({coins:ACTIVE_V4_COINS.filter(c=>!NON_BINANCE.has(c)),emit:event=>console.log("EVENT_SWEEP_RESEARCH_EVENT "+JSON.stringify(event))}):null;
+const eventSweepResearch=activeV4Paper&&PAPER_SPOT_QUOTE_OBSERVER?new EventSweepResearch({coins:ACTIVE_V4_COINS.filter(c=>!NON_BINANCE.has(c)),enableTransportProbe:true,emit:event=>console.log("EVENT_SWEEP_RESEARCH_EVENT "+JSON.stringify(event))}):null;
 const quoteObserver=new SpotQuoteObserver({
   observeAggTrade:(data,at)=>{try{oiReversalObserver?.observeTrade(data,at)}finally{eventSweepResearch?.trade(data,at)}},
   observeBookTicker:q=>eventSweepResearch?.quote(q),

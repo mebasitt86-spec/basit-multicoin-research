@@ -15,6 +15,7 @@ import {ActiveRegimeV4Paper,ACTIVE_V4_COINS,ACTIVE_V4_EXPANSION_COINS,ACTIVE_V4_
 import {V4FrequencyChallenger,V4ShortFrequencyChallenger,V4_FREQUENCY_COINS} from "./v4-frequency-challenger.js";
 import {V4TelegramPaperAlerts} from "./v4-telegram-paper-alerts.js";
 import {V4ManualCopyObserver,V4_MANUAL_COPY_REVISION} from "./v4-manual-copy-observer.js";
+import {WeexCopyObserver,WEEX_COPY_REVISION} from "./weex-copy-observer.js";
 import {V5ForwardShadow,V5_FORWARD_COINS} from "./v5-forward-shadow.js";
 import {V8ForwardShadow,V9ForwardShadow,V10ForwardShadow,V11ForwardShadow,
  V8_FORWARD_COINS,V8_EXPANSION_COINS} from "./v8-forward-paper.js";
@@ -268,12 +269,14 @@ async function refreshDailyMacro(){
 }
 const manualCopyObserver=activeV4Paper?new V4ManualCopyObserver({getPosition:coin=>activeV4Paper.state.books[coin]?.position,getQuote:coin=>quoteObserver.quotes.get(coin),emit:event=>console.log("V4_MANUAL_COPY_OBSERVATION "+JSON.stringify(event))}):null;
 if(manualCopyObserver)console.log("V4_MANUAL_COPY_OBSERVER_READY "+JSON.stringify({revision:V4_MANUAL_COPY_REVISION,paperOnly:true,realOrders:false,changesTradingRules:false}));
+const weexCopyObserver=activeV4Paper?new WeexCopyObserver({getPosition:coin=>activeV4Paper.state.books[coin]?.position,getQuote:coin=>quoteObserver.quotes.get(coin),emit:event=>console.log("V4_WEEX_COPY_OBSERVATION "+JSON.stringify(event))}):null;
+if(weexCopyObserver)console.log("V4_WEEX_COPY_OBSERVER_READY "+JSON.stringify({revision:WEEX_COPY_REVISION,paperOnly:true,realOrders:false,changesTradingRules:false}));
 const v4Telegram=activeV4Paper?
  await new V4TelegramPaperAlerts({
   dir:process.env.DATA_DIR,
   getSnapshot:()=>activeV4Paper.snapshot(),
   getBooks:()=>activeV4Paper.state.books,
-  onTradeAck:event=>manualCopyObserver?.acknowledge(event),
+  onTradeAck:event=>{try{manualCopyObserver?.acknowledge(event)}catch{}try{weexCopyObserver?.acknowledge(event)}catch{}},
   getV5Snapshot:()=>v5Shadow?.snapshot(Date.now(),quoteObserver.quotes)??null,
   getV5Books:()=>v5Shadow?.state.books??null,
   getFailedLongSnapshot:()=>failedLongPilot?.snapshot(Date.now(),quoteObserver.quotes)??null,

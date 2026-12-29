@@ -7,6 +7,13 @@ import {validCosts} from "./backtest.js";
  * Returns changed=false on stale quotes, insufficient top-of-book liquidity, or no hit.
  */
 export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={}){
+ return applyObservedPaperExit(book,quote,costs,now,limits,false);
+}
+export function applyManualSpotPaperExit(book,quote,costs={},now=Date.now(),limits={},expectedEntryAt){
+ if(!Number.isSafeInteger(expectedEntryAt)||book?.position?.entryTime!==expectedEntryAt)return {changed:false,book,reason:"MANUAL_POSITION_ID_MISMATCH"};
+ return applyObservedPaperExit(book,quote,costs,now,limits,true);
+}
+function applyObservedPaperExit(book,quote,costs,now,limits,manual){
   if(!book?.position||!quoteIsFresh(quote,now,Number(limits.maxAgeMs??1500)))
     return {changed:false,book,reason:"NO_FRESH_TRIGGER"};
   const p=book.position,side=Number(p.side),quantity=Number(p.qty);
@@ -16,7 +23,8 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
     return {changed:false,book,reason:"QUOTE_SYMBOL_MISMATCH"};
   if(p.entryTime!=null && quote.receivedAt<Number(p.entryTime))
     return {changed:false,book,reason:"ENTRY_AFTER_QUOTE"};
-  const decision=detectSpotQuoteTouch(p,quote,now);
+  const naturalDecision=detectSpotQuoteTouch(p,quote,now);
+  const decision=naturalDecision??(manual?{reason:"MANUAL_PAPER_CLOSE"}:null);
   if(!decision)return {changed:false,book,reason:"LEVEL_NOT_TOUCHED"};
   const maxSpreadBps=Number(limits.maxSpreadBps??100);
   if(!Number.isFinite(quote.spreadBps)||quote.spreadBps<0)
@@ -42,13 +50,14 @@ export function applySpotPaperExit(book,quote,costs={},now=Date.now(),limits={})
   if(!Number.isFinite(exitPrice)||exitPrice<=0||!Number.isFinite(pnl))
     return {changed:false,book,reason:"INVALID_FILL"};
   const eventTime=new Date(now).toISOString(),oldTrades=book.trades??[],oldEvents=book.events??[];
-  const reason=decision.reason==="STOP_TOUCH"?(p.trailActive?"TRAIL_STOP":"STOP"):"TARGET";
+  const reason=decision.reason==="MANUAL_PAPER_CLOSE"?"MANUAL_PAPER_CLOSE":decision.reason==="STOP_TOUCH"?(p.trailActive?"TRAIL_STOP":"STOP"):"TARGET";
   const trade={coin:book.coin??quote.coin,timeframe:book.timeframe,
     side:side===1?"LONG":"SHORT",entryTime:new Date(p.entryTime).toISOString(),
     savedStopAtExit:Number.isFinite(p.stop)?p.stop:null,
     savedTargetAtExit:Number.isFinite(p.target)?p.target:null,
     exitTime:eventTime,entryPrice:p.entry,exitPrice,qty:quantity,
     netPnl:pnl,reason,exitMode:p.exitMode??"fixed",exitFee,
+    ...(reason==="MANUAL_PAPER_CLOSE"?{manualPaperClose:true,operatorRequested:true}:{}),
     signalPolicy:p.signalPolicy??"ORIGINAL_CONFIGURED_SIGNAL",
       ...(Number.isSafeInteger(p.signalCandleStart)?{signalCandleStart:p.signalCandleStart}:{}),
       ...(p.entryPlan?{entryPlan:structuredClone(p.entryPlan),entryDelayMs:p.entryDelayMs??null}:{}),

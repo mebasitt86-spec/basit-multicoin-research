@@ -6,7 +6,7 @@ import {randomUUID} from "node:crypto";
 import {COINS,NON_BINANCE,V4_EXPANSION_SPOT_COINS,defaultCoinConfig} from "./config.js";
 import {advancePaper} from "./paper.js";
 import {applySpotPaperEntry} from "./spot-paper-entry.js";
-import {applySpotPaperExit} from "./spot-paper-exit.js";
+import {applySpotPaperExit,applyManualSpotPaperExit} from "./spot-paper-exit.js";
 import {summarizePaperBook} from "./paper-performance.js";
 import {hasUnprocessedClosedBar} from "./scan-schedule.js";
 import {activeRegimeV4Signals,v4RetestSignals,v4TrendShortVolumeFrequencyCanary,V4_RETEST_REVISION} from "./active-regime-v4-signals.js";
@@ -161,6 +161,26 @@ export class ActiveRegimeV4Paper{
    this.defenseCache={state:this.state,now,value:v4LossDefense(this.state?.books,now)};
   }
   return this.defenseCache.value;
+ }
+ // One-time exact paper position close, separate from ordinary trading rules.
+ // The caller must supply a previously authorized, expiring identity. Natural
+ // stops/targets take priority and the serialized ledger write remains atomic.
+ async closeRequestedPaperPosition(request,coin,quote,costs={},clock=Date.now){
+  if(!request||request.coin!==coin||request.paperOnly!==true||request.realOrders!==false||
+     !Number.isSafeInteger(request.entryAt)||!Number.isSafeInteger(request.expiresAt)||
+     !ACTIVE_V4_COINS.includes(coin)||!this.state?.books?.[coin]?.position||
+     this.state.books[coin].position.entryTime!==request.entryAt||clock()>request.expiresAt)
+   return {changed:false,reason:"MANUAL_CLOSE_NOT_REQUESTED_FOR_POSITION"};
+  return this.#edit(d=>{
+   const now=clock(),book=d.books[coin];
+   if(!book?.position||book.position.entryTime!==request.entryAt||now>request.expiresAt)
+    return {changed:false,reason:"MANUAL_CLOSE_REQUEST_EXPIRED_OR_POSITION_CHANGED"};
+   const r=applyManualSpotPaperExit(book,quote,costs,now,{maxAgeMs:1500,maxSpreadBps:18},request.entryAt);
+   if(!r.changed)return r;
+   d.books[coin]=r.book;this.lastGate.set(coin,{at:now,reason:r.reason});
+   return {changed:true,coin,kind:"EXIT",side:r.trade.side,price:r.trade.exitPrice,netPnl:r.trade.netPnl,reason:r.trade.reason,
+    policy:r.trade.signalPolicy,manualPaperClose:r.trade.manualPaperClose===true,independentV4:true,liveOrders:false};
+  });
  }
  async observedQuote(coin,quote,costs={},now=Date.now()){
   const book=this.state?.books?.[coin],profile=this.state?.profiles?.[coin];

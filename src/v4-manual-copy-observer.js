@@ -32,14 +32,32 @@ export class V4ManualCopyObserver{
   const key=event.coin+"|"+event.entryAt;
   if(this.active.has(key)||this.active.size>=31)return;
   this.active.add(key);
+  let pending=REACTION_DELAYS_MS.length;
   for(const delay of REACTION_DELAYS_MS){
    const due=event.deliveredAt+delay;
-   const timeout=this.schedule(()=>{
-    try{const now=this.clock();this.emit(sampleManualCopy({...event,due,now,position:this.getPosition(event.coin),quote:this.getQuote(event.coin)}));}
-    catch{try{this.emit({revision:V4_MANUAL_COPY_REVISION,coin:event.coin,entryAt:event.entryAt,deliveredAt:event.deliveredAt,due,observedAt:this.clock(),state:"OBSERVER_ERROR",paperOnly:true,realOrders:false,changesTradingRules:false,copyValidated:false});}catch{}}
-    finally{if(delay===REACTION_DELAYS_MS.at(-1))this.active.delete(key);}
-   },Math.max(0,due-this.clock()));
-   timeout?.unref?.();
+   let rearmed=0,finished=false;
+   const complete=sample=>{
+    if(finished)return;
+    finished=true;
+    try{this.emit(sample);}catch{}
+    finally{if(--pending===0)this.active.delete(key);}
+   };
+   const observerError=()=>complete({revision:V4_MANUAL_COPY_REVISION,coin:event.coin,entryAt:event.entryAt,deliveredAt:event.deliveredAt,due,observedAt:this.clock(),state:"OBSERVER_ERROR",paperOnly:true,realOrders:false,changesTradingRules:false,copyValidated:false});
+   const arm=ms=>{
+    try{this.schedule(observe,ms)?.unref?.();}catch{observerError();}
+   };
+   const observe=()=>{
+    if(finished)return;
+    try{
+     const now=this.clock();
+     // A wall-clock timer can run 1ms early. Do not sample or backdate.
+     // Bound retries in case of a stalled or backwards wall clock.
+     if(now<due&&rearmed<3){rearmed++;arm(Math.max(1,due-now));return;}
+     if(now<due||now-due>1000){complete(sampleManualCopy({...event,due,now}));return;}
+     complete(sampleManualCopy({...event,due,now,position:this.getPosition(event.coin),quote:this.getQuote(event.coin)}));
+    }catch{observerError();}
+   };
+   arm(Math.max(0,due-this.clock()));
   }
  }
 }
